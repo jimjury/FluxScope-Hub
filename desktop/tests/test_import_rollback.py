@@ -15,7 +15,7 @@ import import_local_archive as I
 class Protection(unittest.TestCase):
     def test_small_import_backups_and_conflicts(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d);runtime=root/'runtime';(runtime/'config').mkdir(parents=True)
+            root=Path(d).resolve();runtime=root/'runtime';(runtime/'config').mkdir(parents=True)
             original={'models':[],'weights':[],'datasets':[]}
             (runtime/'config/catalog.json').write_text(json.dumps(original),encoding='utf-8')
             archive=root/'fixture.zip';cat=dict(original,datasets=[{'id':'fixture','path':'library/data.csv'}])
@@ -31,7 +31,7 @@ class Protection(unittest.TestCase):
 
     def test_update_rollback_and_unsafe_zip(self):
         with tempfile.TemporaryDirectory() as d,patch.object(C,'port_open',return_value=False):
-            root=Path(d);(root/'tools').mkdir();(root/'tools/start_vm.py').write_text('old=1\n')
+            root=Path(d).resolve();(root/'tools').mkdir();(root/'tools/start_vm.py').write_text('old=1\n')
             z=root/'source.zip'
             with zipfile.ZipFile(z,'w') as archive:
                 for p in ('tools/start_vm.py','tools/share_vm.py','runtime/app/hub.py'):archive.writestr('repo/'+p,'new=1\n')

@@ -8,6 +8,13 @@ import common as C
 import manager as M
 
 class Lifecycle(unittest.TestCase):
+    def test_script_argument_cannot_impersonate_a_project_service(self):
+        root=Path.cwd();entry=str(root/'tools/share_vm.py')
+        self.assertFalse(C.owned_service(root,['python.exe','-c','pass',entry],root))
+        self.assertFalse(C.owned_service(root,['python.exe','other.py',entry],root))
+        self.assertFalse(C.owned_service(root,['python.exe','-m','example',entry],root))
+        self.assertTrue(C.owned_service(root,['python.exe','-u','-B',entry],root))
+
     def test_stop_all_closes_funnel_and_project_processes(self):
         m=M.Manager.__new__(M.Manager);m.public='https://example.test';m.note=Mock();m.stop_impl=Mock()
         with patch.object(C,'disable_project_funnel',return_value=True) as disable:m.stop_all_impl(Path.cwd(),'python')

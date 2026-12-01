@@ -195,11 +195,13 @@ def owned_service(root,cmd,cwd):
     root=Path(root).resolve()
     if not cmd or 'python' not in Path(cmd[0]).name.lower():return False
     for arg in cmd[1:]:
+        if arg in ('-u','-B','-E','-I','-s','-S','-O','-OO'):continue
+        if arg.startswith('-'):return False
         p=Path(arg)
-        if p.name.lower() not in ('start_vm.py','share_vm.py','main.py','worker.py'):continue
+        if p.name.lower() not in ('start_vm.py','share_vm.py','main.py','worker.py'):return False
         try:p=(Path(cwd)/p if not p.is_absolute() else p).resolve()
         except (OSError,ValueError):continue
-        if p in (root/'tools/start_vm.py',root/'tools/share_vm.py',root/'runtime/main.py',root/'runtime/app/worker.py'):return True
+        return p in (root/'tools/start_vm.py',root/'tools/share_vm.py',root/'runtime/main.py',root/'runtime/app/worker.py')
     return False
 def project_services(root):
     """Rediscover exact project entry points, including services still starting."""
