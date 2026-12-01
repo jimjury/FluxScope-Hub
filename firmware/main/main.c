@@ -34,6 +34,10 @@
 #include "tinyusb_default_config.h"
 #include "tinyusb_net.h"
 #include "tusb.h"
+#if CONFIG_TINYUSB_NET_MODE_ECM_RNDIS
+#include "freertos/semphr.h"
+#include "device/usbd_pvt.h"
+#endif
 #include "led_strip.h"
 
 static const char *TAG="fluxscope_hub";
@@ -53,7 +57,68 @@ static const char *led_colors[]={"#ffffff","#e3bf26","#e3bf26","#397ff3","#29b96
 static const uint8_t rgb[][3]={{255,255,255},{255,190,0},{255,190,0},{25,95,255},{0,220,70},{0,220,70},{145,25,255},{0,190,240},{0,220,70},{255,0,0}};
 static int64_t now_us(void){return esp_timer_get_time();}
 
+/* esp_tinyusb 2.0.1 ships a network wrapper and default descriptors only
+ * for NCM. RNDIS uses TinyUSB's native ECM/RNDIS class with application
+ * callbacks and explicit descriptors instead. Keep at most eight queued
+ * packets; all USB operations execute on the TinyUSB task. */
+#if CONFIG_TINYUSB_NET_MODE_ECM_RNDIS
+uint8_t tud_network_mac_address[6];
+static SemaphoreHandle_t rndis_slots;
+typedef struct { uint16_t len; uint8_t data[]; } rndis_packet_t;
+static char rndis_serial[13];
+static const tusb_desc_device_t rndis_device = {
+    .bLength = sizeof(tusb_desc_device_t), .bDescriptorType = TUSB_DESC_DEVICE,
+    .bcdUSB = 0x0200, .bDeviceClass = TUSB_CLASS_MISC,
+    .bDeviceSubClass = MISC_SUBCLASS_COMMON, .bDeviceProtocol = MISC_PROTOCOL_IAD,
+    .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
+#if CONFIG_TINYUSB_DESC_USE_ESPRESSIF_VID
+    .idVendor = TINYUSB_ESPRESSIF_VID,
+#else
+    .idVendor = CONFIG_TINYUSB_DESC_CUSTOM_VID,
+#endif
+    .idProduct = 0x4018, /* development profile, distinct from NCM */
+    .bcdDevice = 0x0100, .iManufacturer = 1, .iProduct = 2, .iSerialNumber = 3,
+    .bNumConfigurations = 1
+};
+static const uint8_t rndis_configuration[] = {
+    TUD_CONFIG_DESCRIPTOR(1, 2, 0, TUD_CONFIG_DESC_LEN + TUD_RNDIS_DESC_LEN, 0, 100),
+    TUD_RNDIS_DESCRIPTOR(0, 4, 0x81, 8, 0x02, 0x82, 64)
+};
+static const char *rndis_strings[] = {
+    (const char[]){0x09, 0x04}, "FluxScope", "FluxScope USB RNDIS", rndis_serial, "RNDIS network"
+};
+static void rndis_deferred_tx(void *arg) {
+    rndis_packet_t *p = arg;
+    if (tud_mounted() && tud_network_can_xmit(p->len)) {
+        tud_network_xmit(p, p->len);
+    }
+    free(p);
+    xSemaphoreGive(rndis_slots);
+}
+uint16_t tud_network_xmit_cb(uint8_t *dst, void *ref, uint16_t arg) {
+    const rndis_packet_t *p = ref;
+    (void)arg;
+    memcpy(dst, p->data, p->len);
+    return p->len;
+}
+void tud_network_init_cb(void) {}
+static esp_err_t rndis_tx(const void *buffer, size_t len) {
+    if (!tud_mounted() || !rndis_slots) { return ESP_ERR_INVALID_STATE; }
+    if (len > CFG_TUD_NET_MTU || len == 0) { return ESP_ERR_INVALID_SIZE; }
+    if (xSemaphoreTake(rndis_slots, 0) != pdTRUE) { return ESP_ERR_NO_MEM; }
+    rndis_packet_t *p = malloc(sizeof(*p) + len);
+    if (!p) { xSemaphoreGive(rndis_slots); return ESP_ERR_NO_MEM; }
+    p->len = (uint16_t)len;
+    memcpy(p->data, buffer, len);
+    usbd_defer_func(rndis_deferred_tx, p, false);
+    return ESP_OK;
+}
+#endif
+
 static esp_err_t usb_tx(void *h,void *buffer,size_t len){
+#if CONFIG_TINYUSB_NET_MODE_ECM_RNDIS
+    return rndis_tx(buffer, len);
+#else
     if(len>UINT16_MAX)return ESP_ERR_INVALID_SIZE;
     void *copy=malloc(len);if(!copy)return ESP_ERR_NO_MEM;memcpy(copy,buffer,len);
     esp_err_t e=tinyusb_net_send_sync(copy,(uint16_t)len,copy,pdMS_TO_TICKS(100));
@@ -61,6 +126,7 @@ static esp_err_t usb_tx(void *h,void *buffer,size_t len){
         free(copy);
     }
     return e;
+#endif
 }
 static void usb_free_rx(void *h,void *buffer){free(buffer);}
 static void usb_free_tx(void *buffer,void *ctx){free(buffer);}
@@ -69,17 +135,41 @@ static esp_err_t usb_rx(void *buffer,uint16_t len,void *ctx){
     void *copy=malloc(len);if(!copy)return ESP_ERR_NO_MEM;memcpy(copy,buffer,len);
     return esp_netif_receive(usb_netif,copy,len,NULL);
 }
+#if CONFIG_TINYUSB_NET_MODE_ECM_RNDIS
+bool tud_network_recv_cb(const uint8_t *src, uint16_t size) {
+    /* usb_rx copies the frame before returning; release TinyUSB's RX buffer. */
+    usb_rx((void *)src, size, NULL);
+    tud_network_recv_renew();
+    return true;
+}
+#endif
 static void init_usb(void){
     uint8_t mac[6];ESP_ERROR_CHECK(esp_read_mac(mac,ESP_MAC_WIFI_STA));
-    const tinyusb_config_t tc=TINYUSB_DEFAULT_CONFIG();ESP_ERROR_CHECK(tinyusb_driver_install(&tc));
-    tinyusb_net_config_t nc={.on_recv_callback=usb_rx,.free_tx_buffer=usb_free_tx};memcpy(nc.mac_addr,mac,6);nc.mac_addr[0]|=0x02;nc.mac_addr[5]^=0x02;
+    uint8_t host_mac[6];memcpy(host_mac,mac,6);host_mac[0]|=0x02;host_mac[5]^=0x02;
+    tinyusb_config_t tc=TINYUSB_DEFAULT_CONFIG();
+#if CONFIG_TINYUSB_NET_MODE_ECM_RNDIS
+    memcpy(tud_network_mac_address, host_mac, 6);
+    snprintf(rndis_serial, sizeof(rndis_serial), "%02X%02X%02X%02X%02X%02X",
+             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    rndis_slots = xSemaphoreCreateCounting(8, 8);
+    if (!rndis_slots) { abort(); }
+    tc.descriptor.device = &rndis_device;
+    tc.descriptor.full_speed_config = rndis_configuration;
+    tc.descriptor.string = rndis_strings;
+    tc.descriptor.string_count = sizeof(rndis_strings)/sizeof(rndis_strings[0]);
+    ESP_ERROR_CHECK(tinyusb_driver_install(&tc));
+#else
+    ESP_ERROR_CHECK(tinyusb_driver_install(&tc));
+    tinyusb_net_config_t nc={.on_recv_callback=usb_rx,.free_tx_buffer=usb_free_tx};
+    memcpy(nc.mac_addr,host_mac,6);
     ESP_ERROR_CHECK(tinyusb_net_init(&nc));
+#endif
     esp_netif_ip_info_t ip={0};IP4_ADDR(&ip.ip,192,168,10,1);IP4_ADDR(&ip.gw,192,168,10,1);IP4_ADDR(&ip.netmask,255,255,255,0);
     esp_netif_inherent_config_t base={.flags=ESP_NETIF_DHCP_SERVER|ESP_NETIF_FLAG_AUTOUP,.ip_info=&ip,.if_key="FLUX_USB",.if_desc="FluxScope USB",.route_prio=1};
     esp_netif_driver_ifconfig_t driver={.handle=&usb_driver,.transmit=usb_tx,.driver_free_rx_buffer=usb_free_rx};
     esp_netif_config_t cfg={.base=&base,.driver=&driver,.stack=ESP_NETIF_NETSTACK_DEFAULT_ETH};
     usb_netif=esp_netif_new(&cfg);if(!usb_netif)abort();usb_driver.netif=usb_netif;
-    uint8_t local_mac[6];memcpy(local_mac,nc.mac_addr,6);local_mac[5]^=1;ESP_ERROR_CHECK(esp_netif_set_mac(usb_netif,local_mac));
+    uint8_t local_mac[6];memcpy(local_mac,host_mac,6);local_mac[5]^=1;ESP_ERROR_CHECK(esp_netif_set_mac(usb_netif,local_mac));
     /* Do not advertise a default router/DNS to the host; existing internet stays untouched. */
     esp_netif_dhcps_stop(usb_netif);uint8_t off=0;
     ESP_ERROR_CHECK(esp_netif_dhcps_option(usb_netif,ESP_NETIF_OP_SET,ESP_NETIF_ROUTER_SOLICITATION_ADDRESS,&off,sizeof(off)));

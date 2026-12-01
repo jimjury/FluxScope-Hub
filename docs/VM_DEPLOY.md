@@ -7,3 +7,7 @@
 5. USB 连上使用端电脑后，浏览器打开 `http://192.168.10.1`，进入网络管理，连接 Wi-Fi，填写实际 Funnel HTTPS 根地址及虚拟机 `private/read-token.txt` 的令牌，保存并测试资源目录。推理电脑运行 `START_LOCAL.cmd`，选择本地/远程混合资源。使用 Python/Conda 推理仍需要兼容环境。
 
 Funnel 是公网入口；只读 API 使用 Bearer 令牌，禁止公网文件夹列表、上传、删除、Python 执行和推理。勿分享令牌、私有 ZIP 或运行记录。停止对外访问：`tailscale funnel --https=443 off`（仅在确认该映射属于本项目时执行）。宿主机/虚拟机需要保持开机和联网；Funnel 带宽受限。
+
+## RNDIS 构建兼容性
+
+ESP-TinyUSB 2.0.1 的默认网络封装和描述符仅支持 NCM；RNDIS 配置不自动链接网络收发实现。RNDIS 候选固件改用 TinyUSB 原生 ECM/RNDIS 类、独立 RNDIS 描述符及有界发送队列；NCM 保留原网络封装。两种配置均须通过 CI，Windows 10 USB 枚举、DHCP、网页和实际资源下载仍需实机验证。不要将 CI 成功视为硬件验收。
