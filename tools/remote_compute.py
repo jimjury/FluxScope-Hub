@@ -8,7 +8,7 @@ class JobError(Exception):
 class RemoteCompute:
     def __init__(self,runtime,catalog,token_path):
         self.runtime=runtime.resolve();self.catalog=catalog;self.token_path=token_path
-        self.jobs={};self.lock=threading.Lock();self.last_start=0
+        self.jobs={};self.lock=threading.Lock();self.last_start=0;self.results={}
         self.opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
     def enabled(self):
         try:return bool(re.fullmatch(r'[A-Za-z0-9_-]{32,128}',self.token_path.read_text(encoding='ascii').strip()))
@@ -54,10 +54,13 @@ class RemoteCompute:
             with p.open('rb') as stream:
                 for block in iter(lambda:stream.read(1024*1024),b''):h.update(block)
             if h.hexdigest()!=remote['files']['path']['sha256']:raise JobError(409,'JOB_CATALOG_CHANGED')
+        from catalog_store import signature
+        if signature(lm)!=signature(m):raise JobError(409,'JOB_CATALOG_CHANGED')
         features=lm.get('features',[])
         if not features or not set(features).issubset(ld.get('columns',[])):raise JobError(400,'JOB_FEATURES')
         rows=ld.get('rows')
-        if not isinstance(rows,int) or not 0<rows<=250000:raise JobError(400,'JOB_ROW_LIMIT')
+        max_rows=250000 if lm.get('architecture','GRU') in ('GRU','LSTM','BiLSTM') else 20000
+        if type(rows) is not int or not 0<rows<=max_rows:raise JobError(400,'JOB_ROW_LIMIT: model-specific maximum '+str(max_rows))
         specs=lm.get('outputs') or [{'id':'prediction'}]
         if len(specs)>8 or len(features)>16:raise JobError(400,'JOB_DIMENSION_LIMIT')
         targets={}
@@ -89,10 +92,25 @@ class RemoteCompute:
             info=self.local('/api/run?id='+rid)
             state=info.get('status','unknown');rt=info.get('runtime') or {};summary=info.get('summary') or {}
             out={'job':jid,'status':state,'total':rt.get('total'),'processed':summary.get('processed'),'metrics':{k:summary.get(k) for k in ('RMSE','MAE','scored','total_wall_seconds','target_metrics')}}
+            if out['processed'] is None:
+                out['processed']=self.progress(rid)
             if state=='failed':out['error']='JOB_INFERENCE_FAILED: inspect VM worker.log'
             if action=='result' and state in ('completed','stopped'):
-                out.update(self.result(rid,rt,summary))
+                if rid not in self.results:
+                    if len(self.results)>=8:self.results.pop(next(iter(self.results)))
+                    self.results[rid]=self.result(rid,rt,summary)
+                out.update(self.results[rid])
             return out
+    def progress(self,rid):
+        path=self.runtime/'runs'/rid/'events.jsonl'
+        try:
+            with path.open('rb') as f:
+                f.seek(0,2);n=f.tell();f.seek(max(0,n-65536));b=f.read()
+            lines=b.splitlines()
+            if not b.endswith(b'\n'):lines=lines[:-1]
+            if len(lines)>1 or n<=65536:return json.loads(lines[-1])['row']+1
+        except (OSError,ValueError,IndexError,KeyError):pass
+        return None
     def result(self,rid,rt,summary):
         # Read only this gateway's run. Downsample chart, retain full precision/metrics in VM.
         path=self.runtime/'runs'/rid/'events.jsonl'

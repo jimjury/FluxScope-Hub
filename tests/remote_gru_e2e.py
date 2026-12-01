@@ -1,0 +1,58 @@
+"""Real CPU GRU worker on synthetic data, through authenticated HTTP gateway."""
+import json,sys,tempfile,shutil,subprocess,time,threading,urllib.request,urllib.error,hashlib,math
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT/'tools'),str(ROOT/'runtime')]
+from share_vm import ReadServer,index
+from remote_compute import RemoteCompute
+from models.network import Network
+import torch,pandas as pd
+
+def test():
+ with tempfile.TemporaryDirectory() as d:
+  temp=Path(d);rt=temp/'runtime';shutil.copytree(ROOT/'runtime',rt,ignore=shutil.ignore_patterns('library','runs','Archive','reports','__pycache__'))
+  lib=rt/'library';lib.mkdir(exist_ok=True);w=lib/'sample.pt';data=lib/'sample.csv'
+  torch.manual_seed(42);torch.save({'model':Network(input_dim=3,hidden=8,bottleneck=4,projection=6,head_dim=5).state_dict()},w)
+  pd.DataFrame({'V':[.2+i/200 for i in range(64)],'I':[.4]*64,'T':[.5]*64,'SOC':[1-i/100 for i in range(64)]}).to_csv(data,index=False)
+  wh=hashlib.sha256(w.read_bytes()).hexdigest()
+  raw={'models':[{'id':'m','name':'GRU','architecture':'GRU','adapter':'builtin','features':['V','I','T'],'output_factor':100}], 'weights':[{'id':'w','name':'test','model_id':'m','path':'library/sample.pt','sha256':wh,'warmup':31}], 'datasets':[{'id':'d','name':'test','kind':'normalized','path':'library/sample.csv','columns':['V','I','T','SOC'],'rows':64,'target':'SOC','target_factor':100}]}
+  (rt/'config'/'catalog.json').write_text(json.dumps(raw))
+  cat,blobs=index(rt);assert 'parquet' in cat['datasets'][0]['files']
+  assert pd.read_csv(data).shape==pd.read_parquet(blobs[cat['datasets'][0]['files']['parquet']['sha256']][0]).shape
+  token='a'*40;ct='b'*40;tp=temp/'compute-token.txt';tp.write_text(ct)
+  server=ReadServer(('127.0.0.1',0),token,(cat,blobs))
+  server.compute=RemoteCompute(rt,cat,tp)
+  th=threading.Thread(target=server.serve_forever,daemon=True);th.start()
+  local=subprocess.Popen([sys.executable,str(rt/'main.py'),'serve','--no-browser'],cwd=rt,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+  opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+  def post(body,auth=token):
+   request=urllib.request.Request('http://127.0.0.1:'+str(server.server_port)+'/api/jobs',data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+auth,'Content-Type':'application/json'})
+   with opener.open(request,timeout=25) as f:return json.load(f)
+  try:
+   for _ in range(80):
+    if local.poll() is not None:raise RuntimeError('Local service stopped')
+    try:
+     with opener.open('http://127.0.0.1:8879/api/bootstrap',timeout=1):break
+    except OSError:time.sleep(.1)
+   else:raise RuntimeError('Local server not ready')
+   body={'action':'start','job':'1'*32,'compute_token':ct,'model':cat['models'][0]['id'],'weight':cat['weights'][0]['id'],'data':cat['datasets'][0]['id']}
+   for auth,compute,status in [('wrong',ct,401),(token,'wrong',403)]:
+    try:post(dict(body,compute_token=compute),auth);raise AssertionError('unauthorized job')
+    except urllib.error.HTTPError as e:assert e.code==status,e.code
+   assert post(body)['status']=='accepted'
+   assert post(body)['status']=='accepted'
+   query={'action':'status','job':body['job'],'compute_token':ct}
+   for _ in range(100):
+    result=post(query)
+    if result['status'] in ('completed','failed','interrupted'):break
+    time.sleep(.3)
+   assert result['status']=='completed',result
+   r=post(dict(query,action='result'));assert r['full_rows']==64 and len(r['points'])==64
+   assert r['metrics']['scored']==33 and math.isfinite(r['metrics']['RMSE'])
+   full=next((rt/'runs').glob('RUN_*/predictions.csv'));df=pd.read_csv(full);assert len(df)==64
+   assert max(abs(row[2]-df.iloc[i]['prediction']) for i,row in enumerate(r['points']))<1e-10
+   print('PASS: real GRU remote CPU worker, independent authorization, duplicate submission, complete sequence, full-score metrics, Parquet and trajectory equality',flush=True)
+  finally:
+   server.shutdown();server.server_close();local.terminate()
+   try:local.wait(timeout=10)
+   except subprocess.TimeoutExpired:local.kill();local.wait()
+if __name__=='__main__':test()

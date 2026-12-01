@@ -152,8 +152,11 @@ class Manager:
             def fn(r,p):self.offline();self.run(r,p,['tools/import_local_archive.py',path],1800)
             self.action('导入资源',fn)
     def prepare(self):
+        if not messagebox.askyesno('准备压缩缓存','批量校验并转换数据；如果缺少 pandas / pyarrow，是否允许在所选环境安装缺失依赖？'):return
         def fn(r,p):
-            self.offline();self.run(r,p,['-c','import pandas,pyarrow'],30);self.run(r,p,['tools/share_vm.py','--prepare-only'],1800)
+            self.offline();code,_=C.command(p,['-c','import pandas,pyarrow'],r,30)
+            if code:self.run(r,p,['-m','pip','install','pandas','pyarrow'],900)
+            self.run(r,p,['tools/share_vm.py','--prepare-only'],1800)
         self.action('准备 Parquet 缓存',fn)
     def deps(self):
         if messagebox.askyesno('安装依赖','仅向选定 Python 环境安装缺失的 pyarrow 和 pandas，不升级已有包。'):

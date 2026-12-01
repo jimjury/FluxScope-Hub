@@ -302,7 +302,7 @@ static esp_err_t proxy_transfer(httpd_req_t *r){
             snprintf(url,sizeof(url),"%s/api/resources?%s",cloud_url,query);
         }else snprintf(url,sizeof(url),"%s/api/resources",cloud_url);
     }
-    bool response_gzip=false;esp_http_client_config_t cfg={.event_handler=upstream_header,.user_data=&response_gzip,.url=url,.crt_bundle_attach=esp_crt_bundle_attach,.timeout_ms=blob?30000:10000,.disable_auto_redirect=true,.buffer_size=4096};esp_http_client_handle_t client=esp_http_client_init(&cfg);if(!client)return error(r,"500 Internal Server Error","HTTP init failed");
+    bool response_gzip=false;esp_http_client_config_t cfg={.event_handler=upstream_header,.user_data=&response_gzip,.url=url,.crt_bundle_attach=esp_crt_bundle_attach,.timeout_ms=(blob||job)?30000:10000,.disable_auto_redirect=true,.buffer_size=8192};esp_http_client_handle_t client=esp_http_client_init(&cfg);if(!client)return error(r,"500 Internal Server Error","HTTP init failed");
     char auth[205];snprintf(auth,sizeof(auth),"Bearer %s",cloud_token);esp_http_client_set_header(client,"Authorization",auth);char accept[160]={0};bool gzip_ok=!blob&&httpd_req_get_hdr_value_str(r,"Accept-Encoding",accept,sizeof(accept))==ESP_OK&&strstr(accept,"gzip")&&!strstr(accept,"gzip;q=0");esp_http_client_set_header(client,"Accept-Encoding",gzip_ok?"gzip":"identity");
     char *job_body=NULL;int job_len=0;
     if(job){
@@ -328,8 +328,8 @@ static esp_err_t proxy_transfer(httpd_req_t *r){
     if(job&&status!=200){const char *st=status==400?"400 Bad Request":status==401?"401 Unauthorized":status==403?"403 Forbidden":status==404?"404 Not Found":status==409?"409 Conflict":status==429?"429 Too Many Requests":status==503?"503 Service Unavailable":"502 Bad Gateway";httpd_resp_set_status(r,st);}
     httpd_resp_set_type(r,blob?"application/octet-stream":"application/json");
     if(response_gzip){httpd_resp_set_hdr(r,"Content-Encoding","gzip");}
-    httpd_resp_set_hdr(r,"Cache-Control","no-store");char *buf=malloc(4096);if(!buf){esp_http_client_close(client);esp_http_client_cleanup(client);return error(r,"500 Internal Server Error","No memory");}
-    size_t total=0;int n;ret=ESP_OK;while((n=esp_http_client_read(client,buf,4096))>0){total+=n;if(total>(blob?536870912u:8388608u)||httpd_resp_send_chunk(r,buf,n)!=ESP_OK){ret=ESP_FAIL;break;}}
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");char *buf=malloc(8192);if(!buf){esp_http_client_close(client);esp_http_client_cleanup(client);return error(r,"500 Internal Server Error","No memory");}
+    size_t total=0;int n;ret=ESP_OK;while((n=esp_http_client_read(client,buf,8192))>0){total+=n;if(total>(blob?536870912u:8388608u)||httpd_resp_send_chunk(r,buf,n)!=ESP_OK){ret=ESP_FAIL;break;}}
     bool chunked=esp_http_client_is_chunked_response(client);
     bool complete=esp_http_client_is_complete_data_received(client);
     /* For a response with an explicit positive Content-Length, exact bytes are

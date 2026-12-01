@@ -1,4 +1,5 @@
 const $=id=>document.getElementById(id);let models=[],weights=[],data=[],busy=false,job=null,result=null,polling=false,ready=false;
+try{const saved=sessionStorage.getItem('fluxscope-remote-job');if(/^[a-f0-9]{32}$/.test(saved||'')){job=saved;$('job-id').value=job}}catch(e){}
 const terminal=['completed','stopped','failed','interrupted'];
 function optionList(id,list){const node=$(id),old=node.value;node.replaceChildren();for(const x of list){const o=document.createElement('option');o.value=x.id;o.textContent=[x.name||x.original_id,x.collection,x.temperature,x.condition].filter(v=>v!==undefined&&v!==null&&v!=='').join(' · ');node.append(o)}if(list.some(x=>x.id===old))node.value=old}
 function selection(){
@@ -10,7 +11,7 @@ function selection(){
 }
 function describe(){const m=models.find(x=>x.id===$('model').value),w=weights.find(x=>x.id===$('weight').value),d=data.find(x=>x.id===$('data').value);$('selection').textContent=m&&w&&d?'输入：'+m.features.join(' / ')+' · '+d.rows+' 点 · 真值：'+(d.target||'未绑定')+' · 暖启动 '+(w.warmup??d.warmup??0)+' 点 · CPU 全速 · 完整序列':'请选择匹配的资源';lock(busy)}
 function modelChange(){const m=models.find(x=>x.id===$('model').value);optionList('weight',weights.filter(w=>m&&w.model_id===m.original_id&&w.model_signature===m.signature));selection()}
-function lock(v){busy=v;for(const id of ['model','weight','data','compute-token','reload','auth-load'])$(id).disabled=v||polling;$('start').disabled=v||polling||!ready||!$('weight').value||!$('data').value;$('resume').disabled=v||polling||!job;$('cancel').disabled=v||!job;$('save').disabled=!result}
+function lock(v){busy=v;for(const id of ['model','weight','data','compute-token','reload','auth-load'])$(id).disabled=v||polling;$('start').disabled=v||polling||!ready||!$('weight').value||!$('data').value;$('job-id').disabled=v||polling;$('resume').disabled=v||polling||!(/^[a-f0-9]{32}$/.test($('job-id').value.trim()));$('cancel').disabled=v||!job;$('save').disabled=!result}
 async function load(force=false){if(busy||polling)return;lock(true);ready=false;$('message').textContent='加载模型、权重和处理数据目录…';
  try{const m=await Cloud.group('models',force),w=await Cloud.group('weights',force),d=await Cloud.group('datasets',force);
  models=m.items.filter(x=>(x.adapter||'builtin')==='builtin'&&!x.files?.plugin_path);weights=w.items;data=d.items.filter(x=>x.kind==='normalized');optionList('model',models);ready=true;modelChange();$('message').textContent='资源就绪。请输入独立推理令牌。'}
@@ -19,16 +20,16 @@ async function load(force=false){if(busy||polling)return;lock(true);ready=false;
 async function call(action,extra={}){const token=$('compute-token').value.trim();if(!token)throw Error('请输入独立推理令牌');return Cloud.call('jobs',{body:{action,job,compute_token:token,...extra},timeout:45000})}
 function newId(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('')}
 async function poll(){if(polling)return;polling=true;lock(false);
- try{while(polling){await new Promise(r=>setTimeout(r,2500));if(!polling)break;lock(true);let info;try{info=await call('status');$('message').textContent='任务 '+job.slice(0,8)+' · '+info.status+(info.total?' · '+(info.processed??'计算中')+' / '+info.total:'');
+ try{while(polling){await new Promise(r=>setTimeout(r,Cloud.direct?2500:5000));if(!polling)break;lock(true);let info;try{info=await call('status');$('message').textContent='任务 '+job.slice(0,8)+' · '+info.status+(info.total?' · '+(info.processed??'计算中')+' / '+info.total:'');
  if(terminal.includes(info.status)){if(['completed','stopped'].includes(info.status)){result=await call('result');show(result)}else $('message').textContent=info.error||info.status;break}
  }finally{lock(false)}}}catch(e){$('message').textContent=String(e)+' · 可点击查询 / 恢复结果（不会重启任务）'}finally{polling=false;lock(false)}
 }
 $('model').onchange=modelChange;$('weight').onchange=selection;$('data').onchange=describe;$('reload').onclick=()=>load(true);
-$('start').onclick=async()=>{if(busy||polling||!ready)return;if(!confirm('使用所选模型和权重在虚拟机执行完整推理？'))return;job=newId();result=null;$('charts').replaceChildren();lock(true);let accepted=false;
+$('start').onclick=async()=>{if(busy||polling||!ready)return;if(!confirm('使用所选模型和权重在虚拟机执行完整推理？'))return;job=newId();$('job-id').value=job;try{sessionStorage.setItem('fluxscope-remote-job',job)}catch(e){}result=null;$('charts').replaceChildren();lock(true);let accepted=false;
  try{await call('start',{model:$('model').value,weight:$('weight').value,data:$('data').value});accepted=true;$('message').textContent='任务已提交'}
  catch(e){$('message').textContent=String(e)+' · 若请求中断，请先查询 / 恢复结果，避免重复任务'}finally{lock(false)}if(accepted)poll()};
-$('resume').onclick=()=>{if(!busy)poll()};
-$('cancel').onclick=async()=>{if(busy||!job)return;if(!confirm('停止该远端任务？'))return;polling=false;lock(true);try{await call('cancel');$('message').textContent='已请求停止'}catch(e){$('message').textContent=String(e)}finally{lock(false)}};
+$('job-id').oninput=()=>lock(busy);$('resume').onclick=()=>{if(!busy&&!polling){const value=$('job-id').value.trim();if(/^[a-f0-9]{32}$/.test(value)){job=value;poll()}}};
+$('cancel').onclick=async()=>{if(busy||!job)return;if(!confirm('停止该远端任务？'))return;polling=false;lock(true);try{await call('cancel');$('message').textContent='已请求停止；点击查询 / 恢复结果查看停止后的轨迹'}catch(e){$('message').textContent=String(e)}finally{lock(false)}};
 $('save').onclick=()=>{if(!result)return;const url=URL.createObjectURL(new Blob([JSON.stringify(result)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='FluxScope-remote-preview-'+job.slice(0,8)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)};
 function show(r){const metrics=$('metrics');metrics.replaceChildren();for(const [label,value] of Object.entries({RMSE:r.metrics?.RMSE,MAE:r.metrics?.MAE,全量样本:r.full_rows,耗时秒:r.metrics?.total_wall_seconds})){const div=document.createElement('div');div.textContent=label+'：'+(Number.isFinite(value)?Number(value.toFixed(5)):'—');metrics.append(div)}$('chart-note').textContent='全量 '+r.full_rows+' 点；预览 '+r.points.length+' 点，抽样间隔 '+r.chart_stride+'。指标由全量序列计算，完整结果保存在虚拟机运行档案。';
  const charts=$('charts');charts.replaceChildren();r.outputs.forEach((o,i)=>chart(charts,o.label+' '+(o.unit||''),r.points,[2+i*2,3+i*2],['预测','真值']));r.features.forEach((name,i)=>chart(charts,name+'（模型输入）',r.points,[2+2*r.outputs.length+i],['输入']));lock(false)}

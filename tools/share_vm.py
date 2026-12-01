@@ -122,7 +122,7 @@ class ReadServer(ThreadingHTTPServer):
     def __init__(self,addr,token,resource_index,metrics_path=None,runtime=None):
         self.token=token;self.catalog,self.blobs=resource_index
         self.compute=RemoteCompute(Path(runtime),self.catalog,ROOT/'private'/'compute-token.txt') if runtime is not None else None
-        self.compact={}
+        self.compact={};self.bulk_payload={}
         self.payload=canonical(self.catalog);self.payload_gzip=gzip.compress(self.payload,compresslevel=5,mtime=0)
         self.metrics_path=Path(metrics_path) if metrics_path else None;self.metrics_lock=threading.Lock();self.metrics={'pid':os.getpid(),'started':time.time(),'requests':0,'active':0,'bytes_sent':0,'errors':0,'last_status':0,'last_ms':0,'last_route':'','recent':[],'counts':{k:len(v) for k,v in self.catalog.items()}}
         super().__init__(addr,ReadHandler)
@@ -187,7 +187,12 @@ class ReadHandler(BaseHTTPRequestHandler):
             if group=='summary':return self.reply(200,canonical({'counts':counts,'paged':True,'bulk_catalog':True,'compute_enabled':bool(self.server.compute and self.server.compute.enabled())}))
             if group not in self.server.catalog:return self.reply(400,b'{"error":"Invalid group"}')
             if q.get('all',['0'])[0]=='1' and q.get('view',[''])[0]=='compact':
-                return self.reply(200,canonical({'group':group,'items':self.server.compact_group(group),'counts':counts,'bulk':True,'paged':True}))
+                if group not in self.server.bulk_payload:
+                    data=canonical({'group':group,'items':self.server.compact_group(group),'counts':counts,'bulk':True,'paged':True})
+                    self.server.bulk_payload[group]=(data,gzip.compress(data,compresslevel=5,mtime=0))
+                raw,zipped=self.server.bulk_payload[group]
+                if 'gzip' in self.headers.get('Accept-Encoding',''):return self.reply(200,zipped,encoded=True)
+                return self.reply(200,raw)
             try:page=max(1,int(q.get('page',['1'])[0]));limit=max(1,min(30,int(q.get('limit',['15'])[0])))
             except (ValueError,OverflowError):return self.reply(400,b'{"error":"Invalid page"}')
             term=q.get('q',[''])[0].casefold()[:100]
