@@ -16,3 +16,6 @@ jobs:
       - run: python tests/hub3_share_smoke.py
       - run: node --check web/portal/resources.js
       - run: node --check web/portal/portal.js
+      - run: node --check web/portal/cloud-client.js
+      - run: node --check web/portal/compute.js
+      - run: python -m unittest discover -s tests -p test_remote_compute.py -v

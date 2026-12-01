@@ -17,8 +17,9 @@ with tempfile.TemporaryDirectory() as d:
     try:
         def get(path,auth=True):
             with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:'+str(srv.server_port)+path,headers={'Authorization':'Bearer test-token'} if auth else {}),timeout=5) as r:return json.load(r)
-        assert get('/health',False)['protocol']=='hub-3'
+        assert get('/health',False)['protocol']=='hub-5'
         assert len(get('/api/resources')['datasets'])==19
+        bulk=get('/api/resources?group=datasets&view=compact&all=1');assert bulk['bulk'] and len(bulk['items'])==19
         req=urllib.request.Request('http://127.0.0.1:'+str(srv.server_port)+'/api/resources',headers={'Authorization':'Bearer test-token','Accept-Encoding':'gzip'})
         with urllib.request.urlopen(req,timeout=5) as response:
             assert response.headers['Content-Encoding']=='gzip'

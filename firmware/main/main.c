@@ -349,6 +349,7 @@ static void proxy_worker(void *arg){
 }
 static esp_err_t proxy_handler(httpd_req_t *r){
     REQUIRE_USB(r);
+    if(r->method==HTTP_POST){char type[64]={0};if(httpd_req_get_hdr_value_str(r,"Content-Type",type,sizeof(type))!=ESP_OK||strncmp(type,"application/json",16))return error(r,"400 Bad Request","JOB_JSON_REQUIRED");if(r->content_len<1||r->content_len>2048)return error(r,"400 Bad Request","JOB_BODY");}
     if(!wifi_online)return error(r,"503 Service Unavailable","ESP32 Wi-Fi is disconnected");
     if(!cloud_url[0]||!cloud_token[0])return error(r,"503 Service Unavailable","Save cloud HTTPS URL and read token first");
     if(transferring||restarting)return error(r,"429 Too Many Requests","One cloud transfer at a time; retry after completion");

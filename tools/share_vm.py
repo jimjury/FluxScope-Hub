@@ -150,7 +150,7 @@ class ReadHandler(BaseHTTPRequestHandler):
     def reply(self,status,data,kind='application/json',encoded=False):
         if not encoded and len(data)>1024 and 'gzip' in self.headers.get('Accept-Encoding','') and kind=='application/json':
             data=gzip.compress(data,compresslevel=5,mtime=0);encoded=True
-        self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff')
+        self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
         if encoded:self.send_header('Content-Encoding','gzip')
         self.end_headers();self.wfile.write(data);self.metric_bytes=getattr(self,'metric_bytes',0)+len(data)
     def do_GET(self):
@@ -170,7 +170,7 @@ class ReadHandler(BaseHTTPRequestHandler):
                 self.server.publish_metrics()
     def handle_get(self):
         if self.path in ('/','/health'):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True}))
-        public={'/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js'}
+        public={'/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js'}
         if urlsplit(self.path).path in public:
             name=public[urlsplit(self.path).path]
             p=ROOT/'web'/'portal'/name
