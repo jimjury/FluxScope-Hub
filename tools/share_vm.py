@@ -3,6 +3,7 @@ import argparse, hashlib, json, os, re, secrets, shutil, sys, tempfile, threadin
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
+from remote_compute import RemoteCompute, JobError
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'cloud'))
 from catalog_store import ROLES,FIELDS,signature,digest,sanitized,canonical,MAX_FILE
@@ -24,38 +25,50 @@ def atomic_json(path,obj):
     finally:
         if os.path.exists(tmp):os.unlink(tmp)
 
-def parquet_variant(runtime, row, original):
-    """Lossless numeric table variant; never overwrite source or fit a scaler.
-    Optional pyarrow dependency. Cache by source content hash and format revision."""
-    if not original['name'].lower().endswith('.csv'):return None
+def parquet_variant(runtime,row,original,detail=None):
+    """Prefer exact Snappy Parquet, report every fallback; do not alter source."""
+    detail={} if detail is None else detail
+    if not original['name'].lower().endswith('.csv'):
+        detail['reason']='already_'+Path(original['name']).suffix.lstrip('.');return None
     try:
         import pandas as pd
         import pyarrow
-    except ImportError:return None
+    except ImportError:
+        detail['reason']='PARQUET_DEPENDENCY';return None
     root=runtime/'library'/'hub_parquet';root.mkdir(parents=True,exist_ok=True)
-    dest=root/(original['sha256']+'.v2.parquet');meta=dest.with_suffix('.json')
+    options=row.get('format') or {}
+    key=digest({'source':original['sha256'],'format':options,'revision':3})
+    dest=root/(key+'.v3.parquet');meta=dest.with_suffix('.json')
     src=(runtime/row['path']).resolve()
     if dest.is_file() and meta.is_file():
         try:
             m=json.loads(meta.read_text(encoding='utf-8'))
-            if m['sha256']==file_digest(dest):return dest if m['smaller'] else None
+            if m['sha256']==file_digest(dest):
+                detail.update(reason='verified_cache',parquet_bytes=dest.stat().st_size)
+                return dest
         except (OSError,ValueError,KeyError):pass
     tmp=None
     try:
-        # Match the existing local CSV reader, preserving float64, column order and row order.
-        try:frame=pd.read_csv(src,sep=None,engine='python',encoding='utf-8-sig')
-        except UnicodeDecodeError:frame=pd.read_csv(src,sep=None,engine='python',encoding='gb18030')
-        if not isinstance(frame.index,pd.RangeIndex) or len(frame)!=row.get('rows',len(frame)):return None
+        # Same parser options as the professional runtime.
+        encoding=options.get('encoding') or 'utf-8-sig'
+        try:frame=pd.read_csv(src,sep=options.get('delimiter') or None,engine='python',encoding=encoding)
+        except UnicodeDecodeError:
+            if options.get('encoding'):raise
+            frame=pd.read_csv(src,sep=options.get('delimiter') or None,engine='python',encoding='gb18030')
+        frame.columns=[str(x).strip() for x in frame.columns]
+        if not isinstance(frame.index,pd.RangeIndex) or (row.get('rows') is not None and len(frame)!=int(row['rows'])):raise ValueError('ROW_COUNT')
+        if len(set(frame.columns))!=len(frame.columns):raise ValueError('DUPLICATE_COLUMNS')
         fd,tmp=tempfile.mkstemp(dir=root,suffix='.parquet');os.close(fd)
         frame.to_parquet(tmp,engine='pyarrow',compression='snappy',index=False)
         restored=pd.read_parquet(tmp,engine='pyarrow')
         pd.testing.assert_frame_equal(frame,restored,check_exact=True)
-        smaller=Path(tmp).stat().st_size<src.stat().st_size
         os.replace(tmp,dest)
-        atomic_json(meta,{'source':original['sha256'],'sha256':file_digest(dest),'smaller':smaller,'original_bytes':src.stat().st_size,'parquet_bytes':dest.stat().st_size})
-        return dest if smaller else None
+        atomic_json(meta,{'source':original['sha256'],'sha256':file_digest(dest),'original_bytes':src.stat().st_size,'parquet_bytes':dest.stat().st_size})
+        detail.update(reason='converted',parquet_bytes=dest.stat().st_size)
+        return dest
     except Exception as e:
-        print('HUB_PARQUET:',row.get('id','dataset'),type(e).__name__,flush=True);return None
+        detail['reason']='PARQUET_CONVERSION_'+type(e).__name__
+        print('HUB_PARQUET:',row.get('id','dataset'),detail['reason'],flush=True);return None
     finally:
         if tmp and os.path.exists(tmp):os.unlink(tmp)
 
@@ -83,10 +96,10 @@ def index(runtime):
             if role=='weight':row['model_signature']=models[old['model_id']]['signature']
             row['original_id']=old['id'];row['id']=digest(row);row['version']=row['id'][:12]
             if role=='data' and 'path' in row['files']:
-                variant=parquet_variant(runtime,old,row['files']['path'])
+                detail={};variant=parquet_variant(runtime,old,row['files']['path'],detail);row['transport_reason']=detail.get('reason','unknown')
                 if variant:
                     row['files']['parquet']={**asset(str(variant.relative_to(runtime))),'name':Path(row['files']['path']['name']).stem+'.parquet'}
-                report.append({'id':old['id'],'name':row.get('name',''),'original_bytes':row['files']['path']['size'],'preferred_bytes':row['files'].get('parquet',row['files']['path'])['size'],'format':'parquet' if variant else Path(row['files']['path']['name']).suffix.lstrip('.')})
+                report.append({'id':old['id'],'name':row.get('name',''),'original_bytes':row['files']['path']['size'],'preferred_bytes':row['files'].get('parquet',row['files']['path'])['size'],'format':'parquet' if variant else Path(row['files']['path']['name']).suffix.lstrip('.'),'reason':row['transport_reason']})
                 if len(report)%10==0:print('HUB_INDEX: datasets prepared',len(report),flush=True)
             result[group].append(row)
     atomic_json(runtime/'library'/'hub_parquet'/'report.json',{'datasets':report,'total':len(report),'preferred_parquet':sum(r['format']=='parquet' for r in report),'original_bytes':sum(r['original_bytes'] for r in report),'preferred_bytes':sum(r['preferred_bytes'] for r in report)})
@@ -106,12 +119,24 @@ def load_token(path=TOKEN_PATH):
 class ReadServer(ThreadingHTTPServer):
     daemon_threads=True
     allow_reuse_address=False
-    def __init__(self,addr,token,resource_index,metrics_path=None):
+    def __init__(self,addr,token,resource_index,metrics_path=None,runtime=None):
         self.token=token;self.catalog,self.blobs=resource_index
+        self.compute=RemoteCompute(Path(runtime),self.catalog,ROOT/'private'/'compute-token.txt') if runtime is not None else None
+        self.compact={}
         self.payload=canonical(self.catalog);self.payload_gzip=gzip.compress(self.payload,compresslevel=5,mtime=0)
         self.metrics_path=Path(metrics_path) if metrics_path else None;self.metrics_lock=threading.Lock();self.metrics={'pid':os.getpid(),'started':time.time(),'requests':0,'active':0,'bytes_sent':0,'errors':0,'last_status':0,'last_ms':0,'last_route':'','recent':[],'counts':{k:len(v) for k,v in self.catalog.items()}}
         super().__init__(addr,ReadHandler)
         self.publish_metrics()
+    def compact_group(self,group):
+        if group not in self.compact:
+            keys=('id','original_id','name','collection','dataset_name','temperature','condition','kind','mode','data_kind','files','version','transport_reason','model_id','model_signature','signature','features','columns','target','target_factor','time','warmup','adapter','architecture','outputs','output_name','output_unit','output_factor','dataset','rows')
+            rows=[]
+            for row in self.catalog[group]:
+                item={k:row[k] for k in keys if k in row}
+                if group=='datasets' and 'parquet' in item.get('files',{}):item['files']={k:v for k,v in item['files'].items() if k!='path'}
+                rows.append(item)
+            self.compact[group]=rows
+        return self.compact[group]
     def publish_metrics(self):
         if self.metrics_path:
             try:atomic_json(self.metrics_path,self.metrics)
@@ -144,7 +169,13 @@ class ReadHandler(BaseHTTPRequestHandler):
                 m['recent']=(m['recent']+[{'time':time.time(),'route':route,'status':self.metric_status,'ms':m['last_ms'],'bytes':self.metric_bytes}])[-30:]
                 self.server.publish_metrics()
     def handle_get(self):
-        if self.path in ('/','/health'):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-3','paged':True}))
+        if self.path in ('/','/health'):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True}))
+        public={'/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js'}
+        if urlsplit(self.path).path in public:
+            name=public[urlsplit(self.path).path]
+            p=ROOT/'web'/'portal'/name
+            kind='text/html; charset=utf-8' if name.endswith('.html') else 'text/css; charset=utf-8' if name.endswith('.css') else 'application/javascript; charset=utf-8'
+            return self.reply(200,p.read_bytes(),kind)
         if not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):return self.reply(401,b'{"error":"Unauthorized"}')
         u=urlsplit(self.path)
         if u.path=='/api/resources':
@@ -153,8 +184,10 @@ class ReadHandler(BaseHTTPRequestHandler):
                 return self.reply(200,self.server.payload) # legacy clients
             q=parse_qs(u.query);group=q.get('group',['summary'])[0]
             counts={k:len(v) for k,v in self.server.catalog.items()}
-            if group=='summary':return self.reply(200,canonical({'counts':counts,'paged':True}))
+            if group=='summary':return self.reply(200,canonical({'counts':counts,'paged':True,'bulk_catalog':True,'compute_enabled':bool(self.server.compute and self.server.compute.enabled())}))
             if group not in self.server.catalog:return self.reply(400,b'{"error":"Invalid group"}')
+            if q.get('all',['0'])[0]=='1' and q.get('view',[''])[0]=='compact':
+                return self.reply(200,canonical({'group':group,'items':self.server.compact_group(group),'counts':counts,'bulk':True,'paged':True}))
             try:page=max(1,int(q.get('page',['1'])[0]));limit=max(1,min(30,int(q.get('limit',['15'])[0])))
             except (ValueError,OverflowError):return self.reply(400,b'{"error":"Invalid page"}')
             term=q.get('q',[''])[0].casefold()[:100]
@@ -162,11 +195,8 @@ class ReadHandler(BaseHTTPRequestHandler):
             pages=max(1,(len(rows)+limit-1)//limit);page=min(page,pages)
             items=rows[(page-1)*limit:page*limit]
             if q.get('view',[''])[0]=='compact':
-                keys=('id','original_id','name','collection','dataset_name','temperature','condition','kind','mode','data_kind','files','version')
-                items=[{k:r[k] for k in keys if k in r} for r in items]
-                if group=='datasets':
-                    for item in items:
-                        if 'parquet' in item.get('files',{}):item['files']={k:v for k,v in item['files'].items() if k!='path'}
+                lookup={r['id']:r for r in self.server.compact_group(group)}
+                items=[lookup[r['id']] for r in items]
             return self.reply(200,canonical({'group':group,'items':items,'total':len(rows),'page':page,'pages':pages,'counts':counts,'paged':True,'protocol':'hub-3'}))
         m=re.fullmatch(r'/api/blobs/([a-f0-9]{64})',self.path)
         if not m or m[1] not in self.server.blobs:return self.reply(404,b'{"error":"Not found"}')
@@ -179,13 +209,29 @@ class ReadHandler(BaseHTTPRequestHandler):
             self.send_response(200);self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Length',str(size));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers()
             for block in iter(lambda:f.read(65536),b''):
                 self.wfile.write(block);self.metric_bytes+=len(block)
-    def do_POST(self):return self.reply(405,b'{"error":"Read only"}')
+    def do_POST(self):
+        self.metric_bytes=0
+        if self.path!='/api/jobs':return self.reply(405,b'{"error":"Read only"}')
+        if not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):return self.reply(401,b'{"error":"Unauthorized"}')
+        # Browser requests are same-origin; reject cross-origin form submissions.
+        if self.headers.get('Content-Type','').split(';')[0]!='application/json':return self.reply(415,b'{"error":"JSON required"}')
+        try:
+            n=int(self.headers.get('Content-Length','0'))
+            if not 0<n<=2048:raise JobError(400,'JOB_BODY')
+            self.connection.settimeout(15)
+            body=json.loads(self.rfile.read(n))
+            if not self.server.compute:raise JobError(403,'COMPUTE_DISABLED')
+            result=self.server.compute.handle(body)
+            return self.reply(200,canonical(result))
+        except JobError as e:return self.reply(e.status,canonical({'error':str(e)}))
+        except (ValueError,TypeError,TimeoutError):return self.reply(400,b'{"error":"JOB_INVALID"}')
+        except Exception:return self.reply(502,b'{"error":"JOB_LOCAL_SERVICE"}')
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--port',type=int,default=8766);ap.add_argument('--runtime',type=Path,default=RUNTIME);ap.add_argument('--prepare-only',action='store_true');a=ap.parse_args()
     if a.prepare_only:
         index(a.runtime);return
-    srv=ReadServer(('127.0.0.1',a.port),load_token(),index(a.runtime),ROOT/'private'/'service-metrics.json')
+    srv=ReadServer(('127.0.0.1',a.port),load_token(),index(a.runtime),ROOT/'private'/'service-metrics.json',a.runtime)
     print('Resource service:',{k:len(v) for k,v in srv.catalog.items()},flush=True)
     print('http://127.0.0.1:'+str(a.port),flush=True)
     print('Read token saved in private/read-token.txt. Do not publish.',flush=True)

@@ -29,6 +29,8 @@ class Manager:
         self.btn(row,'导入原始 ZIP',self.import_zip);self.btn(row,'准备全部数据缓存',self.prepare,True);self.btn(row,'安装 Parquet 依赖',self.deps);self.btn(row,'清理旧版缓存',self.clean)
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
         self.btn(row,'更新访问令牌',self.rotate);self.check_button=self.btn(row,'检查 GitHub 更新',self.check_update);self.btn(row,'应用源码更新',self.apply_update);self.btn(row,'更新管理器',self.update_self)
+        row=ttk.Frame(b);row.pack(fill='x',pady=6)
+        self.btn(row,'启用 / 更新远程推理令牌',self.enable_compute);self.btn(row,'复制推理令牌',self.copy_compute);self.btn(row,'禁用远程推理',self.disable_compute)
         ttk.Label(b,text='更新仅替换程序文件；数据、配置、令牌和实验记录保留。更新前停止服务并备份旧源码。EXE 与项目均使用同一通过测试的 GitHub 发布版本。',wraplength=850).pack(anchor='w',pady=12)
         self.log=tk.Text(d,bg='#172820',fg='#d9eadf',insertbackground='white',font=('Consolas',10),wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
         row=ttk.Frame(d);row.pack(fill='x');self.btn(row,'导出诊断日志',self.export_log);self.btn(row,'最近 HTTP 请求',self.recent);self.btn(row,'清空显示',self.clear_log)
@@ -78,7 +80,7 @@ class Manager:
             if not archive.is_file():raise RuntimeError('未登记数据；请先导入 SOC_View.zip')
             self.run(root,py,['tools/import_local_archive.py',str(archive)],1800)
         self.spawn('资源',root,py,['tools/share_vm.py'],8766);self.spawn('推理',root,py,['runtime/main.py','serve','--no-browser'],8879)
-        self.note('服务进程已启动；资源索引 / Parquet 准备期间可能暂未监听。')
+        self.note('服务进程已启动；资源索引 / Parquet 准备期间可能暂未监听。缺少 pyarrow 时查看缓存统计并安装依赖。')
     def start_all(self):self.action('启动服务',self.start_impl)
     def stop_impl(self,root,py):
         # Only our child processes. A separately launched server remains untouched.
@@ -163,6 +165,20 @@ class Manager:
         if messagebox.askyesno('更新令牌','停止资源服务后生成新令牌；所有旧 ESP32 令牌失效，需要重新保存配置。确认？'):
             def fn(r,p):self.offline();C.rotate(r);self.note('令牌已更新；请复制并重新配置 ESP32。')
             self.action('更新令牌',fn,False)
+    def enable_compute(self):
+        if messagebox.askyesno('远程推理','只允许远程选择本机已登记的可信模型和权重并运行；Funnel 为公网入口，启用独立推理令牌？请先确认所有登记权重可信。'):
+            def fn(r,p):
+                C.atom(r/'private/compute-token.txt',C.secrets.token_urlsafe(32).encode('ascii'));self.note('远程推理已启用；复制独立令牌到云端推理页。')
+            self.action('启用远程推理',fn,False)
+    def copy_compute(self):
+        try:
+            self.validate(False);v=(self.root/'private/compute-token.txt').read_text(encoding='ascii').strip();self.w.clipboard_clear();self.w.clipboard_append(v);self.status.set('推理令牌已复制，请勿公开')
+        except Exception as e:messagebox.showerror('推理令牌',str(e))
+    def disable_compute(self):
+        if messagebox.askyesno('禁用远程推理','关闭后不接受远程任务或查询；已开始的任务需在本地观测台停止。确认？'):
+            def fn(r,p):
+                (r/'private/compute-token.txt').unlink(missing_ok=True);self.note('远程推理已禁用')
+            self.action('禁用远程推理',fn,False)
     def check_update(self):
         def fn(r,p):
             self.release=None;self.latest_sha='';self.release=R.latest_release();self.latest_sha=self.release['commit'];self.note('稳定发布 '+self.latest_sha+' / 本机管理器 '+R.COMMIT+' / 本地源码 '+((r/'private/installed-commit.txt').read_text().strip() if (r/'private/installed-commit.txt').is_file() else '未知'))
@@ -203,7 +219,7 @@ class Manager:
         resource=C.port_open(8766);local=C.port_open(8879);m=C.read_json(self.root/'private/service-metrics.json',{}) if resource else {}
         self.metrics.set(f"资源服务 8766：{'在线' if resource else '未监听'}     本地推理 8879：{'在线' if local else '未监听'}\n目录：{m.get('counts',{})}     当前请求：{m.get('active','—')}     累计请求：{m.get('requests','—')}     错误：{m.get('errors','—')}\n发送：{m.get('bytes_sent',0)/1024**2:.2f} MiB     最后响应：{m.get('last_status','—')} / {m.get('last_ms','—')} ms\n公网地址：{self.public or '点击连接诊断'}")
         r=C.read_json(self.root/'runtime/library/hub_parquet/report.json',{})
-        self.cache.set(f"已检查数据 {r.get('total','—')} 项；优先 Parquet {r.get('preferred_parquet','—')} 项\n原始大小 {r.get('original_bytes',0)/1024**2:.2f} MiB；优先格式 {r.get('preferred_bytes',0)/1024**2:.2f} MiB\n磁盘剩余：{C.shutil.disk_usage(self.root if self.root.exists() else Path.home()).free/1024**3:.1f} GiB")
+        self.cache.set(f"已检查数据 {r.get('total','—')} 项；优先 Parquet {r.get('preferred_parquet','—')} 项\n原始大小 {r.get('original_bytes',0)/1024**2:.2f} MiB；优先格式 {r.get('preferred_bytes',0)/1024**2:.2f} MiB\n转换状态：{dict(__import__('collections').Counter(x.get('reason','unknown') for x in r.get('datasets',[])))}\n磁盘剩余：{C.shutil.disk_usage(self.root if self.root.exists() else Path.home()).free/1024**3:.1f} GiB")
         self.w.after(1500,self.tick)
     def close(self):
         if self.busy:messagebox.showinfo('处理中','请先等待当前操作结束。');return
