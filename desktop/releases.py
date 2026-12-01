@@ -11,7 +11,7 @@ def request(url,timeout=40):
         return urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'FluxScope-Updater','Accept':'application/vnd.github+json' if url.startswith('https://api.github.com/') else '*/*'}),timeout=timeout)
     except urllib.error.HTTPError as e:
         if e.code==404:raise RuntimeError('UPDATE_HTTP_404: '+('GitHub 尚无可用正式发布版本，或仓库不可访问' if '/releases/latest' in url else '发布文件不存在或尚未同步')+'；'+url) from e
-        if e.code in (403,429):raise RuntimeError('UPDATE_HTTP_'+str(e.code)+': GitHub 访问限制，请稍后重试；'+url) from e
+        if e.code in (403,429):raise RuntimeError('UPDATE_HTTP_'+str(e.code)+': GitHub 下载入口或网络代理限制访问；本版本不需要 REST API 额度。请检查网络，或从正式发布页手动下载；'+url) from e
         raise RuntimeError('UPDATE_HTTP_'+str(e.code)+': '+url) from e
     except (urllib.error.URLError,TimeoutError) as e:
         raise RuntimeError('UPDATE_NETWORK: '+str(e)+'；'+url) from e
@@ -20,25 +20,19 @@ def get_json(url,limit=1024**2):
     if len(data)>limit:raise ValueError('UPDATE_SIZE: metadata too large')
     return json.loads(data)
 def validate_manifest(m,tag):
-    if m.get('schema')!=1 or m.get('tag')!=tag or not re.fullmatch(r'[a-f0-9]{40}',m.get('commit','')):raise ValueError('UPDATE_MANIFEST: invalid version')
+    if m.get('schema')!=1 or m.get('tag')!=tag or not isinstance(tag,str) or not re.fullmatch(r'hub-[0-9]+-[0-9]+',tag) or not re.fullmatch(r'[a-f0-9]{40}',m.get('commit','')):raise ValueError('UPDATE_MANIFEST: invalid version')
     files=m.get('files',{})
     if set(files)!=set(NAMES):raise ValueError('UPDATE_MANIFEST: incomplete release')
     for n,x in files.items():
         if type(x.get('size')) is not int or not 0<x['size']<=LIMIT or not re.fullmatch(r'[a-f0-9]{64}',x.get('sha256','')):raise ValueError('UPDATE_MANIFEST: invalid file')
     return m
+# Public release asset URL is documented by GitHub. No anonymous REST API
+# query is needed on either desktop tool, including shared-IP networks.
+LATEST_MANIFEST='https://github.com/'+REPO+'/releases/latest/download/manifest.json'
 def latest_release():
-    r=get_json('https://api.github.com/repos/'+REPO+'/releases/latest')
-    tag=r.get('tag_name','')
-    if r.get('draft') or r.get('prerelease') or not re.fullmatch(r'hub-[0-9]+-[0-9]+',tag):raise ValueError('UPDATE_RELEASE: no compatible stable release')
-    assets={a['name']:a for a in r.get('assets',[])}
-    if not set(NAMES+('manifest.json',)).issubset(assets):raise ValueError('UPDATE_RELEASE: incomplete assets')
-    base='https://github.com/'+REPO+'/releases/download/'+tag+'/'
-    m=validate_manifest(get_json(base+'manifest.json'),tag)
-    for name,entry in m['files'].items():
-        if assets[name].get('size')!=entry['size']:raise ValueError('UPDATE_SIZE: GitHub asset differs from manifest')
-        digest=assets[name].get('digest')
-        if digest and digest!='sha256:'+entry['sha256']:raise ValueError('UPDATE_HASH: GitHub asset differs from manifest')
-    return m
+    m=get_json(LATEST_MANIFEST)
+    if not isinstance(m,dict):raise ValueError('UPDATE_MANIFEST: expected JSON object')
+    return validate_manifest(m,m.get('tag',''))
 def sha(path):
     h=hashlib.sha256()
     with Path(path).open('rb') as r:

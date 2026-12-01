@@ -10,9 +10,22 @@ class ReleaseTests(unittest.TestCase):
         m['files'].pop(R.NAMES[0])
         with self.assertRaises(ValueError):R.validate_manifest(m,tag)
     def test_404_diagnostic(self):
-        url='https://api.github.com/repos/'+R.REPO+'/releases/latest'
+        url=R.LATEST_MANIFEST
         with patch.object(R.urllib.request,'urlopen',side_effect=urllib.error.HTTPError(url,404,'Not Found',{},None)):
             with self.assertRaisesRegex(RuntimeError,'UPDATE_HTTP_404'):R.latest_release()
+    def test_latest_needs_no_api(self):
+        tag='hub-123-1'
+        manifest={'schema':1,'tag':tag,'commit':'a'*40,'files':{n:{'size':3,'sha256':'b'*64} for n in R.NAMES}}
+        with patch.object(R,'get_json',return_value=manifest) as get:
+            self.assertEqual(R.latest_release(),manifest)
+            get.assert_called_once_with('https://github.com/'+R.REPO+'/releases/latest/download/manifest.json')
+        for bad in ('../../evil','hub-123-1/extra','',None):
+            with patch.object(R,'get_json',return_value={**manifest,'tag':bad}):
+                with self.assertRaises(ValueError):R.latest_release()
+    def test_rate_limit_diagnostic(self):
+        url=R.LATEST_MANIFEST
+        with patch.object(R.urllib.request,'urlopen',side_effect=urllib.error.HTTPError(url,403,'Forbidden',{},None)):
+            with self.assertRaisesRegex(RuntimeError,'UPDATE_HTTP_403'):R.latest_release()
     def test_install(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);old=root/'current.exe';new=root/'candidate.exe';old.write_bytes(b'old');new.write_bytes(b'new')

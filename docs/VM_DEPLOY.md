@@ -33,3 +33,6 @@ The read-only gateway publishes private local request metrics (counts, transfer 
 
 ## Unified stable updates
 From the first Hub stable Release onward, both Windows tools check GitHub Releases rather than downloading expiring Actions artifacts or untested main commits. The flasher shows its embedded esptool, downloads RNDIS/NCM firmware with size/SHA256 checks and sets the BIN field; flashing always needs user confirmation. The manager updates paired source from the release commit. Both can update their own EXE after confirmation, preserving a .previous backup. Source and data are separate. First migration from earlier EXEs requires one manual download; actual Windows/USB validation remains necessary. Release checks are HTTPS and SHA256 based, not independent code signatures.
+
+### Update lookup without REST API rate limits
+Both desktop tools now read the public stable release manifest directly from `https://github.com/jimjury/FluxScope-Hub/releases/latest/download/manifest.json` instead of `api.github.com`. The manifest tag is validated and all selected downloads still require exact length and SHA256 verification. No GitHub account or token is required. GitHub download/CDN or proxy restrictions may still occur; use the release page or local BIN selection if necessary. Old API-limited executables need a one-time manual replacement.
