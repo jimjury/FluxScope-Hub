@@ -57,7 +57,10 @@ static esp_err_t usb_tx(void *h,void *buffer,size_t len){
     if(len>UINT16_MAX)return ESP_ERR_INVALID_SIZE;
     void *copy=malloc(len);if(!copy)return ESP_ERR_NO_MEM;memcpy(copy,buffer,len);
     esp_err_t e=tinyusb_net_send_sync(copy,(uint16_t)len,copy,pdMS_TO_TICKS(100));
-    if(e!=ESP_OK)free(copy);return e;
+    if (e != ESP_OK) {
+        free(copy);
+    }
+    return e;
 }
 static void usb_free_rx(void *h,void *buffer){free(buffer);}
 static void usb_free_tx(void *buffer,void *ctx){free(buffer);}
@@ -101,7 +104,13 @@ static void led_tick(void *arg){
     unsigned phase=0;for(;;){int code=tud_mounted()?1:0;if(connecting)code=2;else if(wifi_online)code=3;int64_t now=now_us();
         bool active=false,run=false,pause=false,done=false,failed=false;
         for(int i=0;i<3;i++)if(seen[i]>0&&now-seen[i]<15000000){active=true;run|=states[i]==1;pause|=states[i]==2;done|=states[i]==3&&now-seen[i]<2500000;failed|=states[i]==4;}
-        if(active)code=4;if(done)code=8;if(pause)code=6;if(run)code=5;if(transferring)code=7;if(fault||failed)code=9;led_code=code;
+        if (active) { code = 4; }
+        if (done) { code = 8; }
+        if (pause) { code = 6; }
+        if (run) { code = 5; }
+        if (transferring) { code = 7; }
+        if (fault || failed) { code = 9; }
+        led_code = code;
         int level=brightness;if((code==0||code==2||code==9)&&phase%20>=10)level=0;if((code==7||code==8)&&phase%6>=3)level=0;
         if(code==5){unsigned t=phase%40;level=level*(t<20?t+2:42-t)/22;}
         if(strip){led_strip_set_pixel(strip,0,rgb[code][0]*level/100,rgb[code][1]*level/100,rgb[code][2]*level/100);led_strip_refresh(strip);}phase++;vTaskDelay(pdMS_TO_TICKS(100));
