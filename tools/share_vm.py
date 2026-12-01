@@ -1,4 +1,4 @@
-"""Read-only resource endpoint for Funnel. No admin, filesystem listing or model execution."""
+"""Authenticated resources and opt-in constrained jobs via Funnel; no general admin API."""
 import argparse, hashlib, json, os, re, secrets, shutil, sys, tempfile, threading, time, gzip
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path

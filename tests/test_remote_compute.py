@@ -1,7 +1,7 @@
 import unittest,tempfile,hashlib,json,sys
 from pathlib import Path
 from unittest.mock import patch
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT/'tools'),str(ROOT/'cloud')]
 from remote_compute import RemoteCompute,JobError
 class Tests(unittest.TestCase):
  def test_auth_and_allowlist(self):

@@ -1,0 +1,45 @@
+"""Browser regression with a fake USB gateway; no physical device or credentials."""
+from pathlib import Path
+import json
+from playwright.sync_api import sync_playwright,expect
+ROOT=Path(__file__).resolve().parents[1]/'web/portal'
+data=[{'id':str(i),'original_id':'d'+str(i),'name':'Dataset '+str(i),'kind':'normalized','columns':['V','I','T','SOC'],'rows':64,'target':'SOC','files':{'parquet':{'sha256':'a'*64,'size':1000,'name':'data.parquet'}}} for i in range(32)]
+models=[{'id':'model','original_id':'m','name':'GRU','features':['V','I','T'],'signature':'sig','adapter':'builtin','files':{}}]
+weights=[{'id':'weight','name':'Weight','model_id':'m','model_signature':'sig','files':{},'warmup':31}]
+groups={'datasets':data,'models':models,'weights':weights};counts={k:len(v) for k,v in groups.items()}
+with sync_playwright() as p:
+ browser=p.chromium.launch(headless=True);page=browser.new_page();errors=[];requests=[];actions=[]
+ page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
+ def route(r):
+  from urllib.parse import urlsplit,parse_qs
+  u=urlsplit(r.request.url)
+  if u.path=='/api/device/status':return r.fulfill(json={'cloud_url':'https://example.test','busy':False})
+  if u.path=='/api/hub/resources':
+   g=parse_qs(u.query)['group'][0];requests.append(g)
+   return r.fulfill(json={'bulk':True,'items':groups[g],'group':g,'counts':counts})
+  if u.path=='/api/hub/jobs':
+   body=r.request.post_data_json;actions.append(body['action'])
+   if body['action']=='start':return r.fulfill(json={'job':body['job'],'status':'accepted'})
+   if body['action']=='status':return r.fulfill(json={'status':'completed','total':64,'processed':64})
+   return r.fulfill(json={'status':'completed','full_rows':64,'chart_stride':1,'outputs':[{'id':'prediction','label':'SOC','unit':'%'}],'features':['V','I','T'],'points':[[i,i,100-i,99-i,1,2,3] for i in range(64)],'metrics':{'RMSE':1,'MAE':1,'total_wall_seconds':1}})
+  name=u.path.lstrip('/')
+  if name in ('resources.html','resources.js','cloud-client.js','portal.css','compute.html','compute.js'):
+   mime='text/html' if name.endswith('.html') else 'text/css' if name.endswith('.css') else 'application/javascript'
+   return r.fulfill(body=(ROOT/name).read_bytes(),content_type=mime)
+  return r.fulfill(status=404,body='')
+ page.route('http://hub.test/**',route)
+ page.goto('http://hub.test/resources.html')
+ expect(page.locator('#page')).to_have_text('1 / 3 · 32 项')
+ page.locator('#next').click();expect(page.locator('#page')).to_have_text('2 / 3 · 32 项')
+ page.locator('#prev').click();page.locator('#search').fill('Dataset 29');page.locator('#find').click();expect(page.locator('#page')).to_have_text('1 / 1 · 1 项')
+ assert requests==['datasets'],requests
+ expect(page.locator('#list')).to_contain_text('PARQUET')
+ page.goto('http://hub.test/compute.html')
+ expect(page.locator('#start')).to_be_enabled(timeout=10000)
+ page.locator('#compute-token').fill('test-token');page.locator('#start').click()
+ expect(page.locator('#charts canvas')).to_have_count(4,timeout=20000)
+ expect(page.locator('#chart-note')).to_contain_text('全量 64 点')
+ assert actions==['start','status','result'],actions
+ assert not errors,errors
+ browser.close()
+ print('PASS: browser local pagination/search without extra HTTP; remote select/start/result charts')
