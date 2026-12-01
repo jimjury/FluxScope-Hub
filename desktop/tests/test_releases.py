@@ -1,4 +1,5 @@
-import unittest,tempfile,hashlib,sys
+import unittest,tempfile,hashlib,sys,urllib.error
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import releases as R
@@ -8,6 +9,10 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(R.validate_manifest(m,tag),m)
         m['files'].pop(R.NAMES[0])
         with self.assertRaises(ValueError):R.validate_manifest(m,tag)
+    def test_404_diagnostic(self):
+        url='https://api.github.com/repos/'+R.REPO+'/releases/latest'
+        with patch.object(R.urllib.request,'urlopen',side_effect=urllib.error.HTTPError(url,404,'Not Found',{},None)):
+            with self.assertRaisesRegex(RuntimeError,'UPDATE_HTTP_404'):R.latest_release()
     def test_install(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);old=root/'current.exe';new=root/'candidate.exe';old.write_bytes(b'old');new.write_bytes(b'new')

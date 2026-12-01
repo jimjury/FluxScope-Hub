@@ -39,6 +39,17 @@ jobs:
             $v = Start-Process -FilePath (Resolve-Path "dist/$name.exe") -ArgumentList "--update-probe $name.version" -PassThru -Wait
             if ($v.ExitCode -ne 0 -or (Get-Content "$name.version" -Raw) -ne $env:GITHUB_SHA) { throw "$name version probe failed" }
           }
+      - name: Live update button regression against the published release
+        shell: pwsh
+        run: |
+          foreach ($name in @("FluxScope-Manager","FluxScope-ESP32-Flasher")) {
+            $report = "$name.online.txt"
+            $p = Start-Process -FilePath (Resolve-Path "dist/$name.exe") -ArgumentList "--smoke-online $report" -PassThru
+            if (-not $p.WaitForExit(210000)) { Stop-Process -Id $p.Id -Force; throw "$name online regression timeout" }
+            if ($p.ExitCode -ne 0 -or -not (Test-Path $report)) { throw "$name online regression missing report" }
+            Get-Content $report
+            if (-not (Select-String -Path $report -Pattern "^PASS:")) { throw "$name online regression failed" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: FluxScope-Manager-Windows

@@ -36,7 +36,7 @@ def main():
     engine_status=tk.StringVar(value='内置 esptool：尚未检测');ttk.Label(body,textvariable=engine_status).pack(anchor='w',pady=(0,6))
     update_status=tk.StringVar(value='本机软件：'+R.COMMIT[:12]+' · 尚未检查更新');ttk.Label(body,textvariable=update_status).pack(anchor='w')
     updater=ttk.Frame(body);updater.pack(fill='x',pady=7)
-    profile=tk.StringVar(value='rndis');release=None
+    profile=tk.StringVar(value='rndis');release=None;online_smoke='--smoke-online' in sys.argv
     form=ttk.Frame(body);form.pack(fill='x')
     port=tk.StringVar(value='');chip=tk.StringVar(value='esp32s3');baud=tk.StringVar(value='460800');size=tk.StringVar(value='16');addr=tk.StringVar(value='0x0');firm=tk.StringVar();backup=tk.BooleanVar(value=True)
     status=tk.StringVar(value='请选择 COM 口和合并固件');events=queue.Queue();busy=False;buttons=[];fields=[]
@@ -62,8 +62,8 @@ def main():
         b=ttk.Button(parent,text=text,command=cmd,style='Accent.TButton' if accent else 'TButton')
         if grid:b.grid(row=grid[0],column=grid[1],sticky='ew',padx=4)
         else:b.pack(side='left',padx=(0,8))
-        buttons.append(b)
-    button(form,'选择固件',choose,grid=(5,2));button(form,'刷新串口',scan,grid=(3,2))
+        buttons.append(b);return b
+    manual_button=button(form,'手动选择 BIN',choose,grid=(5,2));button(form,'刷新串口',scan,grid=(3,2))
     check=ttk.Checkbutton(body,text='烧录前备份完整 Flash（备份失败即停止）',variable=backup);check.pack(anchor='w',pady=10);fields.append(check)
     actions=ttk.Frame(body);actions.pack(fill='x',pady=5)
     log=tk.Text(body,bg='#182821',fg='#d8eee1',insertbackground='white',wrap='word',font=('Consolas',10),state='disabled');log.pack(fill='both',expand=True,pady=10)
@@ -101,11 +101,12 @@ def main():
     def check_update():
         def fn():
             nonlocal release
-            release=R.latest_release()
+            release=None;release=R.latest_release()
             text='本机 '+R.COMMIT[:12]+' / 发布 '+release['commit'][:12]+(' · 软件已是该版本' if release['commit']==R.COMMIT else ' · 有可用软件更新')
             events.put(('update',text))
+            if online_smoke:return
             try:
-                with R.request('http://192.168.10.1/api/device/status') as r:board=__import__('json').load(r)
+                with R.request('http://192.168.10.1/api/device/status',timeout=2) as r:board=__import__('json').load(r)
                 events.put(('log','设备固件：'+board.get('build_sha','旧版未提供版本')))
             except Exception:events.put(('log','未连接 USB 网页，无法读取设备固件版本；不影响下载。'))
         background('检查 GitHub 更新',fn)
@@ -122,11 +123,11 @@ def main():
             def fn():
                 R.start_update(release,'FluxScope-ESP32-Flasher.exe');events.put(('exit',''))
             background('更新烧录器',fn)
-    button(updater,'检查 GitHub 更新',check_update,True)
+    check_button=button(updater,'检查 GitHub 更新',check_update,True)
     profiles=ttk.Combobox(updater,textvariable=profile,values=['rndis','ncm'],state='readonly',width=8);profiles.pack(side='left',padx=4);fields.append(profiles)
-    button(updater,'下载最新固件',download_firmware)
+    download_button=button(updater,'下载最新固件',download_firmware)
     button(updater,'更新本软件',update_self)
-    button(updater,'检测引擎',verify_engine)
+    engine_button=button(updater,'检测引擎',verify_engine)
     def run(kind):
         nonlocal busy
         if busy:return
@@ -185,7 +186,37 @@ def main():
         if busy:messagebox.showinfo('处理中','烧录期间不能关闭程序。');return
         w.destroy()
     w.protocol('WM_DELETE_WINDOW',close);scan();tick()
-    if '--smoke' in sys.argv:w.after(1000,w.destroy)
+    if online_smoke:
+        # Real Tk button callbacks, live public GitHub, no physical serial I/O.
+        deadline=time.monotonic()+180;phase=0
+        def smoke_step():
+            nonlocal phase
+            try:
+                if time.monotonic()>deadline:raise RuntimeError('online button test timeout')
+                if busy:w.after(150,smoke_step);return
+                if phase==0:phase=1;engine_button.invoke()
+                elif phase==1:
+                    assert '检测通过' in engine_status.get(),status.get()
+                    phase=2;check_button.invoke()
+                elif phase==2:
+                    assert release and '发布 ' in update_status.get(),status.get()
+                    phase=3;download_button.invoke()
+                elif phase==3:
+                    path=Path(firm.get());assert path.is_file(),status.get()
+                    assert R.sha(path)==release['files']['FluxScope-Hub-rndis.bin']['sha256']
+                    firm.set('');original=filedialog.askopenfilename
+                    try:
+                        filedialog.askopenfilename=lambda **kw:str(path)
+                        manual_button.invoke()
+                        assert Path(firm.get())==path,'manual file selection failed'
+                    finally:filedialog.askopenfilename=original
+                    print_result('PASS: embedded engine, live check button, download button, SHA256, manual selection');return
+                w.after(150,smoke_step)
+            except Exception as e:print_result('FAIL: '+str(e))
+        def print_result(result):
+            Path(sys.argv[sys.argv.index('--smoke-online')+1]).write_text(result,encoding='utf-8');w.destroy()
+        w.after(350,smoke_step)
+    elif '--smoke' in sys.argv:w.after(1000,w.destroy)
     else:w.after(350,verify_engine)
     w.mainloop()
 if __name__=='__main__':main()

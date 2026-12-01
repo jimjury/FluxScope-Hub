@@ -28,13 +28,13 @@ class Manager:
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
         self.btn(row,'导入原始 ZIP',self.import_zip);self.btn(row,'准备全部数据缓存',self.prepare,True);self.btn(row,'安装 Parquet 依赖',self.deps);self.btn(row,'清理旧版缓存',self.clean)
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
-        self.btn(row,'更新访问令牌',self.rotate);self.btn(row,'检查 GitHub 更新',self.check_update);self.btn(row,'应用源码更新',self.apply_update);self.btn(row,'更新管理器',self.update_self)
+        self.btn(row,'更新访问令牌',self.rotate);self.check_button=self.btn(row,'检查 GitHub 更新',self.check_update);self.btn(row,'应用源码更新',self.apply_update);self.btn(row,'更新管理器',self.update_self)
         ttk.Label(b,text='更新仅替换程序文件；数据、配置、令牌和实验记录保留。更新前停止服务并备份旧源码。EXE 与项目均使用同一通过测试的 GitHub 发布版本。',wraplength=850).pack(anchor='w',pady=12)
         self.log=tk.Text(d,bg='#172820',fg='#d9eadf',insertbackground='white',font=('Consolas',10),wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
         row=ttk.Frame(d);row.pack(fill='x');self.btn(row,'导出诊断日志',self.export_log);self.btn(row,'最近 HTTP 请求',self.recent);self.btn(row,'清空显示',self.clear_log)
         w.protocol('WM_DELETE_WINDOW',self.close);w.after(300,self.tick)
     def btn(self,parent,label,fn,accent=False):
-        b=ttk.Button(parent,text=label,command=fn,style='Accent.TButton' if accent else 'TButton');b.pack(side='left',padx=(0,8),pady=3);self.buttons.append(b)
+        b=ttk.Button(parent,text=label,command=fn,style='Accent.TButton' if accent else 'TButton');b.pack(side='left',padx=(0,8),pady=3);self.buttons.append(b);return b
     def validate(self,need_python=True):
         root=Path(self.path.get()).resolve()
         if not (root/'tools/share_vm.py').is_file() or not (root/'runtime/main.py').is_file():raise RuntimeError('请选择 FluxScope-Hub 项目根目录。')
@@ -165,7 +165,7 @@ class Manager:
             self.action('更新令牌',fn,False)
     def check_update(self):
         def fn(r,p):
-            self.release=R.latest_release();self.latest_sha=self.release['commit'];self.note('稳定发布 '+self.latest_sha+' / 本机管理器 '+R.COMMIT+' / 本地源码 '+((r/'private/installed-commit.txt').read_text().strip() if (r/'private/installed-commit.txt').is_file() else '未知'))
+            self.release=None;self.latest_sha='';self.release=R.latest_release();self.latest_sha=self.release['commit'];self.note('稳定发布 '+self.latest_sha+' / 本机管理器 '+R.COMMIT+' / 本地源码 '+((r/'private/installed-commit.txt').read_text().strip() if (r/'private/installed-commit.txt').is_file() else '未知'))
         self.action('检查更新',fn,False)
     def apply_update(self):
         if not self.latest_sha:messagebox.showinfo('更新','请先检查 GitHub 更新');return
@@ -220,7 +220,18 @@ def main():
         mutex=dll.CreateMutexW(None,False,'Local\\FluxScopeManagerHub4')
         if ctypes.get_last_error()==183:
             ctypes.windll.user32.MessageBoxW(None,'管理器已经运行。','FluxScope',0x40);return
-    w=tk.Tk();Manager(w)
-    if '--smoke' in sys.argv:w.after(1000,w.destroy)
+    w=tk.Tk();manager=Manager(w)
+    if '--smoke-online' in sys.argv:
+        manager.path.set(str(Path.cwd()))
+        deadline=time.monotonic()+120;started=False
+        def smoke():
+            nonlocal started
+            if not started:
+                started=True;manager.check_button.invoke();w.after(150,smoke);return
+            if manager.busy and time.monotonic()<deadline:w.after(150,smoke);return
+            result='PASS: manager live GitHub check button' if manager.release and manager.latest_sha==manager.release['commit'] and not manager.busy else 'FAIL: '+manager.status.get()
+            Path(sys.argv[sys.argv.index('--smoke-online')+1]).write_text(result,encoding='utf-8');w.destroy()
+        w.after(350,smoke)
+    elif '--smoke' in sys.argv:w.after(1000,w.destroy)
     w.mainloop()
 if __name__=='__main__':main()

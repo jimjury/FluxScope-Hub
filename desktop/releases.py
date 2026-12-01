@@ -1,13 +1,20 @@
 """Public, CI-gated release discovery and integrity-checked update staging."""
-import os,sys,re,json,hashlib,urllib.request,tempfile,shutil,time,subprocess
+import os,sys,re,json,hashlib,urllib.request,urllib.error,tempfile,shutil,time,subprocess
 from pathlib import Path
 try:from build_info import COMMIT
 except ImportError:COMMIT='development'
 REPO='jimjury/FluxScope-Hub'
 NAMES=('FluxScope-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin')
 LIMIT=100*1024**2
-def request(url):
-    return urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'FluxScope-Updater','Accept':'application/vnd.github+json'}),timeout=40)
+def request(url,timeout=40):
+    try:
+        return urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'FluxScope-Updater','Accept':'application/vnd.github+json' if url.startswith('https://api.github.com/') else '*/*'}),timeout=timeout)
+    except urllib.error.HTTPError as e:
+        if e.code==404:raise RuntimeError('UPDATE_HTTP_404: '+('GitHub 尚无可用正式发布版本，或仓库不可访问' if '/releases/latest' in url else '发布文件不存在或尚未同步')+'；'+url) from e
+        if e.code in (403,429):raise RuntimeError('UPDATE_HTTP_'+str(e.code)+': GitHub 访问限制，请稍后重试；'+url) from e
+        raise RuntimeError('UPDATE_HTTP_'+str(e.code)+': '+url) from e
+    except (urllib.error.URLError,TimeoutError) as e:
+        raise RuntimeError('UPDATE_NETWORK: '+str(e)+'；'+url) from e
 def get_json(url,limit=1024**2):
     with request(url) as r:data=r.read(limit+1)
     if len(data)>limit:raise ValueError('UPDATE_SIZE: metadata too large')
