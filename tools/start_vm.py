@@ -1,5 +1,5 @@
 """One launcher, original local FluxScope plus an authenticated read-only Funnel endpoint."""
-import argparse, json, os, shutil, subprocess, sys, threading
+import argparse, json, os, shutil, subprocess, sys, threading, socket
 from pathlib import Path
 from share_vm import ROOT,RUNTIME,ReadServer,index,load_token
 from import_local_archive import main as import_archive
@@ -11,13 +11,21 @@ def main():
     catalog,blobs=index(RUNTIME)
     if not catalog['datasets'] or not catalog['weights']:
         print('No registered assets. Drag SOC_View.zip onto START_VM.cmd, or place it next to START_VM.cmd.');return 2
-    token=load_token();srv=ReadServer(('127.0.0.1',8766),token,(catalog,blobs));threading.Thread(target=srv.serve_forever,daemon=True).start()
+    token=load_token()
+    try:srv=ReadServer(('127.0.0.1',8766),token,(catalog,blobs))
+    except OSError as e:
+        print('HUB_PORT_8766: resource service already running or port occupied:',e);return 2
+    threading.Thread(target=srv.serve_forever,daemon=True).start()
     proc=None
     try:
-        proc=subprocess.Popen([sys.executable,'-B',str(RUNTIME/'main.py'),'serve'],cwd=RUNTIME)
+        with socket.socket() as probe:
+            local_running=probe.connect_ex(('127.0.0.1',8879))==0
+        if local_running:
+            print('HUB_PORT_8879: local UI port already in use. Reusing existing availability; no process killed.')
+        else:proc=subprocess.Popen([sys.executable,'-B',str(RUNTIME/'main.py'),'serve'],cwd=RUNTIME)
         print('\nResource counts:',{k:len(v) for k,v in catalog.items()})
         print('Local resource health: http://127.0.0.1:8766/health')
-        print('Device read token (private):',token,flush=True)
+        print('Read token: private/read-token.txt (not printed)',flush=True)
         exe=shutil.which('tailscale')
         if not exe and os.name=='nt':
             p=Path(os.environ.get('ProgramFiles','C:/Program Files'))/'Tailscale'/'tailscale.exe'
@@ -38,7 +46,8 @@ def main():
             subprocess.run([exe,'funnel','status'],check=False)
         else:print('Tailscale CLI not found. Install/login on VM, then run tailscale funnel --bg 8766.',flush=True)
         print('\nKeep this window running. Copy the https://...ts.net URL and the private read token into ESP32 Network settings.',flush=True)
-        proc.wait()
+        # Keep sharing alive even if the optional local inference UI exits.
+        threading.Event().wait()
     except KeyboardInterrupt:pass
     finally:
         srv.shutdown();srv.server_close()

@@ -64,7 +64,7 @@ class ReadHandler(BaseHTTPRequestHandler):
     def reply(self,status,data,kind='application/json'):
         self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(data)
     def do_GET(self):
-        if self.path in ('/','/health'):return self.reply(200,b'{"service":"FluxScope resource gateway","status":"ok"}')
+        if self.path in ('/','/health'):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-3','paged':True}))
         if not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):return self.reply(401,b'{"error":"Unauthorized"}')
         u=urlsplit(self.path)
         if u.path=='/api/resources':
@@ -78,7 +78,11 @@ class ReadHandler(BaseHTTPRequestHandler):
             term=q.get('q',[''])[0].casefold()[:100]
             rows=[r for r in self.server.catalog[group] if not term or term in ' '.join(str(r.get(k,'')) for k in ('name','original_id','collection','temperature','condition')).casefold()]
             pages=max(1,(len(rows)+limit-1)//limit);page=min(page,pages)
-            return self.reply(200,canonical({'group':group,'items':rows[(page-1)*limit:page*limit],'total':len(rows),'page':page,'pages':pages,'counts':counts,'paged':True}))
+            items=rows[(page-1)*limit:page*limit]
+            if q.get('view',[''])[0]=='compact':
+                keys=('id','original_id','name','collection','temperature','condition','mode','data_kind','files','version')
+                items=[{k:r[k] for k in keys if k in r} for r in items]
+            return self.reply(200,canonical({'group':group,'items':items,'total':len(rows),'page':page,'pages':pages,'counts':counts,'paged':True,'protocol':'hub-3'}))
         m=re.fullmatch(r'/api/blobs/([a-f0-9]{64})',self.path)
         if not m or m[1] not in self.server.blobs:return self.reply(404,b'{"error":"Not found"}')
         p,size,mtime=self.server.blobs[m[1]]

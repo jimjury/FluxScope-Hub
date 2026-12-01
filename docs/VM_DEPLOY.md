@@ -14,3 +14,6 @@ ESP-TinyUSB 2.0.1 的默认网络封装和描述符仅支持 NCM；RNDIS 配置�
 
 ## 2026-12-01 响应速度 / 资源目录优化
 更新既有虚拟机时只替换 `tools/share_vm.py`，停止旧 START_VM 进程并重新运行 START_VM.cmd。保留 private/read-token.txt、runtime/library、runtime/config、runs，不重新导入数据，不改变 Funnel 地址。新固件目录按组分页、搜索；旧客户端 `/api/resources` 仍可获取完整目录。新固件使用独立异步下载任务，静态文件 gzip 与短期缓存。首次打开新固件后 Ctrl+F5。实际传输性能和 Failed to fetch 是否消失需实机验证。
+
+## Hub 3: stability candidate
+The cloud directory uses compact metadata, eight entries per request, in-session page caching, explicit single-operation guards and bounded timeouts. Download labels omit hash filenames. Device diagnostics and confirmed soft restart preserve NVS. The VM resource service no longer exits when the optional local UI exits or its port is occupied. Update the paired VM scripts from the same commit. Diagnostics distinguish network/TLS, upstream HTTP, clock and USB busy-drop counts; physical validation remains required. No secrets are printed by the updated launcher.
