@@ -1,6 +1,8 @@
 # FluxScope Hub · 虚拟机快速部署
 
-当前首选：Windows VM 运行 `START_VM.cmd`，使用 Tailscale Funnel 提供经过令牌认证的只读资源 API；无 Docker、无自购域名。只允许读取已登记资源，公网不开放推理和写操作。
+当前首选：Windows VM 运行 `FluxScope-Manager.exe` 管理服务、更新、缓存与 Funnel；也可使用 `START_VM.cmd`。Tailscale Funnel 提供经过读取令牌认证的资源 API，无 Docker、无自购域名。资源接口只读；独立推理令牌可选择性开启受限远程 CPU 推理，仅运行本机登记的可信资源。默认未启用远程推理。
+
+管理器窗口可随时关闭，后台服务继续运行；重新打开后可查看状态并统一停止。操作、更新与恢复说明见 [管理器服务生命周期](docs/MANAGER_SERVICE_LIFECYCLE.md)。
 
 **[三端部署及快速验收](docs/VM_DEPLOY.md)**。原有本地推理方式不变。以下是原集成工程说明；原独立 Cloud 服务为可选，不是 VM 模式的必要组件。
 

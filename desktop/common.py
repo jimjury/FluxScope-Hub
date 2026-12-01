@@ -1,9 +1,36 @@
 """Shared desktop safety helpers. No GUI or service starts at import time."""
-import os, sys, json, subprocess, socket, tempfile, shutil, re, hashlib, zipfile, urllib.request, urllib.error, time, secrets
+import os, sys, json, subprocess, socket, tempfile, shutil, re, hashlib, zipfile, urllib.request, urllib.error, time, secrets, threading
 from pathlib import Path, PurePosixPath
 ROOT=Path(sys.executable if getattr(sys,'frozen',False) else __file__).resolve().parent
 if not getattr(sys,'frozen',False):ROOT=ROOT.parent
 REPO='jimjury/FluxScope-Hub'
+_spawn_lock=threading.Lock()
+def external_call(fn,*args,**kwargs):
+    env=dict(kwargs.pop('env',os.environ));env.update(PYTHONIOENCODING='utf-8',OMP_NUM_THREADS='1',MKL_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',NUMEXPR_NUM_THREADS='1')
+    frozen=bool(getattr(sys,'frozen',False))
+    if frozen:
+        bundle=os.path.normcase(str(Path(sys._MEIPASS).resolve()))
+        env['PATH']=os.pathsep.join(p for p in env.get('PATH','').split(os.pathsep) if not os.path.normcase(os.path.abspath(p)).startswith(bundle))
+        env.pop('PYTHONHOME',None);env.pop('PYTHONPATH',None)
+    if args and isinstance(args[0],(list,tuple)) and args[0]:
+        executable=Path(str(args[0][0]));prefix=executable.parent
+        if executable.name.lower() in ('python.exe','pythonw.exe'):
+            if prefix.name.lower()=='scripts':prefix=prefix.parent
+            base=prefix;cfg=prefix/'pyvenv.cfg'
+            if cfg.is_file():
+                for line in cfg.read_text(encoding='utf-8').splitlines():
+                    if line.startswith('home = '):base=Path(line[7:].strip());break
+            windows=Path(os.environ.get('SystemRoot','C:/Windows'))
+            env['PATH']=os.pathsep.join(str(p) for p in (prefix,prefix/'Scripts',base,base/'Library/bin',base/'DLLs',windows/'System32',windows))
+            env.pop('PYTHONHOME',None);env.pop('PYTHONPATH',None)
+    kwargs['env']=env
+    with _spawn_lock:
+        if frozen and os.name=='nt':
+            import ctypes
+            dll=ctypes.WinDLL('kernel32');dll.SetDllDirectoryW.argtypes=[ctypes.c_wchar_p];dll.SetDllDirectoryW(None)
+        try:return fn(*args,**kwargs)
+        finally:
+            if frozen and os.name=='nt':dll.SetDllDirectoryW(sys._MEIPASS)
 def read_json(p,default=None):
     try:return json.loads(Path(p).read_text(encoding='utf-8-sig'))
     except (OSError,ValueError):return default
@@ -21,16 +48,32 @@ def port_open(port):
     except OSError:return False
 def hidden():
     return getattr(subprocess,'CREATE_NO_WINDOW',0) if os.name=='nt' else 0
+
+def service_log(root,key):
+    names={'资源':'resource','推理':'inference'}
+    return Path(root)/'private/service-logs'/(names[key]+'.log')
+
+def background_service(root,key,py,args):
+    """Services outlive the GUI; no inherited console, stdin or output pipe."""
+    log=service_log(root,key);log.parent.mkdir(parents=True,exist_ok=True)
+    options={'creationflags':hidden()|subprocess.CREATE_NEW_PROCESS_GROUP} if os.name=='nt' else {'start_new_session':True}
+    with log.open('ab',buffering=0) as output:
+        return external_call(subprocess.Popen,[str(py),'-u','-B',*args],cwd=root,stdin=subprocess.DEVNULL,stdout=output,stderr=subprocess.STDOUT,close_fds=True,**options)
 def token(root):
     return (root/'private/read-token.txt').read_text(encoding='ascii').strip()
 def rotate(root):
     if port_open(8766):raise RuntimeError('Stop resource service before rotating token.')
     value=secrets.token_urlsafe(32);atom(root/'private/read-token.txt',value.encode('ascii'));return value
+def enable_compute(root):
+    path=root/'private/compute-token.txt'
+    if path.is_file():atom(root/'private/token-backups'/('compute-'+str(time.time_ns())+'.txt'),path.read_bytes())
+    atom(path,secrets.token_urlsafe(32).encode('ascii'))
+    atom(root/'private/compute-enable-status.json',json.dumps({'enabled':True,'updated':time.time()}).encode())
 def probe(url,auth=None):
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self,*a,**k):raise ValueError('Redirect refused')
     h={'Authorization':'Bearer '+auth} if auth else {}
-    opener=urllib.request.build_opener(NoRedirect())
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
     start=time.monotonic()
     try:
         with opener.open(urllib.request.Request(url,headers=h),timeout=10) as r:
@@ -39,17 +82,33 @@ def probe(url,auth=None):
     except Exception as e:return {'status':0,'error':type(e).__name__}
 def python_candidates(root):
     values=[os.environ.get('CONDA_PREFIX',''),str(Path.home()/'miniconda3'),str(Path.home()/'anaconda3'),'C:/miniconda3','F:/Anaconda']
-    paths=[Path(p)/'python.exe' for p in values if p]
+    saved=read_json(root/'private/manager-settings.json',{}).get('python')
+    paths=([Path(saved)] if saved else [])+[Path(p)/'python.exe' for p in values if p]
     exe=shutil.which('python')
     if exe:paths.append(Path(exe))
     paths += [p for base in list(paths) if base.parent.is_dir() for p in base.parent.glob('envs/*/python.exe')]
     return list(dict.fromkeys(str(p) for p in paths if p.is_file()))
 def command(exe,args,root,timeout=30):
-    p=subprocess.run([str(exe),*args],cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf-8',errors='replace',timeout=timeout,creationflags=hidden())
-    return p.returncode,p.stdout
-def tailscale(root):
+    p=external_call(subprocess.Popen,[str(exe),*args],cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf-8',errors='replace',creationflags=hidden())
+    try:out,_=p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        import psutil
+        try:
+            children=psutil.Process(p.pid).children(recursive=True)
+            for child in reversed(children):
+                try:child.kill()
+                except psutil.NoSuchProcess:pass
+        except psutil.NoSuchProcess:pass
+        p.kill();p.communicate(timeout=5)
+        raise RuntimeError('进程超时，已停止本次操作及其子进程。')
+    return p.returncode,out
+def tailscale_executable():
     exe=shutil.which('tailscale') or str(Path(os.environ.get('ProgramFiles','C:/Program Files'))/'Tailscale/tailscale.exe')
-    if not Path(exe).is_file():raise RuntimeError('Tailscale executable not found.')
+    return exe if Path(exe).is_file() else None
+
+def tailscale(root):
+    exe=tailscale_executable()
+    if not exe:raise RuntimeError('Tailscale executable not found.')
     code,out=command(exe,['status','--json'],root)
     if code:raise RuntimeError('Tailscale status failed.')
     name=json.loads(out).get('Self',{}).get('DNSName','').rstrip('.')
@@ -113,7 +172,8 @@ def update(root,sha):
     if not re.fullmatch('[a-f0-9]{40}',sha):raise ValueError('Invalid version')
     with tempfile.TemporaryDirectory() as d:
         p=Path(d)/'source.zip'
-        with urllib.request.urlopen('https://codeload.github.com/'+REPO+'/zip/'+sha,timeout=60) as r,p.open('wb') as w:
+        import releases
+        with releases.request('https://codeload.github.com/'+REPO+'/zip/'+sha,timeout=60) as r,p.open('wb') as w:
             size=0
             for b in iter(lambda:r.read(65536),b''):
                 size+=len(b)
@@ -126,7 +186,7 @@ def cleanup_cache(root):
     # Only retired generated v1 files, and abandoned conversion temp files.
     n=0
     for p in d.glob('*.v1.parquet'):
-        if re.fullmatch('[a-f0-9]{64}\.v1\.parquet',p.name) and not p.is_symlink():
+        if re.fullmatch(r'[a-f0-9]{64}\.v1\.parquet',p.name) and not p.is_symlink():
             n+=p.stat().st_size;p.unlink()
     return n,report
 
@@ -136,21 +196,79 @@ def owned_service(root,cmd,cwd):
     if not cmd or 'python' not in Path(cmd[0]).name.lower():return False
     for arg in cmd[1:]:
         p=Path(arg)
-        if p.name.lower() not in ('start_vm.py','share_vm.py','main.py'):continue
+        if p.name.lower() not in ('start_vm.py','share_vm.py','main.py','worker.py'):continue
         try:p=(Path(cwd)/p if not p.is_absolute() else p).resolve()
         except (OSError,ValueError):continue
-        if p in (root/'tools/start_vm.py',root/'tools/share_vm.py',root/'runtime/main.py'):return True
+        if p in (root/'tools/start_vm.py',root/'tools/share_vm.py',root/'runtime/main.py',root/'runtime/app/worker.py'):return True
     return False
-def stop_project_listeners(root):
+def project_services(root):
+    """Rediscover exact project entry points, including services still starting."""
     import psutil
-    stopped=[]
-    for con in psutil.net_connections(kind='tcp'):
-        if con.status!=psutil.CONN_LISTEN or not con.laddr or con.laddr.port not in (8766,8879) or not con.pid:continue
+    result=[]
+    for p in psutil.process_iter(['cmdline','cwd']):
         try:
-            p=psutil.Process(con.pid)
-            if not owned_service(root,p.cmdline(),p.cwd()):continue
-            children=[c for c in p.children(recursive=True) if owned_service(root,c.cmdline(),c.cwd())]
-            for c in children:c.terminate()
-            p.terminate();p.wait(timeout=10);stopped.append(con.pid)
-        except (psutil.NoSuchProcess,psutil.AccessDenied,psutil.TimeoutExpired):continue
+            if owned_service(root,p.info['cmdline'],p.info['cwd']):result.append(p)
+        except (psutil.NoSuchProcess,psutil.AccessDenied,OSError,ValueError):continue
+    return result
+
+def project_service_running(root,entry):
+    import psutil
+    expected={(Path(root)/entry).resolve()}
+    if entry=='tools/share_vm.py':expected.add((Path(root)/'tools/start_vm.py').resolve())
+    for p in project_services(root):
+        try:
+            for arg in p.cmdline()[1:]:
+                candidate=Path(arg)
+                if candidate.name not in ('share_vm.py','start_vm.py','main.py'):continue
+                candidate=(Path(p.cwd())/candidate if not candidate.is_absolute() else candidate).resolve()
+                if candidate in expected:return True
+        except (psutil.NoSuchProcess,psutil.AccessDenied,OSError,ValueError):continue
+    return False
+
+def stop_project_listeners(root):
+    """Keep the old helper name; stop verified services even before port binding."""
+    import psutil
+    parents=project_services(root);processes={p.pid:p for p in parents}
+    for p in parents:
+        try:
+            for child in p.children(recursive=True):processes[child.pid]=child
+        except (psutil.NoSuchProcess,psutil.AccessDenied):pass
+    for p in reversed(list(processes.values())):
+        try:p.terminate()
+        except psutil.NoSuchProcess:pass
+    _,alive=psutil.wait_procs(list(processes.values()),timeout=8)
+    for p in alive:
+        try:p.kill()
+        except psutil.NoSuchProcess:pass
+    if alive:psutil.wait_procs(alive,timeout=3)
+    stopped=[p.pid for p in parents if not p.is_running()]
     return stopped
+
+def own_funnel(config):
+    tcp,web,allowed=(config.get(k) or {} for k in ('TCP','Web','AllowFunnel'))
+    if any(v for k,v in config.items() if k not in ('TCP','Web','AllowFunnel')):raise RuntimeError('存在其他 Tailscale 配置，未作修改。')
+    if not tcp and not web and not allowed:return None
+    if tcp!={'443':{'HTTPS':True}} or len(web)!=1:raise RuntimeError('存在其他端口转发，未作修改。')
+    host,site=next(iter(web.items()));handlers=site.get('Handlers') or {}
+    if not re.fullmatch(r'[A-Za-z0-9.-]+\.ts\.net:443',host) or set(site)!={'Handlers'} or set(handlers)!={'/'} or handlers['/'] not in ({'Proxy':'http://127.0.0.1:8766'},{'Proxy':'http://localhost:8766'}):raise RuntimeError('存在其他网站转发，未作修改。')
+    if any(key!=host for key in allowed):raise RuntimeError('存在其他公网映射，未作修改。')
+    return host
+def set_funnel(root,enabled):
+    exe,_=tailscale(root);code,out=command(exe,['funnel','status','--json'],root)
+    if code:raise RuntimeError('无法读取 Funnel 配置。')
+    old=json.loads(out or '{}');host=own_funnel(old)
+    if not enabled and host is None:return ''
+    if enabled and probe('http://127.0.0.1:8766/health').get('body',{}).get('service')!='FluxScope resource gateway':raise RuntimeError('请先启动本项目资源服务。')
+    atom(root/'private'/('funnel-before-'+str(time.time_ns())+'.json'),json.dumps(old).encode())
+    args=['funnel','--bg','http://127.0.0.1:8766'] if enabled else ['funnel','--https=443','off']
+    code,_=command(exe,args,root,30)
+    if code:raise RuntimeError('Funnel 操作失败，请检查授权。')
+    code,out=command(exe,['funnel','status','--json'],root)
+    if code:raise RuntimeError('无法确认 Funnel 状态。')
+    new=json.loads(out or '{}');host=own_funnel(new);active=host is not None and bool(new.get('AllowFunnel',{}).get(host))
+    if active!=enabled:raise RuntimeError('Funnel 状态与预期不符。')
+    return 'https://'+host[:-4] if active else ''
+
+def disable_project_funnel(root):
+    if not tailscale_executable():return False
+    set_funnel(root,False);return True

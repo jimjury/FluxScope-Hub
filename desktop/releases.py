@@ -7,6 +7,25 @@ REPO='jimjury/FluxScope-Hub'
 NAMES=('FluxScope-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin')
 LIMIT=100*1024**2
 def request(url,timeout=40):
+    # System curl honors the VM proxy and uses Windows TLS. Keep bounded
+    # connect/transfer timeouts and HTTPS-only redirects; never bypass certificates.
+    curl=Path(os.environ.get('SystemRoot','C:/Windows'))/'System32/curl.exe'
+    if os.name=='nt' and curl.is_file():
+        fd,path=tempfile.mkstemp(prefix='fluxscope-download-');os.close(fd)
+        try:
+            args=[str(curl),'--silent','--show-error','--location','--fail','--proto','=https','--proto-redir','=https',
+                  '--connect-timeout','10','--max-time',str(timeout),'--retry','1','--retry-delay','1','--max-filesize',str(LIMIT),
+                  '--output',path,'--write-out','%{http_code}',url]
+            from common import external_call
+            result=external_call(subprocess.run,args,capture_output=True,text=True,timeout=timeout*2+15,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            if result.returncode:
+                code=result.stdout.strip()[-3:]
+                raise RuntimeError('UPDATE_HTTP_'+code if code.isdigit() and code!='000' else 'UPDATE_NETWORK: 下载超时或代理不可达，请检查代理后重试。')
+            stream=tempfile.TemporaryFile();
+            with open(path,'rb') as downloaded:shutil.copyfileobj(downloaded,stream)
+            stream.seek(0);return stream
+        finally:
+            if os.path.exists(path):os.unlink(path)
     try:
         return urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'FluxScope-Updater','Accept':'application/vnd.github+json' if url.startswith('https://api.github.com/') else '*/*'}),timeout=timeout)
     except urllib.error.HTTPError as e:

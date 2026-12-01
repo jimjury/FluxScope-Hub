@@ -1,5 +1,6 @@
 """Synthetic regression: no real files or credentials required."""
-import sys,tempfile,threading,json,urllib.request,urllib.error,gzip
+import sys,tempfile,threading,json,urllib.request,urllib.error,gzip,os
+os.environ.update(OMP_NUM_THREADS='1',MKL_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',NUMEXPR_NUM_THREADS='1')
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'tools'))
 from share_vm import ReadServer,parquet_variant
@@ -8,7 +9,7 @@ with tempfile.TemporaryDirectory() as d:
     src.write_text('V,I,T,SOC\n'+'\n'.join(f'{3.5+i/100000:.8f},1,25,{1-i/10000:.8f}' for i in range(5000)))
     import hashlib
     raw=src.read_bytes();original={'name':'sample.csv','size':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}
-    variant=parquet_variant(root,{'id':'test','path':'library/sample.csv','rows':5000},original)
+    variant=parquet_variant(root,{'id':'test','path':'library/sample.csv','rows':5000},original,prepare=True)
     try:import pyarrow
     except ImportError:assert variant is None
     else:assert variant and variant.is_file() and variant.stat().st_size<len(raw)

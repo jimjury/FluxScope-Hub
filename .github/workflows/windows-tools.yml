@@ -22,7 +22,7 @@ jobs:
         run: |
           Get-Content engine-test.log
           if (-not (Select-String -Path engine-test.log -Pattern "4.14.0")) { throw "Engine version missing" }
-      - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-Manager desktop/manager.py
+      - run: python tools/build_manager.py --output-dir dist
       - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-ESP32-Flasher --collect-all esptool --collect-all espsecure --collect-all espefuse --collect-all serial desktop/flasher.py
       - shell: pwsh
         run: |

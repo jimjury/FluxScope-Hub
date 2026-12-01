@@ -25,16 +25,11 @@ def atomic_json(path,obj):
     finally:
         if os.path.exists(tmp):os.unlink(tmp)
 
-def parquet_variant(runtime,row,original,detail=None):
+def parquet_variant(runtime,row,original,detail=None,prepare=False):
     """Prefer exact Snappy Parquet, report every fallback; do not alter source."""
     detail={} if detail is None else detail
     if not original['name'].lower().endswith('.csv'):
         detail['reason']='already_'+Path(original['name']).suffix.lstrip('.');return None
-    try:
-        import pandas as pd
-        import pyarrow
-    except ImportError:
-        detail['reason']='PARQUET_DEPENDENCY';return None
     root=runtime/'library'/'hub_parquet';root.mkdir(parents=True,exist_ok=True)
     options=row.get('format') or {}
     key=digest({'source':original['sha256'],'format':options,'revision':3})
@@ -43,10 +38,18 @@ def parquet_variant(runtime,row,original,detail=None):
     if dest.is_file() and meta.is_file():
         try:
             m=json.loads(meta.read_text(encoding='utf-8'))
-            if m['sha256']==file_digest(dest):
+            if m.get('source')==original['sha256'] and m['sha256']==file_digest(dest):
                 detail.update(reason='verified_cache',parquet_bytes=dest.stat().st_size)
                 return dest
         except (OSError,ValueError,KeyError):pass
+    if not prepare:
+        detail['reason']='CACHE_NOT_PREPARED';return None
+    try:
+        import pandas as pd
+        import pyarrow
+        pyarrow.set_cpu_count(1);pyarrow.set_io_thread_count(1)
+    except ImportError:
+        detail['reason']='PARQUET_DEPENDENCY';return None
     tmp=None
     try:
         # Same parser options as the professional runtime.
@@ -215,6 +218,19 @@ class ReadHandler(BaseHTTPRequestHandler):
             for block in iter(lambda:f.read(65536),b''):
                 self.wfile.write(block);self.metric_bytes+=len(block)
     def do_POST(self):
+        self.metric_bytes=0;self.metric_status=0;started=time.monotonic()
+        with self.server.metrics_lock:
+            self.server.metrics['active']+=1;self.server.publish_metrics()
+        try:self.handle_post()
+        except (BrokenPipeError,ConnectionResetError,TimeoutError):self.metric_status=499
+        finally:
+            with self.server.metrics_lock:
+                m=self.server.metrics;m['active']-=1;m['requests']+=1;m['bytes_sent']+=self.metric_bytes
+                m['last_status']=self.metric_status;m['last_ms']=round((time.monotonic()-started)*1000);m['last_route']='job' if self.path=='/api/jobs' else 'other'
+                if self.metric_status>=400 or self.metric_status==0:m['errors']+=1
+                m['recent']=(m['recent']+[{'time':time.time(),'route':m['last_route'],'status':self.metric_status,'ms':m['last_ms'],'bytes':self.metric_bytes}])[-30:]
+                self.server.publish_metrics()
+    def handle_post(self):
         self.metric_bytes=0
         if self.path!='/api/jobs':return self.reply(405,b'{"error":"Read only"}')
         if not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):return self.reply(401,b'{"error":"Unauthorized"}')
@@ -235,7 +251,8 @@ class ReadHandler(BaseHTTPRequestHandler):
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--port',type=int,default=8766);ap.add_argument('--runtime',type=Path,default=RUNTIME);ap.add_argument('--prepare-only',action='store_true');a=ap.parse_args()
     if a.prepare_only:
-        index(a.runtime);return
+        from prepare_cache import prepare
+        prepare(a.runtime);return
     srv=ReadServer(('127.0.0.1',a.port),load_token(),index(a.runtime),ROOT/'private'/'service-metrics.json',a.runtime)
     print('Resource service:',{k:len(v) for k,v in srv.catalog.items()},flush=True)
     print('http://127.0.0.1:'+str(a.port),flush=True)

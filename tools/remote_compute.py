@@ -67,7 +67,7 @@ class RemoteCompute:
         if len(specs)==1 and ld.get('target') in ld.get('columns',[]) and ld.get('target') not in features:
             targets[specs[0]['id']]={'column':ld['target'],'factor':ld.get('target_factor',1)}
         # Use registered data semantics; no client-supplied interpreter, mapping, paths or code.
-        return {'python':sys.executable,'model_id':lm['id'],'weight_id':lw['id'],'dataset_id':ld['id'],'mapping':{},'targets':targets,'input_kind':'normalized','scaler_path':'','time_column':ld.get('time') or '', 'sample_interval':1,'warmup':lw.get('warmup',ld.get('warmup',0)),'max_points':rows,'threads':2,'device':'cpu','speed':'max','format':ld.get('format') or {},'trusted_model':True}
+        return {'python':sys.executable,'model_id':lm['id'],'weight_id':lw['id'],'dataset_id':ld['id'],'mapping':{},'targets':targets,'input_kind':'normalized','scaler_path':'','time_column':ld.get('time') or '', 'sample_interval':1,'warmup':lw.get('warmup',ld.get('warmup',0)),'max_points':rows,'threads':1,'device':'cpu','speed':'max','format':ld.get('format') or {},'trusted_model':True}
     def handle(self,body):
         self.authenticate(body);action=body.get('action');jid=body.get('job')
         if not isinstance(jid,str) or not re.fullmatch('[a-f0-9]{32}',jid):raise JobError(400,'JOB_ID')
@@ -114,7 +114,7 @@ class RemoteCompute:
     def result(self,rid,rt,summary):
         # Read only this gateway's run. Downsample chart, retain full precision/metrics in VM.
         path=self.runtime/'runs'/rid/'events.jsonl'
-        if not path.resolve().is_relative_to((self.runtime/'runs').resolve()) or not path.is_file():raise JobError(404,'JOB_RESULT')
+        if (self.runtime/'runs').resolve() not in path.resolve().parents or not path.is_file():raise JobError(404,'JOB_RESULT')
         total=int(summary.get('processed') or 0);stride=max(1,math.ceil(total/1200));points=[]
         specs=rt.get('outputs') or [{'id':'prediction','label':'Prediction','unit':rt.get('output_unit','')}]
         features=rt.get('features') or []

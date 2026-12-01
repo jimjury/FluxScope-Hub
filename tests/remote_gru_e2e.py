@@ -3,9 +3,11 @@ import json,sys,tempfile,shutil,subprocess,time,threading,urllib.request,urllib.
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT/'tools'),str(ROOT/'runtime')]
 from share_vm import ReadServer,index
+from prepare_cache import prepare
 from remote_compute import RemoteCompute
 from models.network import Network
 import torch,pandas as pd
+torch.set_num_threads(1)
 
 def test():
  with tempfile.TemporaryDirectory() as d:
@@ -16,7 +18,7 @@ def test():
   wh=hashlib.sha256(w.read_bytes()).hexdigest()
   raw={'models':[{'id':'m','name':'GRU','architecture':'GRU','adapter':'builtin','features':['V','I','T'],'output_factor':100}], 'weights':[{'id':'w','name':'test','model_id':'m','path':'library/sample.pt','sha256':wh,'warmup':31}], 'datasets':[{'id':'d','name':'test','kind':'normalized','path':'library/sample.csv','columns':['V','I','T','SOC'],'rows':64,'target':'SOC','target_factor':100}]}
   (rt/'config'/'catalog.json').write_text(json.dumps(raw))
-  cat,blobs=index(rt);assert 'parquet' in cat['datasets'][0]['files']
+  prepare(rt);cat,blobs=index(rt);assert 'parquet' in cat['datasets'][0]['files']
   assert pd.read_csv(data).shape==pd.read_parquet(blobs[cat['datasets'][0]['files']['parquet']['sha256']][0]).shape
   token='a'*40;ct='b'*40;tp=temp/'compute-token.txt';tp.write_text(ct)
   server=ReadServer(('127.0.0.1',0),token,(cat,blobs))

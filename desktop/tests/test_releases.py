@@ -1,5 +1,5 @@
 import unittest,tempfile,hashlib,sys,urllib.error
-from unittest.mock import patch
+from unittest.mock import patch,Mock
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import releases as R
@@ -11,7 +11,7 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):R.validate_manifest(m,tag)
     def test_404_diagnostic(self):
         url=R.LATEST_MANIFEST
-        with patch.object(R.urllib.request,'urlopen',side_effect=urllib.error.HTTPError(url,404,'Not Found',{},None)):
+        with patch.object(R.subprocess,'run',return_value=Mock(returncode=22,stdout='404')), patch.object(R.urllib.request,'urlopen',side_effect=urllib.error.HTTPError(url,404,'Not Found',{},None)):
             with self.assertRaisesRegex(RuntimeError,'UPDATE_HTTP_404'):R.latest_release()
     def test_latest_needs_no_api(self):
         tag='hub-123-1'
@@ -24,7 +24,7 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaises(ValueError):R.latest_release()
     def test_rate_limit_diagnostic(self):
         url=R.LATEST_MANIFEST
-        with patch.object(R.urllib.request,'urlopen',side_effect=urllib.error.HTTPError(url,403,'Forbidden',{},None)):
+        with patch.object(R.subprocess,'run',return_value=Mock(returncode=22,stdout='403')), patch.object(R.urllib.request,'urlopen',side_effect=urllib.error.HTTPError(url,403,'Forbidden',{},None)):
             with self.assertRaisesRegex(RuntimeError,'UPDATE_HTTP_403'):R.latest_release()
     def test_install(self):
         with tempfile.TemporaryDirectory() as d:
