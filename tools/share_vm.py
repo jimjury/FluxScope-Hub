@@ -2,6 +2,7 @@
 import argparse, hashlib, json, os, re, secrets, shutil, sys, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit, parse_qs
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'cloud'))
 from catalog_store import ROLES,FIELDS,signature,digest,sanitized,canonical,MAX_FILE
@@ -65,7 +66,19 @@ class ReadHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in ('/','/health'):return self.reply(200,b'{"service":"FluxScope resource gateway","status":"ok"}')
         if not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):return self.reply(401,b'{"error":"Unauthorized"}')
-        if self.path=='/api/resources':return self.reply(200,self.server.payload)
+        u=urlsplit(self.path)
+        if u.path=='/api/resources':
+            if not u.query:return self.reply(200,self.server.payload) # legacy local clients
+            q=parse_qs(u.query);group=q.get('group',['summary'])[0]
+            counts={k:len(v) for k,v in self.server.catalog.items()}
+            if group=='summary':return self.reply(200,canonical({'counts':counts,'paged':True}))
+            if group not in self.server.catalog:return self.reply(400,b'{"error":"Invalid group"}')
+            try:page=max(1,int(q.get('page',['1'])[0]));limit=max(1,min(30,int(q.get('limit',['15'])[0])))
+            except (ValueError,OverflowError):return self.reply(400,b'{"error":"Invalid page"}')
+            term=q.get('q',[''])[0].casefold()[:100]
+            rows=[r for r in self.server.catalog[group] if not term or term in ' '.join(str(r.get(k,'')) for k in ('name','original_id','collection','temperature','condition')).casefold()]
+            pages=max(1,(len(rows)+limit-1)//limit);page=min(page,pages)
+            return self.reply(200,canonical({'group':group,'items':rows[(page-1)*limit:page*limit],'total':len(rows),'page':page,'pages':pages,'counts':counts,'paged':True}))
         m=re.fullmatch(r'/api/blobs/([a-f0-9]{64})',self.path)
         if not m or m[1] not in self.server.blobs:return self.reply(404,b'{"error":"Not found"}')
         p,size,mtime=self.server.blobs[m[1]]

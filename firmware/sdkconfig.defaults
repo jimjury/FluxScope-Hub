@@ -10,3 +10,6 @@ CONFIG_SPIFFS_OBJ_NAME_LEN=64
 CONFIG_TINYUSB_NET_MODE_NCM=y
 CONFIG_LWIP_DHCPS=y
 # No IP forwarding / NAT: the only upstream path is the explicit HTTPS resource proxy.
+
+# HTTP server sockets + TLS upstream socket headroom
+CONFIG_LWIP_MAX_SOCKETS=16

@@ -11,3 +11,6 @@ Funnel 是公网入口；只读 API 使用 Bearer 令牌，禁止公网文件夹
 ## RNDIS 构建兼容性
 
 ESP-TinyUSB 2.0.1 的默认网络封装和描述符仅支持 NCM；RNDIS 配置不自动链接网络收发实现。RNDIS 候选固件改用 TinyUSB 原生 ECM/RNDIS 类、独立 RNDIS 描述符及有界发送队列；NCM 保留原网络封装。两种配置均须通过 CI，Windows 10 USB 枚举、DHCP、网页和实际资源下载仍需实机验证。不要将 CI 成功视为硬件验收。
+
+## 2026-12-01 响应速度 / 资源目录优化
+更新既有虚拟机时只替换 `tools/share_vm.py`，停止旧 START_VM 进程并重新运行 START_VM.cmd。保留 private/read-token.txt、runtime/library、runtime/config、runs，不重新导入数据，不改变 Funnel 地址。新固件目录按组分页、搜索；旧客户端 `/api/resources` 仍可获取完整目录。新固件使用独立异步下载任务，静态文件 gzip 与短期缓存。首次打开新固件后 Ctrl+F5。实际传输性能和 Failed to fetch 是否消失需实机验证。
