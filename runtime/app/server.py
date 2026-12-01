@@ -1,0 +1,469 @@
+"""Loopback-only, dependency-free control server. ML runs in a selected subprocess."""
+import json
+import mimetypes
+import os
+from pathlib import Path
+import secrets
+import socket
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from app.storage import ROOT, VERSION, archive, catalog, local, read_json, sha, snapshot, uid, write_json
+
+TOKEN = secrets.token_urlsafe(32)
+LOCK = threading.RLock()
+JOBS = {}
+STARTED = time.time()
+
+
+def inspect_file(body, out):
+    write_json(out / 'request.json', body)
+    p = subprocess.run([executable(body.get('python')), '-B', str(ROOT / 'app/worker.py'), str(out / 'request.json'), '--preview'],
+                       cwd=str(ROOT), env=child_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, **subprocess_options())
+    if p.returncode:
+        error = read_json(out / 'failure.json', {})
+        raise ValueError(error.get('error') or p.stderr.decode('utf-8', errors='replace')[-4000:])
+    return read_json(out / 'preview.json')
+
+
+def envs():
+    candidates = {str(Path(sys.executable).resolve())}
+    home = Path.home()
+    known = [Path(sys.prefix), home / 'anaconda3', home / 'miniconda3', home / 'miniforge3',
+             Path('F:/Anaconda'), Path('D:/Anaconda'), Path('C:/ProgramData/anaconda3')]
+    if os.environ.get('CONDA_PREFIX'):
+        known.append(Path(os.environ['CONDA_PREFIX']))
+    envfile = home / '.conda/environments.txt'
+    if envfile.is_file():
+        known.extend(Path(x.strip()) for x in envfile.read_text(encoding='utf-8').splitlines() if x.strip())
+    for folder in known:
+        for p in [folder / 'python.exe', folder / 'bin/python']:
+            if p.is_file():
+                candidates.add(str(p.resolve()))
+        if (folder / 'envs').is_dir():
+            for p in (folder / 'envs').glob('*/python.exe'):
+                candidates.add(str(p.resolve()))
+            for p in (folder / 'envs').glob('*/bin/python'):
+                candidates.add(str(p.resolve()))
+    for p in (home / 'AppData/Local/Programs/Python').glob('*/python.exe'):
+        candidates.add(str(p.resolve()))
+    saved = read_json(ROOT / 'config/settings.json', {})
+    if saved.get('python') and Path(saved['python']).is_file():
+        candidates.add(saved['python'])
+    return [{'path': p, 'name': Path(p).parent.name + ' · ' + p, 'current': p == sys.executable} for p in sorted(candidates)]
+
+
+def executable(value):
+    p = Path(value or sys.executable).expanduser().resolve()
+    if not p.is_file():
+        raise ValueError('Python interpreter does not exist: ' + str(p))
+    if 'python' not in p.name.lower() and 'pypy' not in p.name.lower():
+        raise ValueError('Select a Python executable, not a conda command or environment directory')
+    return str(p)
+
+
+def subprocess_options():
+    return {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
+
+
+def child_env():
+    e = os.environ.copy()
+    # The chosen interpreter must resolve its own packages, not the UI's runtime.
+    e.pop('PYTHONPATH', None)
+    e.pop('PYTHONHOME', None)
+    e['PYTHONIOENCODING'] = 'utf-8'
+    e['PYTHONDONTWRITEBYTECODE'] = '1'
+    return e
+
+
+def run_info(run_id):
+    if Path(run_id).name != run_id or not run_id.startswith('RUN_'):
+        raise ValueError('Invalid run id')
+    folder = local('runs/' + run_id)
+    if not folder.is_dir():
+        raise ValueError('Run not found')
+    info = read_json(folder / 'runtime.json', {})
+    summary = read_json(folder / 'summary.json')
+    failure = read_json(folder / 'failure.json')
+    job = JOBS.get(run_id)
+    alive = job is not None and job['process'].poll() is None
+    if failure:
+        status = 'failed'
+    elif summary and alive:
+        status = 'finalizing'
+    elif summary:
+        status = summary['status']
+    elif alive:
+        status = 'paused' if read_json(folder / 'control.json', {}).get('paused') else ('running' if info else 'loading')
+    else:
+        status = 'interrupted'
+    return {'id': run_id, 'status': status, 'runtime': info, 'summary': summary, 'failure': failure,
+            'control': read_json(folder / 'control.json', {}), 'request': read_json(folder / 'request.json', {})}
+
+
+def start_run(body):
+    with LOCK:
+        if any(j['process'].poll() is None for j in JOBS.values()):
+            raise ValueError('A run is already active. Stop or finish it before starting another.')
+        c = catalog()
+        m = next((x for x in c['models'] if x['id'] == body.get('model_id')), None)
+        w = next((x for x in c['weights'] if x['id'] == body.get('weight_id')), None)
+        if not m or not w or w['model_id'] != m['id']:
+            raise ValueError('Choose a compatible model and registered weight')
+        if (m.get('imported') or w.get('imported')) and not body.get('trusted_model'):
+            raise ValueError('Confirm that you trust the imported model/adapter before executing it')
+        interpreter = executable(body.get('python'))
+        d = next((x for x in c['datasets'] if x['id'] == body.get('dataset_id')), None)
+        if not d:
+            raise ValueError('Choose a registered data file')
+        req = dict(body, model=m, weight_path=w['path'], weight_sha256=w['sha256'],
+                   data_path=d['path'], python=interpreter, version=VERSION)
+        if w.get('hub_sources'):
+            req['resource_sources'] = w['hub_sources']
+            if w['hub_sources']['data']['path_sha256'] != sha(local(req['data_path'])):
+                raise ValueError('Data differs from selected mixed task; resolve resources again')
+        local(req['data_path'])
+        if req.get('scaler_path'):
+            local(req['scaler_path'])
+        run_id = 'RUN_' + uid()
+        folder = ROOT / 'runs' / run_id
+        folder.mkdir(parents=True)
+        write_json(folder / 'request.json', req)
+        write_json(folder / 'control.json', {'speed': body.get('speed', '1'), 'paused': False, 'stop': False})
+        snapshot(folder / 'snapshot')
+        if m.get('plugin_path'):
+            plugin = local(m['plugin_path'])
+            shutil.copy2(str(plugin), str(folder / 'snapshot' / 'plugin.py'))
+        log = (folder / 'worker.log').open('w', encoding='utf-8')
+        try:
+            process = subprocess.Popen([interpreter, '-u', '-B', str(ROOT / 'app/worker.py'), str(folder / 'request.json')],
+                                       cwd=str(ROOT), stdout=log, stderr=subprocess.STDOUT, env=child_env(), **subprocess_options())
+        except Exception:
+            log.close()
+            raise
+        JOBS[run_id] = {'process': process, 'log': log}
+        def reap():
+            code = process.wait()
+            log.close()
+            if code and not (folder / 'failure.json').exists():
+                write_json(folder / 'failure.json', {'status': 'failed', 'error': 'Worker exited with code ' + str(code) + '; see worker.log'})
+        threading.Thread(target=reap, daemon=True).start()
+        write_json(ROOT / 'config/settings.json', {'python': interpreter})
+        return {'id': run_id, 'status': 'loading'}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = 'FluxScope/1.0'
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def send_json(self, value, status=200):
+        raw = json.dumps(value, ensure_ascii=False, allow_nan=False).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(raw)))
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def trusted(self):
+        origin = self.headers.get('Origin')
+        expected = 'http://' + self.headers.get('Host', '')
+        host = self.headers.get('Host', '').split(':')[0]
+        if host not in ['127.0.0.1', 'localhost'] or (origin and origin != expected):
+            raise ValueError('Only the local FluxScope interface may access this server')
+        if self.command == 'POST' and self.headers.get('X-Flux-Token') != TOKEN:
+            raise ValueError('Refresh the local interface to renew its session token')
+
+    def do_GET(self):
+        try:
+            self.trusted()
+            parsed = urllib.parse.urlparse(self.path)
+            q = urllib.parse.parse_qs(parsed.query)
+            if parsed.path == '/api/bootstrap':
+                return self.send_json({'token': TOKEN, 'version': VERSION, 'catalog': catalog(), 'envs': envs(),
+                                       'settings': read_json(ROOT / 'config/settings.json', {}), 'root': str(ROOT)})
+            if parsed.path == '/api/hub/catalog':
+                from app.hub import remote_catalog
+                return self.send_json(remote_catalog())
+            if parsed.path == '/api/envs':
+                return self.send_json({'envs': envs()})
+            if parsed.path == '/api/catalog':
+                return self.send_json(catalog())
+            if parsed.path == '/api/history':
+                runs = []
+                for p in sorted((ROOT / 'runs').glob('RUN_*'), reverse=True)[:100]:
+                    r = run_info(p.name)
+                    runs.append({'id': p.name, 'status': r['status'], 'summary': r['summary'],
+                                 'model': r['request'].get('model', {}).get('name'), 'dataset_id': r['request'].get('dataset_id')})
+                return self.send_json(runs)
+            if parsed.path == '/api/run':
+                return self.send_json(run_info(q['id'][0]))
+            if parsed.path == '/api/events':
+                info = run_info(q['id'][0])
+                p = ROOT / 'runs' / info['id'] / 'events.jsonl'
+                offset = max(0, int(q.get('offset', ['0'])[0]))
+                points = []
+                if p.exists():
+                    with p.open('rb') as stream:
+                        stream.seek(offset)
+                        for _ in range(2048):
+                            line = stream.readline()
+                            if not line or not line.endswith(b'\n'):
+                                break
+                            points.append(json.loads(line))
+                            offset = stream.tell()
+                return self.send_json({'points': points, 'offset': offset, 'status': info['status'],
+                                       'runtime': info['runtime'], 'summary': info['summary'], 'failure': info['failure'],
+                                       'more': p.exists() and offset < p.stat().st_size})
+            if parsed.path == '/api/download':
+                p = local(q['path'][0])
+                if not (ROOT / 'runs' in p.parents or ROOT / 'packages' in p.parents or ROOT / 'docs' in p.parents):
+                    raise ValueError('Only reports, run outputs and portable packages may be downloaded')
+                return self.file(p, attachment=True)
+            paths = {'/': ROOT / 'web/index.html', '/style.css': ROOT / 'web/style.css',
+                     '/app.js': ROOT / 'web/app.js', '/hub-ui.js': ROOT / 'web/hub-ui.js', '/workspace-ui.js': ROOT / 'web/workspace-ui.js', '/favicon.svg': ROOT / 'web/favicon.svg'}
+            if parsed.path in paths:
+                return self.file(paths[parsed.path])
+            self.send_json({'error': 'Not found'}, 404)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, 400)
+
+    def file(self, p, attachment=False):
+        if not p.is_file():
+            return self.send_json({'error': 'File not found'}, 404)
+        self.send_response(200)
+        self.send_header('Content-Type', mimetypes.guess_type(str(p))[0] or 'application/octet-stream')
+        self.send_header('Content-Length', str(p.stat().st_size))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        if attachment:
+            self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + urllib.parse.quote(p.name))
+        self.end_headers()
+        with p.open('rb') as f:
+            shutil.copyfileobj(f, self.wfile)
+
+    def do_POST(self):
+        try:
+            self.trusted()
+            parsed = urllib.parse.urlparse(self.path)
+            size = int(self.headers.get('Content-Length', 0))
+            if size < 0 or size > 512 * 1024 ** 2:
+                raise ValueError('Upload limit is 512 MiB per file')
+            if parsed.path == '/api/upload':
+                name = urllib.parse.parse_qs(parsed.query).get('name', ['upload.bin'])[0]
+                name = Path(name.replace('\\', '/')).name
+                name = ''.join(c for c in name if c.isalnum() or c in '._-')[-160:] or 'upload.bin'
+                p = ROOT / 'library/imported' / uid() / name
+                p.parent.mkdir(parents=True)
+                remaining = size
+                with p.open('wb') as f:
+                    while remaining:
+                        part = self.rfile.read(min(1024 * 1024, remaining))
+                        if not part:
+                            raise ValueError('Upload was interrupted')
+                        f.write(part)
+                        remaining -= len(part)
+                return self.send_json({'path': p.relative_to(ROOT).as_posix(), 'sha256': sha(p), 'name': name})
+            if size > 2 * 1024 ** 2:
+                raise ValueError('JSON request is too large')
+            body = json.loads(self.rfile.read(size) or '{}')
+            if parsed.path == '/api/hub/resolve':
+                from app.hub import resolve
+                with LOCK:
+                    if any(j['process'].poll() is None for j in JOBS.values()):
+                        raise ValueError('Finish the active run before resolving resources')
+                    return self.send_json(resolve(body))
+            if parsed.path == '/api/hub/heartbeat':
+                from app.hub import heartbeat
+                return self.send_json(heartbeat(body.get('state', 'idle')))
+            if parsed.path == '/api/probe':
+                p = subprocess.run([executable(body.get('python')), '-B', str(ROOT / 'app/probe.py')], cwd=str(ROOT),
+                                   env=child_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, **subprocess_options())
+                if p.returncode:
+                    raise ValueError(p.stderr.decode('utf-8', errors='replace')[-4000:])
+                return self.send_json(json.loads(p.stdout.decode('utf-8').strip().splitlines()[-1]))
+            if parsed.path == '/api/preview':
+                local(body['data_path'])
+                if body.get('chart_preview') is True:
+                    # Browsing values does not leave another copy of the data in the run archive.
+                    with tempfile.TemporaryDirectory(prefix='fluxscope-preview-') as directory:
+                        return self.send_json(inspect_file(body, Path(directory)))
+                out = ROOT / 'runs' / ('INSPECT_' + uid())
+                out.mkdir(parents=True)
+                snapshot(out / 'snapshot')
+                return self.send_json(inspect_file(body, out))
+            if parsed.path == '/api/start':
+                return self.send_json(start_run(body))
+            if parsed.path == '/api/delete-run':
+                with LOCK:
+                    info = run_info(body['id'])
+                    job = JOBS.get(info['id'])
+                    if job and job['process'].poll() is None:
+                        raise ValueError('运行进行中，请先停止后删除')
+                    source = local('runs/' + info['id'])
+                    destination = local('Archive/deleted_runs/' + uid() + '/' + info['id'])
+                    destination.parent.mkdir(parents=True, exist_ok=False)
+                    shutil.move(str(source), str(destination))
+                    JOBS.pop(info['id'], None)
+                    return self.send_json({'deleted': info['id'], 'recoverable': True,
+                                           'archive': destination.relative_to(ROOT).as_posix()})
+            if parsed.path == '/api/control':
+                with LOCK:
+                    info = run_info(body['id'])
+                    control = info['control']
+                    job = JOBS.get(info['id'])
+                    if not job or job['process'].poll() is not None or control.get('stop'):
+                        raise ValueError('此运行已结束，不能继续。')
+                    control.update({k: body[k] for k in ['paused', 'speed'] if k in body})
+                    if body.get('stop'):
+                        control.update(stop=True, paused=False)
+                    write_json(ROOT / 'runs' / info['id'] / 'control.json', control)
+                    return self.send_json(control)
+            if parsed.path == '/api/import-data':
+                with LOCK:
+                    p = local(body['path'])
+                    if not p.is_file():
+                        raise ValueError('Upload the data file first')
+                    d = {'id': 'custom/' + uid(), 'name': body.get('name') or p.name,
+                         'dataset': 'custom', 'temperature': '', 'condition': '', 'kind': body.get('kind', 'raw'),
+                         'path': body['path'], 'columns': body['columns'], 'rows': body.get('rows'),
+                         'target': body.get('target', ''), 'time': body.get('time', ''),
+                         'numeric': body.get('numeric', {}),
+                         'warmup': 0, 'target_factor': 1, 'format': body.get('format', {}), 'imported': True}
+                    c = catalog()
+                    c['datasets'].append(d)
+                    archive(ROOT / 'config/catalog.json', 'import_data')
+                    write_json(ROOT / 'config/catalog.json', c)
+                    return self.send_json(d)
+            if parsed.path == '/api/import-model':
+                with LOCK:
+                    from app.contract import output_specs, input_columns
+                    p = local(body['weight_path'])
+                    if not p.is_file():
+                        raise ValueError('Upload a weight file first')
+                    c = catalog()
+                    existing = next((x for x in c['models'] if x['id'] == body.get('existing_model_id')), None)
+                    if body.get('existing_model_id') and not existing:
+                        raise ValueError('找不到所选模型定义。')
+                    adapter = existing['adapter'] if existing else body.get('adapter', 'builtin')
+                    if adapter not in ['builtin', 'torchscript', 'onnx', 'python']:
+                        raise ValueError('Unknown model adapter')
+                    manifest = None
+                    if p.name.lower().endswith('.flux.json'):
+                        manifest = read_json(p)
+                        if manifest.get('format') != 'fluxscope.gru.fp32.v1':
+                            raise ValueError('无法识别 .flux.json 模型格式。')
+                        if existing:
+                            raise ValueError('自带声明的 .flux.json 请用「新建模型定义」自动登记。')
+                        adapter = 'builtin'
+                    arch = 'GRU' if manifest is not None else (
+                        existing.get('architecture') if existing else body.get('architecture', 'GRU' if adapter == 'builtin' else ''))
+                    arch = (str(arch or '').strip() or {'onnx': 'ONNX', 'torchscript': 'TorchScript', 'python': '自定义'}.get(adapter, 'GRU'))
+                    if adapter == 'builtin' and arch not in {'GRU', 'LSTM', 'BiLSTM', 'CNN', 'TCN', 'Transformer'}:
+                        raise ValueError('未内置此架构。请改用 TorchScript、ONNX 或 Python 适配器。')
+                    features = (manifest.get('features') if manifest is not None else existing['features'] if existing
+                                else [s.strip() for s in body.get('features', '').split(',') if s.strip()])
+                    input_columns({'features': features}, {})
+                    if adapter == 'python' and not local(body.get('plugin_path', '')).is_file():
+                        raise ValueError('Upload the Python adapter .py file')
+                    if body.get('scaler_path'):
+                        scaler = read_json(local(body['scaler_path']))
+                        if not all(k in scaler.get('offset', {}) and k in scaler.get('scale', {}) and float(scaler['scale'][k]) != 0 for k in features):
+                            raise ValueError('Scaler needs nonzero scale and offset for every feature')
+                    mid = existing['id'] if existing else 'custom_' + uid()
+                    m = existing or {'id': mid, 'name': body.get('name') or p.stem, 'adapter': adapter,
+                         'architecture': arch, 'features': features,
+                         'output_factor': (manifest if manifest is not None else body).get('output_factor', 1),
+                         'output_unit': (manifest if manifest is not None else body).get('output_unit', ''),
+                         'output_name': (manifest if manifest is not None else body).get('output_name') or '',
+                         'plugin_path': body.get('plugin_path'), 'imported': True, 'description': '用户导入 · ' + adapter}
+                    w = {'id': 'weight_' + uid(), 'model_id': mid, 'name': p.name, 'collection': '用户导入',
+                         'path': body['weight_path'], 'sha256': sha(p), 'warmup': int((manifest if manifest is not None else body).get('warmup', 0)),
+                         'scaler': body.get('scaler_path'), 'dataset': 'custom', 'condition': '', 'temperature': '', 'imported': True}
+                    if not existing:
+                        metadata = manifest if manifest is not None else body
+                        if 'outputs' in metadata:
+                            m['outputs'] = metadata['outputs']
+                            m['outputs'] = output_specs(m)
+                        elif manifest is None:
+                            m['outputs'] = [{'id': 'prediction', 'label': m['output_name'] or '预测值',
+                                             'unit': m['output_unit'], 'factor': m['output_factor']}]
+                            m['outputs'] = output_specs(m)
+                        specs = output_specs(m)
+                        if adapter == 'builtin' and arch not in {'GRU', 'LSTM'} and (len(features) != 3 or len(specs) != 1):
+                            raise ValueError('此内置结构要求 3 个输入、1 个输出。其他维度请使用导出模型或适配器。')
+                        if manifest is not None:
+                            tensors = manifest.get('tensors', {})
+                            if (tensors.get('proj.0.weight', {}).get('shape', [None, None])[-1] != len(features)
+                                    or tensors.get('head.3.bias', {}).get('shape') != [len(specs)]):
+                                raise ValueError('权重维度与声明的输入或输出不符。')
+                            if not w['scaler'] and manifest.get('scaler') is not None:
+                                scaler_path = Path(body['weight_path']).with_name('embedded-scaler.json').as_posix()
+                                write_json(local(scaler_path), manifest['scaler'])
+                                w['scaler'] = scaler_path
+                        c['models'].append(m)
+                    c['weights'].append(w)
+                    archive(ROOT / 'config/catalog.json', 'import_model')
+                    write_json(ROOT / 'config/catalog.json', c)
+                    return self.send_json({'model': m, 'weight': w})
+            if parsed.path == '/api/archive-weight':
+                with LOCK:
+                    if any(j['process'].poll() is None for j in JOBS.values()):
+                        raise ValueError('Finish the active run before changing resource registration')
+                    c = catalog()
+                    w = next((x for x in c['weights'] if x['id'] == body.get('id')), None)
+                    if not w or not w.get('imported'):
+                        raise ValueError('Only user-imported weight registrations can be archived from this interface')
+                    saved = archive(ROOT / 'config/catalog.json', 'archive_weight')
+                    c['weights'] = [x for x in c['weights'] if x['id'] != w['id']]
+                    write_json(ROOT / 'config/catalog.json', c)
+                    return self.send_json({'archived': w, 'snapshot': saved, 'files_preserved': True})
+            if parsed.path == '/api/package':
+                from app.bundler import package
+                p = package()
+                return self.send_json({'path': p.relative_to(ROOT).as_posix(), 'bytes': p.stat().st_size})
+            self.send_json({'error': 'Not found'}, 404)
+        except subprocess.TimeoutExpired:
+            self.send_json({'error': 'Selected environment did not finish within 60 seconds; inspect its installation and dependencies'}, 400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, 400)
+
+
+class LocalServer(ThreadingHTTPServer):
+    allow_reuse_address = False
+
+    def server_bind(self):
+        if os.name == 'nt':
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def serve(port=8879, open_browser=True):
+    (ROOT / 'runs').mkdir(exist_ok=True)
+    (ROOT / 'reports').mkdir(exist_ok=True)
+    (ROOT / 'Archive').mkdir(exist_ok=True)
+    server = LocalServer(('127.0.0.1', port), Handler)
+    server.daemon_threads = True
+    url = 'http://127.0.0.1:' + str(server.server_port)
+    print('FluxScope ' + VERSION + ' | ' + url, flush=True)
+    if open_browser:
+        threading.Timer(.5, lambda: webbrowser.open(url)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        with LOCK:
+            for run_id, job in JOBS.items():
+                if job['process'].poll() is None:
+                    write_json(ROOT / 'runs' / run_id / 'control.json', {'stop': True, 'paused': False, 'speed': 'max'})
+        server.server_close()

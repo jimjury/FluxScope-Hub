@@ -1,0 +1,46 @@
+const fs=require('fs'),path=require('path'),os=require('os');
+const pw=require(path.join(os.homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'));
+(async()=>{
+ const browser=await pw.chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+ const page=await browser.newPage({viewport:{width:1366,height:768}});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('http://127.0.0.1:8879');await page.waitForFunction(()=>$('weightSelect')?.options.length>1);
+ const axes=await page.evaluate(()=>{
+   const canvas=$('mainChart'),ctx=canvas.getContext('2d'),original=ctx.fillText;
+   const calls=[];
+   ctx.fillText=function(text,x,y){const width=this.measureText(text).width;const left=this.textAlign==='right'?x-width:this.textAlign==='center'?x-width/2:x;
+     calls.push({text:String(text),left,right:left+width,top:y-11,bottom:y+2,x,y});return original.apply(this,arguments);};
+   draw();ctx.fillText=original;
+   const zeros=calls.filter(c=>c.text==='0');if(zeros.length!==2)throw Error('Expected two origin labels');
+   const [a,b]=zeros;if(a.right>b.left-8&&a.bottom>b.top-8)throw Error('Origin tick labels too close');
+   if(calls.some(c=>c.text==='t / s'))throw Error('Duplicate time unit');
+   if($('chartTime').textContent!=='时间 (s)')throw Error('Time label inconsistent');
+   const legend=getComputedStyle(document.querySelector('.legend'));
+   return {originLabels:zeros,labels:calls.map(c=>c.text),legendFont:legend.fontSize};
+ });
+ await page.evaluate(()=>toast('已完成：这是一条很长的操作反馈，用来确认消息只显示在页眉固定位置，不覆盖预测轨迹、当前数值、误差统计和底部控制。'));
+ const feedback=await page.evaluate(()=>{
+   const r=$('toast').getBoundingClientRect(),chart=$('mainChart').getBoundingClientRect(),header=document.querySelector('.topbar').getBoundingClientRect();
+   if(r.bottom>header.bottom||r.bottom>chart.top)throw Error('Feedback overlays chart');
+   if(r.width<80)throw Error('Feedback slot has no readable space: '+r.width);
+   return {width:r.width,top:r.top,bottom:r.bottom,headerBottom:header.bottom,chartTop:chart.top,position:getComputedStyle($('toast')).position};
+ });
+ await page.waitForTimeout(200);await page.screenshot({path:path.join(__dirname,'../reports/11_chart_feedback.png')});
+ await page.locator('#openAdvanced').click();
+ let requests=0;
+ await page.route('**/api/envs',async route=>{requests++;await new Promise(r=>setTimeout(r,700));await route.continue();});
+ await page.locator('#scanEnvs').click();
+ if(await page.locator('#scanEnvs').getAttribute('aria-busy')!=='true')throw Error('Missing busy feedback');
+ await page.evaluate(()=>$('scanEnvs').click());
+ await page.waitForFunction(()=>$('scanEnvs').getAttribute('aria-busy')!=='true');
+ if(requests!==1)throw Error('Repeated submission '+requests);
+ await page.locator('#closeAdvanced').click();
+ const before=await page.evaluate(()=>({w:innerWidth,scroll:document.documentElement.scrollWidth}));
+ await page.evaluate(()=>toast('操作失败，请查看运行日志',true));
+ if(await page.locator('#toast').getAttribute('class')!=='feedback-error')throw Error('Error feedback style missing');
+ await page.locator('#themeToggle').click();await page.waitForTimeout(150);
+ await page.screenshot({path:path.join(__dirname,'../reports/12_dark_feedback.png')});
+ fs.writeFileSync(path.join(__dirname,'../reports/CHART_FEEDBACK_VALIDATION.json'),JSON.stringify({status:'PASS',axes,feedback,busyState:true,repeatedSubmissionRequests:requests,errorFeedback:true,errors,bounds:before},null,2));
+ console.log(JSON.stringify({status:'PASS',axes,feedback,busyState:true,requests,errors}));
+ await browser.close();
+})().catch(e=>{console.error(e);process.exit(1)});

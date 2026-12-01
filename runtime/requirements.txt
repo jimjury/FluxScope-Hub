@@ -1,0 +1,7 @@
+# Controller uses Python 3.8+ standard library. Core inference:
+numpy>=1.21
+pandas>=1.4
+torch>=1.12.1
+psutil>=5.9
+# Optional: openpyxl (xlsx), xlrd (xls), pyarrow (parquet/feather),
+# scipy (mat), onnxruntime or onnxruntime-gpu (ONNX).

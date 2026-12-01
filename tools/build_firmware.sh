@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+python tools/stage_web.py
+profile=${1:-ncm}
+if [[ "$profile" == rndis ]]; then defaults="sdkconfig.defaults;sdkconfig.rndis"; elif [[ "$profile" == ncm ]]; then defaults=sdkconfig.defaults; else echo 'profile must be ncm or rndis'; exit 2; fi
+cd firmware
+idf.py -B "build-$profile" -D "SDKCONFIG=sdkconfig.$profile.generated" -D "SDKCONFIG_DEFAULTS=$defaults" set-target esp32s3
+idf.py -B "build-$profile" -D "SDKCONFIG=sdkconfig.$profile.generated" -D "SDKCONFIG_DEFAULTS=$defaults" build
+cd "build-$profile"
+# Use IDF's actual flasher_args, no guessed offsets.
+python -m esptool --chip esp32s3 merge_bin -o "FluxScope-Hub-$profile.bin" @flash_args

@@ -1,0 +1,48 @@
+"""Build a source-only publication tree; experimental assets remain local."""
+import json
+import shutil
+from datetime import datetime
+from app.storage import ROOT, VERSION, write_json
+
+
+def build():
+    # Use a fresh directory so stale private assets cannot enter a release.
+    stage = ROOT / 'publish' / ('FluxScope_source_' + datetime.now().strftime('%Y%m%d_%H%M%S_%f'))
+    stage.mkdir(parents=True)
+    for folder in ['app', 'models', 'web', 'docs', 'AGENT', 'browser']:
+        for source in (ROOT / folder).rglob('*'):
+            if source.is_file() and not {'__pycache__', 'node_modules'}.intersection(source.parts):
+                target = stage / source.relative_to(ROOT)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(str(source), str(target))
+    (stage / 'tools').mkdir()
+    shutil.copy2(str(ROOT / 'tools/export_browser_model.py'), str(stage / 'tools/export_browser_model.py'))
+    for name in ['README.md', 'main.py', 'START.cmd', 'requirements.txt', 'AGENTS.md']:
+        shutil.copy2(str(ROOT / name), str(stage / name))
+    empty = {'version': VERSION, 'edition': 'browser-and-local-source', 'models': [], 'weights': [], 'datasets': []}
+    write_json(stage / 'config/catalog.json', empty)
+    site = stage / 'site'
+    site.mkdir()
+    for source in (ROOT / 'browser').glob('*.js'):
+        shutil.copy2(str(source), str(site / source.name))
+    html = (ROOT / 'web/index.html').read_text(encoding='utf-8')
+    html = html.replace('href="/favicon.svg"', 'href="./favicon.svg"').replace('href="/style.css"', 'href="./style.css"')
+    html = html.replace('src="/workspace-ui.js"', 'src="./workspace-ui.js"')
+    html = html.replace('<script src="/app.js"></script>', '<script src="./bridge.js"></script><script src="./app.js"></script>')
+    (site / 'index.html').write_text(html, encoding='utf-8')
+    for name in ['style.css', 'app.js', 'workspace-ui.js', 'favicon.svg']:
+        shutil.copy2(str(ROOT / 'web' / name), str(site / name))
+    if (ROOT / 'site/demo').is_dir():
+        shutil.copytree(str(ROOT / 'site/demo'), str(site / 'demo'))
+    for name in ['parquet-worker.js', 'parquet-licenses.txt']:
+        if (ROOT / 'site' / name).is_file():
+            shutil.copy2(str(ROOT / 'site' / name), str(site / name))
+    write_json(site / 'catalog.json', empty)
+    (site / '.nojekyll').write_text('', encoding='utf-8')
+    assert not (stage / 'library').exists()
+    result = {'stage': str(stage), 'weights': 0, 'datasets': 0,
+              'files': sum(p.is_file() for p in stage.rglob('*')),
+              'bytes': sum(p.stat().st_size for p in stage.rglob('*') if p.is_file())}
+    write_json(ROOT / 'reports/PUBLICATION_BUILD.json', result)
+    print(json.dumps(result))
+    return stage

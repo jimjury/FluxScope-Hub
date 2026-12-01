@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "js": 10,
+  "inline_js": 2,
+  "python_ast": 43,
+  "firmware_build": "NOT_RUN: ESP-IDF unavailable",
+  "ui": "BLOCKED",
+  "cloud_single_registration": "STATIC_CHECK_ONLY",
+  "staged_web_bytes": 453073
+}

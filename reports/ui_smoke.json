@@ -1,0 +1,8 @@
+{
+  "status": "BLOCKED",
+  "boundary": "headless Chromium, mock ESP32 APIs, original browser worker; not physical device",
+  "checks": [],
+  "error": "Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at http://127.0.0.1:41195/\nCall log:\n  - navigating to \"http://127.0.0.1:41195/\", waiting until \"load\"\n",
+  "page_errors": [],
+  "reason": "Playwright browser binary missing; system Chromium blocked local navigation by administrator policy. No visual pass claimed."
+}

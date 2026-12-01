@@ -1,0 +1,9 @@
+# 虚拟机极速部署（Tailscale Funnel）
+
+1. 在 Windows 虚拟机解压源码，将自己的 `SOC_View.zip` 放在 `START_VM.cmd` 旁边（或者直接拖放至该脚本）。保留兼容的 Python 环境。双击 `START_VM.cmd`。首次运行自动导入原始资源、创建私有随机只读令牌、启动原 FluxScope 本地界面（8879）和只读资源服务（8766），并尝试启用 Tailscale Funnel。无需 Docker、域名或新增设备。关闭终端会停止服务；Funnel 的后台配置可能保留。新增资源后重启服务以更新索引。
+2. Tailscale 首次提示授权时，在浏览器完成授权。命令行显示的 `https://...ts.net` 是 ESP32 远程连接地址；`100.x.x.x` 不是。`tailscale funnel status` 可查看真实地址。若启动脚本不能启用，保持资源服务运行，另外打开 PowerShell 执行 `tailscale funnel --bg 8766`。禁止将 8879 暴露到公网。
+3. 先在浏览器访问 `http://127.0.0.1:8766/health`；再从不同网络（如手机移动网络）访问实际 Funnel URL 加 `/health`，应看到 JSON `status: ok`。`/api/resources` 无令牌必须返回 401。这两项是快速网络/授权验收，不代表 ESP32 已经工作。
+4. GitHub Actions 固件构建成功后，下载对应 USB 配置的合并 bin，使用 ESP32-S3/16 MB、地址 0x0 烧录（先备份原固件，COM 口下载，USB 原生口使用）。Windows 10 优先验证 RNDIS；NCM 候选供兼容系统。实机尚未验收。
+5. USB 连上使用端电脑后，浏览器打开 `http://192.168.10.1`，进入网络管理，连接 Wi-Fi，填写实际 Funnel HTTPS 根地址及虚拟机 `private/read-token.txt` 的令牌，保存并测试资源目录。推理电脑运行 `START_LOCAL.cmd`，选择本地/远程混合资源。使用 Python/Conda 推理仍需要兼容环境。
+
+Funnel 是公网入口；只读 API 使用 Bearer 令牌，禁止公网文件夹列表、上传、删除、Python 执行和推理。勿分享令牌、私有 ZIP 或运行记录。停止对外访问：`tailscale funnel --https=443 off`（仅在确认该映射属于本项目时执行）。宿主机/虚拟机需要保持开机和联网；Funnel 带宽受限。

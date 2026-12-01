@@ -1,0 +1,27 @@
+name: Build ESP32-S3 firmware
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  firmware:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [ncm, rndis]
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build profile
+        shell: bash
+        run: |
+          source /opt/esp/idf/export.sh
+          bash tools/build_firmware.sh ${{ matrix.profile }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FluxScope-Hub-${{ matrix.profile }}
+          path: firmware/build-${{ matrix.profile }}/FluxScope-Hub-${{ matrix.profile }}.bin
+          if-no-files-found: error

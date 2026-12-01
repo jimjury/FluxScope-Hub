@@ -1,6 +1,6 @@
 # FluxScope Hub · 虚拟机快速部署
 
-当前首选：Windows VM 运行 `START_VM.cmd`，使用 Tailscale Funnel 提供经过令牌认证的只读资源 API；无 Docker、无自购域名。
+当前首选：Windows VM 运行 `START_VM.cmd`，使用 Tailscale Funnel 提供经过令牌认证的只读资源 API；无 Docker、无自购域名。只允许读取已登记资源，公网不开放推理和写操作。
 
 **[三端部署及快速验收](docs/VM_DEPLOY.md)**。原有本地推理方式不变。以下是原集成工程说明；原独立 Cloud 服务为可选，不是 VM 模式的必要组件。
 
@@ -13,7 +13,7 @@
 - ESP32-S3 N16R8: USB 虚拟网卡、DHCP、设备网页、Wi-Fi STA、GPIO48 WS2812、指定 HTTPS 服务器资源代理。仅代理资源目录和 SHA256 文件下载；不默认接管电脑互联网，不运行模型、不保存实验文件。
 - 浏览器模式: ESP32 Flash 内置 FluxScope 静态站，Web Worker 在电脑运行兼容 `.flux.json` GRU，记录在当前浏览器。可从设备云资源页下载文件，再导入。任意 `.pt` 不能直接在浏览器执行。
 - 专业模式: 电脑运行原有 FluxScope Python 服务，使用本地 Python/Conda 和 CPU/GPU；独立选择本地/云端数据、模型、权重。通过 ESP32 的 HTTP 代理下载资源至电脑，校验后本地推理，记录写 runtime/runs。电脑不需要独立联网即可通过设备获取资源，但需要已安装并兼容的 Python 及模型依赖。
-- Cloud: FastAPI + 内容寻址文件库，上传/登记/搜索/下载。云端不做模型推理，未来可扩展。
+- Cloud: 可选 FastAPI + 内容寻址文件库；默认使用 VM 只读资源服务，不需要另外部署 Cloud。两者都不执行远程模型推理。
 
 ## 文件结构
 
@@ -39,7 +39,7 @@
 
 数据需要按模型训练方式预处理；原始曲线可用原有原始数值视图。本地专业模式支持原版的多输入/多输出、环境选择、逐点预测、暂停/继续、历史档案与导出。含结构和权重的格式（如 `.flux.json` 或 TorchScript）并非必须分开实体文件。未经信任的 `.pt`、Python 适配器不执行；不要盲目信任下载资源。原有推理环境不升级、不注入临时依赖。
 
-## 3. 云端服务（需要你提供可部署服务器）
+## 3. 可选独立 Cloud 服务（VM 快速模式不需要）
 
 在自己的云服务器 `cloud/` 下复制 `.env.example` 为 `.env`，使用不同的随机 24+ 字符管理员与只读令牌，勿提交 `.env`。运行 `docker compose up -d --build`。服务仅绑定本机 8000，部署者需要为域名配置 HTTPS 反向代理（例如 Caddy/Nginx），证书由可信 CA 签发，允许所需的文件上传大小及超时。ESP32 仅接受 HTTPS 根地址并验证证书，需要网络可达、正确时钟和 DNS。未提供真实服务器地址、登录授权或证书，因此本次没有在用户服务器上部署。
 
@@ -47,9 +47,11 @@
 
 ## 4. GitHub 发布
 
-建议新建私有仓库 `FluxScope-Hub`。当前 ChatGPT GitHub 连接器无创建仓库动作，当前容器也没有 GitHub CLI 或外网访问，因此本次未新建仓库、未上传，未改动原仓库。可将本源码包解压到一个干净目录，使用已有 Git/GitHub CLI 登录后运行 `PUBLISH_GITHUB.ps1`，该脚本只创建新的私有仓库，若同名存在就停止，不覆盖原项目；请不要从含实验资产的工作目录发布。也可以手动新建私有仓库上传源码。GitHub Actions 构建成功后可下载固件 artifact；本次没有运行该远程工作流。
+独立仓库 https://github.com/jimjury/FluxScope-Hub ，仅发布源码、示例和脱敏验收报告。真实实验 ZIP、导入后的资源目录、私有令牌及运行档案不要提交。原 FluxScope 仓库保持不变。GitHub Actions 构建成功后可下载固件 artifact；以 Actions 实际结果为准。
 
 ## 5. 验收结果和边界
+
+`reports/vm_share.json`：使用真实 SOC_View.zip 测试 VM 只读服务；登记 9 个模型、756 项权重配置、116 个数据条目；无授权请求 401，管理写请求 405，未知文件 404，样本下载 SHA256 一致。未实际验证 Tailscale 公网接入、Windows USB 或 ESP32。
 
 `reports/real_archive.json`：从用户 ZIP 登记 9 个模型、756 项权重配置、116 个数据条目（415 个独立 .pt 文件）；8 种来源组合各以同一真实 GRU / Panasonic 25℃ HWFET 64点（原 warmup=31）执行独立 CPU worker，预测最大差值为 0，全部通过。模拟设备代理使用真实 HTTP 云端接口；未授权读取返回 401。不是全部 415 个 checkpoint 重新推理，也不是硬件 Wi-Fi/USB 验证。`reports/ui_smoke.json`：本容器 Playwright 默认浏览器缺失，系统 Chromium 访问本地服务器被管理员策略拦截，因此界面运行测试 BLOCKED，未声称视觉验收通过。Node JS 语法、Python 编译、资源打包已检查。构建、USB、RGB 实机、HTTPS 到真实云端、驱动兼容和跨屏幕仍待验收。不能承诺只烧录就可完成专业模式和云端部署。
 

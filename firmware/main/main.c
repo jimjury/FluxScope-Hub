@@ -1,0 +1,165 @@
+/* FluxScope Hub — USB-only resource gateway, ESP32-S3 N16R8.
+ * USB esp_netif pattern based on Espressif tusb_ncm and MQM-M/esp32s3-usb-ncm-router
+ * (USB router portion SPDX-License-Identifier: Unlicense OR CC0-1.0).
+ * No NAPT, arbitrary URL forwarding, model execution or experiment storage.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <string.h>
+#include <ctype.h>
+#include <sys/stat.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_err.h"
+#include "esp_log.h"
+#include "esp_event.h"
+#include "esp_netif.h"
+#include "esp_netif_net_stack.h"
+#include "esp_mac.h"
+#include "esp_wifi.h"
+#include "esp_timer.h"
+#include "esp_sntp.h"
+#include "esp_spiffs.h"
+#include "esp_http_server.h"
+#include "esp_http_client.h"
+#include "esp_crt_bundle.h"
+#include "lwip/sockets.h"
+#include "lwip/inet.h"
+#include "nvs_flash.h"
+#include "nvs.h"
+#include "cJSON.h"
+#include "tinyusb.h"
+#include "tinyusb_default_config.h"
+#include "tinyusb_net.h"
+#include "tusb.h"
+#include "led_strip.h"
+
+static const char *TAG="fluxscope_hub";
+static esp_netif_t *usb_netif,*sta_netif;
+static esp_netif_driver_base_t usb_driver;
+static led_strip_handle_t strip;
+static nvs_handle_t settings;
+static volatile bool wifi_online, wifi_wanted, connecting, transferring, fault;
+static volatile int brightness=25;
+static char cloud_url[192],cloud_token[192];
+static bool sntp_started;
+static volatile int64_t seen[3];
+static volatile int states[3]; /* 0 idle, 1 running, 2 paused, 3 done, 4 fail */
+static volatile int led_code;
+static const char *led_names[]={"启动","待机","配网","已联网","网页在线","推理中","已暂停","云端传输","任务完成","异常"};
+static const char *led_colors[]={"#ffffff","#e3bf26","#e3bf26","#397ff3","#29b96a","#29b96a","#9c56df","#21bacc","#29b96a","#e44949"};
+static const uint8_t rgb[][3]={{255,255,255},{255,190,0},{255,190,0},{25,95,255},{0,220,70},{0,220,70},{145,25,255},{0,190,240},{0,220,70},{255,0,0}};
+static int64_t now_us(void){return esp_timer_get_time();}
+
+static esp_err_t usb_tx(void *h,void *buffer,size_t len){
+    if(len>UINT16_MAX)return ESP_ERR_INVALID_SIZE;
+    void *copy=malloc(len);if(!copy)return ESP_ERR_NO_MEM;memcpy(copy,buffer,len);
+    esp_err_t e=tinyusb_net_send_sync(copy,(uint16_t)len,copy,pdMS_TO_TICKS(100));
+    if(e!=ESP_OK)free(copy);return e;
+}
+static void usb_free_rx(void *h,void *buffer){free(buffer);}
+static void usb_free_tx(void *buffer,void *ctx){free(buffer);}
+static esp_err_t usb_rx(void *buffer,uint16_t len,void *ctx){
+    if(!usb_netif)return ESP_ERR_INVALID_STATE;
+    void *copy=malloc(len);if(!copy)return ESP_ERR_NO_MEM;memcpy(copy,buffer,len);
+    return esp_netif_receive(usb_netif,copy,len,NULL);
+}
+static void init_usb(void){
+    uint8_t mac[6];ESP_ERROR_CHECK(esp_read_mac(mac,ESP_MAC_WIFI_STA));
+    const tinyusb_config_t tc=TINYUSB_DEFAULT_CONFIG();ESP_ERROR_CHECK(tinyusb_driver_install(&tc));
+    tinyusb_net_config_t nc={.on_recv_callback=usb_rx,.free_tx_buffer=usb_free_tx};memcpy(nc.mac_addr,mac,6);nc.mac_addr[0]|=0x02;nc.mac_addr[5]^=0x02;
+    ESP_ERROR_CHECK(tinyusb_net_init(&nc));
+    esp_netif_ip_info_t ip={0};IP4_ADDR(&ip.ip,192,168,10,1);IP4_ADDR(&ip.gw,192,168,10,1);IP4_ADDR(&ip.netmask,255,255,255,0);
+    esp_netif_inherent_config_t base={.flags=ESP_NETIF_DHCP_SERVER|ESP_NETIF_FLAG_AUTOUP,.ip_info=&ip,.if_key="FLUX_USB",.if_desc="FluxScope USB",.route_prio=1};
+    esp_netif_driver_ifconfig_t driver={.handle=&usb_driver,.transmit=usb_tx,.driver_free_rx_buffer=usb_free_rx};
+    esp_netif_config_t cfg={.base=&base,.driver=&driver,.stack=ESP_NETIF_NETSTACK_DEFAULT_ETH};
+    usb_netif=esp_netif_new(&cfg);if(!usb_netif)abort();usb_driver.netif=usb_netif;
+    uint8_t local_mac[6];memcpy(local_mac,nc.mac_addr,6);local_mac[5]^=1;ESP_ERROR_CHECK(esp_netif_set_mac(usb_netif,local_mac));
+    /* Do not advertise a default router/DNS to the host; existing internet stays untouched. */
+    esp_netif_dhcps_stop(usb_netif);uint8_t off=0;
+    ESP_ERROR_CHECK(esp_netif_dhcps_option(usb_netif,ESP_NETIF_OP_SET,ESP_NETIF_ROUTER_SOLICITATION_ADDRESS,&off,sizeof(off)));
+    ESP_ERROR_CHECK(esp_netif_dhcps_option(usb_netif,ESP_NETIF_OP_SET,ESP_NETIF_DOMAIN_NAME_SERVER,&off,sizeof(off)));
+    ESP_ERROR_CHECK(esp_netif_dhcps_start(usb_netif));esp_netif_action_start(usb_netif,NULL,0,NULL);
+    ESP_LOGI(TAG,"USB address: 192.168.10.1");
+}
+static void wifi_event(void *arg,esp_event_base_t base,int32_t id,void *data){
+    if(base==IP_EVENT&&id==IP_EVENT_STA_GOT_IP){
+        wifi_online=true;connecting=false;fault=false;esp_netif_set_default_netif(sta_netif);
+        if(!sntp_started){esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);esp_sntp_setservername(0,"pool.ntp.org");esp_sntp_init();sntp_started=true;}
+    }else if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_DISCONNECTED){wifi_online=false;connecting=false;}
+}
+static void init_wifi(void){
+    sta_netif=esp_netif_create_default_wifi_sta();if(!sta_netif)abort();wifi_init_config_t cfg=WIFI_INIT_CONFIG_DEFAULT();ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,wifi_event,NULL));ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT,IP_EVENT_STA_GOT_IP,wifi_event,NULL));
+    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_FLASH));ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));ESP_ERROR_CHECK(esp_wifi_start());
+    wifi_config_t old={0};if(esp_wifi_get_config(WIFI_IF_STA,&old)==ESP_OK&&old.sta.ssid[0])wifi_wanted=true;
+}
+static void network_tick(void *arg){for(;;){if(wifi_wanted&&!wifi_online&&!connecting){connecting=true;if(esp_wifi_connect()!=ESP_OK)connecting=false;}vTaskDelay(pdMS_TO_TICKS(5000));}}
+static void led_tick(void *arg){
+    unsigned phase=0;for(;;){int code=tud_mounted()?1:0;if(connecting)code=2;else if(wifi_online)code=3;int64_t now=now_us();
+        bool active=false,run=false,pause=false,done=false,failed=false;
+        for(int i=0;i<3;i++)if(seen[i]>0&&now-seen[i]<15000000){active=true;run|=states[i]==1;pause|=states[i]==2;done|=states[i]==3&&now-seen[i]<2500000;failed|=states[i]==4;}
+        if(active)code=4;if(done)code=8;if(pause)code=6;if(run)code=5;if(transferring)code=7;if(fault||failed)code=9;led_code=code;
+        int level=brightness;if((code==0||code==2||code==9)&&phase%20>=10)level=0;if((code==7||code==8)&&phase%6>=3)level=0;
+        if(code==5){unsigned t=phase%40;level=level*(t<20?t+2:42-t)/22;}
+        if(strip){led_strip_set_pixel(strip,0,rgb[code][0]*level/100,rgb[code][1]*level/100,rgb[code][2]*level/100);led_strip_refresh(strip);}phase++;vTaskDelay(pdMS_TO_TICKS(100));
+    }
+}
+static esp_err_t error(httpd_req_t *r,const char *status,const char *message){httpd_resp_set_status(r,status);httpd_resp_set_type(r,"text/plain; charset=utf-8");return httpd_resp_sendstr(r,message);}
+static bool allowed(httpd_req_t *r){
+    char host[80]={0};if(httpd_req_get_hdr_value_str(r,"Host",host,sizeof(host))!=ESP_OK)return false;
+    if(strcmp(host,"192.168.10.1")&&strcmp(host,"192.168.10.1:80"))return false;
+    struct sockaddr_storage addr={0};socklen_t len=sizeof(addr);if(getsockname(httpd_req_to_sockfd(r),(struct sockaddr*)&addr,&len)!=0)return false;
+    if(addr.ss_family==AF_INET){if(((struct sockaddr_in*)&addr)->sin_addr.s_addr!=inet_addr("192.168.10.1"))return false;}
+#if LWIP_IPV6
+    else if(addr.ss_family==AF_INET6){struct in6_addr *v=&((struct sockaddr_in6*)&addr)->sin6_addr;const uint8_t *b=(const uint8_t*)v;const uint8_t target[16]={0,0,0,0,0,0,0,0,0,0,255,255,192,168,10,1};if(memcmp(b,target,16))return false;}
+#endif
+    else return false;
+    char origin[100];if(httpd_req_get_hdr_value_str(r,"Origin",origin,sizeof(origin))==ESP_OK&&strcmp(origin,"http://192.168.10.1")&&strcmp(origin,"http://192.168.10.1:80"))return false;
+    return true;
+}
+#define REQUIRE_USB(r) do{if(!allowed(r))return error(r,"403 Forbidden","USB interface only");}while(0)
+static esp_err_t json_send(httpd_req_t *r,cJSON *j){char *s=cJSON_PrintUnformatted(j);cJSON_Delete(j);if(!s)return error(r,"500 Internal Server Error","Out of memory");httpd_resp_set_type(r,"application/json; charset=utf-8");httpd_resp_set_hdr(r,"Cache-Control","no-store");esp_err_t ret=httpd_resp_sendstr(r,s);free(s);return ret;}
+static cJSON *read_body(httpd_req_t *r){if(r->content_len>2048||r->content_len<1)return NULL;char b[2049];size_t pos=0;while(pos<r->content_len){int n=httpd_req_recv(r,b+pos,r->content_len-pos);if(n<=0)return NULL;pos+=n;}b[pos]=0;return cJSON_Parse(b);}
+static const char *jstr(cJSON *j,const char *key){cJSON *x=cJSON_GetObjectItemCaseSensitive(j,key);return cJSON_IsString(x)?x->valuestring:NULL;}
+static esp_err_t ok(httpd_req_t *r){cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"ok",true);return json_send(r,j);}
+static esp_err_t status_handler(httpd_req_t *r){REQUIRE_USB(r);cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"wifi",wifi_online);cJSON_AddBoolToObject(j,"cloud",cloud_url[0]&&cloud_token[0]);cJSON_AddNumberToObject(j,"brightness",brightness);cJSON_AddStringToObject(j,"led",led_names[led_code]);cJSON_AddStringToObject(j,"color",led_colors[led_code]);return json_send(r,j);}
+static esp_err_t scan_handler(httpd_req_t *r){REQUIRE_USB(r);if(connecting)return error(r,"409 Conflict","Wi-Fi connecting; try after it finishes");wifi_scan_config_t cfg={0};esp_err_t e=esp_wifi_scan_start(&cfg,true);if(e!=ESP_OK)return error(r,"503 Service Unavailable","Wi-Fi scan failed");uint16_t n=20;wifi_ap_record_t *aps=calloc(n,sizeof(*aps));if(!aps)return error(r,"500 Internal Server Error","No memory");e=esp_wifi_scan_get_ap_records(&n,aps);if(e!=ESP_OK){free(aps);return error(r,"503 Service Unavailable","Scan results unavailable");}cJSON *j=cJSON_CreateObject(),*arr=cJSON_AddArrayToObject(j,"networks");for(int i=0;i<n;i++){cJSON *a=cJSON_CreateObject();cJSON_AddStringToObject(a,"ssid",(char*)aps[i].ssid);cJSON_AddNumberToObject(a,"rssi",aps[i].rssi);cJSON_AddItemToArray(arr,a);}free(aps);return json_send(r,j);}
+static esp_err_t wifi_connect_handler(httpd_req_t *r){REQUIRE_USB(r);cJSON *j=read_body(r);if(!j)return error(r,"400 Bad Request","Invalid JSON");const char *s=jstr(j,"ssid"),*p=jstr(j,"password");if(!s||!p||!strlen(s)||strlen(s)>32||strlen(p)>63||(strlen(p)>0&&strlen(p)<8)){cJSON_Delete(j);return error(r,"400 Bad Request","Invalid Wi-Fi credentials");}wifi_config_t cfg={0};memcpy(cfg.sta.ssid,s,strlen(s));memcpy(cfg.sta.password,p,strlen(p));cJSON_Delete(j);wifi_wanted=false;esp_wifi_disconnect();connecting=false;wifi_online=false;esp_err_t e=esp_wifi_set_config(WIFI_IF_STA,&cfg);if(e!=ESP_OK)return error(r,"400 Bad Request","Cannot save Wi-Fi");wifi_wanted=true;connecting=true;if(esp_wifi_connect()!=ESP_OK)connecting=false;return ok(r);}
+static esp_err_t wifi_disconnect_handler(httpd_req_t *r){REQUIRE_USB(r);wifi_wanted=false;connecting=false;wifi_online=false;esp_wifi_disconnect();wifi_config_t blank={0};esp_wifi_set_config(WIFI_IF_STA,&blank);return ok(r);}
+static bool valid_url(const char *u){if(!u||strncmp(u,"https://",8)||strlen(u)>=sizeof(cloud_url)||!u[8])return false;for(const char *p=u+8;*p;p++)if(!isalnum((unsigned char)*p)&&*p!='.'&&*p!='-'&&*p!=':'&&!(*p=='/'&&!p[1]))return false;return true;}
+static esp_err_t cloud_handler(httpd_req_t *r){REQUIRE_USB(r);cJSON *j=read_body(r);if(!j)return error(r,"400 Bad Request","Invalid JSON");const char *url=jstr(j,"url"),*token=jstr(j,"token");if(!valid_url(url)||!token||strlen(token)<24||strlen(token)>=sizeof(cloud_token)||strpbrk(token,"\r\n")){cJSON_Delete(j);return error(r,"400 Bad Request","Use HTTPS root URL and a read token (24+ characters)");}strlcpy(cloud_url,url,sizeof(cloud_url));if(cloud_url[strlen(cloud_url)-1]=='/')cloud_url[strlen(cloud_url)-1]=0;strlcpy(cloud_token,token,sizeof(cloud_token));cJSON_Delete(j);if(nvs_set_str(settings,"cloud_url",cloud_url)!=ESP_OK||nvs_set_str(settings,"cloud_token",cloud_token)!=ESP_OK||nvs_commit(settings)!=ESP_OK)return error(r,"500 Internal Server Error","NVS write failed");fault=false;return ok(r);}
+static esp_err_t heartbeat_handler(httpd_req_t *r){REQUIRE_USB(r);cJSON *j=read_body(r);if(!j)return error(r,"400 Bad Request","Invalid JSON");const char *s=jstr(j,"session"),*v=jstr(j,"state");int i=s&&!strcmp(s,"runtime")?1:s&&!strcmp(s,"browser")?2:0;int code=v&&!strcmp(v,"running")?1:v&&!strcmp(v,"paused")?2:v&&!strcmp(v,"completed")?3:v&&!strcmp(v,"failed")?4:0;states[i]=code;seen[i]=now_us();cJSON_Delete(j);return ok(r);}
+static esp_err_t led_handler(httpd_req_t *r){REQUIRE_USB(r);cJSON *j=read_body(r);if(!j)return error(r,"400 Bad Request","Invalid JSON");cJSON *b=cJSON_GetObjectItemCaseSensitive(j,"brightness");if(!cJSON_IsNumber(b)||b->valueint<0||b->valueint>100){cJSON_Delete(j);return error(r,"400 Bad Request","Invalid brightness");}brightness=b->valueint;cJSON_Delete(j);if(nvs_set_u8(settings,"brightness",brightness)!=ESP_OK||nvs_commit(settings)!=ESP_OK)return error(r,"500 Internal Server Error","NVS write failed");return ok(r);}
+static esp_err_t proxy_handler(httpd_req_t *r){
+    REQUIRE_USB(r);if(!wifi_online||!cloud_url[0]||!cloud_token[0])return error(r,"503 Service Unavailable","Connect Wi-Fi and configure cloud first");
+    bool blob=!strncmp(r->uri,"/api/hub/blob",13);char hash[65]={0};char query[90];char url[330];
+    if(blob){if(httpd_req_get_url_query_str(r,query,sizeof(query))!=ESP_OK||httpd_query_key_value(query,"sha",hash,sizeof(hash))!=ESP_OK||strlen(hash)!=64)return error(r,"400 Bad Request","Invalid SHA256");for(int i=0;i<64;i++)if(!((hash[i]>='0'&&hash[i]<='9')||(hash[i]>='a'&&hash[i]<='f')))return error(r,"400 Bad Request","Invalid SHA256");snprintf(url,sizeof(url),"%s/api/blobs/%s",cloud_url,hash);}else snprintf(url,sizeof(url),"%s/api/resources",cloud_url);
+    esp_http_client_config_t cfg={.url=url,.crt_bundle_attach=esp_crt_bundle_attach,.timeout_ms=30000,.disable_auto_redirect=true,.buffer_size=4096};esp_http_client_handle_t client=esp_http_client_init(&cfg);if(!client)return error(r,"500 Internal Server Error","HTTP init failed");
+    char auth[205];snprintf(auth,sizeof(auth),"Bearer %s",cloud_token);esp_http_client_set_header(client,"Authorization",auth);esp_http_client_set_header(client,"Accept-Encoding","identity");transferring=true;
+    esp_err_t ret=esp_http_client_open(client,0);if(ret!=ESP_OK){esp_http_client_cleanup(client);transferring=false;return error(r,"502 Bad Gateway","Cloud TLS/connect failed; check Wi-Fi, URL, CA and clock");}
+    int64_t length=esp_http_client_fetch_headers(client);int status=esp_http_client_get_status_code(client);if(status!=200||length>536870912LL||(!blob&&length>8388608LL)){esp_http_client_close(client);esp_http_client_cleanup(client);transferring=false;return error(r,"502 Bad Gateway","Cloud refused resource or resource exceeds size limit");}
+    httpd_resp_set_type(r,blob?"application/octet-stream":"application/json");httpd_resp_set_hdr(r,"Cache-Control","no-store");char *buf=malloc(4096);if(!buf){esp_http_client_close(client);esp_http_client_cleanup(client);transferring=false;return error(r,"500 Internal Server Error","No memory");}
+    size_t total=0;int n;ret=ESP_OK;while((n=esp_http_client_read(client,buf,4096))>0){total+=n;if(total>(blob?536870912u:8388608u)||httpd_resp_send_chunk(r,buf,n)!=ESP_OK){ret=ESP_FAIL;break;}}
+    if(n<0||!esp_http_client_is_complete_data_received(client)||(length>=0&&!esp_http_client_is_chunked_response(client)&&total!=(size_t)length))ret=ESP_FAIL;
+    free(buf);esp_http_client_close(client);esp_http_client_cleanup(client);transferring=false;if(ret==ESP_OK)return httpd_resp_send_chunk(r,NULL,0);return ESP_FAIL; /* close incomplete response; desktop verifies SHA and size */
+}
+static esp_err_t static_handler(httpd_req_t *r){
+    REQUIRE_USB(r);char uri[96];size_t n=strcspn(r->uri,"?");if(n>=sizeof(uri)||strstr(r->uri,"..")||strstr(r->uri,"%"))return error(r,"404 Not Found","Not found");memcpy(uri,r->uri,n);uri[n]=0;
+    if(!strcmp(uri,"/"))strcpy(uri,"/index.html");else if(!strcmp(uri,"/fluxscope/"))strcpy(uri,"/fluxscope/index.html");
+    if(!strcmp(uri,"/fluxscope")){httpd_resp_set_status(r,"302 Found");httpd_resp_set_hdr(r,"Location","/fluxscope/");return httpd_resp_sendstr(r,"");}
+    char path[112];snprintf(path,sizeof(path),"/www%s",uri);FILE *f=fopen(path,"rb");if(!f)return error(r,"404 Not Found","Not found");const char *ext=strrchr(uri,'.');const char *mime="application/octet-stream";if(ext){if(!strcmp(ext,".html"))mime="text/html; charset=utf-8";else if(!strcmp(ext,".js"))mime="application/javascript";else if(!strcmp(ext,".css"))mime="text/css";else if(!strcmp(ext,".json"))mime="application/json";else if(!strcmp(ext,".svg"))mime="image/svg+xml";else if(!strcmp(ext,".csv"))mime="text/csv";else if(!strcmp(ext,".txt"))mime="text/plain";}
+    httpd_resp_set_type(r,mime);httpd_resp_set_hdr(r,"X-Content-Type-Options","nosniff");httpd_resp_set_hdr(r,"Cache-Control","no-cache");char buf[2048];size_t count;esp_err_t ret=ESP_OK;while((count=fread(buf,1,sizeof(buf),f))>0){if(httpd_resp_send_chunk(r,buf,count)!=ESP_OK){ret=ESP_FAIL;break;}}fclose(f);return ret==ESP_OK?httpd_resp_send_chunk(r,NULL,0):ret;
+}
+static void start_http(void){httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.uri_match_fn=httpd_uri_match_wildcard;config.max_uri_handlers=16;config.stack_size=10240;config.recv_wait_timeout=30;config.send_wait_timeout=30;config.lru_purge_enable=true;httpd_handle_t h=NULL;ESP_ERROR_CHECK(httpd_start(&h,&config));
+    const httpd_uri_t routes[]={ {.uri="/api/device/status",.method=HTTP_GET,.handler=status_handler},{.uri="/api/wifi/scan",.method=HTTP_GET,.handler=scan_handler},{.uri="/api/wifi/connect",.method=HTTP_POST,.handler=wifi_connect_handler},{.uri="/api/wifi/disconnect",.method=HTTP_POST,.handler=wifi_disconnect_handler},{.uri="/api/cloud/connect",.method=HTTP_POST,.handler=cloud_handler},{.uri="/api/session/heartbeat",.method=HTTP_POST,.handler=heartbeat_handler},{.uri="/api/led/config",.method=HTTP_POST,.handler=led_handler},{.uri="/api/hub/resources",.method=HTTP_GET,.handler=proxy_handler},{.uri="/api/hub/blob",.method=HTTP_GET,.handler=proxy_handler},{.uri="/*",.method=HTTP_GET,.handler=static_handler}};
+    for(size_t i=0;i<sizeof(routes)/sizeof(routes[0]);i++)ESP_ERROR_CHECK(httpd_register_uri_handler(h,&routes[i]));
+}
+void app_main(void){
+    esp_err_t e=nvs_flash_init();if(e==ESP_ERR_NVS_NO_FREE_PAGES||e==ESP_ERR_NVS_NEW_VERSION_FOUND){ESP_LOGE(TAG,"NVS incompatible; backup/erase explicitly");return;}ESP_ERROR_CHECK(e);ESP_ERROR_CHECK(nvs_open("fluxhub",NVS_READWRITE,&settings));size_t n=sizeof(cloud_url);nvs_get_str(settings,"cloud_url",cloud_url,&n);n=sizeof(cloud_token);nvs_get_str(settings,"cloud_token",cloud_token,&n);uint8_t b=25;nvs_get_u8(settings,"brightness",&b);brightness=b<=100?b:25;
+    led_strip_config_t lc={.strip_gpio_num=48,.max_leds=1,.led_model=LED_MODEL_WS2812};led_strip_rmt_config_t rc={.resolution_hz=10000000,.flags.with_dma=false};if(led_strip_new_rmt_device(&lc,&rc,&strip)!=ESP_OK)strip=NULL;
+    ESP_ERROR_CHECK(esp_netif_init());ESP_ERROR_CHECK(esp_event_loop_create_default());init_wifi();init_usb();
+    esp_vfs_spiffs_conf_t fs={.base_path="/www",.partition_label="web",.max_files=8,.format_if_mount_failed=false};ESP_ERROR_CHECK(esp_vfs_spiffs_register(&fs));start_http();xTaskCreate(network_tick,"wifi_retry",4096,NULL,4,NULL);xTaskCreate(led_tick,"status_led",4096,NULL,3,NULL);
+}
