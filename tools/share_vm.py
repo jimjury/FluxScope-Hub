@@ -127,7 +127,7 @@ class ReadHandler(BaseHTTPRequestHandler):
             data=gzip.compress(data,compresslevel=5,mtime=0);encoded=True
         self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff')
         if encoded:self.send_header('Content-Encoding','gzip')
-        self.end_headers();self.wfile.write(data);self.metric_bytes+=len(data)
+        self.end_headers();self.wfile.write(data);self.metric_bytes=getattr(self,'metric_bytes',0)+len(data)
     def do_GET(self):
         self.metric_bytes=0;self.metric_status=0;started=time.monotonic()
         route=urlsplit(self.path).path

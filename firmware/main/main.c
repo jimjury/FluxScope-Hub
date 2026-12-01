@@ -285,6 +285,12 @@ static esp_err_t restart_handler(httpd_req_t *r){
     restarting=true;if(xTaskCreate(restart_task,"hub_restart",2048,NULL,4,NULL)!=pdPASS){restarting=false;return error(r,"503 Service Unavailable","Cannot restart");}
     return ok(r);
 }
+static esp_err_t upstream_header(esp_http_client_event_t *evt){
+    if(evt->event_id==HTTP_EVENT_ON_HEADER&&evt->header_key&&evt->header_value&&evt->user_data&&!strcasecmp(evt->header_key,"Content-Encoding")){
+        *(bool *)evt->user_data=!strcasecmp(evt->header_value,"gzip");
+    }
+    return ESP_OK;
+}
 static esp_err_t proxy_transfer(httpd_req_t *r){
     if(!wifi_online)return error(r,"503 Service Unavailable","ESP32 Wi-Fi is disconnected");
     bool blob=!strncmp(r->uri,"/api/hub/blob",13);char hash[65]={0};char query[300];char url[520];
@@ -296,7 +302,7 @@ static esp_err_t proxy_transfer(httpd_req_t *r){
             snprintf(url,sizeof(url),"%s/api/resources?%s",cloud_url,query);
         }else snprintf(url,sizeof(url),"%s/api/resources",cloud_url);
     }
-    esp_http_client_config_t cfg={.url=url,.crt_bundle_attach=esp_crt_bundle_attach,.timeout_ms=30000,.disable_auto_redirect=true,.buffer_size=4096};esp_http_client_handle_t client=esp_http_client_init(&cfg);if(!client)return error(r,"500 Internal Server Error","HTTP init failed");
+    bool response_gzip=false;esp_http_client_config_t cfg={.event_handler=upstream_header,.user_data=&response_gzip,.url=url,.crt_bundle_attach=esp_crt_bundle_attach,.timeout_ms=30000,.disable_auto_redirect=true,.buffer_size=4096};esp_http_client_handle_t client=esp_http_client_init(&cfg);if(!client)return error(r,"500 Internal Server Error","HTTP init failed");
     char auth[205];snprintf(auth,sizeof(auth),"Bearer %s",cloud_token);esp_http_client_set_header(client,"Authorization",auth);char accept[160]={0};bool gzip_ok=!blob&&httpd_req_get_hdr_value_str(r,"Accept-Encoding",accept,sizeof(accept))==ESP_OK&&strstr(accept,"gzip")&&!strstr(accept,"gzip;q=0");esp_http_client_set_header(client,"Accept-Encoding",gzip_ok?"gzip":"identity");
     esp_err_t ret=esp_http_client_open(client,0);cloud_connect_error=ret;if(ret!=ESP_OK){esp_http_client_cleanup(client);char msg[128];snprintf(msg,sizeof(msg),"Cloud HTTPS connection failed: %s (check Wi-Fi, DNS, clock and URL)",esp_err_to_name(ret));return error(r,"502 Bad Gateway",msg);}
     int64_t length=esp_http_client_fetch_headers(client);int status=esp_http_client_get_status_code(client);cloud_http_status=status;if(status!=200||length>536870912LL||(!blob&&length>8388608LL)){
@@ -306,7 +312,7 @@ static esp_err_t proxy_transfer(httpd_req_t *r){
         char msg[96];snprintf(msg,sizeof(msg),"Cloud response HTTP %d or exceeds size limit",status);return error(r,"502 Bad Gateway",msg);
     }
     httpd_resp_set_type(r,blob?"application/octet-stream":"application/json");
-    char *encoding=NULL;if(gzip_ok&&esp_http_client_get_header(client,"Content-Encoding",&encoding)==ESP_OK&&encoding&&!strcasecmp(encoding,"gzip"))httpd_resp_set_hdr(r,"Content-Encoding","gzip");httpd_resp_set_hdr(r,"Cache-Control","no-store");char *buf=malloc(4096);if(!buf){esp_http_client_close(client);esp_http_client_cleanup(client);return error(r,"500 Internal Server Error","No memory");}
+    if(response_gzip)httpd_resp_set_hdr(r,"Content-Encoding","gzip");httpd_resp_set_hdr(r,"Cache-Control","no-store");char *buf=malloc(4096);if(!buf){esp_http_client_close(client);esp_http_client_cleanup(client);return error(r,"500 Internal Server Error","No memory");}
     size_t total=0;int n;ret=ESP_OK;while((n=esp_http_client_read(client,buf,4096))>0){total+=n;if(total>(blob?536870912u:8388608u)||httpd_resp_send_chunk(r,buf,n)!=ESP_OK){ret=ESP_FAIL;break;}}
     bool chunked=esp_http_client_is_chunked_response(client);
     bool complete=esp_http_client_is_complete_data_received(client);
