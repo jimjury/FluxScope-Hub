@@ -302,9 +302,14 @@ static esp_err_t proxy_transfer(httpd_req_t *r){
             snprintf(url,sizeof(url),"%s/api/resources?%s",cloud_url,query);
         }else snprintf(url,sizeof(url),"%s/api/resources",cloud_url);
     }
-    bool response_gzip=false;esp_http_client_config_t cfg={.event_handler=upstream_header,.user_data=&response_gzip,.url=url,.crt_bundle_attach=esp_crt_bundle_attach,.timeout_ms=30000,.disable_auto_redirect=true,.buffer_size=4096};esp_http_client_handle_t client=esp_http_client_init(&cfg);if(!client)return error(r,"500 Internal Server Error","HTTP init failed");
+    bool response_gzip=false;esp_http_client_config_t cfg={.event_handler=upstream_header,.user_data=&response_gzip,.url=url,.crt_bundle_attach=esp_crt_bundle_attach,.timeout_ms=blob?30000:10000,.disable_auto_redirect=true,.buffer_size=4096};esp_http_client_handle_t client=esp_http_client_init(&cfg);if(!client)return error(r,"500 Internal Server Error","HTTP init failed");
     char auth[205];snprintf(auth,sizeof(auth),"Bearer %s",cloud_token);esp_http_client_set_header(client,"Authorization",auth);char accept[160]={0};bool gzip_ok=!blob&&httpd_req_get_hdr_value_str(r,"Accept-Encoding",accept,sizeof(accept))==ESP_OK&&strstr(accept,"gzip")&&!strstr(accept,"gzip;q=0");esp_http_client_set_header(client,"Accept-Encoding",gzip_ok?"gzip":"identity");
-    esp_err_t ret=esp_http_client_open(client,0);cloud_connect_error=ret;if(ret!=ESP_OK){esp_http_client_cleanup(client);char msg[128];snprintf(msg,sizeof(msg),"Cloud HTTPS connection failed: %s (check Wi-Fi, DNS, clock and URL)",esp_err_to_name(ret));return error(r,"502 Bad Gateway",msg);}
+    esp_err_t ret=esp_http_client_open(client,0);
+    if(ret!=ESP_OK&&!blob&&wifi_online){
+        esp_http_client_close(client);vTaskDelay(pdMS_TO_TICKS(300));response_gzip=false;
+        ret=esp_http_client_open(client,0);
+    }
+    cloud_connect_error=ret;if(ret!=ESP_OK){esp_http_client_cleanup(client);char msg[128];snprintf(msg,sizeof(msg),"Cloud HTTPS connection failed: %s (check Wi-Fi, DNS, clock and URL)",esp_err_to_name(ret));return error(r,"502 Bad Gateway",msg);}
     int64_t length=esp_http_client_fetch_headers(client);int status=esp_http_client_get_status_code(client);cloud_http_status=status;if(status!=200||length>536870912LL||(!blob&&length>8388608LL)){
         esp_http_client_close(client);esp_http_client_cleanup(client);
         if(status==401||status==403)return error(r,"401 Unauthorized","Cloud rejected read token");

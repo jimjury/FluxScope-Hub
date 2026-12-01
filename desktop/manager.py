@@ -20,7 +20,7 @@ class Manager:
         a=ttk.Frame(tabs,padding=14);b=ttk.Frame(tabs,padding=14);d=ttk.Frame(tabs,padding=14);tabs.add(a,text='服务与连接');tabs.add(b,text='资源与维护');tabs.add(d,text='诊断日志')
         self.metrics=tk.StringVar(value='服务尚未运行');ttk.Label(a,textvariable=self.metrics,font=('Microsoft YaHei UI',12),justify='left',wraplength=950).pack(anchor='w',pady=10)
         row=ttk.Frame(a);row.pack(fill='x',pady=5)
-        self.btn(row,'启动全部',self.start_all,True);self.btn(row,'停止服务',self.stop_all);self.btn(row,'重启服务',self.restart);self.btn(row,'打开推理网页',lambda:webbrowser.open('http://127.0.0.1:8879'))
+        self.btn(row,'启动全部',self.start_all,True);self.btn(row,'停止服务',self.stop_all);self.btn(row,'重启服务',self.restart);self.btn(row,'清理旧服务',self.clear_old);self.btn(row,'打开推理网页',lambda:webbrowser.open('http://127.0.0.1:8879'))
         row=ttk.Frame(a);row.pack(fill='x',pady=5)
         self.btn(row,'检查本地 / 公网',self.check);self.btn(row,'开启 Funnel',self.enable);self.btn(row,'复制公网地址',self.copy_url);self.btn(row,'复制令牌',self.copy_token)
         self.cache=tk.StringVar(value='缓存统计尚未生成');ttk.Label(b,textvariable=self.cache,justify='left',wraplength=950).pack(anchor='w',pady=10)
@@ -100,6 +100,12 @@ class Manager:
         if C.port_open(8766) or C.port_open(8879):self.note('外部启动的服务仍占用端口，请关闭原 START_VM / START_LOCAL 窗口。')
     def stop_all(self):
         if messagebox.askyesno('停止服务','确认已结束推理和下载？仅停止本管理器启动的进程。'):self.action('停止服务',self.stop_impl,False)
+    def clear_old(self):
+        if messagebox.askyesno('清理旧服务','确认已结束推理和下载？仅停止占用 8766/8879、且入口脚本属于当前项目的 Python 进程。'):
+            def fn(r,p):
+                self.stop_impl(r,p);self.note('已停止旧项目进程 '+str(C.stop_project_listeners(r)))
+                if C.port_open(8766) or C.port_open(8879):self.note('端口仍被未知或不可停止的程序占用。')
+            self.action('清理旧服务',fn,False)
     def restart(self):
         if messagebox.askyesno('重启','确认已结束推理和下载？'):
             def fn(r,p):self.stop_impl(r,p);self.start_impl(r,p)

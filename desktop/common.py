@@ -129,3 +129,28 @@ def cleanup_cache(root):
         if re.fullmatch('[a-f0-9]{64}\.v1\.parquet',p.name) and not p.is_symlink():
             n+=p.stat().st_size;p.unlink()
     return n,report
+
+def owned_service(root,cmd,cwd):
+    """Match only known project entry points and exact workspace paths."""
+    root=Path(root).resolve()
+    if not cmd or 'python' not in Path(cmd[0]).name.lower():return False
+    for arg in cmd[1:]:
+        p=Path(arg)
+        if p.name.lower() not in ('start_vm.py','share_vm.py','main.py'):continue
+        try:p=(Path(cwd)/p if not p.is_absolute() else p).resolve()
+        except (OSError,ValueError):continue
+        if p in (root/'tools/start_vm.py',root/'tools/share_vm.py',root/'runtime/main.py'):return True
+    return False
+def stop_project_listeners(root):
+    import psutil
+    stopped=[]
+    for con in psutil.net_connections(kind='tcp'):
+        if con.status!=psutil.CONN_LISTEN or not con.laddr or con.laddr.port not in (8766,8879) or not con.pid:continue
+        try:
+            p=psutil.Process(con.pid)
+            if not owned_service(root,p.cmdline(),p.cwd()):continue
+            children=[c for c in p.children(recursive=True) if owned_service(root,c.cmdline(),c.cwd())]
+            for c in children:c.terminate()
+            p.terminate();p.wait(timeout=10);stopped.append(con.pid)
+        except (psutil.NoSuchProcess,psutil.AccessDenied,psutil.TimeoutExpired):continue
+    return stopped

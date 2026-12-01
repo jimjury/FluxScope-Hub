@@ -27,6 +27,13 @@ class Test(unittest.TestCase):
                 self.assertNotEqual(a,b);self.assertEqual(C.token(root),b)
             with patch.object(C,'port_open',return_value=True):
                 with self.assertRaises(RuntimeError):C.rotate(root)
+    def test_service_identity(self):
+        with tempfile.TemporaryDirectory() as d:
+            r=Path(d)
+            self.assertTrue(C.owned_service(r,['python.exe','-B','tools/start_vm.py'],r))
+            self.assertTrue(C.owned_service(r,['python.exe','main.py'],r/'runtime'))
+            self.assertFalse(C.owned_service(r,['python.exe','main.py'],r/'other'))
+            self.assertFalse(C.owned_service(r,['other.exe','tools/start_vm.py'],r))
     def test_path_policy(self):
         for p in ('runtime/config/catalog.json','private/read-token.txt','runtime/library/a.csv','runtime/runs/a','tools/../private/key','cloud/.env','desktop/a.exe'):
             self.assertFalse(C.allowed_source(p),p)

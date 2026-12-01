@@ -12,7 +12,7 @@ def main():
     if not catalog['datasets'] or not catalog['weights']:
         print('No registered assets. Drag SOC_View.zip onto START_VM.cmd, or place it next to START_VM.cmd.');return 2
     token=load_token()
-    try:srv=ReadServer(('127.0.0.1',8766),token,(catalog,blobs))
+    try:srv=ReadServer(('127.0.0.1',8766),token,(catalog,blobs),ROOT/'private'/'service-metrics.json')
     except OSError as e:
         print('HUB_PORT_8766: resource service already running or port occupied:',e);return 2
     threading.Thread(target=srv.serve_forever,daemon=True).start()
