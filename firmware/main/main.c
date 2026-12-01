@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/queue.h"
 #include "esp_err.h"
 #include "esp_system.h"
 #include "esp_heap_caps.h"
@@ -71,7 +72,9 @@ static int64_t now_us(void){return esp_timer_get_time();}
  * packets; all USB operations execute on the TinyUSB task. */
 #if CONFIG_TINYUSB_NET_MODE_ECM_RNDIS
 uint8_t tud_network_mac_address[6];
-static SemaphoreHandle_t rndis_slots;
+static QueueHandle_t rndis_queue;
+static TaskHandle_t rndis_pump;
+static volatile unsigned rndis_retry_count;
 typedef struct { uint16_t len; uint8_t data[]; } rndis_packet_t;
 static char rndis_serial[13];
 static const tusb_desc_device_t rndis_device = {
@@ -97,11 +100,30 @@ static const char *rndis_strings[] = {
 };
 static void rndis_deferred_tx(void *arg) {
     rndis_packet_t *p = arg;
+    uint32_t result=2;
     if (tud_mounted() && tud_network_can_xmit(p->len)) {
-        tud_network_xmit(p, p->len);
-    } else { rndis_busy_drops++; }
-    free(p);
-    xSemaphoreGive(rndis_slots);
+        tud_network_xmit(p,p->len);result=1;
+    }
+    xTaskNotify(rndis_pump,result,eSetValueWithOverwrite);
+}
+static void rndis_tx_pump(void *arg) {
+    rndis_packet_t *p=NULL;
+    for(;;){
+        if(xQueueReceive(rndis_queue,&p,portMAX_DELAY)!=pdTRUE)continue;
+        bool sent=false;
+        for(int retry=0;retry<100;retry++){
+            uint32_t result=0;
+            if(!tud_mounted())break;
+            usbd_defer_func(rndis_deferred_tx,p,false);
+            /* The callback owns no packet after it notifies this task. */
+            xTaskNotifyWait(0,UINT32_MAX,&result,portMAX_DELAY);
+            if(result==1){sent=true;break;}
+            rndis_retry_count++;
+            vTaskDelay(pdMS_TO_TICKS(5)>0?pdMS_TO_TICKS(5):1);
+        }
+        if(!sent)rndis_busy_drops++;
+        free(p);
+    }
 }
 uint16_t tud_network_xmit_cb(uint8_t *dst, void *ref, uint16_t arg) {
     const rndis_packet_t *p = ref;
@@ -111,14 +133,12 @@ uint16_t tud_network_xmit_cb(uint8_t *dst, void *ref, uint16_t arg) {
 }
 void tud_network_init_cb(void) {}
 static esp_err_t rndis_tx(const void *buffer, size_t len) {
-    if (!tud_mounted() || !rndis_slots) { return ESP_ERR_INVALID_STATE; }
+    if (!tud_mounted() || !rndis_queue) { return ESP_ERR_INVALID_STATE; }
     if (len > CFG_TUD_NET_MTU || len == 0) { return ESP_ERR_INVALID_SIZE; }
-    if (xSemaphoreTake(rndis_slots, 0) != pdTRUE) { return ESP_ERR_NO_MEM; }
     rndis_packet_t *p = malloc(sizeof(*p) + len);
-    if (!p) { xSemaphoreGive(rndis_slots); return ESP_ERR_NO_MEM; }
-    p->len = (uint16_t)len;
-    memcpy(p->data, buffer, len);
-    usbd_defer_func(rndis_deferred_tx, p, false);
+    if (!p) { return ESP_ERR_NO_MEM; }
+    p->len = (uint16_t)len;memcpy(p->data,buffer,len);
+    if(xQueueSend(rndis_queue,&p,pdMS_TO_TICKS(20))!=pdTRUE){free(p);rndis_busy_drops++;return ESP_ERR_NO_MEM;}
     return ESP_OK;
 }
 #endif
@@ -159,8 +179,8 @@ static void init_usb(void){
     memcpy(tud_network_mac_address, host_mac, 6);
     snprintf(rndis_serial, sizeof(rndis_serial), "%02X%02X%02X%02X%02X%02X",
              mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    rndis_slots = xSemaphoreCreateCounting(8, 8);
-    if (!rndis_slots) { abort(); }
+    rndis_queue=xQueueCreate(12,sizeof(rndis_packet_t *));
+    if(!rndis_queue||xTaskCreate(rndis_tx_pump,"rndis_tx",3072,NULL,5,&rndis_pump)!=pdPASS)abort();
     tc.descriptor.device = &rndis_device;
     tc.descriptor.full_speed_config = rndis_configuration;
     tc.descriptor.string = rndis_strings;
@@ -248,7 +268,11 @@ static esp_err_t diagnostics_handler(httpd_req_t *r){
     cJSON_AddStringToObject(j,"connect_error",esp_err_to_name(cloud_connect_error));cJSON_AddNumberToObject(j,"transfer_error",cloud_transfer_error);
     cJSON_AddNumberToObject(j,"elapsed_ms",cloud_elapsed_ms);cJSON_AddNumberToObject(j,"uptime_s",now_us()/1000000);
     cJSON_AddNumberToObject(j,"heap_free",esp_get_free_heap_size());cJSON_AddNumberToObject(j,"heap_min",esp_get_minimum_free_heap_size());
-    cJSON_AddNumberToObject(j,"usb_busy_drops",rndis_busy_drops);cJSON_AddNumberToObject(j,"reset_reason",esp_reset_reason());
+    cJSON_AddNumberToObject(j,"usb_busy_drops",rndis_busy_drops);
+#if CONFIG_TINYUSB_NET_MODE_ECM_RNDIS
+    cJSON_AddNumberToObject(j,"usb_tx_retries",rndis_retry_count);
+#endif
+    cJSON_AddNumberToObject(j,"reset_reason",esp_reset_reason());
     esp_netif_ip_info_t ip={0};if(sta_netif&&esp_netif_get_ip_info(sta_netif,&ip)==ESP_OK){char b[24];snprintf(b,sizeof(b),IPSTR,IP2STR(&ip.ip));cJSON_AddStringToObject(j,"wifi_ip",b);}
     return json_send(r,j);
 }
@@ -273,7 +297,7 @@ static esp_err_t proxy_transfer(httpd_req_t *r){
         }else snprintf(url,sizeof(url),"%s/api/resources",cloud_url);
     }
     esp_http_client_config_t cfg={.url=url,.crt_bundle_attach=esp_crt_bundle_attach,.timeout_ms=30000,.disable_auto_redirect=true,.buffer_size=4096};esp_http_client_handle_t client=esp_http_client_init(&cfg);if(!client)return error(r,"500 Internal Server Error","HTTP init failed");
-    char auth[205];snprintf(auth,sizeof(auth),"Bearer %s",cloud_token);esp_http_client_set_header(client,"Authorization",auth);esp_http_client_set_header(client,"Accept-Encoding","identity");
+    char auth[205];snprintf(auth,sizeof(auth),"Bearer %s",cloud_token);esp_http_client_set_header(client,"Authorization",auth);char accept[160]={0};bool gzip_ok=!blob&&httpd_req_get_hdr_value_str(r,"Accept-Encoding",accept,sizeof(accept))==ESP_OK&&strstr(accept,"gzip")&&!strstr(accept,"gzip;q=0");esp_http_client_set_header(client,"Accept-Encoding",gzip_ok?"gzip":"identity");
     esp_err_t ret=esp_http_client_open(client,0);cloud_connect_error=ret;if(ret!=ESP_OK){esp_http_client_cleanup(client);char msg[128];snprintf(msg,sizeof(msg),"Cloud HTTPS connection failed: %s (check Wi-Fi, DNS, clock and URL)",esp_err_to_name(ret));return error(r,"502 Bad Gateway",msg);}
     int64_t length=esp_http_client_fetch_headers(client);int status=esp_http_client_get_status_code(client);cloud_http_status=status;if(status!=200||length>536870912LL||(!blob&&length>8388608LL)){
         esp_http_client_close(client);esp_http_client_cleanup(client);
@@ -281,7 +305,8 @@ static esp_err_t proxy_transfer(httpd_req_t *r){
         if(status==404)return error(r,"404 Not Found","Resource not found; update VM share service if using a paged directory");
         char msg[96];snprintf(msg,sizeof(msg),"Cloud response HTTP %d or exceeds size limit",status);return error(r,"502 Bad Gateway",msg);
     }
-    httpd_resp_set_type(r,blob?"application/octet-stream":"application/json");httpd_resp_set_hdr(r,"Cache-Control","no-store");char *buf=malloc(4096);if(!buf){esp_http_client_close(client);esp_http_client_cleanup(client);return error(r,"500 Internal Server Error","No memory");}
+    httpd_resp_set_type(r,blob?"application/octet-stream":"application/json");
+    char *encoding=NULL;if(gzip_ok&&esp_http_client_get_header(client,"Content-Encoding",&encoding)==ESP_OK&&encoding&&!strcasecmp(encoding,"gzip"))httpd_resp_set_hdr(r,"Content-Encoding","gzip");httpd_resp_set_hdr(r,"Cache-Control","no-store");char *buf=malloc(4096);if(!buf){esp_http_client_close(client);esp_http_client_cleanup(client);return error(r,"500 Internal Server Error","No memory");}
     size_t total=0;int n;ret=ESP_OK;while((n=esp_http_client_read(client,buf,4096))>0){total+=n;if(total>(blob?536870912u:8388608u)||httpd_resp_send_chunk(r,buf,n)!=ESP_OK){ret=ESP_FAIL;break;}}
     bool chunked=esp_http_client_is_chunked_response(client);
     bool complete=esp_http_client_is_complete_data_received(client);

@@ -20,3 +20,6 @@ The cloud directory uses compact metadata, eight entries per request, in-session
 
 ### Parquet optional transport
 When pandas and pyarrow are available in the VM's existing environment, data CSVs are converted to Snappy-compressed Parquet on indexing, cached by original SHA256 and accepted only if exact pandas round-trip validation passes and size decreases. The portal prefers Parquet; the local professional runtime uses it when pyarrow is installed. Original CSV and model/scaler files remain untouched. If conversion is unavailable or not smaller, original file is retained. Install pyarrow in the selected environment only if needed. Weight files remain native PyTorch or .flux.json; no lossy quantization.
+
+## Hub 4 manager candidate
+The read-only gateway publishes private local request metrics (counts, transfer bytes, status, latency, active requests); no token or URL query is recorded. gzip catalog negotiation and queued RNDIS retries are performance changes requiring USB hardware validation. Parquet v2 cache stores verified digests and compression statistics; original CSV remains authoritative.

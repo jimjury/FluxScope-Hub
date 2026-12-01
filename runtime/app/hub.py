@@ -1,5 +1,5 @@
 """Resolve independent resource origins, retaining FluxScope's original prediction engine."""
-import hashlib,json,os,re,tempfile,urllib.request,urllib.error,copy
+import hashlib,json,os,re,tempfile,urllib.request,urllib.error,copy,gzip
 from pathlib import Path
 from app.storage import ROOT,local,sha,write_json,catalog,archive
 from app.contract import output_specs
@@ -12,7 +12,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):raise ValueError('Redirect refused')
 OPENER=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
 def hub_open(path):
-    return OPENER.open(HUB+path,timeout=40)
+    return OPENER.open(urllib.request.Request(HUB+path,headers={'Accept-Encoding':'gzip'} if path.startswith('/api/hub/resources') else {}),timeout=40)
 def digest(x):return hashlib.sha256(json.dumps(x,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
 def signature(model):
     d={k:model[k] for k in ('architecture','adapter','features','outputs','output_factor','output_unit','output_name','options') if k in model}
@@ -21,7 +21,7 @@ def signature(model):
     return digest(d)
 def remote_catalog():
     with hub_open('/api/hub/resources') as r:
-        raw=r.read(8*1024**2+1)
+        raw=gzip.GzipFile(fileobj=r).read(8*1024**2+1) if r.headers.get('Content-Encoding')=='gzip' else r.read(8*1024**2+1)
     if len(raw)>8*1024**2:raise ValueError('Cloud catalog too large')
     c=json.loads(raw)
     if not isinstance(c,dict) or any(not isinstance(c.get(k),list) for k in GROUP.values()):raise ValueError('Invalid cloud catalog')
