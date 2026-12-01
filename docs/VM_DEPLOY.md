@@ -23,3 +23,10 @@ When pandas and pyarrow are available in the VM's existing environment, data CSV
 
 ## Hub 4 manager candidate
 The read-only gateway publishes private local request metrics (counts, transfer bytes, status, latency, active requests); no token or URL query is recorded. gzip catalog negotiation and queued RNDIS retries are performance changes requiring USB hardware validation. Parquet v2 cache stores verified digests and compression statistics; original CSV remains authoritative.
+
+## Windows 管理器与烧录器（Hub 4）
+- GitHub Actions → Build Windows portable tools：下载 FluxScope-Manager-Windows、FluxScope-ESP32-Flasher-Windows。管理器 EXE 放在原有项目根目录；烧录器可独立运行。管理器使用现有 Python/Conda 执行推理与资源服务，烧录器打包独立 esptool。首次部署前关闭旧 START_VM / START_LOCAL 或旧版管理器启动的服务。
+- 管理器：选项目目录和已有 Python；检查 GitHub 更新 → 应用源码更新（两个服务必须停止）；安装 Parquet 依赖（如缺失）→ 准备全部数据缓存 → 启动全部 → 检查本地/公网。现有 Funnel 不需重配，如未启用可点击开启。旧资源和 token 保留。
+- 令牌更新需停止服务，重新启动后在 ESP32 保存新 token。下载和推理未完成时不要关闭服务。管理器仅停止它创建的进程，不终止其他应用。
+- 诊断：VM 请求指标写入 private/service-metrics.json；设备侧仍通过 USB 网页 /api/device/diagnostics 查看 Wi-Fi、TLS、USB 重试与内存。VM 无法直接读取不在其 USB 网络上的 ESP32 私有诊断接口。
+- GitHub 更新以固定 commit 下载，保护 runtime/config、runtime/library、private、runs；更新备份位于 private/updates。管理器 EXE 本身仍从 Actions 下载替换，不做运行中自替换。原始 SOC_View.zip 不会上传。自动压缩缓存优先较小且数值无损的 Parquet；不更改原始权重。实际速度、串口与硬件需现场验证。

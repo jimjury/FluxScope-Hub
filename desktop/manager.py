@@ -13,7 +13,7 @@ class Manager:
         head=ttk.Frame(w,padding=18);head.pack(fill='x');ttk.Label(head,text='FluxScope / 资源服务管理',font=('Microsoft YaHei UI',23,'bold')).pack(anchor='w');ttk.Label(head,text='PRIVATE RESOURCE SERVER   ·   HUB 4').pack(anchor='w')
         self.path=tk.StringVar(value=str(self.root));self.py=tk.StringVar(value=(C.python_candidates(self.root) or [''])[0])
         config=ttk.Frame(w,padding=(18,0));config.pack(fill='x')
-        ttk.Label(config,text='项目目录').grid(row=0,column=0,sticky='w');ttk.Entry(config,textvariable=self.path).grid(row=0,column=1,sticky='ew',padx=8);ttk.Button(config,text='浏览',command=self.choose_root).grid(row=0,column=2)
+        ttk.Label(config,text='项目目录').grid(row=0,column=0,sticky='w');self.path_entry=ttk.Entry(config,textvariable=self.path);self.path_entry.grid(row=0,column=1,sticky='ew',padx=8);ttk.Button(config,text='浏览',command=self.choose_root).grid(row=0,column=2)
         ttk.Label(config,text='Python 环境').grid(row=1,column=0,sticky='w');self.pybox=ttk.Combobox(config,textvariable=self.py,values=C.python_candidates(self.root));self.pybox.grid(row=1,column=1,sticky='ew',padx=8,pady=6);ttk.Button(config,text='选择',command=self.choose_python).grid(row=1,column=2);config.columnconfigure(1,weight=1)
         self.status=tk.StringVar(value='等待启动');ttk.Label(w,textvariable=self.status,font=('Microsoft YaHei UI',11,'bold'),padding=(18,10)).pack(fill='x')
         tabs=ttk.Notebook(w);tabs.pack(fill='both',expand=True,padx=18,pady=(0,18))
@@ -30,7 +30,7 @@ class Manager:
         self.btn(row,'更新访问令牌',self.rotate);self.btn(row,'检查 GitHub 更新',self.check_update);self.btn(row,'应用源码更新',self.apply_update)
         ttk.Label(b,text='更新仅替换程序文件；数据、配置、令牌和实验记录保留。更新前停止服务并备份旧源码。EXE 本身从 GitHub Actions 下载替换。',wraplength=850).pack(anchor='w',pady=12)
         self.log=tk.Text(d,bg='#172820',fg='#d9eadf',insertbackground='white',font=('Consolas',10),wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
-        row=ttk.Frame(d);row.pack(fill='x');self.btn(row,'导出诊断日志',self.export_log);self.btn(row,'清空显示',self.clear_log)
+        row=ttk.Frame(d);row.pack(fill='x');self.btn(row,'导出诊断日志',self.export_log);self.btn(row,'最近 HTTP 请求',self.recent);self.btn(row,'清空显示',self.clear_log)
         w.protocol('WM_DELETE_WINDOW',self.close);w.after(300,self.tick)
     def btn(self,parent,label,fn,accent=False):
         b=ttk.Button(parent,text=label,command=fn,style='Accent.TButton' if accent else 'TButton');b.pack(side='left',padx=(0,8),pady=3);self.buttons.append(b)
@@ -59,6 +59,8 @@ class Manager:
             except Exception as e:self.events.put(('done',name+'失败：'+str(e)));self.note('ERROR '+type(e).__name__+': '+str(e))
         threading.Thread(target=worker,daemon=True).start()
     def spawn(self,key,root,py,args,port):
+        if key in self.jobs and self.jobs[key].poll() is None:
+            self.note(key+' already starting/running');return
         if C.port_open(port):
             self.note(f'HUB_PORT_{port}: 已有服务监听；不会关闭未知进程。');return
         p=subprocess.Popen([py,'-u','-B',*args],cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf-8',errors='replace',creationflags=C.hidden())
@@ -162,6 +164,9 @@ class Manager:
         if messagebox.askyesno('更新','确认停止服务后同步源码？旧文件将备份，保留实验数据、令牌和配置。'):
             def fn(r,p):self.offline();b,n=C.update(r,self.latest_sha);self.note(f'已更新 {n} 个源码文件，备份：{b}')
             self.action('应用更新',fn,False)
+    def recent(self):
+        m=C.read_json(self.root/'private/service-metrics.json',{})
+        for row in m.get('recent',[]):self.note(time.strftime('%H:%M:%S',time.localtime(row['time']))+' | '+str(row))
     def export_log(self):
         p=filedialog.asksaveasfilename(defaultextension='.txt',filetypes=[('Text','*.txt')])
         if p:Path(p).write_text(self.log.get('1.0','end'),encoding='utf-8')
@@ -179,10 +184,11 @@ class Manager:
                 self.log.see('end');self.log.configure(state='disabled')
         for k,p in list(self.jobs.items()):
             if p.poll() is not None:self.jobs.pop(k,None)
+        self.path_entry.configure(state='disabled' if self.busy or self.jobs else 'normal');self.pybox.configure(state='disabled' if self.busy or self.jobs else 'normal')
         resource=C.port_open(8766);local=C.port_open(8879);m=C.read_json(self.root/'private/service-metrics.json',{}) if resource else {}
         self.metrics.set(f"资源服务 8766：{'在线' if resource else '未监听'}     本地推理 8879：{'在线' if local else '未监听'}\n目录：{m.get('counts',{})}     当前请求：{m.get('active','—')}     累计请求：{m.get('requests','—')}     错误：{m.get('errors','—')}\n发送：{m.get('bytes_sent',0)/1024**2:.2f} MiB     最后响应：{m.get('last_status','—')} / {m.get('last_ms','—')} ms\n公网地址：{self.public or '点击连接诊断'}")
         r=C.read_json(self.root/'runtime/library/hub_parquet/report.json',{})
-        self.cache.set(f"已检查数据 {r.get('total','—')} 项；优先 Parquet {r.get('preferred_parquet','—')} 项\n原始大小 {r.get('original_bytes',0)/1024**2:.2f} MiB；优先格式 {r.get('preferred_bytes',0)/1024**2:.2f} MiB")
+        self.cache.set(f"已检查数据 {r.get('total','—')} 项；优先 Parquet {r.get('preferred_parquet','—')} 项\n原始大小 {r.get('original_bytes',0)/1024**2:.2f} MiB；优先格式 {r.get('preferred_bytes',0)/1024**2:.2f} MiB\n磁盘剩余：{C.shutil.disk_usage(self.root if self.root.exists() else Path.home()).free/1024**3:.1f} GiB")
         self.w.after(1500,self.tick)
     def close(self):
         if self.busy:messagebox.showinfo('处理中','请先等待当前操作结束。');return
@@ -194,8 +200,11 @@ class Manager:
 
 def main():
     if os.name=='nt':
-        mutex=ctypes.windll.kernel32.CreateMutexW(None,False,'Local\\FluxScopeManagerHub4')
-        if ctypes.windll.kernel32.GetLastError()==183:
+        dll=ctypes.WinDLL('kernel32',use_last_error=True);dll.CreateMutexW.restype=ctypes.c_void_p
+        mutex=dll.CreateMutexW(None,False,'Local\\FluxScopeManagerHub4')
+        if ctypes.get_last_error()==183:
             ctypes.windll.user32.MessageBoxW(None,'管理器已经运行。','FluxScope',0x40);return
-    w=tk.Tk();Manager(w);w.mainloop()
+    w=tk.Tk();Manager(w)
+    if '--smoke' in sys.argv:w.after(1000,w.destroy)
+    w.mainloop()
 if __name__=='__main__':main()

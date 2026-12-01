@@ -312,7 +312,8 @@ static esp_err_t proxy_transfer(httpd_req_t *r){
         char msg[96];snprintf(msg,sizeof(msg),"Cloud response HTTP %d or exceeds size limit",status);return error(r,"502 Bad Gateway",msg);
     }
     httpd_resp_set_type(r,blob?"application/octet-stream":"application/json");
-    if(response_gzip)httpd_resp_set_hdr(r,"Content-Encoding","gzip");httpd_resp_set_hdr(r,"Cache-Control","no-store");char *buf=malloc(4096);if(!buf){esp_http_client_close(client);esp_http_client_cleanup(client);return error(r,"500 Internal Server Error","No memory");}
+    if(response_gzip){httpd_resp_set_hdr(r,"Content-Encoding","gzip");}
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");char *buf=malloc(4096);if(!buf){esp_http_client_close(client);esp_http_client_cleanup(client);return error(r,"500 Internal Server Error","No memory");}
     size_t total=0;int n;ret=ESP_OK;while((n=esp_http_client_read(client,buf,4096))>0){total+=n;if(total>(blob?536870912u:8388608u)||httpd_resp_send_chunk(r,buf,n)!=ESP_OK){ret=ESP_FAIL;break;}}
     bool chunked=esp_http_client_is_chunked_response(client);
     bool complete=esp_http_client_is_complete_data_received(client);

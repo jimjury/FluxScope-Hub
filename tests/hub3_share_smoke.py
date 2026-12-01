@@ -1,5 +1,5 @@
 """Synthetic regression: no real files or credentials required."""
-import sys,tempfile,threading,json,urllib.request,urllib.error
+import sys,tempfile,threading,json,urllib.request,urllib.error,gzip
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'tools'))
 from share_vm import ReadServer,parquet_variant
@@ -13,12 +13,16 @@ with tempfile.TemporaryDirectory() as d:
     except ImportError:assert variant is None
     else:assert variant and variant.is_file() and variant.stat().st_size<len(raw)
     catalog={'models':[{'id':'m','name':'GRU','files':{},'options':{'heavy':'x'*1000}}],'weights':[],'datasets':[{'id':str(i),'kind':'normalized','name':'Dataset '+str(i),'files':{'path':original}} for i in range(19)]}
-    srv=ReadServer(('127.0.0.1',0),'test-token',(catalog,{}));threading.Thread(target=srv.serve_forever,daemon=True).start()
+    srv=ReadServer(('127.0.0.1',0),'test-token',(catalog,{}),root/'metrics.json');threading.Thread(target=srv.serve_forever,daemon=True).start()
     try:
         def get(path,auth=True):
             with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:'+str(srv.server_port)+path,headers={'Authorization':'Bearer test-token'} if auth else {}),timeout=5) as r:return json.load(r)
         assert get('/health',False)['protocol']=='hub-3'
         assert len(get('/api/resources')['datasets'])==19
+        req=urllib.request.Request('http://127.0.0.1:'+str(srv.server_port)+'/api/resources',headers={'Authorization':'Bearer test-token','Accept-Encoding':'gzip'})
+        with urllib.request.urlopen(req,timeout=5) as response:
+            assert response.headers['Content-Encoding']=='gzip'
+            assert len(json.loads(gzip.decompress(response.read()))['datasets'])==19
         page=get('/api/resources?group=datasets&page=2&limit=8&view=compact')
         assert page['page']==2 and len(page['items'])==8 and page['pages']==3 and page['items'][0]['id']=='8'
         assert 'options' not in get('/api/resources?group=models&view=compact')['items'][0]

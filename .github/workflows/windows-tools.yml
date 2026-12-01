@@ -29,6 +29,13 @@ jobs:
           if ($engine.ExitCode -ne 0) { throw "Bundled engine failed" }
           Get-Content bundled-engine.log
           if (-not (Select-String -Path bundled-engine.log -Pattern "4.14.0")) { throw "Bundled engine version missing" }
+      - shell: pwsh
+        run: |
+          foreach ($name in @("FluxScope-Manager","FluxScope-ESP32-Flasher")) {
+            $p = Start-Process -FilePath (Resolve-Path "dist/$name.exe") -ArgumentList "--smoke" -PassThru
+            if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force; throw "$name UI startup timeout" }
+            if ($p.ExitCode -ne 0) { throw "$name UI smoke failed" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: FluxScope-Manager-Windows
