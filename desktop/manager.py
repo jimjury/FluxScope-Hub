@@ -4,10 +4,11 @@ from tkinter import ttk,messagebox,filedialog
 import sys,os,threading,queue,time,subprocess,json,webbrowser,ctypes
 from pathlib import Path
 import common as C
+import releases as R
 
 class Manager:
     def __init__(self,w):
-        self.w=w;self.root=C.ROOT;self.jobs={};self.busy=False;self.events=queue.Queue();self.public='';self.latest_sha='';self.buttons=[]
+        self.w=w;self.root=C.ROOT;self.jobs={};self.busy=False;self.events=queue.Queue();self.public='';self.latest_sha='';self.release=None;self.buttons=[]
         w.title('FluxScope Manager · Hub 4');w.geometry('1080x790');w.minsize(850,680);w.configure(bg='#f3f6f3')
         style=ttk.Style();style.theme_use('clam');style.configure('.',font=('Microsoft YaHei UI',10));style.configure('TFrame',background='#f3f6f3');style.configure('TLabel',background='#f3f6f3',foreground='#1b382a');style.configure('TButton',padding=8);style.configure('Accent.TButton',background='#17694d',foreground='white')
         head=ttk.Frame(w,padding=18);head.pack(fill='x');ttk.Label(head,text='FluxScope / 资源服务管理',font=('Microsoft YaHei UI',23,'bold')).pack(anchor='w');ttk.Label(head,text='PRIVATE RESOURCE SERVER   ·   HUB 4').pack(anchor='w')
@@ -27,8 +28,8 @@ class Manager:
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
         self.btn(row,'导入原始 ZIP',self.import_zip);self.btn(row,'准备全部数据缓存',self.prepare,True);self.btn(row,'安装 Parquet 依赖',self.deps);self.btn(row,'清理旧版缓存',self.clean)
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
-        self.btn(row,'更新访问令牌',self.rotate);self.btn(row,'检查 GitHub 更新',self.check_update);self.btn(row,'应用源码更新',self.apply_update)
-        ttk.Label(b,text='更新仅替换程序文件；数据、配置、令牌和实验记录保留。更新前停止服务并备份旧源码。EXE 本身从 GitHub Actions 下载替换。',wraplength=850).pack(anchor='w',pady=12)
+        self.btn(row,'更新访问令牌',self.rotate);self.btn(row,'检查 GitHub 更新',self.check_update);self.btn(row,'应用源码更新',self.apply_update);self.btn(row,'更新管理器',self.update_self)
+        ttk.Label(b,text='更新仅替换程序文件；数据、配置、令牌和实验记录保留。更新前停止服务并备份旧源码。EXE 与项目均使用同一通过测试的 GitHub 发布版本。',wraplength=850).pack(anchor='w',pady=12)
         self.log=tk.Text(d,bg='#172820',fg='#d9eadf',insertbackground='white',font=('Consolas',10),wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
         row=ttk.Frame(d);row.pack(fill='x');self.btn(row,'导出诊断日志',self.export_log);self.btn(row,'最近 HTTP 请求',self.recent);self.btn(row,'清空显示',self.clear_log)
         w.protocol('WM_DELETE_WINDOW',self.close);w.after(300,self.tick)
@@ -163,13 +164,20 @@ class Manager:
             def fn(r,p):self.offline();C.rotate(r);self.note('令牌已更新；请复制并重新配置 ESP32。')
             self.action('更新令牌',fn,False)
     def check_update(self):
-        def fn(r,p):self.latest_sha=C.latest();self.note('GitHub 最新提交 '+self.latest_sha)
+        def fn(r,p):
+            self.release=R.latest_release();self.latest_sha=self.release['commit'];self.note('稳定发布 '+self.latest_sha+' / 本机管理器 '+R.COMMIT+' / 本地源码 '+((r/'private/installed-commit.txt').read_text().strip() if (r/'private/installed-commit.txt').is_file() else '未知'))
         self.action('检查更新',fn,False)
     def apply_update(self):
         if not self.latest_sha:messagebox.showinfo('更新','请先检查 GitHub 更新');return
         if messagebox.askyesno('更新','确认停止服务后同步源码？旧文件将备份，保留实验数据、令牌和配置。'):
             def fn(r,p):self.offline();b,n=C.update(r,self.latest_sha);self.note(f'已更新 {n} 个源码文件，备份：{b}')
             self.action('应用更新',fn,False)
+    def update_self(self):
+        if not self.release:messagebox.showinfo('更新','请先检查 GitHub 更新');return
+        if self.release['commit']==R.COMMIT:messagebox.showinfo('更新','管理器已是该发布版本');return
+        if messagebox.askyesno('更新管理器','停止服务后更新本 EXE 并重新启动？旧版将保留。'):
+            def fn(r,p):self.offline();R.start_update(self.release,'FluxScope-Manager.exe');self.events.put(('exit',''))
+            self.action('更新管理器',fn,False)
     def recent(self):
         m=C.read_json(self.root/'private/service-metrics.json',{})
         for row in m.get('recent',[]):self.note(time.strftime('%H:%M:%S',time.localtime(row['time']))+' | '+str(row))
@@ -182,6 +190,7 @@ class Manager:
         while True:
             try:k,v=self.events.get_nowait()
             except queue.Empty:break
+            if k=='exit':self.w.destroy();return
             if k=='done':
                 self.busy=False;self.status.set(v);[b.configure(state='normal') for b in self.buttons]
             else:
@@ -205,6 +214,7 @@ class Manager:
         self.w.destroy()
 
 def main():
+    if R.special_mode():return
     if os.name=='nt':
         dll=ctypes.WinDLL('kernel32',use_last_error=True);dll.CreateMutexW.restype=ctypes.c_void_p
         mutex=dll.CreateMutexW(None,False,'Local\\FluxScopeManagerHub4')

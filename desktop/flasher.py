@@ -1,6 +1,7 @@
 """Portable GUI; bundled esptool runs in an isolated child of the same EXE."""
 import os,sys,time,threading,queue,subprocess,hashlib,ctypes,io,traceback
 from pathlib import Path
+import releases as R
 
 def engine():
     # Windowed PyInstaller executables have no stdout by default. Use a private
@@ -18,6 +19,7 @@ def engine():
 
 def main():
     if len(sys.argv)>2 and sys.argv[1]=='--engine':raise SystemExit(engine())
+    if R.special_mode():return
     import tkinter as tk
     from tkinter import ttk,filedialog,messagebox
     import serial.tools.list_ports
@@ -26,11 +28,15 @@ def main():
         dll=ctypes.WinDLL('kernel32',use_last_error=True);dll.CreateMutexW.restype=ctypes.c_void_p
         mutex=dll.CreateMutexW(None,False,'Local\\FluxScopeFlasherHub4')
         if ctypes.get_last_error()==183:ctypes.windll.user32.MessageBoxW(None,'烧录工具已运行。','FluxScope',0x40);return
-    w=tk.Tk();w.title('FluxScope / ESP32 Flasher');w.geometry('920x760');w.minsize(790,660);w.configure(bg='#f3f6f3')
+    w=tk.Tk();w.title('FluxScope / ESP32 Flasher');w.geometry('960x830');w.minsize(850,730);w.configure(bg='#f3f6f3')
     style=ttk.Style();style.theme_use('clam');style.configure('.',font=('Microsoft YaHei UI',10));style.configure('TFrame',background='#f3f6f3');style.configure('TLabel',background='#f3f6f3',foreground='#183b2c');style.configure('TButton',padding=8);style.configure('Accent.TButton',background='#17694d',foreground='white')
     body=ttk.Frame(w,padding=20);body.pack(fill='both',expand=True)
     ttk.Label(body,text='ESP32 固件烧录工作台',font=('Microsoft YaHei UI',23,'bold')).pack(anchor='w')
     ttk.Label(body,text='FLUXSCOPE   /   PORTABLE FLASHER   /   ESPTOOL').pack(anchor='w',pady=(0,16))
+    engine_status=tk.StringVar(value='内置 esptool：尚未检测');ttk.Label(body,textvariable=engine_status).pack(anchor='w',pady=(0,6))
+    update_status=tk.StringVar(value='本机软件：'+R.COMMIT[:12]+' · 尚未检查更新');ttk.Label(body,textvariable=update_status).pack(anchor='w')
+    updater=ttk.Frame(body);updater.pack(fill='x',pady=7)
+    profile=tk.StringVar(value='rndis');release=None
     form=ttk.Frame(body);form.pack(fill='x')
     port=tk.StringVar(value='');chip=tk.StringVar(value='esp32s3');baud=tk.StringVar(value='460800');size=tk.StringVar(value='16');addr=tk.StringVar(value='0x0');firm=tk.StringVar();backup=tk.BooleanVar(value=True)
     status=tk.StringVar(value='请选择 COM 口和合并固件');events=queue.Queue();busy=False;buttons=[];fields=[]
@@ -79,6 +85,48 @@ def main():
             if p.poll() is not None:break
             time.sleep(.25)
         if p.returncode:raise RuntimeError('esptool 返回 '+str(p.returncode)+'；查看日志，不要继续烧录。')
+    def background(label,fn):
+        nonlocal busy
+        if busy:return
+        busy=True;status.set(label);progress.start(12)
+        for b in buttons+fields:b.configure(state='disabled')
+        def worker():
+            try:fn();events.put(('done',label+'完成'))
+            except Exception as ex:events.put(('done','失败：'+str(ex)))
+        threading.Thread(target=worker,daemon=True).start()
+    def verify_engine():
+        def fn():
+            command(['version']);events.put(('engine','内置 esptool 4.14.0 · 引擎检测通过（无需外部 Python）'))
+        background('检测烧录引擎',fn)
+    def check_update():
+        def fn():
+            nonlocal release
+            release=R.latest_release()
+            text='本机 '+R.COMMIT[:12]+' / 发布 '+release['commit'][:12]+(' · 软件已是该版本' if release['commit']==R.COMMIT else ' · 有可用软件更新')
+            events.put(('update',text))
+            try:
+                with R.request('http://192.168.10.1/api/device/status') as r:board=__import__('json').load(r)
+                events.put(('log','设备固件：'+board.get('build_sha','旧版未提供版本')))
+            except Exception:events.put(('log','未连接 USB 网页，无法读取设备固件版本；不影响下载。'))
+        background('检查 GitHub 更新',fn)
+    def download_firmware():
+        if release is None:messagebox.showinfo('更新','请先检查 GitHub 更新');return
+        name='FluxScope-Hub-'+profile.get()+'.bin'
+        def fn():
+            p=R.download(release,name,R.cache(release));events.put(('firmware',str(p)));events.put(('log','固件 SHA256 校验通过：'+release['commit'][:12]))
+        background('下载固件',fn)
+    def update_self():
+        if release is None:messagebox.showinfo('更新','请先检查 GitHub 更新');return
+        if release['commit']==R.COMMIT:messagebox.showinfo('更新','当前软件已是该发布版本');return
+        if messagebox.askyesno('更新烧录器','下载、校验并替换当前 EXE，保留旧版备份后重新启动？不会烧录 ESP32。'):
+            def fn():
+                R.start_update(release,'FluxScope-ESP32-Flasher.exe');events.put(('exit',''))
+            background('更新烧录器',fn)
+    button(updater,'检查 GitHub 更新',check_update,True)
+    profiles=ttk.Combobox(updater,textvariable=profile,values=['rndis','ncm'],state='readonly',width=8);profiles.pack(side='left',padx=4);fields.append(profiles)
+    button(updater,'下载最新固件',download_firmware)
+    button(updater,'更新本软件',update_self)
+    button(updater,'检测引擎',verify_engine)
     def run(kind):
         nonlocal busy
         if busy:return
@@ -124,14 +172,20 @@ def main():
             try:k,s=events.get_nowait()
             except queue.Empty:break
             log.configure(state='normal');log.insert('end',s+'\n');log.see('end');log.configure(state='disabled')
+            if k=='engine':engine_status.set(s)
+            if k=='update':update_status.set(s)
+            if k=='firmware':firm.set(s);chip.set('esp32s3');addr.set('0x0');size.set('16')
+            if k=='exit':w.destroy();return
             if k=='done':
                 busy=False;progress.stop();status.set(s)
                 for b in buttons+fields:b.configure(state='normal')
+                profiles.configure(state='readonly')
         w.after(150,tick)
     def close():
         if busy:messagebox.showinfo('处理中','烧录期间不能关闭程序。');return
         w.destroy()
     w.protocol('WM_DELETE_WINDOW',close);scan();tick()
     if '--smoke' in sys.argv:w.after(1000,w.destroy)
+    else:w.after(350,verify_engine)
     w.mainloop()
 if __name__=='__main__':main()

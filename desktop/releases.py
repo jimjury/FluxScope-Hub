@@ -1,0 +1,113 @@
+"""Public, CI-gated release discovery and integrity-checked update staging."""
+import os,sys,re,json,hashlib,urllib.request,tempfile,shutil,time,subprocess
+from pathlib import Path
+try:from build_info import COMMIT
+except ImportError:COMMIT='development'
+REPO='jimjury/FluxScope-Hub'
+NAMES=('FluxScope-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin')
+LIMIT=100*1024**2
+def request(url):
+    return urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'FluxScope-Updater','Accept':'application/vnd.github+json'}),timeout=40)
+def get_json(url,limit=1024**2):
+    with request(url) as r:data=r.read(limit+1)
+    if len(data)>limit:raise ValueError('UPDATE_SIZE: metadata too large')
+    return json.loads(data)
+def validate_manifest(m,tag):
+    if m.get('schema')!=1 or m.get('tag')!=tag or not re.fullmatch(r'[a-f0-9]{40}',m.get('commit','')):raise ValueError('UPDATE_MANIFEST: invalid version')
+    files=m.get('files',{})
+    if set(files)!=set(NAMES):raise ValueError('UPDATE_MANIFEST: incomplete release')
+    for n,x in files.items():
+        if type(x.get('size')) is not int or not 0<x['size']<=LIMIT or not re.fullmatch(r'[a-f0-9]{64}',x.get('sha256','')):raise ValueError('UPDATE_MANIFEST: invalid file')
+    return m
+def latest_release():
+    r=get_json('https://api.github.com/repos/'+REPO+'/releases/latest')
+    tag=r.get('tag_name','')
+    if r.get('draft') or r.get('prerelease') or not re.fullmatch(r'hub-[0-9]+-[0-9]+',tag):raise ValueError('UPDATE_RELEASE: no compatible stable release')
+    assets={a['name']:a for a in r.get('assets',[])}
+    if not set(NAMES+('manifest.json',)).issubset(assets):raise ValueError('UPDATE_RELEASE: incomplete assets')
+    base='https://github.com/'+REPO+'/releases/download/'+tag+'/'
+    m=validate_manifest(get_json(base+'manifest.json'),tag)
+    for name,entry in m['files'].items():
+        if assets[name].get('size')!=entry['size']:raise ValueError('UPDATE_SIZE: GitHub asset differs from manifest')
+        digest=assets[name].get('digest')
+        if digest and digest!='sha256:'+entry['sha256']:raise ValueError('UPDATE_HASH: GitHub asset differs from manifest')
+    return m
+def sha(path):
+    h=hashlib.sha256()
+    with Path(path).open('rb') as r:
+        for b in iter(lambda:r.read(65536),b''):h.update(b)
+    return h.hexdigest()
+def download(m,name,folder):
+    validate_manifest(m,m['tag'])
+    if name not in NAMES:raise ValueError('Invalid asset')
+    folder=Path(folder);folder.mkdir(parents=True,exist_ok=True);dest=folder/name;expected=m['files'][name]
+    if dest.is_file() and dest.stat().st_size==expected['size'] and sha(dest)==expected['sha256']:return dest
+    fd,tmp=tempfile.mkstemp(dir=folder,prefix='.download-')
+    try:
+        h=hashlib.sha256();n=0
+        with os.fdopen(fd,'wb') as out,request('https://github.com/'+REPO+'/releases/download/'+m['tag']+'/'+name) as r:
+            for b in iter(lambda:r.read(65536),b''):
+                n+=len(b)
+                if n>expected['size']:raise ValueError('UPDATE_SIZE: too many bytes')
+                h.update(b);out.write(b)
+        if n!=expected['size'] or h.hexdigest()!=expected['sha256']:raise ValueError('UPDATE_HASH: download integrity failed')
+        os.replace(tmp,dest);return dest
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
+def cache(m):
+    return Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope'/'updates'/m['tag']
+def child_env():
+    env=os.environ.copy();env['PYINSTALLER_RESET_ENVIRONMENT']='1';return env
+def start_update(m,name):
+    if not getattr(sys,'frozen',False) or os.name!='nt':raise RuntimeError('Self-update requires the packaged Windows EXE')
+    target=Path(sys.executable).resolve();stage=download(m,name,cache(m))
+    # Prevent overwriting the live process or running an incompatible candidate.
+    if stage.resolve()==target:raise RuntimeError('UPDATE_PATH: move the EXE outside its download cache')
+    with tempfile.TemporaryDirectory() as d:
+        marker=Path(d)/'version.txt'
+        p=subprocess.run([str(stage),'--update-probe',str(marker)],env=child_env(),timeout=60,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        if p.returncode or not marker.is_file() or marker.read_text(encoding='ascii')!=m['commit']:raise RuntimeError('UPDATE_PROBE: candidate version check failed')
+    subprocess.Popen([str(stage),'--install-update',str(target),m['files'][name]['sha256'],str(os.getpid())],env=child_env(),creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+def install_candidate(stage,target,expected,timeout=90):
+    stage=Path(stage);target=Path(target)
+    if not re.fullmatch(r'[a-f0-9]{64}',expected) or sha(stage)!=expected:raise ValueError('UPDATE_HASH: staged executable mismatch')
+    if not target.is_file() or target.suffix.lower()!='.exe' or stage.resolve()==target.resolve():raise ValueError('UPDATE_PATH: invalid executable target')
+    fd,tmp=tempfile.mkstemp(dir=target.parent,suffix='.exe');os.close(fd)
+    backup=target.with_name(target.name+'.previous')
+    try:
+        shutil.copyfile(stage,tmp)
+        if sha(tmp)!=expected:raise ValueError('UPDATE_HASH: copied executable mismatch')
+        deadline=time.monotonic()+timeout
+        while True:
+            try:
+                # Windows may keep the old one-file bootloader open briefly after exit.
+                shutil.copy2(target,backup)
+                os.replace(tmp,target);break
+            except PermissionError:
+                if time.monotonic()>=deadline:raise
+                time.sleep(.5)
+        return backup
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
+def special_mode():
+    if len(sys.argv)==3 and sys.argv[1]=='--update-probe':
+        Path(sys.argv[2]).write_text(COMMIT,encoding='ascii');return True
+    if len(sys.argv)==5 and sys.argv[1]=='--install-update':
+        target=Path(sys.argv[2]);log=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope'/'update.log'
+        log.parent.mkdir(parents=True,exist_ok=True)
+        try:
+            import psutil
+            try:psutil.Process(int(sys.argv[4])).wait(timeout=90)
+            except psutil.NoSuchProcess:pass
+            backup=install_candidate(Path(sys.executable),target,sys.argv[3])
+            try:subprocess.Popen([str(target)],env=child_env(),creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            except Exception:
+                os.replace(backup,target);raise
+            with log.open('a',encoding='utf-8') as out:out.write('Updated '+target.name+' to '+COMMIT+'\n')
+        except Exception as e:
+            with log.open('a',encoding='utf-8') as out:out.write('UPDATE_INSTALL: '+str(e)+'\n')
+            if os.name=='nt':
+                import ctypes
+                ctypes.windll.user32.MessageBoxW(None,'更新失败，旧版本通常仍可使用。查看 '+str(log),'FluxScope Update',0x10)
+        return True
+    return False

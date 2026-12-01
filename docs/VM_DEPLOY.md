@@ -30,3 +30,6 @@ The read-only gateway publishes private local request metrics (counts, transfer 
 - 令牌更新需停止服务，重新启动后在 ESP32 保存新 token。下载和推理未完成时不要关闭服务。管理器仅停止它创建的进程，不终止其他应用。
 - 诊断：VM 请求指标写入 private/service-metrics.json；设备侧仍通过 USB 网页 /api/device/diagnostics 查看 Wi-Fi、TLS、USB 重试与内存。VM 无法直接读取不在其 USB 网络上的 ESP32 私有诊断接口。
 - GitHub 更新以固定 commit 下载，保护 runtime/config、runtime/library、private、runs；更新备份位于 private/updates。管理器 EXE 本身仍从 Actions 下载替换，不做运行中自替换。原始 SOC_View.zip 不会上传。自动压缩缓存优先较小且数值无损的 Parquet；不更改原始权重。实际速度、串口与硬件需现场验证。
+
+## Unified stable updates
+From the first Hub stable Release onward, both Windows tools check GitHub Releases rather than downloading expiring Actions artifacts or untested main commits. The flasher shows its embedded esptool, downloads RNDIS/NCM firmware with size/SHA256 checks and sets the BIN field; flashing always needs user confirmation. The manager updates paired source from the release commit. Both can update their own EXE after confirmation, preserving a .previous backup. Source and data are separate. First migration from earlier EXEs requires one manual download; actual Windows/USB validation remains necessary. Release checks are HTTPS and SHA256 based, not independent code signatures.

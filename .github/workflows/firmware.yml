@@ -1,7 +1,6 @@
 name: Build ESP32-S3 firmware
 on:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
