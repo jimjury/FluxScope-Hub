@@ -79,7 +79,13 @@ def resolve(spec):
         if source=='cloud':
             files=row.get('files',{})
             for field in FIELDS[role]:
-                if field in files:row[field]=download(files[field]);provenance[role][field+'_sha256']=files[field]['sha256']
+                if field in files:
+                    chosen=files[field]
+                    if role=='data' and field=='path' and 'parquet' in files:
+                        try:import pyarrow
+                        except ImportError:pass
+                        else:chosen=files['parquet']
+                    row[field]=download(chosen);provenance[role][field+'_sha256']=chosen['sha256']
             if role!='model' and 'path' not in row:raise ValueError('Resource has no file')
             row['id']='cloud_'+row['id'];row['imported']=True;row['hub_origin']='cloud'
             row['name']='[云端] '+str(row.get('name',row['id']))

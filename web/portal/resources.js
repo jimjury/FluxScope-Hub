@@ -4,7 +4,7 @@ function fmt(n){return n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048
 function render(r){const list=$('list');list.replaceChildren();
  for(const x of r.items){const row=document.createElement('article');row.className='resource-row';const desc=document.createElement('div');desc.className='resource-desc';
  const name=document.createElement('strong');name.textContent=x.name||x.original_id;name.title=name.textContent;desc.append(name);
- const meta=document.createElement('small');meta.textContent=[x.collection,x.temperature,x.condition,x.mode,x.data_kind,x.original_id].filter(v=>v!==undefined&&v!==null&&v!=='').join(' · ');desc.append(meta);row.append(desc);
+ const meta=document.createElement('small');meta.textContent=[x.collection,x.temperature,x.condition,x.kind==='raw'?'原始数据':x.kind==='normalized'?'处理数据':x.kind,x.mode,x.data_kind,x.original_id].filter(v=>v!==undefined&&v!==null&&v!=='').join(' · ');desc.append(meta);row.append(desc);
  const actions=document.createElement('div');actions.className='resource-files';
  const files=Object.entries(x.files||{}).sort((a,b)=>(b[0]==='parquet')-(a[0]==='parquet'));
  for(const [role,file] of files){const a=document.createElement('a');a.className='resource-download';a.href='/api/hub/blob?sha='+encodeURIComponent(file.sha256);a.download=file.name;a.title=file.name;

@@ -15,6 +15,35 @@ def file_digest(path):
         for block in iter(lambda:f.read(1024*1024),b''):h.update(block)
     return h.hexdigest()
 
+def parquet_variant(runtime, row, original):
+    """Lossless numeric table variant; never overwrite source or fit a scaler.
+    Optional pyarrow dependency. Cache by source content hash and format revision."""
+    if not original['name'].lower().endswith('.csv'):return None
+    try:
+        import pandas as pd
+        import pyarrow
+    except ImportError:return None
+    root=runtime/'library'/'hub_parquet';root.mkdir(parents=True,exist_ok=True)
+    dest=root/(original['sha256']+'.v1.parquet')
+    src=(runtime/row['path']).resolve()
+    if dest.is_file():return dest
+    tmp=None
+    try:
+        # Match the existing local CSV reader, preserving float64, column order and row order.
+        try:frame=pd.read_csv(src,sep=None,engine='python',encoding='utf-8-sig')
+        except UnicodeDecodeError:frame=pd.read_csv(src,sep=None,engine='python',encoding='gb18030')
+        if not isinstance(frame.index,pd.RangeIndex) or len(frame)!=row.get('rows',len(frame)):return None
+        fd,tmp=tempfile.mkstemp(dir=root,suffix='.parquet');os.close(fd)
+        frame.to_parquet(tmp,engine='pyarrow',compression='snappy',index=False)
+        restored=pd.read_parquet(tmp,engine='pyarrow')
+        pd.testing.assert_frame_equal(frame,restored,check_exact=True)
+        if Path(tmp).stat().st_size>=src.stat().st_size:return None
+        os.replace(tmp,dest);return dest
+    except Exception as e:
+        print('HUB_PARQUET:',row.get('id','dataset'),type(e).__name__,flush=True);return None
+    finally:
+        if tmp and os.path.exists(tmp):os.unlink(tmp)
+
 def index(runtime):
     runtime=Path(runtime).resolve();lib=(runtime/'library').resolve()
     raw=json.loads((runtime/'config/catalog.json').read_text(encoding='utf-8-sig'))
@@ -37,7 +66,12 @@ def index(runtime):
                 row.pop(k,None)
             if role=='model':row['signature']=signature(row);models[old['id']]=row
             if role=='weight':row['model_signature']=models[old['model_id']]['signature']
-            row['original_id']=old['id'];row['id']=digest(row);row['version']=row['id'][:12];result[group].append(row)
+            row['original_id']=old['id'];row['id']=digest(row);row['version']=row['id'][:12]
+            if role=='data' and 'path' in row['files']:
+                variant=parquet_variant(runtime,old,row['files']['path'])
+                if variant:
+                    row['files']['parquet']={**asset(str(variant.relative_to(runtime))),'name':Path(row['files']['path']['name']).stem+'.parquet'}
+            result[group].append(row)
     return result,blobs
 
 def load_token(path=TOKEN_PATH):
@@ -80,8 +114,11 @@ class ReadHandler(BaseHTTPRequestHandler):
             pages=max(1,(len(rows)+limit-1)//limit);page=min(page,pages)
             items=rows[(page-1)*limit:page*limit]
             if q.get('view',[''])[0]=='compact':
-                keys=('id','original_id','name','collection','temperature','condition','mode','data_kind','files','version')
+                keys=('id','original_id','name','collection','dataset_name','temperature','condition','kind','mode','data_kind','files','version')
                 items=[{k:r[k] for k in keys if k in r} for r in items]
+                if group=='datasets':
+                    for item in items:
+                        if 'parquet' in item.get('files',{}):item['files']={k:v for k,v in item['files'].items() if k!='path'}
             return self.reply(200,canonical({'group':group,'items':items,'total':len(rows),'page':page,'pages':pages,'counts':counts,'paged':True,'protocol':'hub-3'}))
         m=re.fullmatch(r'/api/blobs/([a-f0-9]{64})',self.path)
         if not m or m[1] not in self.server.blobs:return self.reply(404,b'{"error":"Not found"}')

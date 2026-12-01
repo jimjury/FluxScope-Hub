@@ -1,0 +1,31 @@
+"""Synthetic regression: no real files or credentials required."""
+import sys,tempfile,threading,json,urllib.request,urllib.error
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'tools'))
+from share_vm import ReadServer,parquet_variant
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d);(root/'library').mkdir();src=root/'library'/'sample.csv'
+    src.write_text('V,I,T,SOC\n'+'\n'.join(f'{3.5+i/100000:.8f},1,25,{1-i/10000:.8f}' for i in range(5000)))
+    import hashlib
+    raw=src.read_bytes();original={'name':'sample.csv','size':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}
+    variant=parquet_variant(root,{'id':'test','path':'library/sample.csv','rows':5000},original)
+    try:import pyarrow
+    except ImportError:assert variant is None
+    else:assert variant and variant.is_file() and variant.stat().st_size<len(raw)
+    catalog={'models':[{'id':'m','name':'GRU','files':{},'options':{'heavy':'x'*1000}}],'weights':[],'datasets':[{'id':str(i),'kind':'normalized','name':'Dataset '+str(i),'files':{'path':original}} for i in range(19)]}
+    srv=ReadServer(('127.0.0.1',0),'test-token',(catalog,{}));threading.Thread(target=srv.serve_forever,daemon=True).start()
+    try:
+        def get(path,auth=True):
+            with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:'+str(srv.server_port)+path,headers={'Authorization':'Bearer test-token'} if auth else {}),timeout=5) as r:return json.load(r)
+        assert get('/health',False)['protocol']=='hub-3'
+        assert len(get('/api/resources')['datasets'])==19
+        page=get('/api/resources?group=datasets&page=2&limit=8&view=compact')
+        assert page['page']==2 and len(page['items'])==8 and page['pages']==3 and page['items'][0]['id']=='8'
+        assert 'options' not in get('/api/resources?group=models&view=compact')['items'][0]
+        assert get('/api/resources?group=datasets&page=3&limit=8')['items'][0]['id']=='16'
+        assert get('/api/resources?group=summary')['counts']['datasets']==19
+        try:get('/api/resources',False)
+        except urllib.error.HTTPError as e:assert e.code==401
+        else:raise AssertionError('Authorization bypass')
+        print('PASS: compact pagination, legacy API, authorization, optional Parquet round-trip')
+    finally:srv.shutdown();srv.server_close()
