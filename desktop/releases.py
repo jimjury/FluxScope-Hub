@@ -20,7 +20,7 @@ def request(url,timeout=40):
             result=external_call(subprocess.run,args,capture_output=True,text=True,timeout=timeout*2+15,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
             if result.returncode:
                 code=result.stdout.strip()[-3:]
-                raise RuntimeError('UPDATE_HTTP_'+code if code.isdigit() and code!='000' else 'UPDATE_NETWORK: 下载超时或代理不可达，请检查代理后重试。')
+                raise RuntimeError('UPDATE_HTTP_'+code if code.isdigit() and int(code)>=400 else 'UPDATE_NETWORK: 下载超时或传输未完成，请检查网络或代理后重试。')
             stream=tempfile.TemporaryFile();
             with open(path,'rb') as downloaded:shutil.copyfileobj(downloaded,stream)
             stream.seek(0);return stream
@@ -65,7 +65,8 @@ def download(m,name,folder):
     fd,tmp=tempfile.mkstemp(dir=folder,prefix='.download-')
     try:
         h=hashlib.sha256();n=0
-        with os.fdopen(fd,'wb') as out,request('https://github.com/'+REPO+'/releases/download/'+m['tag']+'/'+name) as r:
+        timeout=max(180,min(600,expected['size']//(128*1024)+60))
+        with os.fdopen(fd,'wb') as out,request('https://github.com/'+REPO+'/releases/download/'+m['tag']+'/'+name,timeout=timeout) as r:
             for b in iter(lambda:r.read(65536),b''):
                 n+=len(b)
                 if n>expected['size']:raise ValueError('UPDATE_SIZE: too many bytes')

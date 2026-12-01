@@ -1,9 +1,18 @@
-import unittest,tempfile,hashlib,sys,urllib.error
+import unittest,tempfile,hashlib,sys,urllib.error,io
 from unittest.mock import patch,Mock
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import releases as R
 class ReleaseTests(unittest.TestCase):
+    def test_partial_200_is_a_transfer_failure(self):
+        with patch.object(R.subprocess,'run',return_value=Mock(returncode=28,stdout='200')):
+            with self.assertRaisesRegex(RuntimeError,'UPDATE_NETWORK'):R.request(R.LATEST_MANIFEST)
+    def test_binary_download_has_a_longer_bounded_timeout_and_hash_check(self):
+        raw=b'executable fixture';tag='hub-123-1'
+        manifest={'schema':1,'tag':tag,'commit':'a'*40,'files':{n:{'size':len(raw),'sha256':hashlib.sha256(raw).hexdigest()} for n in R.NAMES}}
+        with tempfile.TemporaryDirectory() as d,patch.object(R,'request',return_value=io.BytesIO(raw)) as request:
+            p=R.download(manifest,'FluxScope-Manager.exe',d);self.assertEqual(p.read_bytes(),raw)
+            self.assertGreaterEqual(request.call_args.kwargs['timeout'],180);self.assertLessEqual(request.call_args.kwargs['timeout'],600)
     def test_manifest(self):
         tag='hub-123-1';m={'schema':1,'tag':tag,'commit':'a'*40,'files':{n:{'size':3,'sha256':'b'*64} for n in R.NAMES}}
         self.assertEqual(R.validate_manifest(m,tag),m)
