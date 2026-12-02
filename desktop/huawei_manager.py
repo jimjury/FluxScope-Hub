@@ -14,7 +14,7 @@ class Manager:
         self.settings=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope-Huawei'
         cfg=C.read_json(self.settings/'manager.json',{})
         self.host=tk.StringVar(value=cfg.get('host',''));self.port=tk.StringVar(value=str(cfg.get('port',22)));self.fp=tk.StringVar(value=cfg.get('fingerprints',''));self.password=tk.StringVar();self.key=tk.StringVar(value=cfg.get('key',''))
-        self.root=tk.StringVar(value=cfg.get('pc_root',str(Path.home()/'FluxScope-Huawei-PC')));self.py=tk.StringVar(value=cfg.get('python',''));self.route=tk.StringVar(value='usb')
+        self.root=tk.StringVar(value=cfg.get('pc_root',str(Path.home()/'FluxScope-Huawei-PC')));self.py=tk.StringVar(value=cfg.get('python',''));self.route=tk.StringVar(value=cfg.get('route','usb'))
         self.status=tk.StringVar(value='尚未连接 · '+R.COMMIT[:12]);self.local_status=tk.StringVar(value='本地服务未检查');self.summary=tk.StringVar(value='首次部署：验证 SSH → 部署程序 → 导入资源 → 授权公网 → 配置设备')
         w.title('FluxScope Huawei Manager');w.geometry('1000x760');w.minsize(820,650)
         style=ttk.Style();style.theme_use('clam');style.configure('.',font=('Microsoft YaHei UI',10));style.configure('TFrame',background='#f3f6f3');style.configure('TLabel',background='#f3f6f3',foreground='#183b2c');style.configure('Accent.TButton',background='#17694d',foreground='white',padding=8);style.configure('TButton',padding=6)

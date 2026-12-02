@@ -418,8 +418,8 @@ static void start_http(void){httpd_config_t config=HTTPD_DEFAULT_CONFIG();config
 }
 void app_main(void){
     esp_err_t e=nvs_flash_init();if(e==ESP_ERR_NVS_NO_FREE_PAGES||e==ESP_ERR_NVS_NEW_VERSION_FOUND){ESP_LOGE(TAG,"NVS incompatible; backup/erase explicitly");return;}ESP_ERROR_CHECK(e);ESP_ERROR_CHECK(nvs_open("fluxhub",NVS_READWRITE,&settings));size_t n=sizeof(cloud_url);nvs_get_str(settings,"cloud_url",cloud_url,&n);n=sizeof(cloud_token);nvs_get_str(settings,"cloud_token",cloud_token,&n);
-    size_t pn=0;if(nvs_get_str(settings,"cloud_profile",NULL,&pn)==ESP_OK&&pn>0&&pn<=8193){
-        char *p=malloc(pn);bool loaded=false;if(p&&nvs_get_str(settings,"cloud_profile",p,&pn)==ESP_OK){cJSON *j=cJSON_Parse(p);if(j){loaded=cloud_profile(j,false);cJSON_Delete(j);}}free(p);
+    size_t pn=0;esp_err_t pe=nvs_get_str(settings,"cloud_profile",NULL,&pn);if(pe!=ESP_ERR_NVS_NOT_FOUND){
+        char *p=(pe==ESP_OK&&pn>0&&pn<=8193)?malloc(pn):NULL;bool loaded=false;if(p&&nvs_get_str(settings,"cloud_profile",p,&pn)==ESP_OK){cJSON *j=cJSON_Parse(p);if(j){loaded=cloud_profile(j,false);cJSON_Delete(j);}}free(p);
         if(!loaded){cloud_url[0]=0;cloud_token[0]=0;cloud_ca[0]=0;}
     }
     uint8_t b=25;nvs_get_u8(settings,"brightness",&b);brightness=b<=100?b:25;

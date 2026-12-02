@@ -20,6 +20,13 @@ jobs:
       - run: python -m compileall -q huawei desktop runtime/app
       - run: node --check web/portal/portal.js
       - run: node --check web/portal/cloud-client.js
+  linux-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install, import, verify, update and rollback on systemd runner
+        run: bash tests/huawei_systemd_ci.sh
   regression:
     uses: ./.github/workflows/hub3-tests.yml
   firmware:
@@ -35,7 +42,9 @@ jobs:
       - run: python -m unittest discover -s desktop/tests -v
       - shell: pwsh
         run: |
-          Set-Content desktop/build_info.py -Encoding ascii -Value @('COMMIT = "' + $env:GITHUB_SHA + '"','CHANNEL = "huawei"')
+          $commitLine = 'COMMIT = "' + $env:GITHUB_SHA + '"'
+          Set-Content desktop/build_info.py -Encoding ascii -Value @($commitLine, 'CHANNEL = "huawei"')
+          python -c "import sys; sys.path.insert(0,'desktop'); import releases; assert releases.CHANNEL == 'huawei' and len(releases.COMMIT)==40"
       - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-Huawei-Manager --collect-all paramiko --collect-all cryptography desktop/huawei_manager.py
       - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-ESP32-Flasher --collect-all esptool --collect-all espsecure --collect-all espefuse --collect-all serial desktop/flasher.py
       - shell: pwsh
@@ -55,7 +64,7 @@ jobs:
           path: dist/*.exe
           if-no-files-found: error
   publish:
-    needs: [protocol, regression, firmware, windows]
+    needs: [protocol, linux-install, regression, firmware, windows]
     if: github.ref == 'refs/heads/huawei-cloud'
     runs-on: ubuntu-latest
     permissions:

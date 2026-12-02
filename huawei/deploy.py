@@ -160,7 +160,7 @@ def install(archive,expected,commit,ip):
     old=(APP/'current').resolve().name if (APP/'current').is_symlink() else None
     if old and not installed():raise RuntimeError('Unowned installation directory')
     if not old:
-        if UNITFILE.exists() or (APP/'current').exists():raise RuntimeError('Existing service/directory; inspect manually')
+        if UNITFILE.exists() or (APP/'current').exists() or APP.exists() or STATE.exists():raise RuntimeError('Existing service/directory; inspect manually')
         verify_port()
     prepare_dirs()
     c=config() if (STATE/'config.json').exists() else {'ip':ip,'port':8766,'bind':'127.0.0.1'}
@@ -185,7 +185,9 @@ def install(archive,expected,commit,ip):
             link_current(old)
             if was_running:run('systemctl','restart',UNIT,check=False)
             else:run('systemctl','stop',UNIT,check=False)
-        else:run('systemctl','stop',UNIT,check=False)
+        else:
+            run('systemctl','stop',UNIT,check=False)
+            # Keep the failed candidate for a safe retry after inspection; no data removal.
         raise
     print('Installed and local TLS health verified:',commit)
 def import_archive(archive,expected):
