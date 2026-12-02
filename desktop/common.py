@@ -138,7 +138,8 @@ def tailscale(root):
     if code:raise RuntimeError('Tailscale status failed.')
     name=json.loads(out).get('Self',{}).get('DNSName','').rstrip('.')
     if not re.fullmatch(r'[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+\.ts\.net',name):raise RuntimeError('No valid Tailscale DNS name.')
-    return exe,'https://'+name
+    port=network(root)['funnel_port']
+    return exe,'https://'+name+('' if port==443 else ':'+str(port))
 def latest():
     req=urllib.request.Request('https://api.github.com/repos/'+REPO+'/commits/main',headers={'User-Agent':'FluxScope-Manager','Accept':'application/vnd.github+json'})
     with urllib.request.urlopen(req,timeout=20) as r:

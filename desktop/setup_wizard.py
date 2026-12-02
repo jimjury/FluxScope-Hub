@@ -50,6 +50,13 @@ def detect(root):
     state=status.get('BackendState','未知')
     return 'Tailscale：'+state+'；IP：'+', '.join(status.get('TailscaleIPs',[]))+'；设备：'+status.get('Self',{}).get('DNSName','未登录')
 
+def connect(root,login=False):
+    exe=C.tailscale_executable()
+    if not exe:raise RuntimeError('请先安装 Tailscale。')
+    code,_=C.command(exe,['login' if login else 'up','--timeout=60s'],root,75)
+    if code:raise RuntimeError('请在 Tailscale 客户端完成登录 / 连接及权限确认，再刷新检测；不会重置已有网络设置。')
+    return detect(root)
+
 def save_network(root,cfg):
     if C.project_services(root):raise RuntimeError('请先停止全部服务和 Funnel，再修改配置。')
     old=C.read_json(root/'private/network.json',None)
@@ -108,12 +115,9 @@ def build(manager,tabs):
     manager.btn(row,'下载 Tailscale',lambda:action('下载 Tailscale',lambda root:manager.note('官方签名已验证：'+download_tailscale(root).name)))
     manager.btn(row,'安装 Tailscale',lambda:action('启动安装器',launch_installer))
     def login(root):
-        exe=C.tailscale_executable()
-        if not exe:raise RuntimeError('请先安装 Tailscale。')
-        code,_=C.command(exe,['login','--timeout=60s'],root,75)
-        if code:raise RuntimeError('请在 Tailscale 客户端完成浏览器登录，然后刷新检测。')
-        manager.note(detect(root))
+        manager.note(connect(root,True))
     manager.btn(row,'登录 / 授权 Tailscale',lambda:action('登录 Tailscale',login))
+    manager.btn(row,'连接 Tailscale',lambda:action('连接 Tailscale',lambda root:manager.note(connect(root))))
     manager.btn(row,'刷新安装 / 登录状态',lambda:action('检测环境',lambda root:manager.note(detect(root))))
     cfg=C.network(manager.root);fields={}
     for key,label in [('resource_host','资源监听 IPv4'),('resource_port','资源端口'),('inference_port','本地推理端口'),('funnel_port','Funnel HTTPS 端口')]:

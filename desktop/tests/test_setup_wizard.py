@@ -6,6 +6,15 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import common as C,setup_wizard as W
 
 class Setup(unittest.TestCase):
+    def test_connection_does_not_reset_existing_preferences(self):
+        with patch.object(C,'tailscale_executable',return_value='cli'),patch.object(C,'command',return_value=(0,'')) as command,patch.object(W,'detect',return_value='Running'):
+            self.assertEqual(W.connect(Path.cwd()),'Running')
+            self.assertEqual(command.call_args.args[1],['up','--timeout=60s'])
+    def test_diagnostic_url_includes_custom_https_port(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);C.atom(root/'private/network.json',b'{"funnel_port":8443}')
+            with patch.object(C,'tailscale_executable',return_value='cli'),patch.object(C,'command',return_value=(0,'{"Self":{"DNSName":"fixture.example.ts.net."}}')):
+                self.assertEqual(C.tailscale(root)[1],'https://fixture.example.ts.net:8443')
     def test_manager_uses_configured_ports_and_bind_address(self):
         import manager as M
         with tempfile.TemporaryDirectory() as d:
