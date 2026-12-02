@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from remote_compute import RemoteCompute, JobError
+from browser_assets import lookup as browser_lookup
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'cloud'))
 from catalog_store import ROLES,FIELDS,signature,digest,sanitized,canonical,MAX_FILE
@@ -78,6 +79,7 @@ def parquet_variant(runtime,row,original,detail=None,prepare=False):
 def index(runtime):
     runtime=Path(runtime).resolve();lib=(runtime/'library').resolve()
     raw=json.loads((runtime/'config/catalog.json').read_text(encoding='utf-8-sig'))
+    local_models={m['id']:m for m in raw.get('models',[])}
     result={k:[] for k in ROLES.values()};blobs={};models={};memo={};report=[]
     def asset(rel,expected=None):
         p=(runtime/rel).resolve()
@@ -98,6 +100,13 @@ def index(runtime):
             if role=='model':row['signature']=signature(row);models[old['id']]=row
             if role=='weight':row['model_signature']=models[old['model_id']]['signature']
             row['original_id']=old['id'];row['id']=digest(row);row['version']=row['id'][:12]
+            if role=='weight' and 'path' in row['files']:
+                original=row['files']['path']
+                variant,reason=browser_lookup(runtime,local_models[old['model_id']],old,original['sha256'])
+                row['browser_status']=reason
+                if variant:
+                    # Keep native path and its ID untouched for remote compute and hybrid inference.
+                    row['files']['browser_model']={**asset(str(variant.relative_to(runtime))),'name':Path(original['name']).stem+'.flux.json'}
             if role=='data' and 'path' in row['files']:
                 detail={};variant=parquet_variant(runtime,old,row['files']['path'],detail);row['transport_reason']=detail.get('reason','unknown')
                 if variant:
@@ -132,7 +141,7 @@ class ReadServer(ThreadingHTTPServer):
         self.publish_metrics()
     def compact_group(self,group):
         if group not in self.compact:
-            keys=('id','original_id','name','collection','dataset_name','temperature','condition','kind','mode','data_kind','files','version','transport_reason','model_id','model_signature','signature','features','columns','target','target_factor','time','warmup','adapter','architecture','outputs','output_name','output_unit','output_factor','dataset','rows')
+            keys=('id','original_id','name','collection','dataset_name','temperature','condition','kind','mode','data_kind','files','version','transport_reason','browser_status','model_id','model_signature','signature','features','columns','target','target_factor','time','warmup','adapter','architecture','outputs','output_name','output_unit','output_factor','dataset','rows')
             rows=[]
             for row in self.catalog[group]:
                 item={k:row[k] for k in keys if k in row}

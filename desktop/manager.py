@@ -32,7 +32,7 @@ class Manager:
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
         self.btn(row,'更新访问令牌',self.rotate);self.check_button=self.btn(row,'检测更新',self.check_update);self.check_button.configure(width=10);self.btn(row,'应用源码更新',self.apply_update);self.btn(row,'更新管理器',self.update_self)
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
-        self.btn(row,'启用 / 更新远程推理令牌',self.enable_compute);self.btn(row,'复制推理令牌',self.copy_compute);self.btn(row,'禁用远程推理',self.disable_compute)
+        self.btn(row,'准备浏览器模型',self.prepare_browser);self.btn(row,'启用 / 更新远程推理令牌',self.enable_compute);self.btn(row,'复制推理令牌',self.copy_compute);self.btn(row,'禁用远程推理',self.disable_compute)
         ttk.Label(b,text='更新仅替换程序文件；数据、配置、令牌和实验记录保留。更新前停止服务并备份旧源码。EXE 与项目均使用同一通过测试的正式发布版本。',wraplength=850).pack(anchor='w',pady=12)
         self.tabs=tabs;self.maintenance_tab=b
         W.build(self,tabs)
@@ -185,6 +185,12 @@ class Manager:
             self.offline();helper=self.cache_environment(r,p)
             self.run(r,str(helper),['tools/prepare_cache.py'],1800)
         self.action('准备 Parquet 缓存',fn)
+    def prepare_browser(self):
+        if not messagebox.askyesno('准备浏览器模型','仅转换已登记的兼容 GRU，使用现有推理 Python 环境，不修改原权重。请先停止服务。继续？'):return
+        legacy=messagebox.askyesno('旧权重格式','如果安全权重读取失败，是否允许读取你确认可信的旧 PyTorch checkpoint？陌生来源请选择否。')
+        def fn(r,p):
+            self.offline();self.run(r,p,['tools/browser_assets.py']+(['--trusted-legacy'] if legacy else []),7200)
+        self.action('准备浏览器模型',fn)
     def cache_environment(self,r,p):
         helper=r/'private/parquet-env/Scripts/python.exe'
         if not helper.is_file():self.run(r,p,['-m','venv',str(helper.parents[1])],120)

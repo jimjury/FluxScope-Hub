@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);let page=1,busy=false,current=null,query='',pages=1;
-const labels={config:'模型配置',scaler:'归一化参数',plugin_path:'模型代码',parquet:'Parquet 数据'};
+const labels={config:'模型配置',scaler:'归一化参数',plugin_path:'模型代码',parquet:'Parquet 数据',browser_model:'浏览器模型'};
 const pageSize=12;
 function fmt(n){return n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB'}
 function lock(v){busy=v;for(const id of ['group','search','find','load','auth-load'])$(id).disabled=v;$('prev').disabled=v||page<=1;$('next').disabled=v||page>=pages}
@@ -9,12 +9,12 @@ function render(){
  for(const x of current.items.slice(offset,offset+pageSize)){
    const row=document.createElement('article');row.className='resource-row';const desc=document.createElement('div');desc.className='resource-desc';
    const title=document.createElement('strong');title.textContent=x.name||x.original_id;desc.append(title);
-   const meta=document.createElement('small');meta.textContent=[x.collection,x.temperature,x.condition,x.kind==='raw'?'原始数据':x.kind==='normalized'?'处理数据':x.kind,x.original_id,x.transport_reason?.startsWith('PARQUET_')?'CSV 回退 · '+x.transport_reason:''].filter(v=>v!==undefined&&v!==null&&v!=='').join(' · ');desc.append(meta);row.append(desc);
+   const meta=document.createElement('small');meta.textContent=[x.collection,x.temperature,x.condition,x.kind==='raw'?'原始数据':x.kind==='normalized'?'处理数据':x.kind,x.original_id,x.browser_status==='BROWSER_NOT_PREPARED'?'浏览器模型未准备':x.browser_status==='BROWSER_UNSUPPORTED'?'使用云端推理':null,x.transport_reason?.startsWith('PARQUET_')?'CSV 回退 · '+x.transport_reason:''].filter(v=>v!==undefined&&v!==null&&v!=='').join(' · ');desc.append(meta);row.append(desc);
    const actions=document.createElement('div');actions.className='resource-files';
    for(const [role,file] of Object.entries(x.files||{})){
      const a=document.createElement('a');a.className='resource-download';a.href=Cloud.direct?'#':'/api/hub/blob?sha='+encodeURIComponent(file.sha256);a.download=file.name;a.title=file.name;
      const label=role==='path'?(current.group==='weights'?'权重':x.kind==='normalized'?'处理数据':'原始数据'):(labels[role]||role);
-     a.textContent=label+' · '+file.name.split('.').pop().toUpperCase()+' · '+fmt(file.size);
+     a.textContent=label+' · '+(role==='browser_model'?'FLUX.JSON':file.name.split('.').pop().toUpperCase())+' · '+fmt(file.size);
      a.onclick=async e=>{
        if(busy){e.preventDefault();return}
        if(Cloud.direct){e.preventDefault();lock(true);const t=performance.now();$('message').textContent='直连下载并校验 '+file.name;
