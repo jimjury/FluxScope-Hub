@@ -130,6 +130,7 @@ def build(manager,tabs):
         except ValueError:messagebox.showerror('网络配置','端口必须是整数。');return
         if cfg['resource_host']!='127.0.0.1' and not messagebox.askyesno('局域网监听','资源端口将可从相应网卡访问，仍要求读取令牌。确认该 IP 属于本机？'):return
         action('保存网络配置',lambda root:save_network(root,cfg))
-    manager.btn(frame,'保存网络配置（先停止服务）',save)
+    save_row=ttk.Frame(frame);save_row.pack(anchor='w')
+    manager.btn(save_row,'保存网络配置（先停止服务）',save)
     ttk.Label(frame,text='推荐资源 IP 127.0.0.1；0.0.0.0 监听所有 IPv4 网卡。本地推理始终只监听回环。\nTailscale IP 由账号网络分配，不在此修改 Windows 网卡 IP。Funnel 公网端口只允许 443 / 8443 / 10000。\n安装器会请求 Windows 管理员确认；账号登录和首次 Funnel 授权需本人在浏览器完成。检测结果见“诊断日志”。',wraplength=970).pack(anchor='w',pady=12)
     if not (manager.root/'runtime/main.py').is_file() or not C.tailscale_executable():tabs.select(frame)
