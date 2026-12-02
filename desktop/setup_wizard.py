@@ -101,6 +101,7 @@ def build(manager,tabs):
     manager.btn(row,'下载 / 更新项目源码',lambda:action('下载项目',source))
     manager.btn(row,'Python 官方下载',lambda:webbrowser.open('https://www.python.org/downloads/windows/'))
     def environment(root,python):
+        manager.offline()
         if not Path(python).is_file() or Path(python).name.lower()!='python.exe':raise RuntimeError('请先安装 Python，并在顶部选择 python.exe。')
         helper=root/'private/inference-env/Scripts/python.exe'
         if not helper.exists():manager.run(root,python,['-m','venv',str(helper.parents[1])],120)
