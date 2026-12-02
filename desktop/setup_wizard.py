@@ -1,5 +1,5 @@
 """First-run setup; only private configuration and verified official installers."""
-import json,re,hashlib,subprocess,webbrowser,ctypes,time,os
+import json,re,hashlib,subprocess,webbrowser,ctypes,time,os,sys
 from pathlib import Path
 import common as C
 import releases as R
@@ -88,7 +88,9 @@ def build(manager,tabs):
     row=ttk.Frame(frame);row.pack(anchor='w')
     def source(root):
         if C.project_services(root):raise RuntimeError('请先停止服务。')
-        release=R.latest_release();backup,n=C.update(root,release['commit']);manager.note('源码已就绪；程序文件 '+str(n)+'，旧文件已备份。')
+        release=R.latest_release()
+        if getattr(sys,'frozen',False) and release['commit']!=R.COMMIT:raise RuntimeError('发布版本与本 EXE 不一致，请先更新管理器；刚发布时请稍后重试等待缓存同步。')
+        backup,n=C.update(root,release['commit']);manager.note('源码已就绪；程序文件 '+str(n)+'，旧文件已备份。')
     manager.btn(row,'下载 / 更新项目源码',lambda:action('下载项目',source))
     manager.btn(row,'Python 官方下载',lambda:webbrowser.open('https://www.python.org/downloads/windows/'))
     def environment(root,python):

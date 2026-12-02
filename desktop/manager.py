@@ -122,7 +122,7 @@ class Manager:
                     except psutil.NoSuchProcess:pass
             self.jobs.pop(key,None)
         self.note('停止已确认属于当前项目的后台服务：'+str(C.stop_project_listeners(root)))
-        if C.services_open(root):raise RuntimeError('端口仍被其他程序占用；未停止未知进程。请检查 8766/8879。')
+        if C.services_open(root):raise RuntimeError('端口仍被其他程序占用；未停止未知进程。请检查配置中的资源 / 推理端口。')
     def stop_all(self):
         if messagebox.askyesno('停止服务','确认已结束推理和下载？将停止本项目全部后台服务并关闭本项目 Funnel 映射。其他程序和 Tailscale 客户端保留。'):self.action('停止服务',self.stop_all_impl,False)
     def stop_all_impl(self,root,py):
@@ -133,7 +133,7 @@ class Manager:
         self.stop_impl(root,py)
         if error:raise RuntimeError('本地服务已停止；Funnel 未确认关闭：'+str(error))
     def clear_old(self):
-        if messagebox.askyesno('清理旧服务','确认已结束推理和下载？仅停止占用 8766/8879、且入口脚本属于当前项目的 Python 进程。'):
+        if messagebox.askyesno('清理旧服务','确认已结束推理和下载？仅停止入口脚本属于当前项目的后台进程。'):
             def fn(r,p):
                 self.stop_impl(r,p);self.note('已停止旧项目进程 '+str(C.stop_project_listeners(r)))
                 if C.services_open(root):self.note('端口仍被未知或不可停止的程序占用。')
@@ -155,7 +155,7 @@ class Manager:
             self.note('公网分页 '+json.dumps(C.probe(self.public+'/api/resources?group=summary',auth),ensure_ascii=False))
         self.action('连接诊断',fn,False)
     def enable(self):
-        if not messagebox.askyesno('公网共享','只公开带令牌的资源端口 8766；确认启用？'):return
+        if not messagebox.askyesno('公网共享','只公开配置中的带令牌资源端口；确认启用？'):return
         def fn(r,p):
             self.public=C.set_funnel(r,True);self.note('Funnel 已开启 / 更新。')
         self.action('开启 Funnel',fn,False)

@@ -31,7 +31,7 @@ class RemoteCompute:
                 return json.loads(raw)
         except urllib.error.HTTPError as e:
             raise JobError(409 if e.code==400 else 502,'JOB_LOCAL_REJECTED: check VM inference log / active run') from e
-        except (urllib.error.URLError,TimeoutError) as e:raise JobError(503,'JOB_LOCAL_OFFLINE: start port 8879') from e
+        except (urllib.error.URLError,TimeoutError) as e:raise JobError(503,'JOB_LOCAL_OFFLINE: start configured local inference service') from e
     def pick(self,group,rid):
         r=next((r for r in self.catalog[group] if r['id']==rid),None)
         if r is None:raise JobError(400,'JOB_RESOURCE')
