@@ -3,8 +3,10 @@ import os,sys,re,json,hashlib,urllib.request,urllib.error,tempfile,shutil,time,s
 from pathlib import Path
 try:from build_info import COMMIT
 except ImportError:COMMIT='development'
+try:from build_info import CHANNEL
+except ImportError:CHANNEL='hub'
 REPO='jimjury/FluxScope-Hub'
-NAMES=('FluxScope-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin')
+NAMES=('FluxScope-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin') if CHANNEL!='huawei' else ('FluxScope-Huawei-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin','FluxScope-Huawei-Source.zip')
 LIMIT=100*1024**2
 def request(url,timeout=40):
     # System curl honors the VM proxy and uses Windows TLS. Keep bounded
@@ -39,7 +41,7 @@ def get_json(url,limit=1024**2):
     if len(data)>limit:raise ValueError('UPDATE_SIZE: metadata too large')
     return json.loads(data)
 def validate_manifest(m,tag):
-    if m.get('schema')!=1 or m.get('tag')!=tag or not isinstance(tag,str) or not re.fullmatch(r'hub-[0-9]+-[0-9]+',tag) or not re.fullmatch(r'[a-f0-9]{40}',m.get('commit','')):raise ValueError('UPDATE_MANIFEST: invalid version')
+    if m.get('schema')!=1 or m.get('tag')!=tag or not isinstance(tag,str) or not re.fullmatch((r'huawei' if CHANNEL=='huawei' else r'hub')+r'-[0-9]+-[0-9]+',tag) or not re.fullmatch(r'[a-f0-9]{40}',m.get('commit','')):raise ValueError('UPDATE_MANIFEST: invalid version')
     files=m.get('files',{})
     if set(files)!=set(NAMES):raise ValueError('UPDATE_MANIFEST: incomplete release')
     for n,x in files.items():
@@ -47,7 +49,7 @@ def validate_manifest(m,tag):
     return m
 # Public release asset URL is documented by GitHub. No anonymous REST API
 # query is needed on either desktop tool, including shared-IP networks.
-LATEST_MANIFEST='https://github.com/'+REPO+'/releases/latest/download/manifest.json'
+LATEST_MANIFEST='https://github.com/'+REPO+('/releases/download/huawei-stable/manifest.json' if CHANNEL=='huawei' else '/releases/latest/download/manifest.json')
 def latest_release():
     m=get_json(LATEST_MANIFEST)
     if not isinstance(m,dict):raise ValueError('UPDATE_MANIFEST: expected JSON object')

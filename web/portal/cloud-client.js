@@ -14,7 +14,7 @@ const Cloud=(()=>{
  async function group(name,refresh=false){
    if(!refresh&&cache.has(name))return cache.get(name);
    const first=await call('resources?group='+name+'&view=compact&all=1');
-   if(!first.bulk)throw Error('HUB_VERSION · 请先将虚拟机与 ESP32 更新到配套版本');
+   if(!first.bulk)throw Error('HUB_VERSION · 请先将资源服务器与 ESP32 更新到配套版本');
    if(!Array.isArray(first.items))throw Error('HUB_CATALOG');
    cache.set(name,first);return first;
  }
@@ -28,7 +28,7 @@ const Cloud=(()=>{
    }else{
      if(panel)panel.hidden=true;
      fetch('/api/device/status',{cache:'no-store'}).then(r=>r.json()).then(s=>{
-       if(link&&typeof s.cloud_url==='string'&&/^https:\/\/[a-zA-Z0-9.-]+(?::[0-9]+)?$/.test(s.cloud_url)){link.href=s.cloud_url+'/workspace.html';link.hidden=false}
+       if(link&&s.private_ca!==true&&typeof s.cloud_url==='string'&&/^https:\/\/[a-zA-Z0-9.-]+(?::[0-9]+)?$/.test(s.cloud_url)){link.href=s.cloud_url+'/workspace.html';link.hidden=false}
      }).catch(()=>{});
      start();
    }

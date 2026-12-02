@@ -1,5 +1,5 @@
 """Resolve independent resource origins, retaining FluxScope's original prediction engine."""
-import hashlib,json,os,re,tempfile,urllib.request,urllib.error,copy,gzip
+import hashlib,json,os,re,tempfile,urllib.request,urllib.error,copy,gzip,ssl,ipaddress
 from pathlib import Path
 from app.storage import ROOT,local,sha,write_json,catalog,archive
 from app.contract import output_specs
@@ -12,7 +12,22 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):raise ValueError('Redirect refused')
 OPENER=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
 def hub_open(path):
-    return OPENER.open(urllib.request.Request(HUB+path,headers={'Accept-Encoding':'gzip'} if path.startswith('/api/hub/resources') else {}),timeout=40)
+    profile=os.environ.get('FLUXSCOPE_HUAWEI_PROFILE')
+    if not profile:
+        return OPENER.open(urllib.request.Request(HUB+path,headers={'Accept-Encoding':'gzip'} if path.startswith('/api/hub/resources') else {}),timeout=40)
+    from urllib.parse import urlsplit
+    p=json.loads(Path(profile).read_text(encoding='utf-8-sig'));u=urlsplit(p['url'])
+    if p.get('protocol')!=1 or u.scheme!='https' or u.port!=8766 or u.username or u.password or u.query or u.fragment or u.path not in ('','/'):
+        raise ValueError('Invalid Huawei connection profile')
+    ip=ipaddress.IPv4Address(u.hostname)
+    token=p['token'];ca=p['ca_pem']
+    if not re.fullmatch(r'[A-Za-z0-9_-]{32,128}',token) or 'PRIVATE KEY' in ca:raise ValueError('Invalid Huawei credentials')
+    if path=='/api/hub/resources':up='/api/resources'
+    elif path.startswith('/api/hub/blob?sha=') and re.fullmatch('[a-f0-9]{64}',path.split('=',1)[1]):up='/api/blobs/'+path.split('=',1)[1]
+    else:raise ValueError('Unsupported resource route')
+    ctx=ssl.create_default_context(cadata=ca)
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect(),urllib.request.HTTPSHandler(context=ctx))
+    return opener.open(urllib.request.Request('https://'+str(ip)+':8766'+up,headers={'Authorization':'Bearer '+token,'Accept-Encoding':'gzip' if up=='/api/resources' else 'identity'}),timeout=60)
 def digest(x):return hashlib.sha256(json.dumps(x,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
 def signature(model):
     d={k:model[k] for k in ('architecture','adapter','features','outputs','output_factor','output_unit','output_name','options') if k in model}

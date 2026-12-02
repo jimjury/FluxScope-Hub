@@ -36,7 +36,7 @@ def main():
     ttk.Label(body,text='ESP32 固件烧录工作台',font=('Microsoft YaHei UI',23,'bold')).pack(anchor='w')
     ttk.Label(body,text='FLUXSCOPE   /   PORTABLE FLASHER   /   ESPTOOL').pack(anchor='w',pady=(0,16))
     engine_status=tk.StringVar(value='内置 esptool：尚未检测');ttk.Label(body,textvariable=engine_status).pack(anchor='w',pady=(0,6))
-    update_status=tk.StringVar(value='本机软件：'+R.COMMIT[:12]+' · 尚未检查更新');ttk.Label(body,textvariable=update_status).pack(anchor='w')
+    update_status=tk.StringVar(value='本机软件：'+R.COMMIT[:12]+' · '+('Huawei' if R.CHANNEL=='huawei' else 'VM')+' · 尚未检查更新');ttk.Label(body,textvariable=update_status).pack(anchor='w')
     updater=ttk.Frame(body);updater.pack(fill='x',pady=7)
     profile=tk.StringVar(value='rndis');release=None;online_smoke='--smoke-online' in sys.argv
     form=ttk.Frame(body);form.pack(fill='x')
