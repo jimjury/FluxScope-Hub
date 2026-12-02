@@ -50,6 +50,13 @@ def test():
    assert result['status']=='completed',result
    r=post(dict(query,action='result'));assert r['full_rows']==64 and len(r['points'])==64
    assert r['metrics']['scored']==33 and math.isfinite(r['metrics']['RMSE'])
+   assert r['full_available'] is True
+   page=post(dict(query,action='full',offset=0));assert page['total']==64 and page['next_offset']==64
+   assert page['record']['summary']['scored']==33 and 'python' not in page['record']['runtime']
+   events=[json.loads(l) for l in next((rt/'runs').glob('RUN_*/events.jsonl')).read_text().splitlines()]
+   assert all(p['prediction']==e['prediction'] and p['truth']==e['truth'] and p['features']==e['features'] and p['is_scored']==e['is_scored'] for p,e in zip(page['points'],events))
+   try:post(dict(query,action='full',offset=1));raise AssertionError('bad offset')
+   except urllib.error.HTTPError as e:assert e.code==400
    full=next((rt/'runs').glob('RUN_*/predictions.csv'));df=pd.read_csv(full);assert len(df)==64
    assert max(abs(row[2]-df.iloc[i]['prediction']) for i,row in enumerate(r['points']))<1e-10
    print('PASS: real GRU remote CPU worker, independent authorization, duplicate submission, complete sequence, full-score metrics, Parquet and trajectory equality',flush=True)

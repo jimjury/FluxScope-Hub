@@ -290,7 +290,7 @@
      const p=u.searchParams.get('path'),runId=p.split('/')[1],j=await getJob(runId),name=p.split('/').pop();
      if(name==='predictions.csv')return new Response(csv(j),{headers:{'Content-Type':'text/csv'}});
      if(name==='summary.json')return json(j.summary);
-     return new Response('<!doctype html><meta charset="utf-8"><title>FluxScope browser report</title><h1>FluxScope · 浏览器推理</h1><pre>'+JSON.stringify(j.summary,null,2).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</pre>',{headers:{'Content-Type':'text/html; charset=utf-8'}});
+     return new Response('<!doctype html><meta charset="utf-8"><title>FluxScope browser report</title><h1>FluxScope · '+(j.remote_source?'云端推理':'浏览器推理')+'</h1><pre>'+JSON.stringify(j.summary,null,2).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</pre>',{headers:{'Content-Type':'text/html; charset=utf-8'}});
    }
    if(action==='/api/package')throw Error('在线版无需打包；请从GitHub Releases下载本地版');
    return json({error:'在线版不支持此本地接口'},400);

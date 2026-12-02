@@ -8,7 +8,7 @@ class JobError(Exception):
 class RemoteCompute:
     def __init__(self,runtime,catalog,token_path):
         self.runtime=runtime.resolve();self.catalog=catalog;self.token_path=token_path
-        self.jobs={};self.lock=threading.Lock();self.last_start=0;self.results={}
+        self.jobs={};self.lock=threading.Lock();self.last_start=0;self.results={};self.full_indexes={}
         self.opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
     def enabled(self):
         try:return bool(re.fullmatch(r'[A-Za-z0-9_-]{32,128}',self.token_path.read_text(encoding='ascii').strip()))
@@ -88,19 +88,72 @@ class RemoteCompute:
             if action=='cancel':
                 boot=self.local('/api/bootstrap');self.local('/api/control',{'id':rid,'stop':True},boot['token'])
                 return {'job':jid,'status':'stopping'}
-            if action not in ('status','result'):raise JobError(400,'JOB_ACTION')
+            if action not in ('status','result','full'):raise JobError(400,'JOB_ACTION')
             info=self.local('/api/run?id='+rid)
             state=info.get('status','unknown');rt=info.get('runtime') or {};summary=info.get('summary') or {}
             out={'job':jid,'status':state,'total':rt.get('total'),'processed':summary.get('processed'),'metrics':{k:summary.get(k) for k in ('RMSE','MAE','scored','total_wall_seconds','target_metrics')}}
             if out['processed'] is None:
                 out['processed']=self.progress(rid)
             if state=='failed':out['error']='JOB_INFERENCE_FAILED: inspect VM worker.log'
+            if action=='full':
+                if state not in ('completed','stopped'):raise JobError(409,'JOB_NOT_FINISHED')
+                return self.full_result(rid,jid,info,body.get('offset',0))
             if action=='result' and state in ('completed','stopped'):
                 if rid not in self.results:
                     if len(self.results)>=8:self.results.pop(next(iter(self.results)))
                     self.results[rid]=self.result(rid,rt,summary)
-                out.update(self.results[rid]);out['warmup']=max(0,int(info.get('request',{}).get('warmup') or 0))
+                out.update(self.results[rid]);out['full_available']=True;out['warmup']=max(0,int(info.get('request',{}).get('warmup') or 0))
             return out
+    def full_result(self,rid,jid,info,offset):
+        # Fixed, bounded pages from the finished run. No client file paths or local control credentials.
+        page_size=2048
+        summary=info.get('summary') or {};rt=info.get('runtime') or {};req=info.get('request') or {}
+        count=summary.get('processed')
+        if type(count) is not int or not 0<=count<=250000:raise JobError(502,'JOB_RESULT_LIMIT')
+        if type(offset) is not int or not 0<=offset<=count or (offset%page_size and offset!=count):raise JobError(400,'JOB_RESULT_OFFSET')
+        path=self.runtime/'runs'/rid/'events.jsonl'
+        if (self.runtime/'runs').resolve() not in path.resolve().parents or not path.is_file():raise JobError(404,'JOB_RESULT')
+        stat=path.stat();fingerprint=(stat.st_size,stat.st_mtime_ns,count)
+        cached=self.full_indexes.get(rid)
+        if not cached or cached[0]!=fingerprint:
+            offsets=[];n=0
+            with path.open('rb') as stream:
+                while True:
+                    pos=stream.tell();line=stream.readline(65537)
+                    if not line:break
+                    if len(line)>65536 or not line.endswith(b'\n') or n>=count:raise JobError(502,'JOB_RESULT_INTEGRITY')
+                    if n%page_size==0:offsets.append(pos)
+                    n+=1
+            if n!=count:raise JobError(502,'JOB_RESULT_INTEGRITY')
+            if len(self.full_indexes)>=8:self.full_indexes.pop(next(iter(self.full_indexes)))
+            cached=(fingerprint,offsets);self.full_indexes[rid]=cached
+        fields=('row','time','axis_x','prediction','truth','error','is_scored','rmse','mae','scored','inference_ms','memory_MiB','memory_peak_MiB','features','outputs')
+        points=[]
+        if offset<count:
+            with path.open('rb') as stream:
+                stream.seek(cached[1][offset//page_size])
+                for i in range(offset,min(count,offset+page_size)):
+                    row=json.loads(stream.readline(65537))
+                    if row.get('row')!=i:raise JobError(502,'JOB_RESULT_INTEGRITY')
+                    points.append({k:row[k] for k in fields if k in row})
+        if (path.stat().st_size,path.stat().st_mtime_ns)!=(stat.st_size,stat.st_mtime_ns):raise JobError(409,'JOB_RESULT_CHANGED')
+        if len(json.dumps(points,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode())>4*1024**2:raise JobError(502,'JOB_RESULT_PAGE_SIZE')
+        out={'job':jid,'status':info['status'],'offset':offset,'next_offset':offset+len(points),'total':count,'points':points}
+        if offset==0:
+            runtime_keys=('status','total','original_rows','data_seconds','model_load_seconds','torch','numpy','device','warmup','features','weight_sha256','baseline_memory_MiB','output_unit','outputs')
+            summary_keys=('status','processed','RMSE','MAE','scored','target_metrics','replay_wall_seconds','total_wall_seconds','inference_total_seconds','inference_mean_ms','inference_min_ms','inference_max_ms','inference_p50_ms','inference_p95_ms','inference_p99_ms','inference_first_ms','points_per_compute_second','memory_peak_MiB','memory_final_MiB','memory_sampling','cuda_peak_allocated_MiB','timing_scope','first_point_included','state_reset')
+            runtime={k:rt[k] for k in runtime_keys if k in rt}
+            result_summary=dict(runtime,**{k:summary[k] for k in summary_keys if k in summary})
+            model={k:req.get('model',{})[k] for k in ('id','name','architecture','adapter','features','outputs','output_factor','output_unit','output_name') if k in req.get('model',{})}
+            names={}
+            for field,group in [('model','models'),('weight','weights'),('dataset','datasets')]:
+                rid_local=req.get(field+'_id')
+                match=next((x for x in self.catalog.get(group,[]) if x.get('original_id')==rid_local),{})
+                names[field]=match.get('name') or (model.get('name') if field=='model' else rid_local) or '未记录'
+            request={k:req[k] for k in ('model_id','weight_id','dataset_id','mapping','targets','input_kind','time_column','sample_interval','warmup','max_points','axis_column') if k in req}
+            request['model']=model
+            out['record']={'id':'RUN_remote_'+jid,'status':info['status'],'runtime':runtime,'summary':result_summary,'request':request,'remote_source':names}
+        return out
     def progress(self,rid):
         path=self.runtime/'runs'/rid/'events.jsonl'
         try:

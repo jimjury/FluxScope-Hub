@@ -197,6 +197,17 @@ class ReadHandler(BaseHTTPRequestHandler):
             p=ROOT/'web'/'portal'/name
             kind='text/html; charset=utf-8' if name.endswith('.html') else 'text/css; charset=utf-8' if name.endswith('.css') else 'application/javascript; charset=utf-8'
             return self.reply(200,p.read_bytes(),kind)
+        # Public, strictly allowlisted UI assets; no library/config/runs or arbitrary filesystem access.
+        studio_path=urlsplit(self.path).path
+        studio_files={'index.html','app.js','bridge.js','workspace-ui.js','device-ui.js','style.css','favicon.svg','gru-worker.js','parquet-worker.js','catalog.json','demo/raw.csv','demo/processed.csv','demo/model.flux.json'}
+        if studio_path.startswith('/fluxscope/'):
+            rel=studio_path[len('/fluxscope/'):] or 'index.html'
+            if rel not in studio_files:return self.reply(404,b'Not found','text/plain')
+            # Do not publish a modified local catalog; browser resources are intentionally empty.
+            if rel=='catalog.json':return self.reply(200,canonical({'version':'1.1.0','models':[],'weights':[],'datasets':[]}))
+            p=ROOT/'runtime'/'site'/rel
+            types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.csv':'text/csv; charset=utf-8','.json':'application/json'}
+            return self.reply(200,p.read_bytes(),types[p.suffix])
         if not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):return self.reply(401,b'{"error":"Unauthorized"}')
         u=urlsplit(self.path)
         if u.path=='/api/resources':
