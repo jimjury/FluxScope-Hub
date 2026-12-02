@@ -125,7 +125,7 @@ class ReadServer(ThreadingHTTPServer):
     def __init__(self,addr,token,resource_index,metrics_path=None,runtime=None):
         self.token=token;self.catalog,self.blobs=resource_index
         self.compute=RemoteCompute(Path(runtime),self.catalog,ROOT/'private'/'compute-token.txt') if runtime is not None else None
-        self.compact={};self.bulk_payload={}
+        self.compact={};self.bulk_payload={};self.selection={}
         self.payload=canonical(self.catalog);self.payload_gzip=gzip.compress(self.payload,compresslevel=5,mtime=0)
         self.metrics_path=Path(metrics_path) if metrics_path else None;self.metrics_lock=threading.Lock();self.metrics={'pid':os.getpid(),'started':time.time(),'requests':0,'active':0,'bytes_sent':0,'errors':0,'last_status':0,'last_ms':0,'last_route':'','recent':[],'counts':{k:len(v) for k,v in self.catalog.items()}}
         super().__init__(addr,ReadHandler)
@@ -140,6 +140,15 @@ class ReadServer(ThreadingHTTPServer):
                 rows.append(item)
             self.compact[group]=rows
         return self.compact[group]
+    def selection_group(self,group):
+        if group not in self.selection:
+            keys=('id','original_id','name','collection','temperature','condition','kind','model_id','model_signature','signature','features','columns','target','warmup','adapter','dataset','rows')
+            self.selection[group]=[]
+            for row in self.compact_group(group):
+                item={k:row[k] for k in keys if k in row}
+                if group=='models' and row.get('files',{}).get('plugin_path'):item['files']={'plugin_path':True}
+                self.selection[group].append(item)
+        return self.selection[group]
     def publish_metrics(self):
         if self.metrics_path:
             try:atomic_json(self.metrics_path,self.metrics)
@@ -190,16 +199,17 @@ class ReadHandler(BaseHTTPRequestHandler):
             if group=='summary':return self.reply(200,canonical({'counts':counts,'paged':True,'bulk_catalog':True,'compute_enabled':bool(self.server.compute and self.server.compute.enabled())}))
             if group not in self.server.catalog:return self.reply(400,b'{"error":"Invalid group"}')
             if q.get('all',['0'])[0]=='1' and q.get('view',[''])[0]=='compact':
-                if group not in self.server.bulk_payload:
-                    data=canonical({'group':group,'items':self.server.compact_group(group),'counts':counts,'bulk':True,'paged':True})
-                    self.server.bulk_payload[group]=(data,gzip.compress(data,compresslevel=5,mtime=0))
-                raw,zipped=self.server.bulk_payload[group]
+                select=q.get('purpose',[''])[0]=='select';key=(group,select)
+                if key not in self.server.bulk_payload:
+                    data=canonical({'group':group,'items':self.server.selection_group(group) if select else self.server.compact_group(group),'counts':counts,'bulk':True,'paged':True})
+                    self.server.bulk_payload[key]=(data,gzip.compress(data,compresslevel=5,mtime=0))
+                raw,zipped=self.server.bulk_payload[key]
                 if 'gzip' in self.headers.get('Accept-Encoding',''):return self.reply(200,zipped,encoded=True)
                 return self.reply(200,raw)
             try:page=max(1,int(q.get('page',['1'])[0]));limit=max(1,min(30,int(q.get('limit',['15'])[0])))
             except (ValueError,OverflowError):return self.reply(400,b'{"error":"Invalid page"}')
             term=q.get('q',[''])[0].casefold()[:100]
-            rows=[r for r in self.server.catalog[group] if not term or term in ' '.join(str(r.get(k,'')) for k in ('name','original_id','collection','temperature','condition')).casefold()]
+            rows=[r for r in self.server.catalog[group] if not term or term in ' '.join(str(r.get(k,'')) for k in ('name','original_id','collection','temperature','condition','kind')).casefold()]
             pages=max(1,(len(rows)+limit-1)//limit);page=min(page,pages)
             items=rows[(page-1)*limit:page*limit]
             if q.get('view',[''])[0]=='compact':

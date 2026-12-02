@@ -1,21 +1,47 @@
 /* Shared USB proxy / direct HTTPS client. Credentials stay in page memory. */
 const Cloud=(()=>{
- const direct=location.protocol==='https:', cache=new Map();let token='';
+ const direct=location.protocol==='https:', cache=new Map(), pages=new Map();let token='';
+ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  const $=id=>document.getElementById(id);
  async function call(path,options={}){
    const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),options.timeout||45000);
    try{
      const headers={...(options.body?{'Content-Type':'application/json'}:{}),...(direct?{'Authorization':'Bearer '+token}:{})};
      const r=await fetch((direct?'/api/':'/api/hub/')+path,{method:options.body?'POST':'GET',headers,body:options.body?JSON.stringify(options.body):undefined,cache:'no-store',signal:ctrl.signal});
-     if(!r.ok){let msg=(await r.text()).slice(0,300);throw Error('HTTP '+r.status+' · '+msg)}
+     if(!r.ok){let msg=(await r.text()).slice(0,300);const e=Error('HTTP '+r.status+' · '+msg);e.status=r.status;throw e}
      return await r.json();
-   }catch(e){if(e.name==='AbortError')throw Error('HUB_TIMEOUT · 请求超时');throw e}finally{clearTimeout(timer)}
+   }catch(e){if(e.name==='AbortError'){const err=Error('HUB_TIMEOUT · 请求超时');err.timeout=true;throw err}throw e}finally{clearTimeout(timer)}
+ }
+ async function catalog(path){
+   // Only idempotent catalog GETs can retry. Do not replay job POSTs.
+   for(let attempt=0;;attempt++){
+     try{return await call(path,{timeout:direct?25000:55000})}
+     catch(e){
+       if(attempt>=1||!(e.status===429||e.status===502||e.status===503||e.status===504||e.timeout||e instanceof TypeError))throw e;
+       if(!direct){
+         // A browser timeout may leave the async ESP32 worker active.
+         for(let j=0;j<12;j++){
+           await wait(1000);
+           try{const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),2000);let st;try{st=await (await fetch('/api/device/status',{cache:'no-store',signal:ctrl.signal})).json()}finally{clearTimeout(t)}if(!st.busy)break}catch(_){}
+         }
+       }else await wait(700);
+     }
+   }
+ }
+ async function page(name,number,term='',refresh=false){
+   const key=JSON.stringify([name,number,term]);
+   if(refresh)for(const k of pages.keys())if(JSON.parse(k)[0]===name)pages.delete(k);
+   if(pages.has(key))return pages.get(key);
+   const r=await catalog('resources?group='+name+'&view=compact&page='+number+'&limit=24&q='+encodeURIComponent(term));
+   if(!r.paged||!Array.isArray(r.items)||!Number.isInteger(r.total)||!Number.isInteger(r.page)||r.items.length>24)throw Error('HUB_VERSION · 目录分页响应不兼容，请检查虚拟机服务版本');
+   if(pages.size>=64)pages.delete(pages.keys().next().value);
+   pages.set(JSON.stringify([name,r.page,term]),r);return r;
  }
  async function group(name,refresh=false){
    if(!refresh&&cache.has(name))return cache.get(name);
-   const first=await call('resources?group='+name+'&view=compact&all=1');
-   if(!first.bulk)throw Error('HUB_VERSION · 请先将虚拟机与 ESP32 更新到配套版本');
-   if(!Array.isArray(first.items))throw Error('HUB_CATALOG');
+   // Remote inference needs selection metadata, not downloadable file manifests.
+   const first=await catalog('resources?group='+name+'&view=compact&all=1&purpose=select');
+   if(!first.bulk||!Array.isArray(first.items))throw Error('HUB_VERSION · 请先将虚拟机与 ESP32 更新到配套版本');
    cache.set(name,first);return first;
  }
  function setup(start){
@@ -24,7 +50,7 @@ const Cloud=(()=>{
      if(panel)panel.hidden=false;
      if(link)link.hidden=true;
      $('read-token').addEventListener('keydown',e=>{if(e.key==='Enter')$('auth-load').click()});
-     $('auth-load').onclick=()=>{token=$('read-token').value.trim();if(!token){$('message').textContent='请输入只读访问令牌';return}cache.clear();start()};
+     $('auth-load').onclick=()=>{token=$('read-token').value.trim();if(!token){$('message').textContent='请输入只读访问令牌';return}cache.clear();pages.clear();start()};
    }else{
      if(panel)panel.hidden=true;
      fetch('/api/device/status',{cache:'no-store'}).then(r=>r.json()).then(s=>{
@@ -47,5 +73,5 @@ const Cloud=(()=>{
      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
    }finally{clearTimeout(timer)}
  }
- return {direct,call,group,setup,download};
+ return {direct,call,group,page,setup,download};
 })();

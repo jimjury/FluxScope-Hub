@@ -5,25 +5,35 @@ from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1]/'web/portal'
 data=[{'id':str(i),'original_id':'d'+str(i),'name':'Dataset '+str(i),'kind':'normalized','columns':['V','I','T','SOC'],'rows':64,'target':'SOC','files':{'parquet':{'sha256':'a'*64,'size':1000,'name':'data.parquet'}}} for i in range(32)]
 models=[{'id':'model','original_id':'m','name':'GRU','features':['V','I','T'],'signature':'sig','adapter':'builtin','files':{}}]
-weights=[{'id':'weight','name':'Weight','model_id':'m','model_signature':'sig','files':{},'warmup':31}]
+weights=[{'id':'weight'+str(i),'name':'Weight '+str(i),'model_id':'m','model_signature':'sig','files':{'path':{'sha256':'b'*64,'size':4096,'name':'weight-'+str(i)+'.pt'}},'warmup':31} for i in range(756)]
 groups={'datasets':data,'models':models,'weights':weights};counts={k:len(v) for k,v in groups.items()}
 with sync_playwright() as p:
- browser=p.chromium.launch(headless=True);page=browser.new_page();errors=[];requests=[];actions=[]
+ browser=p.chromium.launch(headless=True);page=browser.new_page();errors=[];requests=[];actions=[];attempts={};wifi_posts=[]
  page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
  def route(r):
   from urllib.parse import urlsplit,parse_qs
   u=urlsplit(r.request.url)
   if u.path=='/api/device/status':return r.fulfill(json={'cloud_url':'https://example.test','busy':False})
   if u.path=='/api/hub/resources':
-   g=parse_qs(u.query)['group'][0];requests.append(g)
-   return r.fulfill(json={'bulk':True,'items':groups[g],'group':g,'counts':counts})
+   q=parse_qs(u.query);g=q['group'][0];requests.append(g)
+   if q.get('all')==['1']:
+    assert q.get('purpose')==['select']
+    return r.fulfill(json={'bulk':True,'items':groups[g],'group':g,'counts':counts})
+   n=int(q['page'][0]);limit=int(q['limit'][0]);assert limit==24
+   term=q.get('q',[''])[0].lower();items=[x for x in groups[g] if term in x['name'].lower()]
+   k=(g,n,term);attempts[k]=attempts.get(k,0)+1
+   if k==('weights',1,'') and attempts[k]==1:return r.fulfill(status=429,body='busy')
+   if k==('weights',2,'') and attempts[k]<=2:return r.fulfill(status=504,body='timeout')
+   return r.fulfill(json={'paged':True,'items':items[(n-1)*limit:n*limit],'group':g,'counts':counts,'total':len(items),'page':n,'pages':max(1,(len(items)+limit-1)//limit)})
   if u.path=='/api/hub/jobs':
    body=r.request.post_data_json;actions.append(body['action'])
    if body['action']=='start':return r.fulfill(json={'job':body['job'],'status':'accepted'})
    if body['action']=='status':return r.fulfill(json={'status':'completed','total':64,'processed':64})
    return r.fulfill(json={'status':'completed','full_rows':64,'chart_stride':1,'warmup':31,'outputs':[{'id':'prediction','label':'SOC','unit':'%'}],'features':['V','I','T'],'points':[[i,i,100-i,99-i,1,2,3] for i in range(64)],'metrics':{'RMSE':1,'MAE':1,'total_wall_seconds':1}})
+  if u.path=='/api/wifi/connect':wifi_posts.append(r.request.post_data_json);return r.fulfill(json={})
+  if u.path=='/api/session/heartbeat':return r.fulfill(json={})
   name=u.path.lstrip('/')
-  if name in ('resources.html','resources.js','cloud-client.js','portal.css','compute.html','compute.js'):
+  if name in ('resources.html','resources.js','cloud-client.js','portal.css','compute.html','compute.js','network.html','portal.js'):
    mime='text/html' if name.endswith('.html') else 'text/css' if name.endswith('.css') else 'application/javascript'
    return r.fulfill(body=(ROOT/name).read_bytes(),content_type=mime)
   return r.fulfill(status=404,body='')
@@ -32,8 +42,29 @@ with sync_playwright() as p:
  expect(page.locator('#page')).to_have_text('1 / 3 · 32 项')
  page.locator('#next').click();expect(page.locator('#page')).to_have_text('2 / 3 · 32 项')
  page.locator('#prev').click();page.locator('#search').fill('Dataset 29');page.locator('#find').click();expect(page.locator('#page')).to_have_text('1 / 1 · 1 项')
- assert requests==['datasets'],requests
+ assert requests==['datasets','datasets'],requests # first block plus server-side search
  expect(page.locator('#list')).to_contain_text('PARQUET')
+ page.locator('#search').fill('');page.locator('#group').select_option('weights')
+ expect(page.locator('#page')).to_have_text('1 / 63 · 756 项',timeout=30000)
+ assert attempts[('weights',1,'')]==2
+ assert page.locator('.resource-row').count()==12
+ assert page.locator('.eyebrow').count()==0
+ page.locator('#next').click();expect(page.locator('#page')).to_have_text('2 / 63 · 756 项')
+ assert attempts[('weights',1,'')]==2
+ page.locator('#next').click();expect(page.locator('#message')).to_contain_text('HTTP 504',timeout=30000)
+ expect(page.locator('#page')).to_have_text('2 / 63 · 756 项')
+ page.locator('#next').click();expect(page.locator('#page')).to_have_text('3 / 63 · 756 项')
+ page.locator('#prev').click();expect(page.locator('#page')).to_have_text('2 / 63 · 756 项')
+ assert attempts[('weights',1,'')]==2
+ page.locator('#group').select_option('datasets');expect(page.locator('#page')).to_have_text('1 / 3 · 32 项')
+ assert attempts[('datasets',1,'')]==1
+ page.goto('http://hub.test/network.html');page.locator('#password').fill('test-only-secret')
+ page.locator('#toggle-password').click();expect(page.locator('#password')).to_have_attribute('type','text')
+ expect(page.locator('#password')).to_have_value('test-only-secret')
+ page.locator('#toggle-password').click();expect(page.locator('#password')).to_have_attribute('type','password')
+ page.locator('#toggle-password').click();page.locator('#ssid').fill('test-network');page.locator('#connect').click()
+ expect(page.locator('#password')).to_have_value('');expect(page.locator('#password')).to_have_attribute('type','password')
+ assert wifi_posts==[{'ssid':'test-network','password':'test-only-secret'}]
  page.goto('http://hub.test/compute.html')
  expect(page.locator('#start')).to_be_enabled(timeout=10000)
  page.locator('#compute-token').fill('test-token');page.locator('#start').click()
