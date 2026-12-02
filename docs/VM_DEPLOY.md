@@ -26,7 +26,7 @@ The read-only gateway publishes private local request metrics (counts, transfer 
 
 ## Windows 管理器与烧录器（Hub 4）
 - GitHub Actions → Build Windows portable tools：下载 FluxScope-Manager-Windows、FluxScope-ESP32-Flasher-Windows。管理器 EXE 放在原有项目根目录；烧录器可独立运行。管理器使用现有 Python/Conda 执行推理与资源服务，烧录器打包独立 esptool。首次部署前关闭旧 START_VM / START_LOCAL 或旧版管理器启动的服务。
-- 管理器：选项目目录和已有 Python；检查 GitHub 更新 → 应用源码更新（两个服务必须停止）；安装 Parquet 依赖（如缺失）→ 准备全部数据缓存 → 启动全部 → 检查本地/公网。现有 Funnel 不需重配，如未启用可点击开启。旧资源和 token 保留。
+- 管理器：选项目目录和已有 Python；检测更新 → 应用源码更新（两个服务必须停止）；安装 Parquet 依赖（如缺失）→ 准备全部数据缓存 → 启动全部 → 检查本地/公网。现有 Funnel 不需重配，如未启用可点击开启。旧资源和 token 保留。
 - 令牌更新需停止服务，重新启动后在 ESP32 保存新 token。下载和推理未完成时不要关闭服务。管理器仅停止它创建的进程，不终止其他应用。
 - 诊断：VM 请求指标写入 private/service-metrics.json；设备侧仍通过 USB 网页 /api/device/diagnostics 查看 Wi-Fi、TLS、USB 重试与内存。VM 无法直接读取不在其 USB 网络上的 ESP32 私有诊断接口。
 - GitHub 更新以固定 commit 下载，保护 runtime/config、runtime/library、private、runs；更新备份位于 private/updates。管理器 EXE 本身仍从 Actions 下载替换，不做运行中自替换。原始 SOC_View.zip 不会上传。自动压缩缓存优先较小且数值无损的 Parquet；不更改原始权重。实际速度、串口与硬件需现场验证。
@@ -52,3 +52,6 @@ Device entry starts minimized when explicitly enabled at Windows sign-in. A temp
 
 ### Large catalog USB regression
 The resource browser now requests at most 24 entries per network transfer (two 12-row pages), caches up to 64 blocks in page memory, and uses server-side search. Switching back and revisiting cached blocks do not fetch again; explicit refresh invalidates that group's cache. Failed page navigation preserves the last usable page. Catalog GETs retry at most once after transient failures, with bounded status polling; job POSTs are never replayed. Remote inference uses a selection-only catalog without weight file hashes/config/scalers. The VM and firmware should be updated together. Wi-Fi password has a local visibility toggle, masked by default and reset on successful connection or page hiding. A simulated 756-weight regression checks switching, pagination, transient 429/504 recovery and password controls. Actual USB throughput and network-specific timeouts still require hardware validation.
+
+### Desktop update wording and direct version jumps
+The two Windows tools use the compact label `检测更新`. Decorative English subtitles are removed; user-facing update messages use neutral wording while retaining error codes, version IDs and actionable diagnostics. The download transport is unchanged. The latest stable manifest selects a complete EXE/BIN and a fixed source commit; compatible older installations can skip intermediate releases. This is not a guarantee for legacy clients with incompatible update protocols or unavailable network access; those need the manual replacement path.

@@ -7,6 +7,11 @@ except ImportError:COMMIT='development'
 REPO='jimjury/FluxScope-Hub'
 NAMES=('FluxScope-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin')
 LIMIT=100*1024**2
+def display_message(value):
+    """Keep user-facing update diagnostics neutral; transport URLs stay unchanged."""
+    text=str(value)
+    text=re.sub(r'https?://[^\s；，。]*github[^\s；，。]*', '更新服务地址',text,flags=re.I)
+    return re.sub(r'github(?:usercontent)?(?:\.com)?','更新服务',text,flags=re.I)
 def request(url,timeout=40):
     # System curl honors the VM proxy and uses Windows TLS. Keep bounded
     # connect/transfer timeouts and HTTPS-only redirects; never bypass certificates.
@@ -37,8 +42,8 @@ def request(url,timeout=40):
         opener=urllib.request.build_opener(urllib.request.ProxyHandler(proxies))
         return opener.open(urllib.request.Request(url,headers={'User-Agent':'FluxScope-Updater','Cache-Control':'no-cache','Accept':'application/vnd.github+json' if url.startswith('https://api.github.com/') else '*/*'}),timeout=timeout)
     except urllib.error.HTTPError as e:
-        if e.code==404:raise RuntimeError('UPDATE_HTTP_404: '+('GitHub 尚无可用正式发布版本，或仓库不可访问' if '/releases/latest' in url else '发布文件不存在或尚未同步')+'；'+url) from e
-        if e.code in (403,429):raise RuntimeError('UPDATE_HTTP_'+str(e.code)+': GitHub 下载入口或网络代理限制访问；本版本不需要 REST API 额度。请检查网络，或从正式发布页手动下载；'+url) from e
+        if e.code==404:raise RuntimeError('UPDATE_HTTP_404: '+('尚无可用正式发布版本，或更新服务不可访问' if '/releases/latest' in url else '发布文件不存在或尚未同步')+'；'+url) from e
+        if e.code in (403,429):raise RuntimeError('UPDATE_HTTP_'+str(e.code)+': 更新服务或网络代理限制访问。请检查网络，或手动下载正式发布文件；'+url) from e
         raise RuntimeError('UPDATE_HTTP_'+str(e.code)+': '+url) from e
     except (urllib.error.URLError,TimeoutError) as e:
         raise RuntimeError('UPDATE_NETWORK: '+str(e)+'；'+url) from e
