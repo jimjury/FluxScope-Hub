@@ -656,6 +656,15 @@ function truthCaption(o){
 }
 function hasTruth(o){return !!truthBinding(o)||!!S.seenTruth?.has(o.id);}
 // Series identities are stable across focus, pagination and PNG; truth is always dashed.
+const curveVisibility={prediction:true,truth:true,warmup:true};
+function warmupCount(){return Math.max(0,Number(S.requestWarmup??$('warmup').value)||0)}
+function syncCurveControls(){
+  for(const [id,key] of [['mainPredLegend','prediction'],['mainTruthLegend','truth'],['warmupCurve','warmup']])
+    $(id).setAttribute('aria-pressed',String(curveVisibility[key]));
+  const w=$('warmupCurve');w.disabled=warmupCount()===0||!curveVisibility.prediction;
+  w.title='显示/隐藏前 '+warmupCount()+' 个初始化预测点（仅图形，不改变评分）';
+  $('mainPredLegend').title='显示/隐藏所有预测曲线';$('mainTruthLegend').title='显示/隐藏所有真实值曲线';
+}
 function seriesTone(o,kind){
   const index=Math.max(0,activeSpecs().findIndex(x=>x.id===o.id));
   return '--'+kind+'-'+(index%8+1);
@@ -739,11 +748,11 @@ function savePlot(id,o,signal=null){
       ctx.strokeStyle=color;ctx.lineWidth=2;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x,35);ctx.lineTo(x+21,35);ctx.stroke();ctx.setLineDash([]);
       ctx.fillText(label,x+26,39,length-27);
     };
-    if(hasTruth(o)){
-      const split=Math.min(w-100,Math.max(140,w*.57));
-      sample(12,split-5,colors.forecast,[],'预测 · '+o.label);
-      sample(split,w-12,colors.truth,[5,4],'真值 · '+o.label);
-    }else sample(12,w-12,colors.forecast,[],'预测 · '+o.label+'（无真值）');
+    const pred=curveVisibility.prediction,truth=curveVisibility.truth&&hasTruth(o);
+    const label='预测 · '+o.label+(!curveVisibility.warmup?'（隐藏初始化）':'');
+    if(pred&&truth){const split=Math.min(w-100,Math.max(140,w*.57));sample(12,split-5,colors.forecast,[],label);sample(split,w-12,colors.truth,[5,4],'真值 · '+o.label);}
+    else if(pred)sample(12,w-12,colors.forecast,[],label);
+    else if(truth)sample(12,w-12,colors.truth,[5,4],'真值 · '+o.label);
   }else ctx.fillText(signal.note||S.signalValueNote||'',12,39,w-24);
   if(p)ctx.fillText(o?pointDetails(p,o):axisReadout(p)+' · 数值 '+displayNum(p.features?.[signal.feature.i]),12,58,w-24);
   ctx.drawImage(source,0,50+extra,source.width/ratio,source.height/ratio);
@@ -763,6 +772,7 @@ function pointDetails(point,o){
 function renderTargetCharts(point,pinned){
   const main=focusSpec();
   $('mainTruthLegend').classList.toggle('hidden',!hasTruth(main));
+  syncCurveControls();
   $('targetInspect').classList.toggle('hidden',!pinned||!!S.floatTip);
   $('targetInspect').textContent=pinned&&!S.floatTip?pointDetails(point,main):'';
   const tip=$('chartTip');
@@ -775,6 +785,8 @@ function renderTargetCharts(point,pinned){
   S.visibleTargets?.forEach((o,i)=>{
     const p=resultFor(point,o),metric=scopedSummary(o),u=metricFor(o);
     $('targetTruthLegend'+i).classList.toggle('hidden',!hasTruth(o));
+    $('targetTruthLegend'+i).classList.toggle('curve-muted',!curveVisibility.truth);
+    $('targetCanvas'+i)?.closest('.target-card')?.querySelector('.legend.pred')?.classList.toggle('curve-muted',!curveVisibility.prediction);
     $('targetSource'+i).textContent=truthCaption(o);
     const values=point?(pinned?axisReadout(point)+' · ':'最新 · ')+'预测 '+formatTargetValue(p.prediction,o)+
       (hasTruth(o)?' · 真值 '+(Number.isFinite(p.truth)?formatTargetValue(p.truth,o):'此时刻无真值'):''):'等待预测';
@@ -1523,10 +1535,13 @@ function draw(){
   const trace=(o,canvas)=>{
     const {unit:u,factor}=presentation(o),colors=seriesColors(css,o);
     const scaled=v=>Number.isFinite(v)?v*factor:null;
-    drawCanvas(canvas,pts,[
-      {value:p=>scaled(resultFor(p,o).prediction),color:colors.forecast},
-      ...(hasTruth(o)?[{value:p=>scaled(resultFor(p,o).truth),color:colors.truth,dash:true}]:[])
-    ],false,o.label+(u?' ('+u+')':''),false,axis,{key:[o.id,factor],noXCaption:canvas.id==='mainChart'});
+    const warm=warmupCount();
+    const series=[
+      ...(curveVisibility.prediction?[{value:p=>!curveVisibility.warmup&&p.row<warm?null:scaled(resultFor(p,o).prediction),color:colors.forecast}]:[]),
+      ...(curveVisibility.truth&&hasTruth(o)?[{value:p=>scaled(resultFor(p,o).truth),color:colors.truth,dash:true}]:[])
+    ];
+    drawCanvas(canvas,pts,series,false,o.label+(u?' ('+u+')':''),false,axis,{key:[o.id,factor,warm,curveVisibility.prediction,curveVisibility.truth,curveVisibility.warmup],noXCaption:canvas.id==='mainChart'});
+    if(pts.length&&!canvas._chart){const ctx=canvas.getContext('2d');ctx.fillStyle=css.getPropertyValue('--muted').trim();ctx.font='12px sans-serif';ctx.textAlign='center';ctx.fillText('当前没有可见曲线',canvas.clientWidth/2,canvas.clientHeight/2);}
   };
   const main=focusSpec(), inspection=pointAtRow(pts,S.cursorRow);
   trace(main,$('mainChart'));
@@ -1540,7 +1555,7 @@ function draw(){
   drawCanvas($('errorChart'),pts,[{value:p=>converted(resultFor(p,main).error,main),color:orange}],true,'',false,axis,{key:['residual',main.id,presentation(main).factor]});
   const view=S.overviewZoom;
   $('mainChart').classList.toggle('select-zoom',view.selecting);
-  $('saveChart').disabled=!pts.length;
+  $('saveChart').disabled=!$('mainChart')._chart?.points.length;
   $('refreshChart').disabled=!pts.length;
   const dock=$('targetInspect').parentElement;
   dock.classList.toggle('hidden',!inspection||!!S.floatTip);
@@ -1622,7 +1637,8 @@ function bind(){
   $('datasetGroup').onchange=()=>renderDatasets();
   $('inputKind').onchange=()=>showTab($('inputKind').value==='raw'?'raw':'studio');
   $('dataSelect').onchange=()=>dataChanged();
-  $('warmup').oninput=updateScoreNote;
+  $('warmup').oninput=()=>{updateScoreNote();syncCurveControls();scheduleDraw();};
+  for(const [id,key] of [['mainPredLegend','prediction'],['mainTruthLegend','truth'],['warmupCurve','warmup']]) $(id).onclick=()=>{curveVisibility[key]=!curveVisibility[key];syncCurveControls();scheduleDraw();};
   $('targetDisplay').onchange=()=>{
     S.displayModes?.set(focusSpec().id,$('targetDisplay').value);
     renderTargets(activeSpecs());

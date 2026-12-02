@@ -99,7 +99,7 @@ class RemoteCompute:
                 if rid not in self.results:
                     if len(self.results)>=8:self.results.pop(next(iter(self.results)))
                     self.results[rid]=self.result(rid,rt,summary)
-                out.update(self.results[rid])
+                out.update(self.results[rid]);out['warmup']=max(0,int(info.get('request',{}).get('warmup') or 0))
             return out
     def progress(self,rid):
         path=self.runtime/'runs'/rid/'events.jsonl'

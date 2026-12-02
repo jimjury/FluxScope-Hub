@@ -21,7 +21,7 @@ with sync_playwright() as p:
    body=r.request.post_data_json;actions.append(body['action'])
    if body['action']=='start':return r.fulfill(json={'job':body['job'],'status':'accepted'})
    if body['action']=='status':return r.fulfill(json={'status':'completed','total':64,'processed':64})
-   return r.fulfill(json={'status':'completed','full_rows':64,'chart_stride':1,'outputs':[{'id':'prediction','label':'SOC','unit':'%'}],'features':['V','I','T'],'points':[[i,i,100-i,99-i,1,2,3] for i in range(64)],'metrics':{'RMSE':1,'MAE':1,'total_wall_seconds':1}})
+   return r.fulfill(json={'status':'completed','full_rows':64,'chart_stride':1,'warmup':31,'outputs':[{'id':'prediction','label':'SOC','unit':'%'}],'features':['V','I','T'],'points':[[i,i,100-i,99-i,1,2,3] for i in range(64)],'metrics':{'RMSE':1,'MAE':1,'total_wall_seconds':1}})
   name=u.path.lstrip('/')
   if name in ('resources.html','resources.js','cloud-client.js','portal.css','compute.html','compute.js'):
    mime='text/html' if name.endswith('.html') else 'text/css' if name.endswith('.css') else 'application/javascript'
@@ -39,6 +39,14 @@ with sync_playwright() as p:
  page.locator('#compute-token').fill('test-token');page.locator('#start').click()
  expect(page.locator('#charts canvas')).to_have_count(4,timeout=20000)
  expect(page.locator('#chart-note')).to_contain_text('全量 64 点')
+ before=page.locator('#metrics').inner_text();original=page.locator('#charts canvas').first.evaluate("c=>c.toDataURL()")
+ page.locator('#show-warm').click();expect(page.locator('#show-warm')).to_have_attribute('aria-pressed','false')
+ assert page.locator('#charts canvas').first.evaluate("c=>c.toDataURL()")!=original
+ page.locator('#show-pred').click();expect(page.locator('#charts article').first.locator('small')).to_have_text('真值')
+ page.locator('#show-truth').click();expect(page.locator('#charts article').first.locator('small')).to_have_text('曲线已隐藏')
+ page.locator('#show-pred').click();page.locator('#show-warm').click();page.locator('#show-truth').click()
+ assert page.locator('#charts canvas').first.evaluate("c=>c.toDataURL()")==original
+ assert page.locator('#metrics').inner_text()==before
  assert actions==['start','status','result'],actions
  assert not errors,errors
  browser.close()
