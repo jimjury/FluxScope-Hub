@@ -5,6 +5,29 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import download_network as N,releases as R
 
 class Network(unittest.TestCase):
+    def test_retry_continues_partial_and_still_verifies_hash(self):
+        import hashlib
+        raw=b'complete executable fixture';tag='hub-123-1'
+        manifest={'schema':1,'tag':tag,'commit':'a'*40,'files':{n:{'size':len(raw),'sha256':hashlib.sha256(raw).hexdigest()} for n in R.NAMES}}
+        count=[0]
+        def fetch(url,path,timeout):
+            count[0]+=1
+            if count[0]==1:path.write_bytes(raw[:5]);raise RuntimeError('transfer interrupted')
+            self.assertEqual(path.read_bytes(),raw[:5]);path.write_bytes(raw)
+        with tempfile.TemporaryDirectory() as d,patch.object(N,'fetch_file',side_effect=fetch):
+            with self.assertRaises(RuntimeError):R.download(manifest,R.NAMES[0],d)
+            self.assertEqual(R.download(manifest,R.NAMES[0],d).read_bytes(),raw)
+    def test_resume_sends_offset_and_keeps_failed_bytes(self):
+        with tempfile.TemporaryDirectory() as d:
+            part=Path(d)/'part';part.write_bytes(b'prefix')
+            import common as C
+            with patch.object(C,'external_call',return_value=Mock(returncode=28,stdout='206 0 10')) as run:
+                with self.assertRaises(RuntimeError):N.fetch_file(R.LATEST_MANIFEST,part,60)
+            args=run.call_args.args[1];self.assertEqual(args[args.index('--continue-at')+1],'6');self.assertEqual(part.read_bytes(),b'prefix')
+    def test_timeout_bounds(self):
+        self.assertEqual(N.validate({'transfer_timeout':'1800'})['transfer_timeout'],1800)
+        for value in (0,3601):
+            with self.assertRaises(ValueError):N.validate({'transfer_timeout':value})
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.settings=patch.object(N,'settings_path',return_value=Path(self.tmp.name)/'network.json');self.settings.start()
     def tearDown(self):self.settings.stop();self.tmp.cleanup()

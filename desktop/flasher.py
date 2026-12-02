@@ -132,13 +132,15 @@ def main():
         dialog=tk.Toplevel(w);dialog.title('下载连接设置');dialog.transient(w)
         try:cfg=NET.load()
         except RuntimeError:cfg={'mode':'auto','proxy':''}
-        mode=tk.StringVar(value=NET.LABELS[cfg['mode']]);proxy=tk.StringVar(value=cfg['proxy'])
+        mode=tk.StringVar(value=NET.LABELS[cfg['mode']]);proxy=tk.StringVar(value=cfg['proxy']);transfer=tk.StringVar(value=str(cfg.get('transfer_timeout',600)))
         ttk.Label(dialog,text='仅影响 FluxScope 下载，不修改系统代理。自动优先环境代理，其次 Windows 静态代理。',wraplength=550).pack(padx=16,pady=10)
         ttk.Combobox(dialog,textvariable=mode,values=list(NET.LABELS.values()),state='readonly',width=20).pack(pady=5)
         ttk.Label(dialog,text='手动地址（填写这台电脑实际使用的代理地址；PAC 可使用此项）').pack(padx=16,pady=5)
         ttk.Entry(dialog,textvariable=proxy,width=60).pack(padx=16,pady=5)
+        ttk.Label(dialog,text='大文件下载超时（60–3600 秒，默认 600；失败保留断点）').pack(padx=16,pady=5)
+        ttk.Entry(dialog,textvariable=transfer,width=20).pack(pady=5)
         def save_network():
-            try:NET.save({'mode':next(k for k,v in NET.LABELS.items() if v==mode.get()),'proxy':proxy.get()})
+            try:NET.save({'mode':next(k for k,v in NET.LABELS.items() if v==mode.get()),'proxy':proxy.get(),'transfer_timeout':transfer.get()})
             except Exception as e:messagebox.showerror('连接设置',str(e),parent=dialog);return
             status.set('下载连接已保存，请点击连接诊断或重新检查更新');dialog.destroy()
         ttk.Button(dialog,text='保存',command=save_network).pack(pady=12)

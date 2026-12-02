@@ -10,7 +10,8 @@ class ReleaseTests(unittest.TestCase):
     def test_binary_download_has_a_longer_bounded_timeout_and_hash_check(self):
         raw=b'executable fixture';tag='hub-123-1'
         manifest={'schema':1,'tag':tag,'commit':'a'*40,'files':{n:{'size':len(raw),'sha256':hashlib.sha256(raw).hexdigest()} for n in R.NAMES}}
-        with tempfile.TemporaryDirectory() as d,patch.object(R,'request',return_value=io.BytesIO(raw)) as request:
+        def fetch(url,path,timeout):path.write_bytes(raw)
+        with tempfile.TemporaryDirectory() as d,patch.object(R.NET,'fetch_file',side_effect=fetch) as request:
             p=R.download(manifest,'FluxScope-Manager.exe',d);self.assertEqual(p.read_bytes(),raw)
             self.assertGreaterEqual(request.call_args.kwargs['timeout'],180);self.assertLessEqual(request.call_args.kwargs['timeout'],600)
     def test_manifest(self):

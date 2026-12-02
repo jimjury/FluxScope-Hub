@@ -70,10 +70,25 @@ def download(m,name,folder):
     if name not in NAMES:raise ValueError('Invalid asset')
     folder=Path(folder);folder.mkdir(parents=True,exist_ok=True);dest=folder/name;expected=m['files'][name]
     if dest.is_file() and dest.stat().st_size==expected['size'] and sha(dest)==expected['sha256']:return dest
+    timeout=NET.load()['transfer_timeout']
+    curl=Path(os.environ.get('SystemRoot','C:/Windows'))/'System32/curl.exe'
+    if os.name=='nt' and curl.is_file():
+        part=folder/('.'+name+'.part');meta=folder/('.'+name+'.part.json')
+        identity={'commit':m['commit'],**expected}
+        try:previous=json.loads(meta.read_text(encoding='utf-8'))
+        except (OSError,ValueError):previous=None
+        if previous!=identity:
+            part.unlink(missing_ok=True);meta.write_text(json.dumps(identity),encoding='utf-8')
+        if part.exists() and part.stat().st_size>expected['size']:part.unlink()
+        if not (part.is_file() and part.stat().st_size==expected['size'] and sha(part)==expected['sha256']):
+            NET.fetch_file('https://github.com/'+REPO+'/releases/download/'+m['tag']+'/'+name,part,timeout=timeout)
+        if part.stat().st_size!=expected['size']:raise ValueError('UPDATE_SIZE: incomplete download; partial file retained for retry')
+        if sha(part)!=expected['sha256']:
+            part.unlink();raise ValueError('UPDATE_HASH: download integrity failed; unsafe partial removed')
+        os.replace(part,dest);meta.unlink(missing_ok=True);return dest
     fd,tmp=tempfile.mkstemp(dir=folder,prefix='.download-')
     try:
         h=hashlib.sha256();n=0
-        timeout=max(180,min(600,expected['size']//(128*1024)+60))
         with os.fdopen(fd,'wb') as out,request('https://github.com/'+REPO+'/releases/download/'+m['tag']+'/'+name,timeout=timeout) as r:
             for b in iter(lambda:r.read(65536),b''):
                 n+=len(b)
