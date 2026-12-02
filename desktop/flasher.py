@@ -2,6 +2,7 @@
 import os,sys,time,threading,queue,subprocess,hashlib,ctypes,io,traceback
 from pathlib import Path
 import releases as R
+import download_network as NET
 import device_entry as D
 
 def engine():
@@ -108,7 +109,7 @@ def main():
             events.put(('update',text))
             if online_smoke:return
             try:
-                with R.request('http://192.168.10.1/api/device/status',timeout=2) as r:board=__import__('json').load(r)
+                board=NET.device_status()
                 events.put(('log','设备固件：'+board.get('build_sha','旧版未提供版本')))
             except Exception:events.put(('log','未连接 USB 网页，无法读取设备固件版本；不影响下载。'))
         background('检查 GitHub 更新',fn)
@@ -126,6 +127,29 @@ def main():
             def fn():
                 R.start_update(release,'FluxScope-ESP32-Flasher.exe');events.put(('exit',''))
             background('更新烧录器',fn)
+    network_row=ttk.Frame(body);network_row.pack(fill='x',before=form,pady=5)
+    def network_settings():
+        dialog=tk.Toplevel(w);dialog.title('下载连接设置');dialog.transient(w)
+        try:cfg=NET.load()
+        except RuntimeError:cfg={'mode':'auto','proxy':''}
+        mode=tk.StringVar(value=NET.LABELS[cfg['mode']]);proxy=tk.StringVar(value=cfg['proxy'])
+        ttk.Label(dialog,text='仅影响 FluxScope 下载，不修改系统代理。自动优先环境代理，其次 Windows 静态代理。',wraplength=550).pack(padx=16,pady=10)
+        ttk.Combobox(dialog,textvariable=mode,values=list(NET.LABELS.values()),state='readonly',width=20).pack(pady=5)
+        ttk.Label(dialog,text='手动地址（填写这台电脑实际使用的代理地址；PAC 可使用此项）').pack(padx=16,pady=5)
+        ttk.Entry(dialog,textvariable=proxy,width=60).pack(padx=16,pady=5)
+        def save_network():
+            try:NET.save({'mode':next(k for k,v in NET.LABELS.items() if v==mode.get()),'proxy':proxy.get()})
+            except Exception as e:messagebox.showerror('连接设置',str(e),parent=dialog);return
+            status.set('下载连接已保存，请点击连接诊断或重新检查更新');dialog.destroy()
+        ttk.Button(dialog,text='保存',command=save_network).pack(pady=12)
+    def diagnose_network():
+        def fn():
+            _,route,_=NET.route(R.LATEST_MANIFEST);events.put(('log','下载连接方式：'+route))
+            started=time.monotonic();manifest=R.latest_release()
+            events.put(('log','稳定清单读取成功：'+manifest['tag']+'；耗时 '+str(round(time.monotonic()-started,1))+' 秒。清单成功不代表大文件传输一定成功。'))
+        background('连接诊断',fn)
+    button(network_row,'下载连接设置',network_settings);button(network_row,'连接诊断',diagnose_network)
+    ttk.Label(network_row,text='失败时请先诊断连接；无需关闭安全校验').pack(side='left')
     check_button=button(updater,'检查 GitHub 更新',check_update,True)
     profiles=ttk.Combobox(updater,textvariable=profile,values=['rndis','ncm'],state='readonly',width=8);profiles.pack(side='left',padx=4);fields.append(profiles)
     download_button=button(updater,'下载最新固件',download_firmware)

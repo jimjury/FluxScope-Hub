@@ -1,5 +1,6 @@
 """Public, CI-gated release discovery and integrity-checked update staging."""
 import os,sys,re,json,hashlib,urllib.request,urllib.error,tempfile,shutil,time,subprocess
+import download_network as NET
 from pathlib import Path
 try:from build_info import COMMIT
 except ImportError:COMMIT='development'
@@ -9,25 +10,32 @@ LIMIT=100*1024**2
 def request(url,timeout=40):
     # System curl honors the VM proxy and uses Windows TLS. Keep bounded
     # connect/transfer timeouts and HTTPS-only redirects; never bypass certificates.
+    options,route=NET.curl_options(url)
     curl=Path(os.environ.get('SystemRoot','C:/Windows'))/'System32/curl.exe'
     if os.name=='nt' and curl.is_file():
         fd,path=tempfile.mkstemp(prefix='fluxscope-download-');os.close(fd)
         try:
             args=[str(curl),'--silent','--show-error','--location','--fail','--proto','=https','--proto-redir','=https',
                   '--connect-timeout','10','--max-time',str(timeout),'--retry','1','--retry-delay','1','--max-filesize',str(LIMIT),
-                  '--output',path,'--write-out','%{http_code}',url]
+                  '--header','Cache-Control: no-cache','--output',path,'--write-out','%{http_code} %{size_download} %{time_total}',*options,url]
             from common import external_call
             result=external_call(subprocess.run,args,capture_output=True,text=True,timeout=timeout*2+15,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
             if result.returncode:
-                code=result.stdout.strip()[-3:]
-                raise RuntimeError('UPDATE_HTTP_'+code if code.isdigit() and int(code)>=400 else 'UPDATE_NETWORK: 下载超时或传输未完成，请检查网络或代理后重试。')
+                fields=result.stdout.strip().split();code=fields[0] if fields else '000'
+                detail='；连接方式：'+route+'；curl='+str(result.returncode)+'；HTTP='+code
+                if len(fields)>1:detail+='；已下载字节='+fields[1]
+                if code.isdigit() and int(code)>=400:raise RuntimeError('UPDATE_HTTP_'+code+detail)
+                raise RuntimeError('UPDATE_NETWORK: '+NET.explain_error(result.returncode)+detail+'。请使用下载连接设置和连接诊断；原软件未被替换。')
             stream=tempfile.TemporaryFile();
             with open(path,'rb') as downloaded:shutil.copyfileobj(downloaded,stream)
             stream.seek(0);return stream
         finally:
             if os.path.exists(path):os.unlink(path)
     try:
-        return urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'FluxScope-Updater','Accept':'application/vnd.github+json' if url.startswith('https://api.github.com/') else '*/*'}),timeout=timeout)
+        proxy,_,bypass=NET.route(url)
+        proxies={url.split(':',1)[0]:proxy} if proxy and not urllib.request.proxy_bypass_environment(url.split('/')[2],{'no':bypass}) else {}
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler(proxies))
+        return opener.open(urllib.request.Request(url,headers={'User-Agent':'FluxScope-Updater','Cache-Control':'no-cache','Accept':'application/vnd.github+json' if url.startswith('https://api.github.com/') else '*/*'}),timeout=timeout)
     except urllib.error.HTTPError as e:
         if e.code==404:raise RuntimeError('UPDATE_HTTP_404: '+('GitHub 尚无可用正式发布版本，或仓库不可访问' if '/releases/latest' in url else '发布文件不存在或尚未同步')+'；'+url) from e
         if e.code in (403,429):raise RuntimeError('UPDATE_HTTP_'+str(e.code)+': GitHub 下载入口或网络代理限制访问；本版本不需要 REST API 额度。请检查网络，或从正式发布页手动下载；'+url) from e
