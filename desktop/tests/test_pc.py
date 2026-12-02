@@ -16,3 +16,11 @@ class Tests(unittest.TestCase):
   with patch.object(R,'get_json',return_value=m) as get:
    self.assertEqual(R.latest_pc_release(),m);get.assert_called_once_with(R.PC_MANIFEST)
    with self.assertRaises(ValueError):R.latest_release()
+
+ def test_probe(self):
+  import io,json
+  good={'service':'FluxScope resource gateway','status':'ok','pc_workspace':True}
+  with patch.object(pc.urllib.request,'build_opener') as op:
+   op.return_value.open.return_value=io.BytesIO(json.dumps(good).encode())
+   self.assertEqual(pc.probe('https://example.test'),good)
+   self.assertEqual(op.return_value.open.call_args.args[0].full_url,'https://example.test/health')

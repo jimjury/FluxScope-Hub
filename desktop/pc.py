@@ -90,7 +90,7 @@ def main():
         if release['commit']==R.COMMIT:status.set('已是最新版本');return
         if messagebox.askyesno('更新软件','下载并校验最新完整版本，保留旧版备份？'):
             work('更新软件',lambda:R.start_update(release,APP),lambda _:w.destroy())
-    button(row,'检测更新',check);button(row,'更新本软件',update)
+    checkbtn=button(row,'检测更新',check);button(row,'更新本软件',update)
     ttk.Label(p,text='版本：'+R.COMMIT[:12]).pack(anchor='w',pady=5)
     def tick():
         nonlocal busy
@@ -108,14 +108,17 @@ def main():
     elif '--smoke-pc' in sys.argv:
         # Actual connection button and open button callbacks, without launching external browser.
         from unittest.mock import patch
-        origin='https://example.test';address.set(origin);calls=[]
+        origin='https://example.test';address.set(origin);calls=[];phase=0
         def fake_open(*a):calls.append(a)
-        mocks=[patch(__name__+'.probe',return_value={'status':'ok'}),patch(__name__+'.remember'),patch(__name__+'.open_workspace',side_effect=fake_open)]
+        mocks=[patch(__name__+'.probe',return_value={'status':'ok'}),patch(__name__+'.remember'),patch(__name__+'.open_workspace',side_effect=fake_open),patch.object(R,'latest_pc_release',return_value={'commit':'other'})]
         for m in mocks:m.start()
         openbtn.invoke()
         def finish():
+            nonlocal phase
             if busy:w.after(100,finish);return
-            ok=status.get()=='服务器连接成功' and calls==[(origin,'/pc.html',True)]
+            if phase==0 and status.get()=='服务器连接成功' and calls==[(origin,'/pc.html',True)]:
+                phase=1;checkbtn.invoke();w.after(100,finish);return
+            ok=phase==1 and status.get()=='有可用更新' and release is not None
             Path(sys.argv[sys.argv.index('--smoke-pc')+1]).write_text('PASS' if ok else 'FAIL',encoding='ascii')
             w.destroy()
         w.after(100,finish)

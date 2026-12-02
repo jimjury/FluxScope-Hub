@@ -19,6 +19,12 @@ with tempfile.TemporaryDirectory() as d:
         def get(path,auth=True):
             with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:'+str(srv.server_port)+path,headers={'Authorization':'Bearer test-token'} if auth else {}),timeout=5) as r:return json.load(r)
         assert get('/health',False)['protocol']=='hub-5'
+        assert get('/health',False)['pc_workspace'] and get('/',False)['status']=='ok'
+        for path in ('/','/pc.html'):
+            req=urllib.request.Request('http://127.0.0.1:'+str(srv.server_port)+path,headers={'Accept':'text/html'})
+            with urllib.request.urlopen(req,timeout=5) as resp:
+                assert 'text/html' in resp.headers['Content-Type'] and '科研推理工作台' in resp.read().decode()
+        with urllib.request.urlopen('http://127.0.0.1:'+str(srv.server_port)+'/pc.js',timeout=5) as resp:assert 'javascript' in resp.headers['Content-Type']
         assert len(get('/api/resources')['datasets'])==19
         bulk=get('/api/resources?group=datasets&view=compact&all=1');assert bulk['bulk'] and len(bulk['items'])==19
         req=urllib.request.Request('http://127.0.0.1:'+str(srv.server_port)+'/api/resources',headers={'Authorization':'Bearer test-token','Accept-Encoding':'gzip'})

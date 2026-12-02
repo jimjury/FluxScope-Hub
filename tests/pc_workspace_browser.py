@@ -1,11 +1,13 @@
 """PC workspace browser regression over HTTPS, with no ESP32 endpoint or hardware."""
 from pathlib import Path
+import hashlib
+payload=b'V,SOC\n0.5,0.8\n';digest=hashlib.sha256(payload).hexdigest()
 from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1]/'web/portal'
 groups={'models':[{'id':'m','original_id':'m','name':'GRU','features':['V'],'signature':'s'}],
  'weights':[{'id':'w'+str(i),'name':'权重 '+str(i),'model_id':'m','model_signature':'s','warmup':1} for i in range(756)],
- 'datasets':[{'id':'d','name':'测试数据','kind':'normalized','columns':['V'],'rows':3,'target':'SOC'}]}
+ 'datasets':[{'id':'d','name':'测试数据','kind':'normalized','columns':['V'],'rows':3,'target':'SOC','files':{'path':{'sha256':digest,'size':len(payload),'name':'test.csv'}}}]}
 counts={k:len(v) for k,v in groups.items()}
 with sync_playwright() as p:
  b=p.chromium.launch();page=b.new_page();errors=[];actions=[];page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
@@ -19,6 +21,7 @@ with sync_playwright() as p:
     q=parse_qs(u.query);g=q['group'][0];rows=groups[g]
     if q.get('all')==['1']:return r.fulfill(json={'bulk':True,'items':rows,'group':g,'counts':counts})
     return r.fulfill(json={'paged':True,'items':rows[:24],'group':g,'counts':counts,'total':len(rows),'page':1})
+   if u.path=='/api/blobs/'+digest:return r.fulfill(body=payload,content_type='application/octet-stream')
    if u.path=='/api/jobs':
     body=r.request.post_data_json;assert body['compute_token']=='demo-compute';actions.append(body['action'])
     if body['action']=='start':return r.fulfill(json={'status':'accepted','job':body['job']})
@@ -33,6 +36,9 @@ with sync_playwright() as p:
  expect(page.locator('#connection')).to_have_text('服务在线')
  page.get_by_text('打开资源库',exact=True).click();page.locator('#read-token').fill('wrong');page.locator('#auth-load').click();expect(page.locator('#message')).to_contain_text('HTTP 401')
  page.locator('#read-token').fill('demo-read');page.locator('#auth-load').click();expect(page.locator('#page')).to_contain_text('1 项')
+ with page.expect_download() as dl:page.locator('.resource-download').first.click()
+ assert dl.value.path().read_bytes()==payload
+ expect(page.locator('#message')).to_contain_text('下载校验通过')
  page.locator('#group').select_option('weights');expect(page.locator('#page')).to_have_text('1 / 63 · 756 项')
  page.locator('#home').click();expect(page.locator('#connection')).to_have_text('服务在线')
  page.get_by_text('打开推理观测台',exact=True).click();page.locator('#read-token').fill('demo-read');page.locator('#auth-load').click();expect(page.locator('#start')).to_be_enabled()
