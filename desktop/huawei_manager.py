@@ -1,0 +1,206 @@
+"""Huawei-specific two-EXE workflow. The controller lives on Windows, the service on Ubuntu."""
+import json,os,sys,threading,queue,subprocess,time,webbrowser
+from pathlib import Path
+import tkinter as tk
+from tkinter import ttk,messagebox,filedialog
+import common as C
+import releases as R
+import huawei_client as H
+
+NAME='FluxScope-Huawei-Manager.exe'
+class Manager:
+    def __init__(self,w):
+        self.w=w;self.q=queue.Queue();self.busy=False;self.manifest=None;self.buttons=[];self.profile=None
+        self.settings=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope-Huawei'
+        cfg=C.read_json(self.settings/'manager.json',{})
+        self.host=tk.StringVar(value=cfg.get('host',''));self.port=tk.StringVar(value=str(cfg.get('port',22)));self.fp=tk.StringVar(value=cfg.get('fingerprints',''));self.password=tk.StringVar();self.key=tk.StringVar(value=cfg.get('key',''))
+        self.root=tk.StringVar(value=cfg.get('pc_root',str(Path.home()/'FluxScope-Huawei-PC')));self.py=tk.StringVar(value=cfg.get('python',''));self.route=tk.StringVar(value='usb')
+        self.status=tk.StringVar(value='尚未连接 · '+R.COMMIT[:12]);self.local_status=tk.StringVar(value='本地服务未检查');self.summary=tk.StringVar(value='首次部署：验证 SSH → 部署程序 → 导入资源 → 授权公网 → 配置设备')
+        w.title('FluxScope Huawei Manager');w.geometry('1000x760');w.minsize(820,650)
+        style=ttk.Style();style.theme_use('clam');style.configure('.',font=('Microsoft YaHei UI',10));style.configure('TFrame',background='#f3f6f3');style.configure('TLabel',background='#f3f6f3',foreground='#183b2c');style.configure('Accent.TButton',background='#17694d',foreground='white',padding=8);style.configure('TButton',padding=6)
+        h=ttk.Frame(w,padding=16);h.pack(fill='x');ttk.Label(h,text='FluxScope / 华为云控制中心',font=('Microsoft YaHei UI',22,'bold')).pack(anchor='w');ttk.Label(h,textvariable=self.status,wraplength=930).pack(anchor='w',pady=5)
+        tabs=ttk.Notebook(w);tabs.pack(fill='both',expand=True,padx=16,pady=(0,12))
+        remote=ttk.Frame(tabs,padding=16);local=ttk.Frame(tabs,padding=16);release=ttk.Frame(tabs,padding=16);logs=ttk.Frame(tabs,padding=12)
+        for f,t in [(remote,'云端部署 / 资源'),(local,'本地推理 / 设备'),(release,'更新中心'),(logs,'诊断日志')]:tabs.add(f,text=t)
+        grid=ttk.Frame(remote);grid.pack(fill='x');grid.columnconfigure(1,weight=1)
+        for i,(label,var) in enumerate([('服务器公网 IPv4',self.host),('SSH 端口',self.port),('SSH SHA256 指纹（空格分隔）',self.fp),('root 密码（仅内存）',self.password),('私钥路径（可选）',self.key)]):
+            ttk.Label(grid,text=label).grid(row=i,column=0,sticky='w',pady=4);ttk.Entry(grid,textvariable=var,show='*' if var is self.password else '').grid(row=i,column=1,sticky='ew',padx=8)
+        ttk.Button(grid,text='选择私钥',command=lambda:self.select(self.key)).grid(row=4,column=2)
+        ttk.Label(remote,text='通过已登录的华为云 CloudShell 获取 SSH 指纹，不自动信任陌生主机。不会保存密码。',wraplength=850).pack(anchor='w',pady=8)
+        self.row(remote,[('测试 SSH / 保存配置',lambda:self.task('SSH 验证',self.ssh_test)),('查看状态',lambda:self.task('状态',lambda s:self.remote_status(s))),('部署 / 更新服务器',self.deploy)],True)
+        self.row(remote,[('导入实验 ZIP',self.import_zip),('启动',lambda:self.remote('start')),('停止',lambda:self.remote('stop')),('重启',lambda:self.remote('restart')),('回退上一版',lambda:self.remote('rollback',True))])
+        self.row(remote,[('开启公网 8766',lambda:self.remote('publish',True)),('关闭公网',lambda:self.remote('private',True)),('更新令牌',lambda:self.remote('rotate',True)),('刷新证书',lambda:self.remote('renew')),('远程日志',lambda:self.remote('logs'))])
+        ttk.Label(remote,textvariable=self.summary,wraplength=850,justify='left').pack(anchor='w',pady=12)
+        ttk.Label(remote,text='公网默认为关闭。需先确认备案/接入规则，并由你在华为云控制台允许 TCP 8766；不自动改防火墙、22/443/5678。云端只读，不运行 Torch。',wraplength=850).pack(anchor='w')
+        loc=ttk.Frame(local);loc.pack(fill='x');loc.columnconfigure(1,weight=1)
+        for i,(label,var,fn) in enumerate([('独立电脑端目录',self.root,lambda:self.select(self.root,True)),('已有 Python / Conda',self.py,lambda:self.select(self.py))]):
+            ttk.Label(loc,text=label).grid(row=i,column=0,sticky='w',pady=6);ttk.Entry(loc,textvariable=var).grid(row=i,column=1,sticky='ew',padx=8);ttk.Button(loc,text='选择',command=fn).grid(row=i,column=2)
+        self.row(local,[('下载 / 更新本地源码',self.update_pc),('导入本地 ZIP',self.local_import),('获取连接配置',lambda:self.task('连接配置',self.get_profile)),('配置 USB 设备',self.device)])
+        self.row(local,[('导出连接 JSON',self.export),('测试公网 TLS',self.test_public),('打开 ESP32 网页',lambda:webbrowser.open('http://192.168.10.1/'))])
+        ttk.Radiobutton(local,text='USB 转发：电脑可离线，ESP32 必须联网',variable=self.route,value='usb').pack(anchor='w',pady=5)
+        ttk.Radiobutton(local,text='电脑 HTTPS 直连：使用专属 CA，不经过 USB',variable=self.route,value='direct').pack(anchor='w',pady=5)
+        self.row(local,[('启动本地推理',self.start_local),('打开观测台',lambda:webbrowser.open('http://127.0.0.1:8879/')),('停止本地服务',self.stop_local)],True)
+        ttk.Label(local,textvariable=self.local_status,wraplength=800).pack(anchor='w',pady=6)
+        ttk.Label(local,text='本地资源、缓存、记录均存放在独立目录。沿用现有可信 Python 环境；不修改训练环境。浏览器直连需要可信证书，因此私有 CA 模式使用本地专业版直连，不要求导入全局根证书。',wraplength=850).pack(anchor='w',pady=8)
+        ttk.Label(release,text='独立 Huawei 发布通道',font=('Microsoft YaHei UI',16,'bold')).pack(anchor='w')
+        self.release_text=tk.StringVar(value='尚未检查华为云正式版')
+        ttk.Label(release,textvariable=self.release_text,wraplength=850).pack(anchor='w',pady=12)
+        self.row(release,[('检查更新',self.check_release),('更新管理器 EXE',self.self_update),('获取对应烧录器 EXE',self.get_flasher)],True)
+        ttk.Label(release,text='统一从 huawei-stable/manifest.json 检查；软件、源码、固件同一 commit，下载长度和 SHA256 校验。不会改动 VM 版的 latest 发布。更新前本人确认；旧 EXE 与服务器版本保留。',wraplength=850).pack(anchor='w',pady=8)
+        self.log=tk.Text(logs,bg='#172820',fg='#d9eadf',wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
+        w.protocol('WM_DELETE_WINDOW',self.close);w.after(150,self.tick)
+        if '--smoke' in sys.argv:w.after(800,w.destroy)
+    def row(self,parent,items,accent=False):
+        row=ttk.Frame(parent);row.pack(fill='x',pady=5)
+        for i,(label,fn) in enumerate(items):
+            b=ttk.Button(row,text=label,command=fn,style='Accent.TButton' if accent and i==0 else 'TButton');b.pack(side='left',padx=(0,6));self.buttons.append(b)
+    def select(self,var,directory=False):
+        value=filedialog.askdirectory() if directory else filedialog.askopenfilename()
+        if value:var.set(value)
+    def close(self):
+        if self.busy:messagebox.showinfo('维护中','请等待本次操作结束后关闭窗口。');return
+        self.w.destroy()
+    def snap(self):
+        return {'host':self.host.get(),'port':self.port.get(),'fingerprints':self.fp.get(),'password':self.password.get(),'key':self.key.get(),'pc_root':self.root.get(),'python':self.py.get(),'route':self.route.get()}
+    def save(self,s):
+        C.atom(self.settings/'manager.json',json.dumps({k:v for k,v in s.items() if k!='password'},ensure_ascii=False).encode())
+    def task(self,name,fn):
+        if self.busy:return
+        s=self.snap();self.busy=True;self.status.set(name+'…')
+        for b in self.buttons:b.configure(state='disabled')
+        def work():
+            try:fn(s);self.q.put(('done',name+'完成'))
+            except Exception as e:self.q.put(('log',type(e).__name__+': '+str(e)[:2000]));self.q.put(('done',name+'失败，请查看诊断'))
+        threading.Thread(target=work,daemon=True).start()
+    def logline(self,value):self.q.put(('log',str(value)))
+    def ssh(self,s):
+        return H.SSH(s['host'],s['port'],s['fingerprints'],s['password'],s['key'])
+    def ssh_test(self,s):
+        with self.ssh(s) as ssh:
+            out=ssh.run(['uname','-sm'])
+            if 'Linux' not in out:raise RuntimeError('Expected Linux server')
+            self.logline('SSH host key verified · '+out.strip());self.save(s)
+    def remote_status(self,s):
+        with self.ssh(s) as ssh:r=json.loads(ssh.controller('status'))
+        m=r.get('metrics',{});self.q.put(('summary',f"版本 {r['commit'][:12]} · 服务 {'运行' if r['active'] else '停止'} · 公网 {'开启' if r['public'] else '关闭'}\n{r['url']}\n资源 {m.get('counts',{})} · 请求 {m.get('requests',0)} · 已传输 {m.get('bytes_sent',0)} bytes"))
+    def release(self):
+        if R.CHANNEL!='huawei':raise RuntimeError('Use the Huawei-channel built EXE')
+        self.manifest=R.latest_release();self.q.put(('release','正式版 '+self.manifest['tag']+' · '+self.manifest['commit'][:12]));return self.manifest
+    def source(self):
+        m=self.release();return m,R.download(m,'FluxScope-Huawei-Source.zip',R.cache(m))
+    def deploy(self):
+        if not messagebox.askyesno('部署','通过已验证 SSH 安装/更新独立 FluxScope 服务（8766），保留实验资源及其他服务？'):return
+        def op(s):
+            m,p=self.source()
+            with self.ssh(s) as ssh:self.logline(ssh.deploy(p,m,self.progress))
+            self.save(s);self.remote_status(s)
+        self.task('云端部署 / 更新',op)
+    def progress(self,done,total):
+        if done==total or done% (4*1024**2)<32768:self.q.put(('status',f'上传 {done/1048576:.1f} / {total/1048576:.1f} MiB'))
+    def remote(self,action,confirm=False):
+        labels={'publish':'已确认华为云备案和接入要求，允许公开只读 HTTPS 资源服务？还需手动配置 8766 安全组。','rotate':'更换读取令牌后，旧连接文件和设备需要重新配置。继续？','private':'切换为仅本机访问？','rollback':'回退服务器程序到上一版，保留数据？'}
+        if confirm and not messagebox.askyesno('确认',labels.get(action,action)):return
+        def op(s):
+            with self.ssh(s) as ssh:self.logline(ssh.controller(action))
+            self.remote_status(s)
+        self.task(action,op)
+    def import_zip(self):
+        p=filedialog.askopenfilename(filetypes=[('SOC_View ZIP','*.zip')])
+        if not p:return
+        def op(s):
+            with self.ssh(s) as ssh:self.logline(ssh.import_zip(p,self.progress))
+            self.remote_status(s)
+        self.task('导入云端资源',op)
+    def profile_path(self,s):return Path(s['pc_root']).resolve()/'private/huawei-connection.json'
+    def get_profile(self,s):
+        with self.ssh(s) as ssh:p=json.loads(ssh.controller('profile'))
+        H.profile_check(p,s['host']);C.atom(self.profile_path(s),json.dumps(p).encode());self.profile=p;self.save(s);self.logline('私有连接配置已保存；未在日志显示令牌。')
+    def read_profile(self,s):
+        p=json.loads(self.profile_path(s).read_text());H.profile_check(p);return p
+    def export(self):
+        dest=filedialog.asksaveasfilename(defaultextension='.json',initialfile='fluxscope-connection.json')
+        if dest:
+            self.task('导出私有配置',lambda s:C.atom(Path(dest),json.dumps(self.read_profile(s)).encode()))
+    def device(self):
+        if not messagebox.askyesno('设备配置','将当前私有 CA、服务器地址和读取令牌写入通过 USB 连接的 Huawei 固件？'):return
+        self.task('写入 ESP32',lambda s:self.logline('设备连接配置已确认：'+H.provision(self.read_profile(s))['cloud_url']))
+    def test_public(self):
+        self.task('公网 HTTPS 测试',lambda s:self.logline(H.probe(self.read_profile(s))))
+    def check_release(self):self.task('版本检查',lambda s:self.release())
+    def self_update(self):
+        if not messagebox.askyesno('更新','下载正式版并校验，保留旧 EXE 后重启管理器？'):return
+        def op(s):
+            m=self.release()
+            if m['commit']==R.COMMIT:self.logline('已经是最新版本');return
+            R.start_update(m,NAME);self.q.put(('exit',''))
+        self.task('自更新',op)
+    def get_flasher(self):
+        folder=filedialog.askdirectory()
+        if folder:self.task('获取烧录器',lambda s:self.logline(R.download(self.release(),'FluxScope-ESP32-Flasher.exe',Path(folder))))
+    def pc(self,s):
+        root=Path(s['pc_root']).resolve()
+        if not (root/'huawei/deploy.py').is_file():raise ValueError('请先下载 Huawei 本地源码到独立目录')
+        py=Path(s['python'])
+        if not py.is_file():raise ValueError('请选择兼容的 Python.exe')
+        return root,py
+    def update_pc(self):
+        def op(s):
+            root=Path(s['pc_root']).resolve()
+            if (root/'tools/share_vm.py').exists() and not (root/'huawei/deploy.py').exists():raise RuntimeError('请选择独立目录，不覆盖既有 VM 版')
+            root.mkdir(parents=True,exist_ok=True)
+            m,z=self.source();backup,count=C.apply_zip(root,z,m['commit'])
+            cat=root/'runtime/config/catalog.json'
+            if not cat.exists():C.atom(cat,b'{"models":[],"weights":[],"datasets":[]}')
+            self.save(s);self.logline(f'更新 {count} 个源码文件；备份 {backup}')
+        self.task('本地源码同步',op)
+    def local_import(self):
+        p=filedialog.askopenfilename(filetypes=[('SOC_View ZIP','*.zip')])
+        if not p:return
+        def op(s):
+            root,py=self.pc(s)
+            if C.services_open(root):raise RuntimeError('先停止本地推理服务')
+            rc,out=C.command(py,['-B','tools/import_local_archive.py',p],root,timeout=1800)
+            if rc:raise RuntimeError(out[-1800:])
+            self.logline(out)
+        self.task('导入本地资源',op)
+    def start_local(self):
+        def op(s):
+            root,py=self.pc(s)
+            if C.port_open(8879):
+                if C.project_service_running(root,'runtime/main.py'):self.logline('本地服务已运行；切换传输方式前先停止。');return
+                raise RuntimeError('8879 occupied by another project')
+            env=dict(os.environ)
+            env.pop('FLUXSCOPE_HUAWEI_PROFILE',None)
+            if s['route']=='direct':
+                self.read_profile(s);env['FLUXSCOPE_HUAWEI_PROFILE']=str(self.profile_path(s))
+            log=C.service_log(root,'推理');log.parent.mkdir(parents=True,exist_ok=True)
+            with log.open('ab',buffering=0) as f:
+                C.external_call(subprocess.Popen,[str(py),'-u','-B','runtime/main.py','serve','--no-browser','--port','8879'],cwd=root,env=env,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT,creationflags=C.hidden()|getattr(subprocess,'CREATE_NEW_PROCESS_GROUP',0),close_fds=True)
+            self.save(s);self.q.put(('local','已请求启动；后台日志 '+str(log)))
+        self.task('启动本地服务',op)
+    def stop_local(self):
+        def op(s):
+            root,_=self.pc(s)
+            if C.project_service_running(root,'runtime/main.py'):C.stop_project_listeners(root)
+            self.q.put(('local','已停止本项目本地服务'))
+        self.task('停止本地服务',op)
+    def tick(self):
+        try:
+            while True:
+                kind,v=self.q.get_nowait()
+                if kind=='exit':self.w.destroy();return
+                if kind=='done':
+                    self.busy=False;self.status.set(v)
+                    for b in self.buttons:b.configure(state='normal')
+                elif kind=='summary':self.summary.set(v)
+                elif kind=='status':self.status.set(v)
+                elif kind=='release':self.release_text.set(v)
+                elif kind=='local':self.local_status.set(v)
+                else:
+                    self.log.configure(state='normal');self.log.insert('end',str(v)+'\n');self.log.see('end');self.log.configure(state='disabled')
+        except queue.Empty:pass
+        self.w.after(150,self.tick)
+def main():
+    if R.special_mode():return
+    w=tk.Tk();Manager(w);w.mainloop()
+if __name__=='__main__':main()

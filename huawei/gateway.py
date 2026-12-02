@@ -5,6 +5,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from share_vm import ReadServer,index,load_token
 class TLSReadServer(ReadServer):
+    allow_reuse_address=True
     def __init__(self,addr,token,resources,context,metrics):
         self.context=context
         self.slots=threading.BoundedSemaphore(4)

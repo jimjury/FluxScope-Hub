@@ -95,7 +95,7 @@ def certificates(ip,force=False):
         valid=subprocess.run(['openssl','x509','-checkend','2592000','-noout','-in',str(leaf/'server.pem')],stdout=subprocess.DEVNULL).returncode==0
         valid_ip=subprocess.run(['openssl','verify','-CAfile',str(ca),'-verify_ip',ip,str(leaf/'server.pem')],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
         if valid and valid_ip:return False
-    new=d/('leaf-'+secrets.token_hex(8));new.mkdir(mode=0o750);os.chown(new,0,u.pw_gid)
+    new=d/('leaf-'+secrets.token_hex(8));new.mkdir(mode=0o750);new.chmod(0o750);os.chown(new,0,u.pw_gid)
     try:
         run('openssl','req','-new','-newkey','rsa:2048','-nodes','-keyout',new/'server.key','-out',new/'server.csr','-subj','/CN='+ip)
         (new/'ext').write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:'+ip+'\n')
@@ -191,10 +191,11 @@ def install(archive,expected,commit,ip):
 def import_archive(archive,expected):
     p=stage_file(archive,expected);u=pwd.getpwnam(USER);rt=STATE/'runtime'
     # Copy privately for the unprivileged importer; never expose /root.
-    fd,tmp=tempfile.mkstemp(dir=rt,suffix='.zip');os.close(fd)
+    incoming=STATE/'incoming';incoming.mkdir(exist_ok=True);incoming.chmod(0o750);os.chown(incoming,0,u.pw_gid)
+    fd,tmp=tempfile.mkstemp(dir=incoming,suffix='.zip');os.close(fd)
     was=active()
     try:
-        shutil.copyfile(p,tmp);os.chown(tmp,u.pw_uid,u.pw_gid);os.chmod(tmp,0o600)
+        shutil.copyfile(p,tmp);os.chown(tmp,0,u.pw_gid);os.chmod(tmp,0o640)
         if was:run('systemctl','stop',UNIT)
         code='import sys;from pathlib import Path;sys.path.insert(0,"/opt/fluxscope-huawei/current/tools");import import_local_archive as m;m.ROOT=Path("/var/lib/fluxscope-huawei/runtime");m.main(sys.argv[1])'
         run('runuser','-u',USER,'--','/usr/bin/python3','-B','-c',code,tmp,timeout=1800)
