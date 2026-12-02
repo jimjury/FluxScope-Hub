@@ -25,3 +25,5 @@ jobs:
       - run: python -m playwright install chromium --with-deps
       - run: python tests/portal_hub5_browser.py
       - run: python tests/curve_controls_browser.py
+      - run: node --check web/portal/pc.js
+      - run: python tests/pc_workspace_browser.py

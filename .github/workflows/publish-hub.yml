@@ -39,6 +39,9 @@ jobs:
               files[n]={'size':len(data),'sha256':hashlib.sha256(data).hexdigest()}
           tag='hub-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
           (root/'manifest.json').write_text(json.dumps({'schema':1,'tag':tag,'commit':os.environ['GITHUB_SHA'],'files':files},indent=2))
+          pc=(root/'FluxScope-PC.exe').read_bytes()
+          assert 0<len(pc)<=100*1024**2
+          (root/'pc-manifest.json').write_text(json.dumps({'schema':1,'tag':tag,'commit':os.environ['GITHUB_SHA'],'files':{'FluxScope-PC.exe':{'size':len(pc),'sha256':hashlib.sha256(pc).hexdigest()}}},indent=2))
           PY
       - name: Publish only a successful current main build
         env:
@@ -47,4 +50,4 @@ jobs:
         run: |
           test "$(gh api repos/$GITHUB_REPOSITORY/branches/main --jq .commit.sha)" = "$GITHUB_SHA"
           tag="hub-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          gh release create "$tag" dist/manifest.json dist/FluxScope-Manager.exe dist/FluxScope-ESP32-Flasher.exe dist/FluxScope-Hub-rndis.bin dist/FluxScope-Hub-ncm.bin --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FluxScope Hub $GITHUB_RUN_NUMBER" --notes "Tested build $GITHUB_SHA. USB hardware and full local dataset validation remain separate." --latest
+          gh release create "$tag" dist/manifest.json dist/pc-manifest.json dist/FluxScope-PC.exe dist/FluxScope-Manager.exe dist/FluxScope-ESP32-Flasher.exe dist/FluxScope-Hub-rndis.bin dist/FluxScope-Hub-ncm.bin --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FluxScope Hub $GITHUB_RUN_NUMBER" --notes "Tested build $GITHUB_SHA. USB hardware and full local dataset validation remain separate." --latest

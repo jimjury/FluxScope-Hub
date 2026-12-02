@@ -181,8 +181,8 @@ class ReadHandler(BaseHTTPRequestHandler):
                 m['recent']=(m['recent']+[{'time':time.time(),'route':route,'status':self.metric_status,'ms':m['last_ms'],'bytes':self.metric_bytes}])[-30:]
                 self.server.publish_metrics()
     def handle_get(self):
-        if self.path in ('/','/health'):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True}))
-        public={'/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js'}
+        if self.path=='/health' or (self.path=='/' and 'text/html' not in self.headers.get('Accept','')):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True,'pc_workspace':True}))
+        public={'/':'pc.html','/pc.html':'pc.html','/pc.js':'pc.js','/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js'}
         if urlsplit(self.path).path in public:
             name=public[urlsplit(self.path).path]
             p=ROOT/'web'/'portal'/name

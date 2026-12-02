@@ -55,3 +55,6 @@ The resource browser now requests at most 24 entries per network transfer (two 1
 
 ### Desktop update wording and direct version jumps
 The two Windows tools use the compact label `检测更新`. Decorative English subtitles are removed; user-facing update messages use neutral wording while retaining error codes, version IDs and actionable diagnostics. The download transport is unchanged. The latest stable manifest selects a complete EXE/BIN and a fixed source commit; compatible older installations can skip intermediate releases. This is not a guarantee for legacy clients with incompatible update protocols or unavailable network access; those need the manual replacement path.
+
+### 独立电脑访问
+更新虚拟机源码并重启资源服务后，直接在联网电脑浏览器打开公网 HTTPS 根地址（或 `/pc.html`），无需 ESP32。`/health` 保持 JSON，旧非浏览器根地址探测兼容。工作台可进入资源和远程推理页面，分别输入现有只读及独立推理令牌；不在 URL 或磁盘保存令牌。`FluxScope-PC.exe` 为便携连接管理器，保存非敏感服务器地址，检测服务，优先使用 Windows Edge 应用窗口打开同一工作台，缺少 Edge 时使用默认浏览器；不内置另一套推理引擎。它使用独立 pc-manifest.json 更新，旧两个 EXE 继续读取原 manifest.json。PC 必须自身联网；云端计算权限及模型限制不变。无需重新烧录。

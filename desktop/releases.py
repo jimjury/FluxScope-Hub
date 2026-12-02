@@ -6,6 +6,8 @@ try:from build_info import COMMIT
 except ImportError:COMMIT='development'
 REPO='jimjury/FluxScope-Hub'
 NAMES=('FluxScope-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin')
+PC_NAME='FluxScope-PC.exe'
+PC_MANIFEST='https://github.com/'+REPO+'/releases/latest/download/pc-manifest.json'
 LIMIT=100*1024**2
 def display_message(value):
     """Keep user-facing update diagnostics neutral; transport URLs stay unchanged."""
@@ -54,7 +56,7 @@ def get_json(url,limit=1024**2):
 def validate_manifest(m,tag):
     if m.get('schema')!=1 or m.get('tag')!=tag or not isinstance(tag,str) or not re.fullmatch(r'hub-[0-9]+-[0-9]+',tag) or not re.fullmatch(r'[a-f0-9]{40}',m.get('commit','')):raise ValueError('UPDATE_MANIFEST: invalid version')
     files=m.get('files',{})
-    if set(files)!=set(NAMES):raise ValueError('UPDATE_MANIFEST: incomplete release')
+    if set(files) not in (set(NAMES),{PC_NAME}):raise ValueError('UPDATE_MANIFEST: incomplete release')
     for n,x in files.items():
         if type(x.get('size')) is not int or not 0<x['size']<=LIMIT or not re.fullmatch(r'[a-f0-9]{64}',x.get('sha256','')):raise ValueError('UPDATE_MANIFEST: invalid file')
     return m
@@ -64,6 +66,11 @@ LATEST_MANIFEST='https://github.com/'+REPO+'/releases/latest/download/manifest.j
 def latest_release():
     m=get_json(LATEST_MANIFEST)
     if not isinstance(m,dict):raise ValueError('UPDATE_MANIFEST: expected JSON object')
+    if set(m.get('files',{}))!=set(NAMES):raise ValueError('UPDATE_MANIFEST: incomplete release')
+    return validate_manifest(m,m.get('tag',''))
+def latest_pc_release():
+    m=get_json(PC_MANIFEST)
+    if not isinstance(m,dict) or set(m.get('files',{}))!={PC_NAME}:raise ValueError('UPDATE_MANIFEST: PC release unavailable')
     return validate_manifest(m,m.get('tag',''))
 def sha(path):
     h=hashlib.sha256()
@@ -72,7 +79,7 @@ def sha(path):
     return h.hexdigest()
 def download(m,name,folder):
     validate_manifest(m,m['tag'])
-    if name not in NAMES:raise ValueError('Invalid asset')
+    if name not in (*NAMES,PC_NAME) or name not in m['files']:raise ValueError('Invalid asset')
     folder=Path(folder);folder.mkdir(parents=True,exist_ok=True);dest=folder/name;expected=m['files'][name]
     if dest.is_file() and dest.stat().st_size==expected['size'] and sha(dest)==expected['sha256']:return dest
     timeout=NET.load()['transfer_timeout']

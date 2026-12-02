@@ -48,5 +48,5 @@ $('find').onclick=()=>load(1,false,$('search').value.trim().toLowerCase());
 $('search').onkeydown=e=>{if(e.key==='Enter')$('find').click()};
 $('prev').onclick=()=>{if(!busy&&current&&page>1)load(page-1)};
 $('next').onclick=()=>{if(!busy&&current&&page<pages)load(page+1)};
-if(Cloud.direct){$('mode').textContent='电脑 HTTPS 直连 · 不经过 ESP32';$('home').href='/workspace.html'}
+if(Cloud.direct){$('mode').textContent='电脑 HTTPS 直连 · 不经过 ESP32';$('home').href='/pc.html';$('home').textContent='工作台'}
 lock(false);Cloud.setup(()=>load(1,true,''));

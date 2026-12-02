@@ -69,3 +69,6 @@
 - https://github.com/Leonxlnx/taste-skill （界面设计原则，适配科研应用，未跑完整 gate）
 - https://github.com/espressif/esp-idf/tree/v5.5.3/examples/peripherals/usb/device/tusb_ncm （官方 USB 模式参考）
 - https://github.com/MQM-M/esp32s3-usb-ncm-router （USB esp_netif 路由参考，保留源码标注）
+
+## 电脑直接访问（无需 ESP32）
+在联网电脑浏览器打开资源服务的公网 HTTPS 根地址或 `/pc.html`。也可从正式发布下载 `FluxScope-PC.exe`，输入该地址并打开独立应用窗口。资源与云端推理沿用原有令牌与模型支持范围。先更新服务器源码并重启资源服务，旧 ESP32 使用方式保留。

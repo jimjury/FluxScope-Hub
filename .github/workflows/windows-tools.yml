@@ -24,6 +24,7 @@ jobs:
           Get-Content engine-test.log
           if (-not (Select-String -Path engine-test.log -Pattern "4.14.0")) { throw "Engine version missing" }
       - run: python tools/build_manager.py --output-dir dist
+      - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-PC desktop/pc.py
       - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-ESP32-Flasher --collect-all esptool --collect-all espsecure --collect-all espefuse --collect-all serial desktop/flasher.py
       - shell: pwsh
         run: |
@@ -33,7 +34,7 @@ jobs:
           if (-not (Select-String -Path bundled-engine.log -Pattern "4.14.0")) { throw "Bundled engine version missing" }
       - shell: pwsh
         run: |
-          foreach ($name in @("FluxScope-Manager","FluxScope-ESP32-Flasher")) {
+          foreach ($name in @("FluxScope-Manager","FluxScope-ESP32-Flasher","FluxScope-PC")) {
             $p = Start-Process -FilePath (Resolve-Path "dist/$name.exe") -ArgumentList "--smoke" -PassThru
             if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force; throw "$name UI startup timeout" }
             if ($p.ExitCode -ne 0) { throw "$name UI smoke failed" }
@@ -66,4 +67,16 @@ jobs:
         with:
           name: FluxScope-ESP32-Flasher-Windows
           path: dist/FluxScope-ESP32-Flasher.exe
+          if-no-files-found: error
+
+      - name: PC actual connection and open callbacks
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path dist/FluxScope-PC.exe) -ArgumentList "--smoke-pc pc-smoke.txt" -PassThru
+          if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force; throw "PC smoke timeout" }
+          if ($p.ExitCode -ne 0 -or (Get-Content pc-smoke.txt -Raw) -ne "PASS") { throw "PC callback test failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FluxScope-PC-Windows
+          path: dist/FluxScope-PC.exe
           if-no-files-found: error
