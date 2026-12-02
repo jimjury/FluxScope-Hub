@@ -5,6 +5,7 @@ import sys,os,threading,queue,time,subprocess,json,webbrowser,ctypes
 from pathlib import Path
 import common as C
 import releases as R
+import setup_wizard as W
 
 class Manager:
     def __init__(self,w):
@@ -21,7 +22,7 @@ class Manager:
         a=ttk.Frame(tabs,padding=14);b=ttk.Frame(tabs,padding=14);d=ttk.Frame(tabs,padding=14);tabs.add(a,text='服务与连接');tabs.add(b,text='资源与维护');tabs.add(d,text='诊断日志')
         self.metrics=tk.StringVar(value='服务尚未运行');ttk.Label(a,textvariable=self.metrics,font=('Microsoft YaHei UI',12),justify='left',wraplength=950).pack(anchor='w',pady=10)
         row=ttk.Frame(a);row.pack(fill='x',pady=5)
-        self.btn(row,'启动全部',self.start_all,True);self.btn(row,'停止服务',self.stop_all);self.btn(row,'重启服务',self.restart);self.btn(row,'清理旧服务',self.clear_old);self.btn(row,'打开推理网页',lambda:webbrowser.open('http://127.0.0.1:8879'))
+        self.btn(row,'启动全部',self.start_all,True);self.btn(row,'停止服务',self.stop_all);self.btn(row,'重启服务',self.restart);self.btn(row,'清理旧服务',self.clear_old);self.btn(row,'打开推理网页',lambda:webbrowser.open(C.local_url(self.root,True)))
         row=ttk.Frame(a);row.pack(fill='x',pady=5)
         self.btn(row,'检查本地 / 公网',self.check);self.btn(row,'开启 Funnel',self.enable);self.btn(row,'关闭 Funnel',self.disable_funnel);self.btn(row,'复制公网地址',self.copy_url);self.btn(row,'复制令牌',self.copy_token)
         ttk.Label(a,text='关闭窗口后，后台服务与 Funnel 继续运行。重新打开可查看状态；“停止服务”关闭本项目全部服务和 Funnel。',wraplength=950).pack(anchor='w',pady=10)
@@ -33,6 +34,7 @@ class Manager:
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
         self.btn(row,'启用 / 更新远程推理令牌',self.enable_compute);self.btn(row,'复制推理令牌',self.copy_compute);self.btn(row,'禁用远程推理',self.disable_compute)
         ttk.Label(b,text='更新仅替换程序文件；数据、配置、令牌和实验记录保留。更新前停止服务并备份旧源码。EXE 与项目均使用同一通过测试的 GitHub 发布版本。',wraplength=850).pack(anchor='w',pady=12)
+        W.build(self,tabs)
         self.log=tk.Text(d,bg='#172820',fg='#d9eadf',insertbackground='white',font=('Consolas',10),wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
         row=ttk.Frame(d);row.pack(fill='x');self.btn(row,'导出诊断日志',self.export_log);self.btn(row,'最近 HTTP 请求',self.recent);self.btn(row,'清空显示',self.clear_log)
         w.protocol('WM_DELETE_WINDOW',self.close);w.after(300,self.tick)
@@ -49,7 +51,7 @@ class Manager:
         if not (root/'tools/share_vm.py').is_file() or not (root/'runtime/main.py').is_file():raise RuntimeError('请选择 FluxScope-Hub 项目根目录。')
         if need_python and not Path(self.py.get()).is_file():raise RuntimeError('请选择已有 Conda 环境中的 python.exe。')
         self.root=root
-        if need_python:C.atom(root/'private/manager-settings.json',json.dumps({'python':self.py.get()}).encode())
+        if need_python:C.atom(root/'private/manager-settings.json',json.dumps(dict(C.read_json(root/'private/manager-settings.json',{}),python=self.py.get())).encode())
         return root
     def choose_root(self):
         if self.busy or self.jobs:return
@@ -97,7 +99,8 @@ class Manager:
             archive=root/'SOC_View.zip'
             if not archive.is_file():raise RuntimeError('未登记数据；请先导入 SOC_View.zip')
             self.run(root,py,['tools/import_local_archive.py',str(archive)],1800)
-        self.spawn('资源',root,py,['tools/share_vm.py'],8766);self.spawn('推理',root,py,['runtime/main.py','serve','--no-browser'],8879)
+        cfg=C.network(root)
+        self.spawn('资源',root,py,['tools/share_vm.py','--host',cfg['resource_host'],'--port',str(cfg['resource_port'])],cfg['resource_port']);self.spawn('推理',root,py,['runtime/main.py','serve','--no-browser','--port',str(cfg['inference_port'])],cfg['inference_port'])
         self.note('服务在后台独立运行，关闭窗口可继续使用。资源索引准备期间可能暂未监听。')
     def start_all(self):self.action('启动服务',self.start_impl)
     def stop_impl(self,root,py):
@@ -119,7 +122,7 @@ class Manager:
                     except psutil.NoSuchProcess:pass
             self.jobs.pop(key,None)
         self.note('停止已确认属于当前项目的后台服务：'+str(C.stop_project_listeners(root)))
-        if C.port_open(8766) or C.port_open(8879):raise RuntimeError('端口仍被其他程序占用；未停止未知进程。请检查 8766/8879。')
+        if C.services_open(root):raise RuntimeError('端口仍被其他程序占用；未停止未知进程。请检查 8766/8879。')
     def stop_all(self):
         if messagebox.askyesno('停止服务','确认已结束推理和下载？将停止本项目全部后台服务并关闭本项目 Funnel 映射。其他程序和 Tailscale 客户端保留。'):self.action('停止服务',self.stop_all_impl,False)
     def stop_all_impl(self,root,py):
@@ -133,7 +136,7 @@ class Manager:
         if messagebox.askyesno('清理旧服务','确认已结束推理和下载？仅停止占用 8766/8879、且入口脚本属于当前项目的 Python 进程。'):
             def fn(r,p):
                 self.stop_impl(r,p);self.note('已停止旧项目进程 '+str(C.stop_project_listeners(r)))
-                if C.port_open(8766) or C.port_open(8879):self.note('端口仍被未知或不可停止的程序占用。')
+                if C.services_open(root):self.note('端口仍被未知或不可停止的程序占用。')
             self.action('清理旧服务',fn,False)
     def restart(self):
         if messagebox.askyesno('重启','确认已结束推理和下载？'):
@@ -144,8 +147,8 @@ class Manager:
         if code:raise RuntimeError('进程退出代码 '+str(code))
     def check(self):
         def fn(r,p):
-            auth=C.token(r);self.note('本地 health '+json.dumps(C.probe('http://127.0.0.1:8766/health'),ensure_ascii=False))
-            self.note('本地分页 '+json.dumps(C.probe('http://127.0.0.1:8766/api/resources?group=summary',auth),ensure_ascii=False))
+            auth=C.token(r);self.note('本地 health '+json.dumps(C.probe(C.local_url(r)+'/health'),ensure_ascii=False))
+            self.note('本地分页 '+json.dumps(C.probe(C.local_url(r)+'/api/resources?group=summary',auth),ensure_ascii=False))
             exe,self.public=C.tailscale(r)
             code,out=C.command(exe,['funnel','status'],r);self.note(out)
             self.note('公网 health '+json.dumps(C.probe(self.public+'/health'),ensure_ascii=False))
@@ -168,7 +171,8 @@ class Manager:
         try:self.validate(False);v=C.token(self.root);self.w.clipboard_clear();self.w.clipboard_append(v);self.status.set('令牌已复制（请勿公开）')
         except Exception as e:messagebox.showerror('复制',str(e))
     def offline(self):
-        if C.port_open(8766) or C.port_open(8879) or any(p.poll() is None for p in self.jobs.values()) or C.project_services(self.root):raise RuntimeError('请先停止服务及数据准备任务。')
+        root=getattr(self,'root',C.ROOT)
+        if C.services_open(root) or any(p.poll() is None for p in self.jobs.values()) or C.project_services(root):raise RuntimeError('请先停止服务及数据准备任务。')
     def import_zip(self):
         path=filedialog.askopenfilename(filetypes=[('ZIP','*.zip')])
         if path:
@@ -240,6 +244,7 @@ class Manager:
         while True:
             try:k,v=self.events.get_nowait()
             except queue.Empty:break
+            if k=='python':self.py.set(v);continue
             if k=='exit':self.w.destroy();return
             if k=='done':
                 self.busy=False;self.status.set(v);[b.configure(state='normal') for b in self.buttons]
@@ -250,8 +255,8 @@ class Manager:
         for k,p in list(self.jobs.items()):
             if p.poll() is not None:self.jobs.pop(k,None)
         self.path_entry.configure(state='disabled' if self.busy or self.jobs else 'normal');self.pybox.configure(state='disabled' if self.busy or self.jobs else 'normal')
-        resource=C.port_open(8766);local=C.port_open(8879);m=C.read_json(self.root/'private/service-metrics.json',{}) if resource else {}
-        self.metrics.set(f"资源服务 8766：{'在线' if resource else '未监听'}     本地推理 8879：{'在线' if local else '未监听'}\n目录：{m.get('counts',{})}     当前请求：{m.get('active','—')}     累计请求：{m.get('requests','—')}     错误：{m.get('errors','—')}\n发送：{m.get('bytes_sent',0)/1024**2:.2f} MiB     最后响应：{m.get('last_status','—')} / {m.get('last_ms','—')} ms\n公网地址：{self.public or '点击连接诊断'}")
+        cfg=C.network(self.root);resource=C.port_open(cfg['resource_port'],'127.0.0.1' if cfg['resource_host']=='0.0.0.0' else cfg['resource_host']);local=C.port_open(cfg['inference_port']);m=C.read_json(self.root/'private/service-metrics.json',{}) if resource else {}
+        self.metrics.set(f"资源服务 {cfg['resource_port']}：{'在线' if resource else '未监听'}     本地推理 {cfg['inference_port']}：{'在线' if local else '未监听'}\n目录：{m.get('counts',{})}     当前请求：{m.get('active','—')}     累计请求：{m.get('requests','—')}     错误：{m.get('errors','—')}\n发送：{m.get('bytes_sent',0)/1024**2:.2f} MiB     最后响应：{m.get('last_status','—')} / {m.get('last_ms','—')} ms\n公网地址：{self.public or '点击连接诊断'}")
         r=C.read_json(self.root/'runtime/library/hub_parquet/report.json',{})
         self.cache.set(f"已检查数据 {r.get('total','—')} 项；优先 Parquet {r.get('preferred_parquet','—')} 项\n原始大小 {r.get('original_bytes',0)/1024**2:.2f} MiB；优先格式 {r.get('preferred_bytes',0)/1024**2:.2f} MiB\n转换状态：{dict(__import__('collections').Counter(x.get('reason','unknown') for x in r.get('datasets',[])))}\n磁盘剩余：{C.shutil.disk_usage(self.root if self.root.exists() else Path.home()).free/1024**3:.1f} GiB")
         self.w.after(1500,self.tick)
@@ -265,7 +270,8 @@ def main():
         C.enable_compute(C.ROOT);return
     if os.name=='nt':
         dll=ctypes.WinDLL('kernel32',use_last_error=True);dll.CreateMutexW.restype=ctypes.c_void_p
-        mutex=dll.CreateMutexW(None,False,'Local\\FluxScopeManagerHub4')
+        name='Local\\FluxScopeManagerHub4'+(str(os.getpid()) if any(x in sys.argv for x in ('--smoke','--smoke-online')) else '')
+        mutex=dll.CreateMutexW(None,False,name)
         if ctypes.get_last_error()==183:
             ctypes.windll.user32.MessageBoxW(None,'管理器已经运行。','FluxScope',0x40);return
     w=tk.Tk();manager=Manager(w)

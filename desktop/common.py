@@ -42,9 +42,33 @@ def atom(p,data):
         os.replace(tmp,p)
     finally:
         if os.path.exists(tmp):os.unlink(tmp)
-def port_open(port):
+def network(root):
+    import ipaddress
+    cfg=dict(resource_host='127.0.0.1',resource_port=8766,inference_port=8879,funnel_port=443)
+    cfg.update(read_json(Path(root)/'private/network.json',{}))
+    address=ipaddress.IPv4Address(cfg['resource_host'])
+    if address.is_multicast or str(address)=='255.255.255.255':raise ValueError('无效监听 IP')
+    for key in ('resource_port','inference_port','funnel_port'):
+        value=cfg[key]
+        if type(value) is not int or not 1024<=value<=65535:
+            if key!='funnel_port' or value!=443:raise ValueError('端口必须为 1024–65535')
+    if cfg['resource_port']==cfg['inference_port']:raise ValueError('两个本地端口不能相同')
+    if cfg['funnel_port'] not in (443,8443,10000):raise ValueError('Funnel 仅支持 443、8443、10000')
+    return cfg
+
+def local_url(root,inference=False):
+    cfg=network(root);host='127.0.0.1' if inference or cfg['resource_host']=='0.0.0.0' else cfg['resource_host']
+    return 'http://'+host+':'+str(cfg['inference_port' if inference else 'resource_port'])
+
+def services_open(root):
+    cfg=network(root)
+    host='127.0.0.1' if cfg['resource_host']=='0.0.0.0' else cfg['resource_host']
+    resource=port_open(cfg['resource_port']) if host=='127.0.0.1' else port_open(cfg['resource_port'],host)
+    return resource or port_open(cfg['inference_port'])
+
+def port_open(port,host="127.0.0.1"):
     try:
-        with socket.create_connection(('127.0.0.1',port),timeout=.4):return True
+        with socket.create_connection((host,port),timeout=.4):return True
     except OSError:return False
 def hidden():
     return getattr(subprocess,'CREATE_NO_WINDOW',0) if os.name=='nt' else 0
@@ -57,12 +81,13 @@ def background_service(root,key,py,args):
     """Services outlive the GUI; no inherited console, stdin or output pipe."""
     log=service_log(root,key);log.parent.mkdir(parents=True,exist_ok=True)
     options={'creationflags':hidden()|subprocess.CREATE_NEW_PROCESS_GROUP} if os.name=='nt' else {'start_new_session':True}
+    cfg=network(root);env=dict(os.environ);env['HUB_INFERENCE_PORT']=str(cfg['inference_port'])
     with log.open('ab',buffering=0) as output:
-        return external_call(subprocess.Popen,[str(py),'-u','-B',*args],cwd=root,stdin=subprocess.DEVNULL,stdout=output,stderr=subprocess.STDOUT,close_fds=True,**options)
+        return external_call(subprocess.Popen,[str(py),'-u','-B',*args],cwd=root,stdin=subprocess.DEVNULL,stdout=output,stderr=subprocess.STDOUT,close_fds=True,env=env,**options)
 def token(root):
     return (root/'private/read-token.txt').read_text(encoding='ascii').strip()
 def rotate(root):
-    if port_open(8766):raise RuntimeError('Stop resource service before rotating token.')
+    if port_open(network(root)['resource_port']):raise RuntimeError('Stop resource service before rotating token.')
     value=secrets.token_urlsafe(32);atom(root/'private/read-token.txt',value.encode('ascii'));return value
 def enable_compute(root):
     path=root/'private/compute-token.txt'
@@ -136,7 +161,7 @@ def safe_dest(root,rel):
     return dest
 def apply_zip(root,z,sha):
     root=Path(root).resolve()
-    if port_open(8766) or port_open(8879):raise RuntimeError('Stop both local services before updating.')
+    if services_open(root):raise RuntimeError('Stop both local services before updating.')
     backup=root/'private'/'updates'/(time.strftime('%Y%m%d-%H%M%S')+'-'+sha[:8]+'-'+secrets.token_hex(3))
     backup.mkdir(parents=True);changes=[];planned=[]
     with zipfile.ZipFile(z) as archive:
@@ -181,7 +206,7 @@ def update(root,sha):
                 w.write(b)
         return apply_zip(root,p,sha)
 def cleanup_cache(root):
-    if port_open(8766) or port_open(8879):raise RuntimeError('Stop services before cache maintenance.')
+    if services_open(root):raise RuntimeError('Stop services before cache maintenance.')
     d=root/'runtime/library/hub_parquet';report=read_json(d/'report.json',{})
     # Only retired generated v1 files, and abandoned conversion temp files.
     n=0
@@ -246,30 +271,32 @@ def stop_project_listeners(root):
     stopped=[p.pid for p in parents if not p.is_running()]
     return stopped
 
-def own_funnel(config):
+def own_funnel(config,root=None):
+    cfg=network(root or ROOT);port=str(cfg['funnel_port']);target=local_url(root or ROOT)
     tcp,web,allowed=(config.get(k) or {} for k in ('TCP','Web','AllowFunnel'))
     if any(v for k,v in config.items() if k not in ('TCP','Web','AllowFunnel')):raise RuntimeError('存在其他 Tailscale 配置，未作修改。')
     if not tcp and not web and not allowed:return None
-    if tcp!={'443':{'HTTPS':True}} or len(web)!=1:raise RuntimeError('存在其他端口转发，未作修改。')
+    if tcp!={port:{'HTTPS':True}} or len(web)!=1:raise RuntimeError('存在其他端口转发，未作修改。')
     host,site=next(iter(web.items()));handlers=site.get('Handlers') or {}
-    if not re.fullmatch(r'[A-Za-z0-9.-]+\.ts\.net:443',host) or set(site)!={'Handlers'} or set(handlers)!={'/'} or handlers['/'] not in ({'Proxy':'http://127.0.0.1:8766'},{'Proxy':'http://localhost:8766'}):raise RuntimeError('存在其他网站转发，未作修改。')
+    if not re.fullmatch(r'[A-Za-z0-9.-]+\.ts\.net:'+port,host) or set(site)!={'Handlers'} or set(handlers)!={'/'} or handlers['/'] not in ({'Proxy':target},{'Proxy':'http://localhost:'+str(cfg['resource_port'])}):raise RuntimeError('存在其他网站转发，未作修改。')
     if any(key!=host for key in allowed):raise RuntimeError('存在其他公网映射，未作修改。')
     return host
 def set_funnel(root,enabled):
+    if enabled and network(root)['resource_host'] not in ('127.0.0.1','0.0.0.0'):raise RuntimeError('Funnel 需要回环目标；请将资源监听 IP 设置为 127.0.0.1 或 0.0.0.0。')
     exe,_=tailscale(root);code,out=command(exe,['funnel','status','--json'],root)
     if code:raise RuntimeError('无法读取 Funnel 配置。')
-    old=json.loads(out or '{}');host=own_funnel(old)
+    old=json.loads(out or '{}');host=own_funnel(old,root)
     if not enabled and host is None:return ''
-    if enabled and probe('http://127.0.0.1:8766/health').get('body',{}).get('service')!='FluxScope resource gateway':raise RuntimeError('请先启动本项目资源服务。')
+    if enabled and probe(local_url(root)+'/health').get('body',{}).get('service')!='FluxScope resource gateway':raise RuntimeError('请先启动本项目资源服务。')
     atom(root/'private'/('funnel-before-'+str(time.time_ns())+'.json'),json.dumps(old).encode())
-    args=['funnel','--bg','http://127.0.0.1:8766'] if enabled else ['funnel','--https=443','off']
+    port=str(network(root)['funnel_port']);args=['funnel','--bg','--https='+port,local_url(root)] if enabled else ['funnel','--https='+port,'off']
     code,_=command(exe,args,root,30)
     if code:raise RuntimeError('Funnel 操作失败，请检查授权。')
     code,out=command(exe,['funnel','status','--json'],root)
     if code:raise RuntimeError('无法确认 Funnel 状态。')
-    new=json.loads(out or '{}');host=own_funnel(new);active=host is not None and bool(new.get('AllowFunnel',{}).get(host))
+    new=json.loads(out or '{}');host=own_funnel(new,root);active=host is not None and bool(new.get('AllowFunnel',{}).get(host))
     if active!=enabled:raise RuntimeError('Funnel 状态与预期不符。')
-    return 'https://'+host[:-4] if active else ''
+    return 'https://'+(host.rsplit(':',1)[0] if port=='443' else host) if active else ''
 
 def disable_project_funnel(root):
     if not tailscale_executable():return False

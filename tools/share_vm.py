@@ -249,11 +249,11 @@ class ReadHandler(BaseHTTPRequestHandler):
         except Exception:return self.reply(502,b'{"error":"JOB_LOCAL_SERVICE"}')
 
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--port',type=int,default=8766);ap.add_argument('--runtime',type=Path,default=RUNTIME);ap.add_argument('--prepare-only',action='store_true');a=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('--host',default='127.0.0.1');ap.add_argument('--port',type=int,default=8766);ap.add_argument('--runtime',type=Path,default=RUNTIME);ap.add_argument('--prepare-only',action='store_true');a=ap.parse_args()
     if a.prepare_only:
         from prepare_cache import prepare
         prepare(a.runtime);return
-    srv=ReadServer(('127.0.0.1',a.port),load_token(),index(a.runtime),ROOT/'private'/'service-metrics.json',a.runtime)
+    srv=ReadServer((a.host,a.port),load_token(),index(a.runtime),ROOT/'private'/'service-metrics.json',a.runtime)
     print('Resource service:',{k:len(v) for k,v in srv.catalog.items()},flush=True)
     print('http://127.0.0.1:'+str(a.port),flush=True)
     print('Read token saved in private/read-token.txt. Do not publish.',flush=True)
