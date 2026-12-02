@@ -6,6 +6,19 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import common as C,setup_wizard as W
 
 class Setup(unittest.TestCase):
+    def test_empty_project_can_import_without_overwriting_an_existing_catalog(self):
+        import zipfile
+        sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'tools'))
+        import import_local_archive as I
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d).resolve();W.initialize_project(root)
+            archive=root/'fixture.zip'
+            with zipfile.ZipFile(archive,'w') as z:
+                z.writestr('original/config/catalog.json',json.dumps({'datasets':[{'id':'first','path':'library/x.csv'}]}));z.writestr('original/library/x.csv','x\n1\n')
+            with patch.object(I,'ROOT',root/'runtime'):I.main(archive)
+            cfg=root/'runtime/config/catalog.json';before=cfg.read_bytes();W.initialize_project(root)
+            self.assertEqual(before,cfg.read_bytes());self.assertEqual(json.loads(before)['datasets'][0]['id'],'first')
+            self.assertEqual((root/'runtime/library/x.csv').read_text(),'x\n1\n')
     def test_connection_does_not_reset_existing_preferences(self):
         with patch.object(C,'tailscale_executable',return_value='cli'),patch.object(C,'command',return_value=(0,'')) as command,patch.object(W,'detect',return_value='Running'):
             self.assertEqual(W.connect(Path.cwd()),'Running')

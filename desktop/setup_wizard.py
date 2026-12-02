@@ -4,6 +4,14 @@ from pathlib import Path
 import common as C
 import releases as R
 
+def initialize_project(root):
+    cfg=C.safe_dest(root,'runtime/config/catalog.json')
+    cfg.parent.mkdir(parents=True,exist_ok=True)
+    try:
+        with cfg.open('x',encoding='utf-8') as out:json.dump({'models':[],'weights':[],'datasets':[]},out)
+    except FileExistsError:pass
+
+
 def installer_signature(path,root):
     literal=str(path).replace("'","''")
     script="$ErrorActionPreference='Stop'; Import-Module ($PSHOME+'/Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1'); $s=Get-AuthenticodeSignature -LiteralPath '"+literal+"'; if($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'Tailscale'){exit 1}"
@@ -97,7 +105,7 @@ def build(manager,tabs):
         if C.project_services(root):raise RuntimeError('请先停止服务。')
         release=R.latest_release()
         if getattr(sys,'frozen',False) and release['commit']!=R.COMMIT:raise RuntimeError('发布版本与本 EXE 不一致，请先更新管理器；刚发布时请稍后重试等待缓存同步。')
-        backup,n=C.update(root,release['commit']);manager.note('源码已就绪；程序文件 '+str(n)+'，旧文件已备份。')
+        backup,n=C.update(root,release['commit']);initialize_project(root);manager.note('源码已就绪；程序文件 '+str(n)+'，旧文件已备份。')
     manager.btn(row,'下载 / 更新项目源码',lambda:action('下载项目',source))
     manager.btn(row,'Python 官方下载',lambda:webbrowser.open('https://www.python.org/downloads/windows/'))
     def environment(root,python):
