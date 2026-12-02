@@ -106,7 +106,7 @@ def index(runtime):
                 row['browser_status']=reason
                 if variant:
                     # Keep native path and its ID untouched for remote compute and hybrid inference.
-                    row['files']['browser_model']={**asset(str(variant.relative_to(runtime))),'name':Path(original['name']).stem+'.flux.json'}
+                    row['files']['browser_model']={**asset(str(variant.relative_to(runtime))),'name':original['name'] if original['name'].lower().endswith('.flux.json') else Path(original['name']).stem+'.flux.json'}
             if role=='data' and 'path' in row['files']:
                 detail={};variant=parquet_variant(runtime,old,row['files']['path'],detail);row['transport_reason']=detail.get('reason','unknown')
                 if variant:
