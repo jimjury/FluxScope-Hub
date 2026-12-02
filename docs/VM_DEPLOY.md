@@ -44,3 +44,6 @@ Browser regression verifies cached pagination and search without extra HTTP call
 
 ### Display-only curves
 The local/browser observatories and remote results page share the same three compact controls: prediction, truth and initialization. Initialization hides prediction rows below the recorded warmup count only; it never truncates model input, truth, exported numerical data or score calculations. PNG exports follow visible traces. Remote result payload includes the run's recorded warmup; old gateways without this field disable that control.
+
+### USB device entry helper (Windows)
+The existing Flasher includes an optional '设备插入提醒' helper window that can run independently while minimized. It detects the fixed local USB interface and FluxScope status response, prompts once per observed connection, offers open/copy, and optionally starts at Windows sign-in only with user consent. No driver/network-policy changes or forced browser navigation. The desktop URL shortcut works without the helper. Close the helper before updating the Flasher EXE. An unconfigured PC cannot reliably auto-open a page from RNDIS alone; the portable helper must first run. No extra hardware required.

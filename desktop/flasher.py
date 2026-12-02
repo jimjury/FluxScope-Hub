@@ -2,6 +2,7 @@
 import os,sys,time,threading,queue,subprocess,hashlib,ctypes,io,traceback
 from pathlib import Path
 import releases as R
+import device_entry as D
 
 def engine():
     # Windowed PyInstaller executables have no stdout by default. Use a private
@@ -20,6 +21,7 @@ def engine():
 def main():
     if len(sys.argv)>2 and sys.argv[1]=='--engine':raise SystemExit(engine())
     if R.special_mode():return
+    if '--watch-device' in sys.argv or '--watch-smoke' in sys.argv:D.main();return
     import tkinter as tk
     from tkinter import ttk,filedialog,messagebox
     import serial.tools.list_ports
@@ -117,6 +119,7 @@ def main():
             p=R.download(release,name,R.cache(release));events.put(('firmware',str(p)));events.put(('log','固件 SHA256 校验通过：'+release['commit'][:12]))
         background('下载固件',fn)
     def update_self():
+        if D.watcher_running():messagebox.showinfo('更新','请先关闭 FluxScope 设备入口提醒窗口，更新后可重新开启。');return
         if release is None:messagebox.showinfo('更新','请先检查 GitHub 更新');return
         if release['commit']==R.COMMIT:messagebox.showinfo('更新','当前软件已是该发布版本');return
         if messagebox.askyesno('更新烧录器','下载、校验并替换当前 EXE，保留旧版备份后重新启动？不会烧录 ESP32。'):
@@ -167,6 +170,17 @@ def main():
             except Exception as ex:events.put(('done','失败：'+str(ex)))
         threading.Thread(target=worker,daemon=True).start()
     button(actions,'识别芯片',lambda:run('identify'));button(actions,'仅备份',lambda:run('backup'));button(actions,'开始烧录',lambda:run('flash'),True);button(actions,'设备网页',lambda:webbrowser.open('http://192.168.10.1'));button(actions,'日志目录',lambda:os.startfile(logroot) if os.name=='nt' else None)
+    entry_row=ttk.Frame(body);entry_row.pack(fill='x',before=log,pady=(0,4))
+    def watch_device():
+        try:D.launch();status.set('设备插入提醒已开启；可最小化提醒窗口。')
+        except Exception as e:messagebox.showinfo('设备入口',str(e))
+    def make_shortcut():
+        path=filedialog.asksaveasfilename(initialdir=str(Path.home()/'Desktop') if (Path.home()/'Desktop').is_dir() else str(Path.home()),initialfile='FluxScope设备网页.url',defaultextension='.url',filetypes=[('网页快捷方式','*.url')])
+        if path:
+            try:D.shortcut(path);status.set('网页快捷方式已创建。')
+            except Exception as e:messagebox.showerror('快捷方式',str(e))
+    button(entry_row,'设备插入提醒',watch_device);button(entry_row,'创建网页快捷方式',make_shortcut)
+    ttk.Label(entry_row,text='USB 连接后打开 / 复制地址').pack(side='left')
     def tick():
         nonlocal busy
         while True:
