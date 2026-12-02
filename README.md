@@ -1,3 +1,7 @@
+# Huawei 独立部署分支
+
+本分支的 Windows 管理器通过已验证 SSH 管理 Ubuntu 独立 8766 HTTPS 服务，使用 Huawei 独立 Release 更新通道，不覆盖 main 的 VM 发布。详见 [Huawei 双 EXE 指南](docs/HUAWEI_DEPLOY.md)。下方为继承的 VM 基线说明，Huawei 使用步骤以上方指南为准。
+
 # FluxScope Hub · 虚拟机快速部署
 
 新电脑可以从管理器的“首次部署 / 网络设置”开始：下载源码、准备独立 CPU 环境、下载并验证 Tailscale、登录及配置 IP/端口。详见 [首次部署指南](docs/FIRST_RUN_SETUP.md)。

@@ -218,10 +218,25 @@ def rollback():
     current=(APP/'current').resolve().name;link_current(previous)
     try:run('systemctl','restart',UNIT);health();atomic(APP/'previous',current.encode())
     except Exception:link_current(current);run('systemctl','restart',UNIT,check=False);raise
+def prepare_parquet():
+    # Explicit opt-in: isolate data-format dependencies and cap cache-worker resources.
+    env=APP/'cache-venv'
+    old_mask=os.umask(0o022)
+    try:
+        if not (env/'bin/python').is_file():
+            run('/usr/bin/python3','-m','venv',env,timeout=120)
+        run(env/'bin/python','-m','pip','install','--disable-pip-version-check','pandas>=2.2,<3','pyarrow>=17,<24','psutil>=5.9,<8',timeout=900)
+    finally:os.umask(old_mask)
+    was=active()
+    try:
+        if was:run('systemctl','stop',UNIT)
+        run('systemd-run','--wait','--pipe','--collect','--uid='+USER,'--property=MemoryMax=512M','--property=CPUQuota=100%','--property=RuntimeMaxSec=1800','--setenv=OMP_NUM_THREADS=1','--setenv=OPENBLAS_NUM_THREADS=1',env/'bin/python','-B',APP/'current/tools/prepare_cache.py','--runtime',STATE/'runtime',timeout=1850)
+    finally:
+        if was:run('systemctl','start',UNIT);health()
 def main():
     if os.geteuid()!=0:raise SystemExit('Run through authorized root SSH')
     os.umask(0o077)
-    p=argparse.ArgumentParser();p.add_argument('action',choices=['install','import','status','profile','start','stop','restart','publish','private','rollback','renew','rotate','logs']);p.add_argument('args',nargs='*');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('action',choices=['install','import','status','profile','start','stop','restart','publish','private','rollback','renew','rotate','logs','cache']);p.add_argument('args',nargs='*');a=p.parse_args()
     STAGE.mkdir(mode=0o700,exist_ok=True)
     with (STAGE/'deploy.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -240,6 +255,7 @@ def main():
             try:
                 atomic(STATE/'read-token.txt',secrets.token_urlsafe(32).encode(),0o640,pwd.getpwnam(USER).pw_gid);run('systemctl','restart',UNIT);health()
             except Exception:atomic(STATE/'read-token.txt',old,0o640,pwd.getpwnam(USER).pw_gid);run('systemctl','restart',UNIT,check=False);raise
+        elif a.action=='cache':prepare_parquet()
         elif a.action=='logs':run('journalctl','-u',UNIT,'-n','50','--no-pager',timeout=20)
         elif a.action in ('start','stop','restart'):
             run('systemctl',a.action,UNIT)

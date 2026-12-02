@@ -75,7 +75,7 @@ class SSH:
             return data.decode('utf-8','replace')
         finally:channel.close()
     def controller(self,action,*args,timeout=180):
-        if action not in ('status','profile','import','start','stop','restart','publish','private','rollback','renew','rotate','logs'):raise ValueError('Unknown operation')
+        if action not in ('status','profile','import','start','stop','restart','publish','private','rollback','renew','rotate','logs','cache'):raise ValueError('Unknown operation')
         return self.run(['/usr/bin/python3','-B',CONTROLLER,action,*args],timeout)
     def upload(self,path,progress=None):
         import hashlib

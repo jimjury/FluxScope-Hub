@@ -30,6 +30,7 @@ class Manager:
         self.row(remote,[('测试 SSH / 保存配置',lambda:self.task('SSH 验证',self.ssh_test)),('查看状态',lambda:self.task('状态',lambda s:self.remote_status(s))),('部署 / 更新服务器',self.deploy)],True)
         self.row(remote,[('导入实验 ZIP',self.import_zip),('启动',lambda:self.remote('start')),('停止',lambda:self.remote('stop')),('重启',lambda:self.remote('restart')),('回退上一版',lambda:self.remote('rollback',True))])
         self.row(remote,[('开启公网 8766',lambda:self.remote('publish',True)),('关闭公网',lambda:self.remote('private',True)),('更新令牌',lambda:self.remote('rotate',True)),('刷新证书',lambda:self.remote('renew')),('远程日志',lambda:self.remote('logs'))])
+        self.row(remote,[('准备无损 Parquet 缓存',lambda:self.remote('cache',True)),('同步服务器与本地源码',self.sync_all)])
         ttk.Label(remote,textvariable=self.summary,wraplength=850,justify='left').pack(anchor='w',pady=12)
         ttk.Label(remote,text='公网默认为关闭。需先确认备案/接入规则，并由你在华为云控制台允许 TCP 8766；不自动改防火墙、22/443/5678。云端只读，不运行 Torch。',wraplength=850).pack(anchor='w')
         loc=ttk.Frame(local);loc.pack(fill='x');loc.columnconfigure(1,weight=1)
@@ -50,6 +51,7 @@ class Manager:
         self.log=tk.Text(logs,bg='#172820',fg='#d9eadf',wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
         w.protocol('WM_DELETE_WINDOW',self.close);w.after(150,self.tick)
         if '--smoke' in sys.argv:w.after(800,w.destroy)
+        else:w.after(1800,lambda:self.check_release() if not self.busy else None)
     def row(self,parent,items,accent=False):
         row=ttk.Frame(parent);row.pack(fill='x',pady=5)
         for i,(label,fn) in enumerate(items):
@@ -98,10 +100,10 @@ class Manager:
     def progress(self,done,total):
         if done==total or done% (4*1024**2)<32768:self.q.put(('status',f'上传 {done/1048576:.1f} / {total/1048576:.1f} MiB'))
     def remote(self,action,confirm=False):
-        labels={'publish':'已确认华为云备案和接入要求，允许公开只读 HTTPS 资源服务？还需手动配置 8766 安全组。','rotate':'更换读取令牌后，旧连接文件和设备需要重新配置。继续？','private':'切换为仅本机访问？','rollback':'回退服务器程序到上一版，保留数据？'}
+        labels={'publish':'已确认华为云备案和接入要求，允许公开只读 HTTPS 资源服务？还需手动配置 8766 安全组。','rotate':'更换读取令牌后，旧连接文件和设备需要重新配置。继续？','private':'切换为仅本机访问？','rollback':'回退服务器程序到上一版，保留数据？','cache':'在服务器独立 venv 安装缓存依赖并生成无损 Parquet？会短暂停止 FluxScope；不影响其他服务。'}
         if confirm and not messagebox.askyesno('确认',labels.get(action,action)):return
         def op(s):
-            with self.ssh(s) as ssh:self.logline(ssh.controller(action))
+            with self.ssh(s) as ssh:self.logline(ssh.controller(action,timeout=2850 if action=='cache' else 180))
             self.remote_status(s)
         self.task(action,op)
     def import_zip(self):
@@ -136,23 +138,36 @@ class Manager:
         self.task('自更新',op)
     def get_flasher(self):
         folder=filedialog.askdirectory()
-        if folder:self.task('获取烧录器',lambda s:self.logline(R.download(self.release(),'FluxScope-ESP32-Flasher.exe',Path(folder))))
+        if folder:
+            def op(s):
+                m=self.release();self.logline(R.download(m,'FluxScope-ESP32-Flasher.exe',Path(folder)/m['tag']))
+            self.task('获取烧录器',op)
     def pc(self,s):
         root=Path(s['pc_root']).resolve()
         if not (root/'huawei/deploy.py').is_file():raise ValueError('请先下载 Huawei 本地源码到独立目录')
         py=Path(s['python'])
         if not py.is_file():raise ValueError('请选择兼容的 Python.exe')
         return root,py
-    def update_pc(self):
-        def op(s):
+    def apply_pc(self,s,m,z):
             root=Path(s['pc_root']).resolve()
             if (root/'tools/share_vm.py').exists() and not (root/'huawei/deploy.py').exists():raise RuntimeError('请选择独立目录，不覆盖既有 VM 版')
             root.mkdir(parents=True,exist_ok=True)
-            m,z=self.source();backup,count=C.apply_zip(root,z,m['commit'])
+            backup,count=C.apply_zip(root,z,m['commit'])
             cat=root/'runtime/config/catalog.json'
             if not cat.exists():C.atom(cat,b'{"models":[],"weights":[],"datasets":[]}')
             self.save(s);self.logline(f'更新 {count} 个源码文件；备份 {backup}')
+        
+    def update_pc(self):
+        def op(s):
+            m,z=self.source();self.apply_pc(s,m,z)
         self.task('本地源码同步',op)
+    def sync_all(self):
+        if not messagebox.askyesno('同步','将服务器及独立本地目录同步到同一个正式发布版本？请先停止本地推理。'):return
+        def op(s):
+            m,z=self.source();self.apply_pc(s,m,z)
+            with self.ssh(s) as ssh:self.logline(ssh.deploy(z,m,self.progress))
+            self.remote_status(s)
+        self.task('同版本同步',op)
     def local_import(self):
         p=filedialog.askopenfilename(filetypes=[('SOC_View ZIP','*.zip')])
         if not p:return
