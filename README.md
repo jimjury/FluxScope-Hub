@@ -1,5 +1,7 @@
 # FluxScope Hub · 虚拟机快速部署
 
+**新用户 / 第三方模型接入：** [中文图文使用手册](docs/USER_GUIDE_CN.md) · [AI 通用资源准备提示词](docs/AI_ASSET_PREPARATION_PROMPT.md) · [可导入示例](docs/examples/README.md)。
+
 新电脑可以从管理器的“首次部署 / 网络设置”开始：下载源码、准备独立 CPU 环境、下载并验证 Tailscale、登录及配置 IP/端口。详见 [首次部署指南](docs/FIRST_RUN_SETUP.md)。
 
 当前首选：Windows VM 运行 `FluxScope-Manager.exe` 管理服务、更新、缓存与 Funnel；也可使用 `START_VM.cmd`。Tailscale Funnel 提供经过读取令牌认证的资源 API，无 Docker、无自购域名。资源接口只读；独立推理令牌可选择性开启受限远程 CPU 推理，仅运行本机登记的可信资源。默认未启用远程推理。
