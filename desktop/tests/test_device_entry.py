@@ -5,6 +5,8 @@ import device_entry as D
 class Test(unittest.TestCase):
     def test_presence(self):
         p=D.Presence();self.assertIsNone(p.feed(False));self.assertEqual(p.feed(True),'connected');self.assertIsNone(p.feed(True))
+        for _ in range(8):self.assertIsNone(p.feed(None))
+        self.assertTrue(p.online)
         self.assertIsNone(p.feed(False));self.assertIsNone(p.feed(False));self.assertIsNone(p.feed(True))
         self.assertIsNone(p.feed(False));self.assertIsNone(p.feed(False));self.assertEqual(p.feed(False),'disconnected');self.assertEqual(p.feed(True),'connected')
     def test_status(self):

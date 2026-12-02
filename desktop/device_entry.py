@@ -11,16 +11,18 @@ def probe():
     # Do not use a system proxy, follow redirects, or scan arbitrary addresses.
     try:
         import psutil
-        if not any(a.family==2 and a.address!='192.168.10.1' and ipaddress.ip_address(a.address) in ipaddress.ip_network('192.168.10.0/24') for aa in psutil.net_if_addrs().values() for a in aa):return False
+        stats=psutil.net_if_stats()
+        if not any(stats.get(name) and stats[name].isup and a.family==2 and a.address!='192.168.10.1' and ipaddress.ip_address(a.address) in ipaddress.ip_network('192.168.10.0/24') for name,aa in psutil.net_if_addrs().items() for a in aa):return False
         class NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self,*args,**kwargs):return None
         opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
         with opener.open(URL+'api/device/status',timeout=2) as r:
             return r.status==200 and status_ok(json.loads(r.read(8192)))
-    except Exception:return False
+    except Exception:return None  # status temporarily unavailable, not proof of USB disconnect
 class Presence:
     def __init__(self):self.online=False;self.misses=0
     def feed(self,ready):
+        if ready is None:return None
         if ready:
             self.misses=0
             if not self.online:self.online=True;return 'connected'
@@ -28,8 +30,9 @@ class Presence:
             self.misses+=1
             if self.online and self.misses>=3:self.online=False;return 'disconnected'
         return None
-def command():
-    return [sys.executable,'--watch-device'] if getattr(sys,'frozen',False) else [sys.executable,str(Path(__file__).with_name('flasher.py').resolve()),'--watch-device']
+def command(quiet=False):
+    args=[sys.executable,'--watch-device'] if getattr(sys,'frozen',False) else [sys.executable,str(Path(__file__).with_name('flasher.py').resolve()),'--watch-device']
+    return args+(['--quiet-watch'] if quiet else [])
 def watcher_running():
     if os.name!='nt':return False
     import ctypes
@@ -49,12 +52,12 @@ def auto_enabled():
     if os.name!='nt':return False
     import winreg
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,RUN_KEY) as k:return winreg.QueryValueEx(k,RUN_NAME)[0]==subprocess.list2cmdline(command())
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,RUN_KEY) as k:return winreg.QueryValueEx(k,RUN_NAME)[0]==subprocess.list2cmdline(command(True))
     except OSError:return False
 def set_auto(on):
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER,RUN_KEY) as k:
-        if on:winreg.SetValueEx(k,RUN_NAME,0,winreg.REG_SZ,subprocess.list2cmdline(command()))
+        if on:winreg.SetValueEx(k,RUN_NAME,0,winreg.REG_SZ,subprocess.list2cmdline(command(True)))
         else:
             try:winreg.DeleteValue(k,RUN_NAME)
             except FileNotFoundError:pass
@@ -99,5 +102,7 @@ def main():
             inflight=True;threading.Thread(target=lambda:q.put(probe()),daemon=True).start()
         w.after(2500,tick)
     if '--watch-smoke' in sys.argv:w.after(700,w.destroy)
-    else:tick()
+    else:
+        if '--quiet-watch' in sys.argv:w.iconify()
+        tick()
     w.mainloop()

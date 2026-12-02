@@ -47,3 +47,5 @@ The local/browser observatories and remote results page share the same three com
 
 ### USB device entry helper (Windows)
 The existing Flasher includes an optional '设备插入提醒' helper window that can run independently while minimized. It detects the fixed local USB interface and FluxScope status response, prompts once per observed connection, offers open/copy, and optionally starts at Windows sign-in only with user consent. No driver/network-policy changes or forced browser navigation. The desktop URL shortcut works without the helper. Close the helper before updating the Flasher EXE. An unconfigured PC cannot reliably auto-open a page from RNDIS alone; the portable helper must first run. No extra hardware required.
+
+Device entry starts minimized when explicitly enabled at Windows sign-in. A temporarily busy/unresponsive device status endpoint does not count as a physical disconnect, avoiding repeated prompts during transfers. Windows CI also launches the bundled reminder window in a separate smoke-test mode without requiring an ESP32.
