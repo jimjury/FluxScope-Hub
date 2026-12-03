@@ -44,6 +44,7 @@
 #endif
 #include "led_strip.h"
 #include "ota.h"
+#include "web_ota.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
 
@@ -459,7 +460,7 @@ static esp_err_t static_handler(httpd_req_t *r){
     REQUIRE_USB(r);bool home=!strcmp(r->uri,"/")||!strncmp(r->uri,"/?",2)||!strncmp(r->uri,"/index.html",11);char uri[96];size_t n=strcspn(r->uri,"?");if(n>=sizeof(uri)||strstr(r->uri,"..")||strstr(r->uri,"%"))return error(r,"404 Not Found","Not found");memcpy(uri,r->uri,n);uri[n]=0;
     if(!strcmp(uri,"/"))strcpy(uri,"/index.html");else if(!strcmp(uri,"/fluxscope/"))strcpy(uri,"/fluxscope/index.html");
     if(!strcmp(uri,"/fluxscope")){httpd_resp_set_status(r,"302 Found");httpd_resp_set_hdr(r,"Location","/fluxscope/");return httpd_resp_sendstr(r,"");}
-    char path[112];snprintf(path,sizeof(path),"/www%s",uri);FILE *f=NULL;bool gz=false;char enc[160],compressed[116];
+    char path[112];if(!web_ota_path(uri,path,sizeof(path)))return error(r,"404 Not Found","Not found");FILE *f=NULL;bool gz=false;char enc[160],compressed[116];
     if(!home&&httpd_req_get_hdr_value_str(r,"Accept-Encoding",enc,sizeof(enc))==ESP_OK&&strstr(enc,"gzip")&&!strstr(enc,"gzip;q=0")){
         snprintf(compressed,sizeof(compressed),"%s.gz",path);f=fopen(compressed,"rb");gz=f!=NULL;
     }
@@ -481,5 +482,5 @@ void app_main(void){
     esp_err_t e=nvs_flash_init();if(e==ESP_ERR_NVS_NO_FREE_PAGES||e==ESP_ERR_NVS_NEW_VERSION_FOUND){ESP_LOGE(TAG,"NVS incompatible; backup/erase explicitly");return;}ESP_ERROR_CHECK(e);ESP_ERROR_CHECK(nvs_open("fluxhub",NVS_READWRITE,&settings));size_t n=sizeof(cloud_url);nvs_get_str(settings,"cloud_url",cloud_url,&n);n=sizeof(cloud_token);nvs_get_str(settings,"cloud_token",cloud_token,&n);load_server_profiles();uint8_t b=25;nvs_get_u8(settings,"brightness",&b);brightness=b<=100?b:25;
     led_strip_config_t lc={.strip_gpio_num=48,.max_leds=1,.led_model=LED_MODEL_WS2812};led_strip_rmt_config_t rc={.resolution_hz=10000000,.flags.with_dma=false};if(led_strip_new_rmt_device(&lc,&rc,&strip)!=ESP_OK)strip=NULL;
     ESP_ERROR_CHECK(esp_netif_init());ESP_ERROR_CHECK(esp_event_loop_create_default());init_wifi();init_usb();
-    esp_vfs_spiffs_conf_t fs={.base_path="/www",.partition_label="web",.max_files=8,.format_if_mount_failed=false};ESP_ERROR_CHECK(esp_vfs_spiffs_register(&fs));start_http();xTaskCreate(network_tick,"wifi_retry",4096,NULL,4,NULL);xTaskCreate(led_tick,"status_led",4096,NULL,3,NULL);
+    esp_vfs_spiffs_conf_t fs={.base_path="/www",.partition_label="web",.max_files=8,.format_if_mount_failed=false};ESP_ERROR_CHECK(esp_vfs_spiffs_register(&fs));ESP_ERROR_CHECK(web_ota_boot());start_http();xTaskCreate(network_tick,"wifi_retry",4096,NULL,4,NULL);xTaskCreate(led_tick,"status_led",4096,NULL,3,NULL);
 }

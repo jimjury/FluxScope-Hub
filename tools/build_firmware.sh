@@ -2,6 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python tools/stage_web.py
+python tools/ota_package.py bundle firmware/web_image firmware/FluxScope-Hub-web.bin
+# Missing trust key disables OTA verification; never generate a production key in CI.
+printf "%s\n" "${FLUXSCOPE_OTA_PUBLIC_KEY_PEM:-OTA_DISABLED_NO_TRUST_KEY}" > firmware/main/ota_trust.pem
 profile=${1:-ncm}
 if [[ "$profile" == rndis ]]; then defaults="sdkconfig.defaults;sdkconfig.rndis"; elif [[ "$profile" == ncm ]]; then defaults=sdkconfig.defaults; else echo 'profile must be ncm or rndis'; exit 2; fi
 cd firmware

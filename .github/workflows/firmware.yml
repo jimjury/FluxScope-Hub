@@ -16,6 +16,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build profile
         shell: bash
+        env:
+          FLUXSCOPE_OTA_PUBLIC_KEY_PEM: ${{ vars.FLUXSCOPE_OTA_PUBLIC_KEY_PEM }}
         run: |
           source /opt/esp/idf/export.sh
           bash tools/build_firmware.sh ${{ matrix.profile }}
@@ -25,4 +27,11 @@ jobs:
           path: |
             firmware/build-${{ matrix.profile }}/FluxScope-Hub-${{ matrix.profile }}.bin
             firmware/build-${{ matrix.profile }}/FluxScope-Hub-${{ matrix.profile }}-ota.bin
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.profile == 'ncm'
+        with:
+          name: FluxScope-Hub-web
+          path: firmware/FluxScope-Hub-web.bin
           if-no-files-found: error
