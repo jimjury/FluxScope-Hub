@@ -283,6 +283,7 @@
    if(action==='/api/delete-run'){
      if(active===body.id)throw Error('请先结束推理');
      const job=await getJob(body.id);
+     if(job.remote_source){await persisted('delete',body.id);jobs.delete(body.id);return json({deleted:body.id,recoverable:false,scope:'local browser only'});}
      const trash=await persisted('get','trash')||{id:'trash',records:[]};
      trash.records.push(job);await persisted('put',null,trash);jobs.delete(body.id);await persisted('delete',body.id);
      return json({deleted:body.id,recoverable:true,archive:'浏览器IndexedDB回收记录'});
