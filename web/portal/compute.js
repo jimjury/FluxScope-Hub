@@ -1,5 +1,5 @@
-async function setupNodes(){
- if(Cloud.direct)return;
+async function setupNodes(status){
+ if(Cloud.direct||!Number.isInteger(status?.server_count)||status.server_count<1)return;
  try{
   const r=await fetch('/api/device/servers',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!r.ok)return;
   const d=await r.json();nodes=(d.items||[]).filter(n=>typeof n.url==='string'&&n.url.startsWith('https://'));
@@ -147,8 +147,9 @@ function show(r){const metrics=$('metrics');metrics.replaceChildren();for(const 
 function chart(parent,title,rows,series){const value=(r,s)=>r[0]<s.warm?null:r[s.col];const card=document.createElement('article');card.className='compute-chart';const h=document.createElement('h3');h.textContent=title;card.append(h);const caption=document.createElement('small');caption.textContent=series.map(s=>s.label).join(' / ')||'曲线已隐藏';card.append(caption);const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=230;card.append(canvas);parent.append(card);const ctx=canvas.getContext('2d'),vals=rows.flatMap(r=>series.map(s=>value(r,s))).filter(Number.isFinite);if(!vals.length){ctx.fillStyle='#40594d';ctx.font='15px sans-serif';ctx.textAlign='center';ctx.fillText('当前没有可见曲线',500,115);return;}let lo=Math.min(...vals),hi=Math.max(...vals);if(lo===hi){lo-=1;hi+=1}let x0=rows[0][1],x1=rows[rows.length-1][1];if(x0===x1)x1=x0+1;const W=canvas.width,H=canvas.height;ctx.strokeStyle='#c9d6ce';ctx.beginPath();ctx.moveTo(60,12);ctx.lineTo(60,H-32);ctx.lineTo(W-15,H-32);ctx.stroke();ctx.fillStyle='#40594d';ctx.font='13px sans-serif';ctx.fillText(hi.toPrecision(5),4,20);ctx.fillText(lo.toPrecision(5),4,H-32);ctx.fillText(x0.toFixed(1)+' s',60,H-8);ctx.fillText(x1.toFixed(1)+' s',W-90,H-8);
  series.forEach(s=>{ctx.beginPath();ctx.strokeStyle=s.color;ctx.lineWidth=2;ctx.setLineDash(s.dash?[6,4]:[]);let fresh=true;for(const r of rows){const v=value(r,s);if(!Number.isFinite(v)){fresh=true;continue}const x=60+(r[1]-x0)/(x1-x0)*(W-75),y=12+(hi-v)/(hi-lo)*(H-44);if(fresh){ctx.moveTo(x,y);fresh=false}else ctx.lineTo(x,y)}ctx.stroke();ctx.setLineDash([])})}
 if(Cloud.direct){$('home').href='/pc.html';$('home').textContent='工作台'};async function setupAuth(){
- if(!Cloud.direct){try{const r=await fetch('/api/device/status',{cache:'no-store',signal:AbortSignal.timeout(5000)});const st=await r.json();serverKey=st.cloud_url||'';authReady=st.cloud===true||st.cloud===undefined}catch(_){}}
- await setupNodes();
+ let st=null;
+ if(!Cloud.direct){try{const r=await fetch('/api/device/status',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('device status');st=await r.json();serverKey=st.cloud_url||'';authReady=st.cloud===true||st.cloud===undefined}catch(_){}}
+ await setupNodes(st);
  try{const a=JSON.parse(sessionStorage.getItem('fluxscope-compute-auth')||'null');if(a&&serverKey&&a.server===serverKey){$('compute-token').value=a.token;computeOnly=!!a.only}}catch(_){}
  Cloud.setup(()=>{if(computeOnly||authReady||Cloud.direct)load(true);else $('message').textContent='请输入推理令牌并连接推理服务。'});
  if(Cloud.direct&&computeOnly&&$('compute-token').value)load(true);

@@ -87,12 +87,14 @@ static bool signature_ok(const uint8_t *raw,size_t n,const uint8_t *sig,size_t s
 static bool ota_layout_ready(const esp_partition_t **target_out){
  const esp_partition_t *running=esp_ota_get_running_partition(),*otadata=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_OTA,NULL),*target=esp_ota_get_next_update_partition(NULL);uint32_t flash_size=0;
  if(esp_flash_get_size(NULL,&flash_size)!=ESP_OK||flash_size!=16*1024*1024||!running||running->type!=ESP_PARTITION_TYPE_APP||!otadata||!target||target->size<0x300000)return false;
- if(target_out)*target_out=target;return true;
+ if(target_out){*target_out=target;}
+ return true;
 }
 static esp_err_t fetch_release(release_info_t *release){
- if(!wifi_and_clock_ready())return ESP_ERR_INVALID_STATE;if(!ota_layout_ready(NULL))return ESP_ERR_NOT_SUPPORTED;
+ if(!wifi_and_clock_ready()){return ESP_ERR_INVALID_STATE;}
+ if(!ota_layout_ready(NULL)){return ESP_ERR_NOT_SUPPORTED;}
  uint8_t *buffer=calloc(1,OTA_MANIFEST_MAX+1);if(!buffer)return ESP_ERR_NO_MEM;
- http_context_t ctx={.buffer=buffer,.capacity=OTA_MANIFEST_MAX,.expected=OTA_MANIFEST_MAX,.error=ESP_OK};int status=0;int64_t length=-1;
+ http_context_t ctx={.buffer=buffer,.capacity=OTA_MANIFEST_MAX+1,.expected=OTA_MANIFEST_MAX,.error=ESP_OK};int status=0;int64_t length=-1;
  esp_err_t err=perform_https(OTA_MANIFEST_URL,&ctx,&status,&length);
  if(err==ESP_OK&&status==200&&ctx.received>0&&(length<=0||(size_t)length==ctx.received)){
   uint8_t sig[129]={0};http_context_t sc={.buffer=sig,.capacity=sizeof(sig),.expected=128,.error=ESP_OK};int st=0;int64_t sl=-1;
@@ -108,7 +110,7 @@ static void check_task(void *arg){
  else{int cmp=version_compare(release.version,HUB_VERSION);publish_release(&release);if(cmp<=0)set_state("up-to-date","");else{s_progress=0;set_state("available","");}}
  vTaskDelete(NULL);
 }
-static void fail_update(const char *message){set_state("failed",message);s_busy=false;vTaskDelete(NULL);}
+static __attribute__((noreturn)) void fail_update(const char *message){set_state("failed",message);s_busy=false;vTaskDelete(NULL);__builtin_unreachable();}
 static esp_err_t stage_web(void){
  const char *path="/www/.ota-package";unlink(path);size_t total=0,used=0;
  if(esp_spiffs_info("web",&total,&used)!=ESP_OK||used+s_web_size+65536>total*3/4)return ESP_ERR_NO_MEM;
@@ -148,7 +150,9 @@ void flux_ota_init(void){
 }
 bool flux_ota_busy(void){return s_busy||!strcmp(s_phase,"checking");}
 esp_err_t flux_ota_confirm_pending(void){
- if(!s_pending_verify)return ESP_OK;if(!web_ota_ready())return ESP_ERR_INVALID_STATE;esp_err_t err=esp_ota_mark_app_valid_cancel_rollback();
+ if(!s_pending_verify){return ESP_OK;}
+ if(!web_ota_ready()){return ESP_ERR_INVALID_STATE;}
+ esp_err_t err=esp_ota_mark_app_valid_cancel_rollback();
  if(err==ESP_OK){s_pending_verify=false;set_state("confirmed","");ESP_LOGI(TAG,"OTA application confirmed after successful USB portal request");}else ESP_LOGE(TAG,"Could not confirm OTA app: %s",esp_err_to_name(err));return err;
 }
 void flux_ota_add_diagnostics(cJSON *json){

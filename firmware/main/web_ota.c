@@ -53,7 +53,8 @@ esp_err_t web_ota_prepare(const char *version,const char *commit,const char *arc
   mbedtls_sha256_context sha;mbedtls_sha256_init(&sha);int rc=mbedtls_sha256_starts(&sha,0);
   uint32_t remaining=bytes;
   while(!rc&&remaining){size_t take=remaining>sizeof(buf)?sizeof(buf):remaining;if(!read_full(f,buf,take)||fwrite(buf,1,take,out)!=take){rc=-1;break;}rc=mbedtls_sha256_update(&sha,buf,take);remaining-=take;}
-  if(!rc)rc=mbedtls_sha256_finish(&sha,digest);mbedtls_sha256_free(&sha);
+  if(!rc){rc=mbedtls_sha256_finish(&sha,digest);}
+  mbedtls_sha256_free(&sha);
   if(fclose(out)!=0||rc||remaining||memcmp(digest,meta+6,32))goto done;
  }
  if(fgetc(f)!=EOF||ferror(f)||!files_ok(base))goto done;
