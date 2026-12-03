@@ -12,10 +12,10 @@ const Cloud=(()=>{
      return await r.json();
    }catch(e){if(e.name==='AbortError'){const err=Error('HUB_TIMEOUT · 请求超时');err.timeout=true;throw err}throw e}finally{clearTimeout(timer);active.delete(ctrl)}
  }
- async function idle(){
-   if(direct)return;for(let i=0;i<45;i++){if(leaving)throw Error('HUB_PAGE_CLOSED');let st;const c=new AbortController(),t=setTimeout(()=>c.abort(),2500);try{st=await(await fetch('/api/device/status',{cache:'no-store',signal:c.signal})).json()}catch(_){}finally{clearTimeout(t)}if(st?.busy===false)return;await wait(1000)}throw Error('HUB_BUSY · 设备仍在释放上次传输，可稍后恢复原任务');
+ async function idle(deadline=Date.now()+45000){
+   if(direct)return;for(let i=0;i<45&&Date.now()<deadline;i++){if(leaving)throw Error('HUB_PAGE_CLOSED');let st;const c=new AbortController(),t=setTimeout(()=>c.abort(),2500);try{st=await(await fetch('/api/device/status',{cache:'no-store',signal:c.signal})).json()}catch(_){}finally{clearTimeout(t)}if(st?.busy===false)return;await wait(1000)}throw Error('HUB_BUSY · 设备仍在释放上次传输，可稍后恢复原任务');
  }
- async function safe(path,options={}){for(let n=0;;n++){try{return await call(path,options)}catch(e){if(leaving||n>=2||!(e.timeout||e instanceof TypeError||[429,502,503,504].includes(e.status)))throw e;await idle();await wait(300*(n+1))}}}
+ async function safe(path,options={}){const deadline=Date.now()+(options.budget||90000),attempts=options.attempts??2;for(let n=0;;n++){try{return await call(path,{...options,timeout:Math.max(1,Math.min(options.timeout||65000,deadline-Date.now()))})}catch(e){if(leaving||n>=attempts||Date.now()>=deadline||!(e.timeout||e instanceof TypeError||[429,502,503,504].includes(e.status)))throw e;await idle(deadline);await wait(Math.min(2000,300*2**n)+Math.floor(Math.random()*250));if(Date.now()>=deadline)throw e}}}
  async function catalog(path){
    // Only idempotent catalog GETs can retry. Do not replay job POSTs.
    for(let attempt=0;;attempt++){

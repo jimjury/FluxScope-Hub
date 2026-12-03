@@ -21,7 +21,7 @@ async function load(force=false){if(busy||polling)return;lock(true);ready=false;
  models=m.items.filter(x=>(x.adapter||'builtin')==='builtin'&&!x.files?.plugin_path);weights=w.items;data=d.items.filter(x=>x.kind==='normalized');optionList('model',models);ready=true;modelChange();$('message').textContent='资源就绪。请输入独立推理令牌。'}
  catch(e){$('message').textContent=String(e)}finally{lock(false)}
 }
-async function call(action,extra={}){const token=$('compute-token').value.trim();if(!token)throw Error('请输入独立推理令牌');const readOnly=['status','result','full','upload'].includes(action);return (readOnly?Cloud.safe:Cloud.call)('jobs',{body:{action,job,compute_token:token,...extra},timeout:65000})}
+async function call(action,extra={}){const token=$('compute-token').value.trim();if(!token)throw Error('请输入独立推理令牌');const readOnly=['status','result','full','upload'].includes(action);return (readOnly?Cloud.safe:Cloud.call)('jobs',{body:{action,job,compute_token:token,...extra},timeout:action==='full'?(Cloud.direct?20000:30000):65000,...(action==='full'?{attempts:1,budget:45000}:{})})}
 function newId(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('')}
 async function poll(){if(polling)return;polling=true;lock(false);
  try{while(polling){await new Promise(r=>setTimeout(r,Cloud.direct?2500:5000));if(!polling)break;lock(true);let info;try{info=await call('status');$('message').textContent='任务 '+job.slice(0,8)+' · '+info.status+(info.total?' · '+(info.processed??'计算中')+' / '+info.total:'');
@@ -33,7 +33,7 @@ $('model').onchange=modelChange;$('weight').onchange=selection;$('data').onchang
 $('start').onclick=async()=>{if(busy||polling||!ready)return;if(!confirm('使用所选模型和权重在虚拟机执行完整推理？'))return;job=newId();$('job-id').value=job;try{sessionStorage.setItem('fluxscope-remote-job',job)}catch(e){}result=null;partial=null;$('full-progress').textContent='';syncTrace();$('charts').replaceChildren();lock(true);let accepted=false;
  try{const task={model:$('model').value,weight:$('weight').value,data:$('data').value};if(uploadSelected()){await sendUpload();Object.assign(task,{data:'upload',normalized:true,upload_target:$('upload-target').value.trim(),upload_time:$('upload-time').value.trim(),upload_factor:Number($('upload-factor').value),upload_interval:Number($('upload-interval').value)})}await call('start',task);accepted=true;$('message').textContent='任务已提交'}
  catch(e){$('message').textContent=String(e)+' · 若请求中断，请先查询 / 恢复结果，避免重复任务'}finally{lock(false)}if(accepted)poll()};
-$('job-id').oninput=()=>lock(busy);$('resume').onclick=()=>{if(!busy&&!polling){const value=$('job-id').value.trim();if(/^[a-f0-9]{32}$/.test(value)){job=value;poll()}}};
+$('job-id').oninput=()=>lock(busy);$('resume').onclick=()=>{if(!busy&&!polling){const value=$('job-id').value.trim();if(/^[a-f0-9]{32}$/.test(value)){if(job!==value){result=null;partial=null;syncTrace();$('charts').replaceChildren();$('metrics').replaceChildren();$('full-progress').textContent=''}job=value;try{sessionStorage.setItem('fluxscope-remote-job',job)}catch(_){}poll()}}};
 $('cancel').onclick=async()=>{if(busy||!job)return;if(!confirm('停止该远端任务？'))return;polling=false;lock(true);try{await call('cancel');$('message').textContent='已请求停止；点击查询 / 恢复结果查看停止后的轨迹'}catch(e){$('message').textContent=String(e)}finally{lock(false)}};
 async function sendUpload(){
  const file=$('upload-file').files[0],ext=file?.name.split('.').pop().toLowerCase();
@@ -68,7 +68,7 @@ async function checkpoint(action,id,value){
  }catch(_){return null}finally{db?.close()}
 }
 function checkBlock(page,offset,total,record){
- if(page.job!==job||page.offset!==offset||!Number.isInteger(page.total)||page.total<0||page.total>250000||!Array.isArray(page.points)||page.points.length>2048||page.next_offset!==offset+page.points.length||page.next_offset>page.total||(offset<page.total&&!page.points.length)||page.points.some((p,i)=>p.row!==offset+i))throw Error('HUB_FULL_INTEGRITY · 全量结果不连续');
+ if((result.result_version&&page.result_version!==result.result_version)||page.job!==job||page.offset!==offset||!Number.isInteger(page.total)||page.total<0||page.total>250000||!Array.isArray(page.points)||page.points.length>2048||page.next_offset!==offset+page.points.length||page.next_offset>page.total||(offset<page.total&&!page.points.length)||page.points.some((p,i)=>p.row!==offset+i))throw Error('HUB_FULL_INTEGRITY · 全量结果不连续');
  if(offset===0){record=page.record;total=page.total;if(!record||record.id!=='RUN_remote_'+job||record.summary?.processed!==total||!record.request?.model||!record.runtime)throw Error('HUB_FULL_METADATA · 结果声明不完整')}
  if(page.total!==total||page.status!==record.status)throw Error('HUB_FULL_CHANGED · 结果已变化');
  return {record,total}
@@ -80,12 +80,12 @@ async function openFull(){
    if(!partial||partial.job!==job){partial={job,offset:0,record:null,points:[],total:null};const saved=await checkpoint('read',job);if(saved?.length){try{for(const block of saved){const p=partial;if(block.offset!==p.offset||block.total!==result.full_rows)throw Error('stale checkpoint');const meta=checkBlock(block,p.offset,p.total,p.record);p.points.push(...block.points);Object.assign(p,meta,{offset:block.next_offset})}}catch(_){await checkpoint('clear',job);partial={job,offset:0,record:null,points:[],total:null}}}}
    let {offset,record,points,total}=partial;let size=Cloud.direct?2048:512;
    while(total===null||offset<total){
-     progress.textContent='接收全量结果：'+offset+' / '+(total??result.full_rows)+' 点';
+     progress.textContent='接收全量结果：'+offset+' / '+(total??result.full_rows)+' 点（每批 '+size+' 点）';
      let page;try{page=await call('full',{offset,...(result.compact_full?{page_size:size,encoding:'rows-v1'}:{})})}catch(e){if(result.compact_full&&size>128&&(e.timeout||e instanceof TypeError||[429,502,503,504].includes(e.status))){size/=2;continue}throw e}
      if(page.encoding==='rows-v1'){const keys=page.keys;if(!Array.isArray(keys)||keys.length>24||keys.some(k=>!['row','time','axis_x','prediction','truth','error','is_scored','rmse','mae','scored','inference_ms','memory_MiB','memory_peak_MiB','features','outputs'].includes(k))||!Array.isArray(page.rows))throw Error('HUB_FULL_ENCODING');page.points=page.rows.map(row=>{if(!Array.isArray(row)||row.length!==keys.length+1||!Number.isInteger(row[0]))throw Error('HUB_FULL_ENCODING');return Object.fromEntries(keys.flatMap((k,i)=>row[0]&(1<<i)?[[k,row[i+1]]]:[]))})}
      ({record,total}=checkBlock(page,offset,total,record));
      points.push(...page.points);offset=page.next_offset;Object.assign(partial,{offset,record,points,total});
-     await checkpoint('write',job,{job,offset:page.offset,next_offset:page.next_offset,total,status:page.status,points:page.points,...(page.offset===0?{record}:{} )});
+     await checkpoint('write',job,{job,result_version:page.result_version,offset:page.offset,next_offset:page.next_offset,total,status:page.status,points:page.points,...(page.offset===0?{record}:{} )});
    }
    if(total!==result.full_rows||points.length!==total)throw Error('HUB_FULL_INTEGRITY · 样本数量不符');
    progress.textContent='保存 '+total+' 个完整观测点…';

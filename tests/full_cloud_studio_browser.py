@@ -30,13 +30,13 @@ with sync_playwright() as pw:
      if not direct:assert body['data']=='upload' and body['normalized'] and body['upload_target']=='SOC' and body['upload_factor']==100
      return r.fulfill(json={'status':'accepted','job':j})
     if a=='status':return r.fulfill(json={'status':'completed','processed':count,'total':count})
-    if a=='result':return r.fulfill(json={'status':'completed','full_rows':count,'warmup':31,'chart_stride':3,'outputs':runtime['outputs'],'features':m['features'],'points':[[0,0,100,99,0,.2,.3],[13787,13787,100-13787/30,99-13787/30,13787/3000,.2,.3]],'metrics':summary,'full_available':True,'compact_full':True})
+    if a=='result':return r.fulfill(json={'status':'completed','full_rows':count,'warmup':31,'chart_stride':3,'outputs':runtime['outputs'],'features':m['features'],'points':[[0,0,100,99,0,.2,.3],[13787,13787,100-13787/30,99-13787/30,13787/3000,.2,.3]],'metrics':summary,'full_available':True,'compact_full':True,'result_version':'v1'})
     if a=='full':
      n=body['offset'];size=body['page_size'];offsets.append(n)
      if n==0 and offsets.count(0)==1:return r.fulfill(status=429,body='busy')
      if not direct and n==512 and not state['reentered']:return r.fulfill(status=400,body='simulated interrupted result')
      if direct and n==2048 and size==2048:return r.fulfill(status=504,body='simulated timeout')
-     keys=list(points[0]);rows=[[ (1<<len(keys))-1,*[p[k] for k in keys]] for p in points[n:n+size]];result={'job':j,'status':'completed','offset':n,'next_offset':min(n+size,count),'total':count,'encoding':'rows-v1','keys':keys,'rows':rows}
+     keys=list(points[0]);rows=[[ (1<<len(keys))-1,*[p[k] for k in keys]] for p in points[n:n+size]];result={'job':j,'status':'completed','offset':n,'next_offset':min(n+size,count),'total':count,'encoding':'rows-v1','keys':keys,'rows':rows,'result_version':'v1'}
      if n==0:result['record']={'id':'RUN_remote_'+j,'status':'completed','runtime':runtime,'summary':summary,'request':{'model':m,'model_id':'m','weight_id':'w','dataset_id':'d','warmup':31,'input_kind':'normalized','targets':{'prediction':{'column':'SOC','factor':100}}},'remote_source':{'model':'Cloud GRU','weight':'Cloud weight','dataset':'Cloud data'}}
      return r.fulfill(json=result)
    if path.startswith('/fluxscope/'):
@@ -64,7 +64,7 @@ with sync_playwright() as pw:
   expect(page.locator('#remoteRunSource')).to_contain_text('Cloud weight')
   expect(page.locator('#connection')).to_contain_text('云端推理结果')
   assert page.evaluate('S.points[2048].features[0]')==points[2048]['features'][0]
-  if direct:assert offsets==[0,0,2048,2048,2048,*range(2048,count,1024)],offsets
+  if direct:assert offsets==[0,0,2048,2048,*range(2048,count,1024)],offsets
   else:assert offsets==[0,0,512,*range(512,count,512)],offsets
   assert state['start']==1
   with page.expect_download() as dl:page.locator('#downloadCsv').evaluate('b=>b.click()')

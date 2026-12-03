@@ -50,8 +50,15 @@ def test():
    assert result['status']=='completed',result
    r=post(dict(query,action='result'));assert r['full_rows']==64 and len(r['points'])==64
    assert r['metrics']['scored']==33 and math.isfinite(r['metrics']['RMSE'])
-   assert r['full_available'] is True
+   assert r['full_available'] is True and len(r['result_version'])==64
+   server.compute=RemoteCompute(rt,cat,tp)
+   assert post(query)['status']=='completed'
+   assert post(body)['status']=='accepted'
+   try:post(dict(body,data='different'));raise AssertionError('changed intent accepted')
+   except urllib.error.HTTPError as e:assert e.code==409
+   assert len(list((rt/'runs').glob('RUN_*')))==1
    page=post(dict(query,action='full',offset=0));assert page['total']==64 and page['next_offset']==64
+   assert page['result_version']==r['result_version']
    assert page['record']['summary']['scored']==33 and 'python' not in page['record']['runtime']
    events=[json.loads(l) for l in next((rt/'runs').glob('RUN_*/events.jsonl')).read_text().splitlines()]
    assert all(p['prediction']==e['prediction'] and p['truth']==e['truth'] and p['features']==e['features'] and p['is_scored']==e['is_scored'] for p,e in zip(page['points'],events))
@@ -72,6 +79,20 @@ def test():
    packed=post(dict(query,job=jid,action='full',offset=0,page_size=128,encoding='rows-v1'))
    assert packed['total']==64 and len(packed['rows'])==64
    assert [{k:x[i+1] for i,k in enumerate(packed['keys']) if x[0]&(1<<i)} for x in packed['rows']][0]['prediction']==page['points'][0]['prediction']
+   # Real Parquet upload through the same gateway, not merely an import mock.
+   jid='3'*32;raw=blobs[cat['datasets'][0]['files']['parquet']['sha256']][0].read_bytes()
+   for offset in range(0,len(raw),49152):
+    chunk=raw[offset:offset+49152]
+    assert post({'action':'upload','job':jid,'compute_token':ct,'format':'parquet','total':len(raw),'offset':offset,'chunk':base64.b64encode(chunk).decode()})['next_offset']==offset+len(chunk)
+   time.sleep(3.1)
+   assert post(dict(body,job=jid,data='upload',normalized=True,upload_target='SOC',upload_factor=100))['status']=='accepted'
+   for _ in range(100):
+    status=post(dict(query,job=jid))
+    if status['status'] in ('completed','failed','interrupted'):break
+    time.sleep(.3)
+   assert status['status']=='completed',status
+   assert post(dict(query,job=jid,action='result'))['full_rows']==64
+   assert post(dict(query,job=jid,action='cancel'))['status']=='completed'
    print('PASS: real GRU remote CPU worker, independent authorization, duplicate submission, complete sequence, full-score metrics, Parquet and trajectory equality',flush=True)
   finally:
    server.shutdown();server.server_close();local.terminate()

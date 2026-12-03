@@ -77,8 +77,22 @@ class RemoteCompute:
         p.mkdir(parents=True,exist_ok=True)
         if (self.runtime/'library').resolve() not in p.resolve().parents:raise JobError(409,'JOB_UPLOAD_PATH')
         return p
+    def lookup_job(self,jid):
+        rid=self.jobs.get(jid)
+        if rid:return rid
+        rid='RUN_hub_'+jid
+        p=self.runtime/'runs'/rid/'request.json'
+        try:
+            if (self.runtime/'runs').resolve() not in p.resolve().parents:return None
+            req=json.loads(p.read_text(encoding='utf-8'))
+            if req.get('hub_job')==jid and re.fullmatch('[a-f0-9]{64}',req.get('hub_intent','')):return rid
+        except (OSError,ValueError,TypeError):pass
+        return None
+    def intent(self,body):
+        keys=('model','weight','data','normalized','upload_target','upload_time','upload_factor','upload_interval')
+        return hashlib.sha256(json.dumps({k:body.get(k) for k in keys},sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
     def upload(self,jid,body):
-        if jid in self.jobs:raise JobError(409,'JOB_ALREADY_STARTED')
+        if self.lookup_job(jid):raise JobError(409,'JOB_ALREADY_STARTED')
         ext=body.get('format');total=body.get('total');offset=body.get('offset')
         if ext not in ('csv','parquet') or type(total) is not int or not 0<total<=self.UPLOAD_LIMIT or type(offset) is not int or not 0<=offset<total:raise JobError(400,'JOB_UPLOAD_SIZE')
         try:
@@ -138,19 +152,29 @@ class RemoteCompute:
         with self.lock:
             if action=='upload':return self.upload(jid,body)
             if action=='start':
-                if jid in self.jobs:return {'job':jid,'status':'accepted'}
+                intent=self.intent(body)
+                existing=self.lookup_job(jid)
+                if existing:
+                    if existing.startswith('RUN_hub_'):
+                        old=json.loads((self.runtime/'runs'/existing/'request.json').read_text(encoding='utf-8'))
+                        if old.get('hub_intent')!=intent:raise JobError(409,'JOB_INTENT_CHANGED')
+                    return {'job':jid,'status':'accepted'}
                 if time.monotonic()-self.last_start<3:raise JobError(429,'JOB_RATE')
-                if len(self.jobs)>=128:raise JobError(429,'JOB_LIMIT: restart gateway after saving results')
+                if len(self.jobs)>=128:self.jobs.pop(next(iter(self.jobs)))
                 boot=self.local('/api/bootstrap');req=self.request(body,boot['catalog'])
+                req.update(hub_job=jid,hub_intent=intent)
                 self.last_start=time.monotonic()
                 run=self.local('/api/start',req,boot['token'])
                 rid=run.get('id','')
                 if not re.fullmatch(r'RUN_[A-Za-z0-9_-]+',rid):raise JobError(502,'JOB_RUN_ID')
                 self.jobs[jid]=rid
                 return {'job':jid,'status':'accepted'}
-            rid=self.jobs.get(jid)
-            if not rid:raise JobError(404,'JOB_UNKNOWN: gateway restarted or job not found')
+            rid=self.lookup_job(jid)
+            if not rid:raise JobError(404,'JOB_UNKNOWN: task not found; check job ID and server')
             if action=='cancel':
+                info=self.local('/api/run?id='+rid)
+                if info.get('status') in ('completed','stopped','failed','interrupted'):return {'job':jid,'status':info['status']}
+                if info.get('control',{}).get('stop'):return {'job':jid,'status':'stopping'}
                 boot=self.local('/api/bootstrap');self.local('/api/control',{'id':rid,'stop':True},boot['token'])
                 return {'job':jid,'status':'stopping'}
             if action not in ('status','result','full'):raise JobError(400,'JOB_ACTION')
@@ -164,11 +188,17 @@ class RemoteCompute:
                 if state not in ('completed','stopped'):raise JobError(409,'JOB_NOT_FINISHED')
                 return self.full_result(rid,jid,info,body.get('offset',0),body.get('page_size',2048),body.get('encoding')=='rows-v1')
             if action=='result' and state in ('completed','stopped'):
-                if rid not in self.results:
+                version=self.result_version(rid,summary)
+                if rid not in self.results or self.results[rid].get('result_version')!=version:
                     if len(self.results)>=8:self.results.pop(next(iter(self.results)))
-                    self.results[rid]=self.result(rid,rt,summary)
+                    self.results[rid]=dict(self.result(rid,rt,summary),result_version=version)
                 out.update(self.results[rid]);out['full_available']=True;out['compact_full']=True;out['warmup']=max(0,int(info.get('request',{}).get('warmup') or 0))
             return out
+    def result_version(self,rid,summary):
+        p=self.runtime/'runs'/rid/'events.jsonl'
+        if (self.runtime/'runs').resolve() not in p.resolve().parents or not p.is_file():raise JobError(404,'JOB_RESULT')
+        st=p.stat()
+        return hashlib.sha256(json.dumps([rid,st.st_size,st.st_mtime_ns,summary],sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
     def full_result(self,rid,jid,info,offset,page_size=2048,compact=False):
         # Fixed, bounded pages from the finished run. No client file paths or local control credentials.
         if type(page_size) is not int or page_size not in (128,256,512,1024,2048):raise JobError(400,'JOB_RESULT_PAGE_SIZE')
@@ -205,7 +235,7 @@ class RemoteCompute:
                     points.append({k:row[k] for k in fields if k in row})
         if (path.stat().st_size,path.stat().st_mtime_ns)!=(stat.st_size,stat.st_mtime_ns):raise JobError(409,'JOB_RESULT_CHANGED')
         if len(json.dumps(points,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode())>4*1024**2:raise JobError(502,'JOB_RESULT_PAGE_SIZE')
-        out={'job':jid,'status':info['status'],'offset':offset,'next_offset':offset+len(points),'total':count,'points':points}
+        out={'job':jid,'result_version':self.result_version(rid,summary),'status':info['status'],'offset':offset,'next_offset':offset+len(points),'total':count,'points':points}
         if offset==0:
             runtime_keys=('status','total','original_rows','data_seconds','model_load_seconds','torch','numpy','device','warmup','features','weight_sha256','baseline_memory_MiB','output_unit','outputs')
             summary_keys=('status','processed','RMSE','MAE','scored','target_metrics','replay_wall_seconds','total_wall_seconds','inference_total_seconds','inference_mean_ms','inference_min_ms','inference_max_ms','inference_p50_ms','inference_p95_ms','inference_p99_ms','inference_first_ms','points_per_compute_second','memory_peak_MiB','memory_final_MiB','memory_sampling','cuda_peak_allocated_MiB','timing_scope','first_point_included','state_reset')

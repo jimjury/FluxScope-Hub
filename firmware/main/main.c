@@ -266,7 +266,7 @@ static esp_err_t diagnostics_handler(httpd_req_t *r){
     cJSON_AddBoolToObject(j,"clock_ready",time(NULL)>1700000000);cJSON_AddBoolToObject(j,"busy",transferring);
     cJSON_AddNumberToObject(j,"wifi_disconnect_reason",wifi_disconnect_reason);cJSON_AddNumberToObject(j,"upstream_http",cloud_http_status);
     cJSON_AddStringToObject(j,"connect_error",esp_err_to_name(cloud_connect_error));cJSON_AddNumberToObject(j,"transfer_error",cloud_transfer_error);
-    cJSON_AddNumberToObject(j,"elapsed_ms",cloud_elapsed_ms);cJSON_AddNumberToObject(j,"uptime_s",now_us()/1000000);
+    cJSON_AddNumberToObject(j,"elapsed_ms",cloud_elapsed_ms);cJSON_AddNumberToObject(j,"active_ms",transferring?(now_us()-cloud_started)/1000:0);cJSON_AddNumberToObject(j,"uptime_s",now_us()/1000000);
     cJSON_AddNumberToObject(j,"heap_free",esp_get_free_heap_size());cJSON_AddNumberToObject(j,"heap_min",esp_get_minimum_free_heap_size());
     cJSON_AddNumberToObject(j,"usb_busy_drops",rndis_busy_drops);
 #if CONFIG_TINYUSB_NET_MODE_ECM_RNDIS
@@ -346,8 +346,9 @@ static void proxy_worker(void *arg){
     httpd_req_t *r=arg;httpd_handle_t h=r->handle;int fd=httpd_req_to_sockfd(r);
     esp_err_t ret=proxy_transfer(r);
     cloud_elapsed_ms=(unsigned)((now_us()-cloud_started)/1000);
-    if(ret!=ESP_OK)httpd_sess_trigger_close(h,fd);
+    /* Release the async request before asking the HTTP server to close the session. */
     httpd_req_async_handler_complete(r);
+    if(ret!=ESP_OK)httpd_sess_trigger_close(h,fd);
     transferring=false;
     vTaskDelete(NULL);
 }

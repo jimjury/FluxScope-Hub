@@ -29,3 +29,4 @@ jobs:
       - run: node --check web/portal/pc.js
       - run: python tests/pc_workspace_browser.py
       - run: python tests/full_cloud_studio_browser.py
+      - run: python tests/transfer_benchmark.py

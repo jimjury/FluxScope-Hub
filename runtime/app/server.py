@@ -110,6 +110,14 @@ def run_info(run_id):
 
 def start_run(body):
     with LOCK:
+        hub_job=body.get('hub_job');hub_intent=body.get('hub_intent')
+        if hub_job is not None:
+            if not isinstance(hub_job,str) or not re.fullmatch('[a-f0-9]{32}',hub_job) or not isinstance(hub_intent,str) or not re.fullmatch('[a-f0-9]{64}',hub_intent):raise ValueError('Invalid remote job identity')
+            existing=ROOT/'runs'/('RUN_hub_'+hub_job)
+            if existing.exists():
+                previous=read_json(existing/'request.json',{})
+                if previous.get('hub_job')!=hub_job or previous.get('hub_intent')!=hub_intent:raise ValueError('Remote task identity changed or incomplete')
+                return {'id':existing.name,'status':run_info(existing.name)['status']}
         if any(j['process'].poll() is None for j in JOBS.values()):
             raise ValueError('A run is already active. Stop or finish it before starting another.')
         c = catalog()
@@ -138,7 +146,7 @@ def start_run(body):
         local(req['data_path'])
         if req.get('scaler_path'):
             local(req['scaler_path'])
-        run_id = 'RUN_' + uid()
+        run_id = 'RUN_hub_'+hub_job if hub_job is not None else 'RUN_' + uid()
         folder = ROOT / 'runs' / run_id
         folder.mkdir(parents=True)
         write_json(folder / 'request.json', req)
