@@ -43,7 +43,7 @@ def main():
     if R.special_mode():return
     import tkinter as tk
     from tkinter import ttk,messagebox
-    w=tk.Tk();w.title('FluxScope / 电脑工作台');w.geometry('660x365');w.minsize(530,340)
+    w=tk.Tk();w.title('FluxScope / '+('华为云电脑工作台' if R.CHANNEL=='huawei' else '电脑工作台'));w.geometry('660x365');w.minsize(530,340)
     style=ttk.Style();style.theme_use('clam');style.configure('.',font=('Microsoft YaHei UI',10));style.configure('Accent.TButton',background='#17694d',foreground='white',padding=9);style.configure('TButton',padding=7)
     p=ttk.Frame(w,padding=22);p.pack(fill='both',expand=True)
     ttk.Label(p,text='FluxScope 电脑工作台',font=('Microsoft YaHei UI',21,'bold')).pack(anchor='w',pady=(0,14))

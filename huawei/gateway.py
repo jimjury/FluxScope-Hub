@@ -48,5 +48,10 @@ def serve(state):
     print('FluxScope Huawei: V1.2 gateway (compute opt-in); resource counts:',{k:len(v) for k,v in resources[0].items()},flush=True)
     with srv:srv.serve_forever()
 if __name__=='__main__':
+    import os
     p=argparse.ArgumentParser();p.add_argument('--state',type=Path,required=True);a=p.parse_args()
+    if (a.state/'compute-token.txt').is_file():
+        venv=ROOT.parents[1]/'compute-venv';python=venv/'bin/python'
+        if not python.is_file():raise SystemExit('Cloud CPU environment missing; disable or repair through manager')
+        if Path(sys.prefix).resolve()!=venv.resolve():os.execv(str(python),[str(python),'-B',str(ROOT/'huawei/gateway.py'),*sys.argv[1:]])
     serve(a.state)

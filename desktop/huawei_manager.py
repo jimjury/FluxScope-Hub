@@ -49,6 +49,7 @@ class Manager:
         ttk.Label(release,textvariable=self.release_text,wraplength=850).pack(anchor='w',pady=12)
         self.row(release,[('检查更新',self.check_release),('更新管理器 EXE',self.self_update),('获取对应烧录器 EXE',self.get_flasher),('获取电脑工作台 EXE',self.get_pc)],True)
         ttk.Label(release,text='独立更新通道：软件、源码、固件同一版本，下载长度和 SHA256 校验，不影响虚拟机版。更新前本人确认；旧 EXE 与服务器版本保留。',wraplength=850).pack(anchor='w',pady=8)
+        self.row(release,[('下载连接设置',self.network_settings)])
         self.log=tk.Text(logs,bg='#172820',fg='#d9eadf',wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
         w.protocol('WM_DELETE_WINDOW',self.close);w.after(150,self.tick)
         if '--smoke' in sys.argv:w.after(800,w.destroy)
@@ -139,6 +140,19 @@ class Manager:
         self.task('写入 ESP32',lambda s:self.logline('设备连接配置已确认：'+H.provision(self.read_profile(s))['cloud_url']))
     def test_public(self):
         self.task('公网 HTTPS 测试',lambda s:self.logline(H.probe(self.read_profile(s))))
+    def network_settings(self):
+        import download_network as NET
+        cfg=NET.load()
+        dlg=tk.Toplevel(self.w);dlg.title('下载连接设置');dlg.geometry('520x270')
+        mode=tk.StringVar(value=NET.LABELS[cfg['mode']]);proxy=tk.StringVar(value=cfg['proxy']);seconds=tk.StringVar(value=str(cfg['transfer_timeout']))
+        for label,var in [('连接方式',mode),('代理地址',proxy),('传输超时（秒）',seconds)]:
+            ttk.Label(dlg,text=label).pack(anchor='w',padx=16,pady=(8,0))
+            if var is mode:ttk.Combobox(dlg,textvariable=var,values=list(NET.LABELS.values()),state='readonly').pack(fill='x',padx=16)
+            else:ttk.Entry(dlg,textvariable=var).pack(fill='x',padx=16)
+        def save():
+            try:NET.save({'mode':next(k for k,v in NET.LABELS.items() if v==mode.get()),'proxy':proxy.get(),'transfer_timeout':int(seconds.get())});dlg.destroy()
+            except Exception as e:messagebox.showerror('配置',str(e),parent=dlg)
+        ttk.Button(dlg,text='保存',command=save).pack(pady=12)
     def check_release(self):self.task('版本检查',lambda s:self.release())
     def self_update(self):
         if not messagebox.askyesno('更新','下载正式版并校验，保留旧 EXE 后重启管理器？'):return
