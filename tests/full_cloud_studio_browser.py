@@ -4,10 +4,10 @@ from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1]
 m={'id':'m','name':'Cloud GRU','architecture':'GRU','features':['V','I','T'],'signature':'s','original_id':'m','output_factor':100}
-groups={'models':[m],'weights':[{'id':'w','name':'Cloud weight','model_id':'m','model_signature':'s','warmup':31}],'datasets':[{'id':'d','name':'Cloud data','kind':'normalized','columns':['V','I','T','SOC'],'rows':2051,'target':'SOC'}]}
-count=2051;points=[{'row':i,'time':i,'prediction':100-i/30,'truth':99-i/30,'error':1,'is_scored':i>=31,'features':[i/3000,.2,.3],'inference_ms':.1,'memory_MiB':30,'memory_peak_MiB':31} for i in range(count)]
+groups={'models':[m],'weights':[{'id':'w','name':'Cloud weight','model_id':'m','model_signature':'s','warmup':31}],'datasets':[{'id':'d','name':'Cloud data','kind':'normalized','columns':['V','I','T','SOC'],'rows':13788,'target':'SOC'}]}
+count=13788;points=[{'row':i,'time':i,'prediction':100-i/30,'truth':99-i/30,'error':1,'is_scored':i>=31,'features':[i/3000,.2,.3],'inference_ms':.1,'memory_MiB':30,'memory_peak_MiB':31} for i in range(count)]
 runtime={'total':count,'features':m['features'],'outputs':[{'id':'prediction','label':'SOC','factor':100,'unit':'%'}]}
-summary={'status':'completed','processed':count,'RMSE':1,'MAE':1,'scored':count-31,'inference_mean_ms':.1,'inference_total_seconds':.2051,'replay_wall_seconds':1,'memory_peak_MiB':31}
+summary={'status':'completed','processed':count,'RMSE':1,'MAE':1,'scored':count-31,'inference_mean_ms':.1,'inference_total_seconds':.13788,'replay_wall_seconds':1,'memory_peak_MiB':31}
 with sync_playwright() as pw:
  browser=pw.chromium.launch()
  for origin,direct in [('https://pc.test',True),('http://hub.test',False)]:
@@ -24,9 +24,11 @@ with sync_playwright() as pw:
     if direct:assert r.request.headers.get('authorization')=='Bearer read-token'
     if a=='start':return r.fulfill(json={'status':'accepted','job':j})
     if a=='status':return r.fulfill(json={'status':'completed','processed':count,'total':count})
-    if a=='result':return r.fulfill(json={'status':'completed','full_rows':count,'warmup':31,'chart_stride':3,'outputs':runtime['outputs'],'features':m['features'],'points':[[0,0,100,99,0,.2,.3],[2050,2050,100-2050/30,99-2050/30,2050/3000,.2,.3]],'metrics':summary,'full_available':True})
+    if a=='result':return r.fulfill(json={'status':'completed','full_rows':count,'warmup':31,'chart_stride':3,'outputs':runtime['outputs'],'features':m['features'],'points':[[0,0,100,99,0,.2,.3],[13787,13787,100-13787/30,99-13787/30,13787/3000,.2,.3]],'metrics':summary,'full_available':True,'compact_full':True})
     if a=='full':
-     n=body['offset'];offsets.append(n);result={'job':j,'status':'completed','offset':n,'next_offset':min(n+2048,count),'total':count,'points':points[n:n+2048]}
+     n=body['offset'];size=body['page_size'];offsets.append(n)
+     if n==0 and offsets.count(0)==1:return r.fulfill(status=429,body='busy')
+     keys=list(points[0]);rows=[[ (1<<len(keys))-1,*[p[k] for k in keys]] for p in points[n:n+size]];result={'job':j,'status':'completed','offset':n,'next_offset':min(n+size,count),'total':count,'encoding':'rows-v1','keys':keys,'rows':rows}
      if n==0:result['record']={'id':'RUN_remote_'+j,'status':'completed','runtime':runtime,'summary':summary,'request':{'model':m,'model_id':'m','weight_id':'w','dataset_id':'d','warmup':31,'input_kind':'normalized','targets':{'prediction':{'column':'SOC','factor':100}}},'remote_source':{'model':'Cloud GRU','weight':'Cloud weight','dataset':'Cloud data'}}
      return r.fulfill(json=result)
    if path.startswith('/fluxscope/'):
@@ -38,17 +40,17 @@ with sync_playwright() as pw:
   page.route(origin+'/**',route);page.goto(origin+'/compute.html')
   if direct:page.locator('#read-token').fill('read-token');page.locator('#auth-load').click()
   expect(page.locator('#start')).to_be_enabled();page.locator('#compute-token').fill('compute-token');page.locator('#start').click()
-  page.wait_for_url('**/fluxscope/?run=*',timeout=30000)
-  page.wait_for_function('S.points.length===2051 && S.summary?.scored===2020',timeout=30000)
+  page.wait_for_url('**/fluxscope/?run=*',timeout=90000)
+  page.wait_for_function('S.points.length===13788 && S.summary?.scored===13757',timeout=90000)
   expect(page.locator('#transportTitle')).to_have_text('推理完成')
   expect(page.locator('#remoteRunSource')).to_contain_text('Cloud weight')
   expect(page.locator('#connection')).to_contain_text('云端推理结果')
   assert page.evaluate('S.points[2048].features[0]')==points[2048]['features'][0]
-  assert offsets==[0,2048],offsets
+  assert offsets==[0,*range(0,count,2048 if direct else 512)],offsets
   with page.expect_download() as dl:page.locator('#downloadCsv').evaluate('b=>b.click()')
   assert len(dl.value.path().read_text(encoding='utf-8-sig').splitlines())==count+1
-  page.reload();page.wait_for_function('S.points.length===2051',timeout=30000)
+  page.reload();page.wait_for_function('S.points.length===13788',timeout=90000)
   assert not errors,errors
   page.close()
  browser.close()
- print('PASS: full 2051-point cloud result, actual shared studio, original features, metrics, CSV, persisted reload, both connection modes')
+ print('PASS: full 13788-point cloud result, actual shared studio, original features, metrics, CSV, persisted reload, both connection modes')

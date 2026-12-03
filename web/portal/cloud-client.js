@@ -1,17 +1,21 @@
 /* Shared USB proxy / direct HTTPS client. Credentials stay in page memory. */
 const Cloud=(()=>{
  const direct=location.protocol==='https:'||(['127.0.0.1','localhost','[::1]'].includes(location.hostname)&&location.protocol==='http:'), cache=new Map(), pages=new Map();let token='';
- const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));const active=new Set();let leaving=false;addEventListener('pagehide',()=>{leaving=true;for(const c of active)c.abort()});addEventListener('pageshow',()=>{leaving=false});
  const $=id=>document.getElementById(id);
  async function call(path,options={}){
-   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),options.timeout||45000);
+   if(leaving)throw Error('HUB_PAGE_CLOSED');const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),options.timeout||65000);active.add(ctrl);
    try{
      const headers={...(options.body?{'Content-Type':'application/json'}:{}),...(direct?{'Authorization':'Bearer '+token}:{})};
      const r=await fetch((direct?'/api/':'/api/hub/')+path,{method:options.body?'POST':'GET',headers,body:options.body?JSON.stringify(options.body):undefined,cache:'no-store',signal:ctrl.signal});
      if(!r.ok){let msg=(await r.text()).slice(0,300);const e=Error('HTTP '+r.status+' · '+msg);e.status=r.status;throw e}
      return await r.json();
-   }catch(e){if(e.name==='AbortError'){const err=Error('HUB_TIMEOUT · 请求超时');err.timeout=true;throw err}throw e}finally{clearTimeout(timer)}
+   }catch(e){if(e.name==='AbortError'){const err=Error('HUB_TIMEOUT · 请求超时');err.timeout=true;throw err}throw e}finally{clearTimeout(timer);active.delete(ctrl)}
  }
+ async function idle(){
+   if(direct)return;for(let i=0;i<45;i++){if(leaving)throw Error('HUB_PAGE_CLOSED');let st;const c=new AbortController(),t=setTimeout(()=>c.abort(),2500);try{st=await(await fetch('/api/device/status',{cache:'no-store',signal:c.signal})).json()}catch(_){}finally{clearTimeout(t)}if(st?.busy===false)return;await wait(1000)}throw Error('HUB_BUSY · 设备仍在释放上次传输，可稍后恢复原任务');
+ }
+ async function safe(path,options={}){for(let n=0;;n++){try{return await call(path,options)}catch(e){if(leaving||n>=2||!(e.timeout||e instanceof TypeError||[429,502,503,504].includes(e.status)))throw e;await idle();await wait(300*(n+1))}}}
  async function catalog(path){
    // Only idempotent catalog GETs can retry. Do not replay job POSTs.
    for(let attempt=0;;attempt++){
@@ -73,5 +77,5 @@ const Cloud=(()=>{
      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
    }finally{clearTimeout(timer)}
  }
- return {direct,call,group,page,setup,download};
+ return {direct,call,safe,idle,group,page,setup,download};
 })();

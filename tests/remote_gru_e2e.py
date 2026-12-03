@@ -59,6 +59,19 @@ def test():
    except urllib.error.HTTPError as e:assert e.code==400
    full=next((rt/'runs').glob('RUN_*/predictions.csv'));df=pd.read_csv(full);assert len(df)==64
    assert max(abs(row[2]-df.iloc[i]['prediction']) for i,row in enumerate(r['points']))<1e-10
+   import base64
+   jid='2'*32;raw=data.read_bytes();upload={'action':'upload','job':jid,'compute_token':ct,'format':'csv','total':len(raw),'offset':0,'chunk':base64.b64encode(raw).decode()}
+   assert post(upload)['next_offset']==len(raw);assert post(upload)['next_offset']==len(raw)
+   time.sleep(3.1)
+   assert post(dict(body,job=jid,data='upload',normalized=True,upload_target='SOC',upload_factor=100))['status']=='accepted'
+   for _ in range(100):
+    status=post(dict(query,job=jid))
+    if status['status'] in ('completed','failed','interrupted'):break
+    time.sleep(.3)
+   assert status['status']=='completed',status
+   packed=post(dict(query,job=jid,action='full',offset=0,page_size=128,encoding='rows-v1'))
+   assert packed['total']==64 and len(packed['rows'])==64
+   assert [{k:x[i+1] for i,k in enumerate(packed['keys']) if x[0]&(1<<i)} for x in packed['rows']][0]['prediction']==page['points'][0]['prediction']
    print('PASS: real GRU remote CPU worker, independent authorization, duplicate submission, complete sequence, full-score metrics, Parquet and trajectory equality',flush=True)
   finally:
    server.shutdown();server.server_close();local.terminate()

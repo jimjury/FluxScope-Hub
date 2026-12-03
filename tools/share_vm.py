@@ -268,7 +268,7 @@ class ReadHandler(BaseHTTPRequestHandler):
         if self.headers.get('Content-Type','').split(';')[0]!='application/json':return self.reply(415,b'{"error":"JSON required"}')
         try:
             n=int(self.headers.get('Content-Length','0'))
-            if not 0<n<=2048:raise JobError(400,'JOB_BODY')
+            if not 0<n<=69632:raise JobError(400,'JOB_BODY')
             self.connection.settimeout(15)
             body=json.loads(self.rfile.read(n))
             if not self.server.compute:raise JobError(403,'COMPUTE_DISABLED')

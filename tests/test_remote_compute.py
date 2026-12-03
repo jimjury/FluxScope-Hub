@@ -33,4 +33,16 @@ class Tests(unittest.TestCase):
    assert [p['row'] for p in a['points']+b['points']]==list(range(3001))
    assert 'python' not in a['record']['runtime'] and 'python' not in a['record']['request']
    with self.assertRaisesRegex(JobError,'JOB_RESULT_OFFSET'):c.full_result('RUN_test','a'*32,info,1)
+   packed=c.full_result('RUN_test','a'*32,info,512,256,True)
+   restored=[{k:r[i+1] for i,k in enumerate(packed['keys']) if r[0]&(1<<i)} for r in packed['rows']]
+   self.assertEqual(restored,a['points'][512:768])
+ def test_upload_chunk_idempotent(self):
+  import base64
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);(root/'library').mkdir();tp=root/'token';tp.write_text('a'*40);c=RemoteCompute(root,{},tp);jid='b'*32;raw=b'V,SOC\n0.2,0.9\n'
+   body={'action':'upload','job':jid,'compute_token':'a'*40,'format':'csv','total':len(raw),'offset':0,'chunk':base64.b64encode(raw).decode()}
+   self.assertEqual(c.handle(body)['next_offset'],len(raw));self.assertEqual(c.handle(body)['next_offset'],len(raw))
+   self.assertEqual(c.upload_dataset(dict(body,normalized=True,upload_target='SOC',upload_factor=100),{'features':['V']})['rows'],1)
+   with self.assertRaises(JobError):c.handle(dict(body,chunk=base64.b64encode(b'bad').decode()))
+   with self.assertRaises(JobError):c.upload_dataset(dict(body,normalized=False),{'features':['V']})
 if __name__=='__main__':unittest.main()

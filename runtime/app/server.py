@@ -1,3 +1,4 @@
+import re
 """Loopback-only, dependency-free control server. ML runs in a selected subprocess."""
 import json
 import mimetypes
@@ -120,6 +121,12 @@ def start_run(body):
             raise ValueError('Confirm that you trust the imported model/adapter before executing it')
         interpreter = executable(body.get('python'))
         d = next((x for x in c['datasets'] if x['id'] == body.get('dataset_id')), None)
+        if not d and body.get('hub_upload'):
+            rel=body['hub_upload']
+            if not isinstance(rel,str) or not re.fullmatch(r'library/hub_uploads/[a-f0-9]{32}\.(csv|parquet)',rel):raise ValueError('Invalid uploaded dataset')
+            p=local(rel)
+            if (ROOT/'library'/'hub_uploads').resolve() not in p.parents or not p.is_file() or p.stat().st_size>8*1024**2:raise ValueError('Invalid uploaded dataset')
+            d={'path':rel}
         if not d:
             raise ValueError('Choose a registered data file')
         req = dict(body, model=m, weight_path=w['path'], weight_sha256=w['sha256'],
