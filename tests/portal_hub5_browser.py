@@ -58,7 +58,7 @@ with sync_playwright() as p:
  assert attempts[('weights',1,'')]==2
  page.locator('#group').select_option('datasets');expect(page.locator('#page')).to_have_text('1 / 3 · 32 项')
  assert attempts[('datasets',1,'')]==1
- page.goto('http://hub.test/network.html');page.locator('#password').fill('test-only-secret')
+ page.goto('http://hub.test/network.html');assert page.locator('.eyebrow').count()==0;page.locator('#password').fill('test-only-secret')
  page.locator('#toggle-password').click();expect(page.locator('#password')).to_have_attribute('type','text')
  expect(page.locator('#password')).to_have_value('test-only-secret')
  page.locator('#toggle-password').click();expect(page.locator('#password')).to_have_attribute('type','password')

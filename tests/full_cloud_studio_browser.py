@@ -11,7 +11,7 @@ summary={'status':'completed','processed':count,'RMSE':1,'MAE':1,'scored':count-
 with sync_playwright() as pw:
  browser=pw.chromium.launch()
  for origin,direct in [('https://pc.test',True),('http://hub.test',False)]:
-  page=browser.new_page(viewport={'width':1440,'height':1000},accept_downloads=True);errors=[];offsets=[];page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
+  page=browser.new_page(viewport={'width':1440,'height':1000},accept_downloads=True);errors=[];offsets=[];state={'reentered':False,'start':0,'upload':[]};page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
   def route(r):
    u=urlsplit(r.request.url);path=u.path
    if path=='/api/device/status':return r.fulfill(json={'cloud_url':'https://pc.test','busy':False})
@@ -22,12 +22,20 @@ with sync_playwright() as pw:
    if path.endswith('/jobs') and path.startswith('/api/'):
     body=r.request.post_data_json;j=body['job'];a=body['action'];assert body['compute_token']=='compute-token'
     if direct:assert r.request.headers.get('authorization')=='Bearer read-token'
-    if a=='start':return r.fulfill(json={'status':'accepted','job':j})
+    if a=='upload':
+     import base64
+     state['upload'].append(base64.b64decode(body['chunk']));return r.fulfill(json={'job':j,'next_offset':body['offset']+len(state['upload'][-1]),'total':body['total']})
+    if a=='start':
+     state['start']+=1
+     if not direct:assert body['data']=='upload' and body['normalized'] and body['upload_target']=='SOC' and body['upload_factor']==100
+     return r.fulfill(json={'status':'accepted','job':j})
     if a=='status':return r.fulfill(json={'status':'completed','processed':count,'total':count})
     if a=='result':return r.fulfill(json={'status':'completed','full_rows':count,'warmup':31,'chart_stride':3,'outputs':runtime['outputs'],'features':m['features'],'points':[[0,0,100,99,0,.2,.3],[13787,13787,100-13787/30,99-13787/30,13787/3000,.2,.3]],'metrics':summary,'full_available':True,'compact_full':True})
     if a=='full':
      n=body['offset'];size=body['page_size'];offsets.append(n)
      if n==0 and offsets.count(0)==1:return r.fulfill(status=429,body='busy')
+     if not direct and n==512 and not state['reentered']:return r.fulfill(status=400,body='simulated interrupted result')
+     if direct and n==2048 and size==2048:return r.fulfill(status=504,body='simulated timeout')
      keys=list(points[0]);rows=[[ (1<<len(keys))-1,*[p[k] for k in keys]] for p in points[n:n+size]];result={'job':j,'status':'completed','offset':n,'next_offset':min(n+size,count),'total':count,'encoding':'rows-v1','keys':keys,'rows':rows}
      if n==0:result['record']={'id':'RUN_remote_'+j,'status':'completed','runtime':runtime,'summary':summary,'request':{'model':m,'model_id':'m','weight_id':'w','dataset_id':'d','warmup':31,'input_kind':'normalized','targets':{'prediction':{'column':'SOC','factor':100}}},'remote_source':{'model':'Cloud GRU','weight':'Cloud weight','dataset':'Cloud data'}}
      return r.fulfill(json=result)
@@ -39,14 +47,26 @@ with sync_playwright() as pw:
    return r.fulfill(body=file.read_bytes(),content_type=mime)
   page.route(origin+'/**',route);page.goto(origin+'/compute.html')
   if direct:page.locator('#read-token').fill('read-token');page.locator('#auth-load').click()
-  expect(page.locator('#start')).to_be_enabled();page.locator('#compute-token').fill('compute-token');page.locator('#start').click()
+  expect(page.locator('#start')).to_be_enabled();page.locator('#compute-token').fill('compute-token')
+  if not direct:
+   page.locator('#upload-panel summary').click();page.locator('#use-upload').check();page.locator('#upload-file').set_input_files({'name':'local.csv','mimeType':'text/csv','buffer':b'V,I,T,SOC\n0.1,0.2,0.3,1\n'});page.locator('#upload-confirm').check();page.locator('#upload-target').fill('SOC');page.locator('#upload-factor').fill('100')
+  page.locator('#start').click()
+  if not direct:
+   expect(page.locator('#full-progress')).to_contain_text('HTTP 400',timeout=45000)
+   assert offsets==[0,0,512],offsets
+   assert b''.join(state['upload'])==b'V,I,T,SOC\n0.1,0.2,0.3,1\n'
+   job=page.locator('#job-id').input_value();state['reentered']=True
+   page.goto(origin+'/');page.goto(origin+'/compute.html')
+   expect(page.locator('#job-id')).to_have_value(job);page.locator('#compute-token').fill('compute-token');page.locator('#resume').click()
   page.wait_for_url('**/fluxscope/?run=*',timeout=90000)
   page.wait_for_function('S.points.length===13788 && S.summary?.scored===13757',timeout=90000)
   expect(page.locator('#transportTitle')).to_have_text('推理完成')
   expect(page.locator('#remoteRunSource')).to_contain_text('Cloud weight')
   expect(page.locator('#connection')).to_contain_text('云端推理结果')
   assert page.evaluate('S.points[2048].features[0]')==points[2048]['features'][0]
-  assert offsets==[0,*range(0,count,2048 if direct else 512)],offsets
+  if direct:assert offsets==[0,0,2048,2048,2048,*range(2048,count,1024)],offsets
+  else:assert offsets==[0,0,512,*range(512,count,512)],offsets
+  assert state['start']==1
   with page.expect_download() as dl:page.locator('#downloadCsv').evaluate('b=>b.click()')
   assert len(dl.value.path().read_text(encoding='utf-8-sig').splitlines())==count+1
   page.reload();page.wait_for_function('S.points.length===13788',timeout=90000)

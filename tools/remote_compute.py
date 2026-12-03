@@ -91,13 +91,15 @@ class RemoteCompute:
         if p.is_symlink() or meta.is_symlink():raise JobError(409,'JOB_UPLOAD_PATH')
         if not meta.exists():
             if offset!=0:raise JobError(409,'JOB_UPLOAD_OFFSET')
-            if sum(x.stat().st_size for x in root.iterdir() if x.is_file())+total>128*1024**2 or len(list(root.glob('*.json')))>=128:raise JobError(429,'JOB_UPLOAD_QUOTA: ask server administrator to archive uploads')
+            if sum(json.loads(x.read_text())['total'] for x in root.glob('*.json'))+total>128*1024**2 or len(list(root.glob('*.json')))>=128:raise JobError(429,'JOB_UPLOAD_QUOTA: ask server administrator to archive uploads')
             meta.write_text(json.dumps({'format':ext,'total':total}),encoding='ascii')
         if json.loads(meta.read_text())!={'format':ext,'total':total}:raise JobError(409,'JOB_UPLOAD_CHANGED')
         size=p.stat().st_size if p.exists() else 0
         if offset<size:
-            with p.open('rb') as stream:stream.seek(offset);same=stream.read(len(raw))==raw
-            if not same:raise JobError(409,'JOB_UPLOAD_CHANGED')
+            with p.open('rb') as stream:stream.seek(offset);prefix=stream.read(len(raw))
+            if prefix!=raw[:len(prefix)]:raise JobError(409,'JOB_UPLOAD_CHANGED')
+            if len(prefix)<len(raw):
+                with p.open('ab') as stream:stream.write(raw[len(prefix):])
         elif offset==size:
             with p.open('ab') as stream:stream.write(raw)
         else:raise JobError(409,'JOB_UPLOAD_OFFSET')
@@ -214,7 +216,7 @@ class RemoteCompute:
             for field,group in [('model','models'),('weight','weights'),('dataset','datasets')]:
                 rid_local=req.get(field+'_id')
                 match=next((x for x in self.catalog.get(group,[]) if x.get('original_id')==rid_local),{})
-                names[field]=match.get('name') or (model.get('name') if field=='model' else rid_local) or '未记录'
+                names[field]=match.get('name') or ('本地上传数据' if field=='dataset' and req.get('hub_upload') else None) or (model.get('name') if field=='model' else rid_local) or '未记录'
             request={k:req[k] for k in ('model_id','weight_id','dataset_id','mapping','targets','input_kind','time_column','sample_interval','warmup','max_points','axis_column') if k in req}
             request['model']=model
             out['record']={'id':'RUN_remote_'+jid,'status':info['status'],'runtime':runtime,'summary':result_summary,'request':request,'remote_source':names}

@@ -22,13 +22,7 @@ const Cloud=(()=>{
      try{return await call(path,{timeout:direct?25000:55000})}
      catch(e){
        if(attempt>=1||!(e.status===429||e.status===502||e.status===503||e.status===504||e.timeout||e instanceof TypeError))throw e;
-       if(!direct){
-         // A browser timeout may leave the async ESP32 worker active.
-         for(let j=0;j<12;j++){
-           await wait(1000);
-           try{const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),2000);let st;try{st=await (await fetch('/api/device/status',{cache:'no-store',signal:ctrl.signal})).json()}finally{clearTimeout(t)}if(!st.busy)break}catch(_){}
-         }
-       }else await wait(700);
+       if(!direct)await idle();else await wait(700);
      }
    }
  }
@@ -58,7 +52,7 @@ const Cloud=(()=>{
    }else{
      if(panel)panel.hidden=true;
      fetch('/api/device/status',{cache:'no-store'}).then(r=>r.json()).then(s=>{
-       if(link&&typeof s.cloud_url==='string'&&/^https:\/\/[a-zA-Z0-9.-]+(?::[0-9]+)?$/.test(s.cloud_url)){link.href=s.cloud_url+'/workspace.html';link.hidden=false}
+       if(link&&typeof s.cloud_url==='string'&&/^https:\/\/[a-zA-Z0-9.-]+(?::[0-9]+)?$/.test(s.cloud_url)){link.href=s.cloud_url+(location.pathname==='/compute.html'?'/compute.html':'/workspace.html');link.hidden=false}
      }).catch(()=>{});
      start();
    }

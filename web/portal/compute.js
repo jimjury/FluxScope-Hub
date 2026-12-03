@@ -51,26 +51,47 @@ async function storeFull(record){
  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);request.onblocked=()=>reject(Error('请关闭其他旧版观测台后重试'))});
  try{await new Promise((resolve,reject)=>{const tx=db.transaction('runs','readwrite');tx.objectStore('runs').put(record);tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(tx.error||Error('保存完整结果失败'))})}finally{db.close()}
 }
+// Checkpoint each successfully validated block independently. A navigation or USB
+// failure does not invalidate the immutable, already received server results.
+function checkpointDb(){
+ return new Promise((resolve,reject)=>{const req=indexedDB.open('FluxScope-transfer',1);req.onupgradeneeded=()=>req.result.createObjectStore('blocks',{keyPath:['job','offset']});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('checkpoint blocked'))})
+}
+function blockRange(id){return IDBKeyRange.bound([id,0],[id,250000])}
+async function checkpoint(action,id,value){
+ let db;try{
+  db=await checkpointDb();
+  return await new Promise((resolve,reject)=>{
+   const tx=db.transaction('blocks',action==='read'?'readonly':'readwrite'),store=tx.objectStore('blocks');
+   let req;if(action==='read')req=store.getAll(blockRange(id));else if(action==='clear')req=store.delete(blockRange(id));else req=store.put(value);
+   tx.oncomplete=()=>resolve(req.result);tx.onerror=tx.onabort=()=>reject(tx.error||Error('checkpoint error'))
+  })
+ }catch(_){return null}finally{db?.close()}
+}
+function checkBlock(page,offset,total,record){
+ if(page.job!==job||page.offset!==offset||!Number.isInteger(page.total)||page.total<0||page.total>250000||!Array.isArray(page.points)||page.points.length>2048||page.next_offset!==offset+page.points.length||page.next_offset>page.total||(offset<page.total&&!page.points.length)||page.points.some((p,i)=>p.row!==offset+i))throw Error('HUB_FULL_INTEGRITY · 全量结果不连续');
+ if(offset===0){record=page.record;total=page.total;if(!record||record.id!=='RUN_remote_'+job||record.summary?.processed!==total||!record.request?.model||!record.runtime)throw Error('HUB_FULL_METADATA · 结果声明不完整')}
+ if(page.total!==total||page.status!==record.status)throw Error('HUB_FULL_CHANGED · 结果已变化');
+ return {record,total}
+}
 async function openFull(){
  if(transferringFull||!result?.full_available)return;
  transferringFull=true;lock(true);const progress=$('full-progress');
  try{
-   if(!partial||partial.job!==job)partial={job,offset:0,record:null,points:[],total:null};
+   if(!partial||partial.job!==job){partial={job,offset:0,record:null,points:[],total:null};const saved=await checkpoint('read',job);if(saved?.length){try{for(const block of saved){const p=partial;if(block.offset!==p.offset||block.total!==result.full_rows)throw Error('stale checkpoint');const meta=checkBlock(block,p.offset,p.total,p.record);p.points.push(...block.points);Object.assign(p,meta,{offset:block.next_offset})}}catch(_){await checkpoint('clear',job);partial={job,offset:0,record:null,points:[],total:null}}}}
    let {offset,record,points,total}=partial;let size=Cloud.direct?2048:512;
-   do{
+   while(total===null||offset<total){
      progress.textContent='接收全量结果：'+offset+' / '+(total??result.full_rows)+' 点';
      let page;try{page=await call('full',{offset,...(result.compact_full?{page_size:size,encoding:'rows-v1'}:{})})}catch(e){if(result.compact_full&&size>128&&(e.timeout||e instanceof TypeError||[429,502,503,504].includes(e.status))){size/=2;continue}throw e}
      if(page.encoding==='rows-v1'){const keys=page.keys;if(!Array.isArray(keys)||keys.length>24||keys.some(k=>!['row','time','axis_x','prediction','truth','error','is_scored','rmse','mae','scored','inference_ms','memory_MiB','memory_peak_MiB','features','outputs'].includes(k))||!Array.isArray(page.rows))throw Error('HUB_FULL_ENCODING');page.points=page.rows.map(row=>{if(!Array.isArray(row)||row.length!==keys.length+1||!Number.isInteger(row[0]))throw Error('HUB_FULL_ENCODING');return Object.fromEntries(keys.flatMap((k,i)=>row[0]&(1<<i)?[[k,row[i+1]]]:[]))})}
-     if(page.job!==job||page.offset!==offset||!Number.isInteger(page.total)||page.total<0||page.total>250000||!Array.isArray(page.points)||page.points.length>2048||page.next_offset!==offset+page.points.length||page.next_offset>page.total||(offset<page.total&&!page.points.length)||page.points.some((p,i)=>p.row!==offset+i))throw Error('HUB_FULL_INTEGRITY · 全量结果不连续');
-     if(offset===0){record=page.record;total=page.total;if(!record||record.id!=='RUN_remote_'+job||record.summary?.processed!==total||!record.request?.model||!record.runtime)throw Error('HUB_FULL_METADATA · 结果声明不完整')}
-     if(page.total!==total||page.status!==record.status)throw Error('HUB_FULL_CHANGED · 结果已变化');
+     ({record,total}=checkBlock(page,offset,total,record));
      points.push(...page.points);offset=page.next_offset;Object.assign(partial,{offset,record,points,total});
-   }while(offset<total);
+     await checkpoint('write',job,{job,offset:page.offset,next_offset:page.next_offset,total,status:page.status,points:page.points,...(page.offset===0?{record}:{} )});
+   }
    if(total!==result.full_rows||points.length!==total)throw Error('HUB_FULL_INTEGRITY · 样本数量不符');
    progress.textContent='保存 '+total+' 个完整观测点…';
-   await storeFull({...record,points});partial=null;progress.textContent='完整结果已保存，正在打开观测台';
+   await storeFull({...record,points});await checkpoint('clear',job);partial=null;progress.textContent='完整结果已保存，正在打开观测台';
    location.assign('/fluxscope/?run='+encodeURIComponent(record.id));
- }catch(e){progress.textContent=String(e)+' · 服务器原结果仍保留，可重新打开完整观测台从本页已接收的位置继续；不需要重新推理。'}
+ }catch(e){progress.textContent=String(e)+' · 服务器原结果仍保留，可重新打开完整观测台从已成功接收的位置继续；不需要重新推理。'}
  finally{transferringFull=false;lock(false)}
 }
 $('open-full').onclick=()=>{if(!busy&&!polling)openFull()};
