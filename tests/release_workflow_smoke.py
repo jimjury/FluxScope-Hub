@@ -54,6 +54,7 @@ def test_manifest_generation(manifest_shell: str) -> None:
     assert match, "Could not extract the release manifest Python block"
     with tempfile.TemporaryDirectory(prefix="fluxscope-release-manifest-") as tmp:
         work = Path(tmp)
+        (work / "VERSION").write_text(VERSION + "\n", encoding="utf-8")
         dist = work / "dist"
         dist.mkdir()
         for name in ARTIFACTS:
