@@ -72,6 +72,12 @@ with sync_playwright() as pw:
   page.reload();page.wait_for_function('S.points.length===13788',timeout=90000)
   before=list(offsets);page.goto(origin+'/compute.html');page.locator('#open-local').click();page.wait_for_url('**/fluxscope/?run=*',timeout=15000);page.wait_for_function('S.points.length===13788',timeout=30000);assert offsets==before
   assert page.locator('#remoteRunSelect').input_value().startswith('RUN_remote_')
+  page.locator('#speedRange').fill('6');expect(page.locator('#startBtn')).to_contain_text('回放云端结果')
+  page.locator('#startBtn').click();page.wait_for_function('S.replay && S.points.length>0 && S.points.length<S.remoteData.length')
+  page.locator('#pauseBtn').click();page.wait_for_function('S.paused');frozen=page.evaluate('S.points.length');page.wait_for_timeout(200);assert page.evaluate('S.points.length')==frozen
+  page.locator('#pauseBtn').click();page.wait_for_function('!S.active && S.points.length===13788',timeout=20000);assert offsets==before
+  page.locator('#remoteLocal').click();expect(page.locator('#startBtn')).to_contain_text('开始本地推理');assert page.evaluate('S.remoteData===null')
+  page.locator('#remoteRunSelect').select_option(index=1);page.wait_for_function('S.points.length===13788');page.locator('#remoteDelete').click();expect(page.locator('#remoteRunSelect option')).to_have_count(1);assert offsets==before
   assert not errors,errors
   page.close()
  browser.close()
