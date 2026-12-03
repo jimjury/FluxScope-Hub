@@ -59,6 +59,8 @@ def test_manifest_generation(manifest_shell: str) -> None:
         dist.mkdir()
         for name in ARTIFACTS:
             (dist / name).write_bytes(("synthetic artifact: " + name).encode("utf-8"))
+        for profile in ('rndis','ncm'):
+            (dist / f'FluxScope-Hub-{profile}-ota.bin').write_bytes(b'\xe9test-image')
         env = os.environ.copy()
         env.update({
             "GITHUB_RUN_ID": "123456",
