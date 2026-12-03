@@ -56,6 +56,13 @@ class ReleaseTests(unittest.TestCase):
                     staged=R.download(selected,'FluxScope-Manager.exe',root/'staged')
                 backup=R.install_candidate(staged,old,latest['files']['FluxScope-Manager.exe']['sha256'])
                 self.assertEqual(old.read_bytes(),raw);self.assertEqual(backup.read_bytes(),b'old version')
+    def test_semver_manifest_migration(self):
+        files={n:{'size':3,'sha256':'b'*64} for n in R.NAMES}
+        for tag in ('hub-123-1','v1.2.0'):
+            m={'schema':1,'tag':tag,'version':'1.2.0','commit':'a'*40,'files':files}
+            self.assertEqual(R.validate_manifest(m,tag),m);self.assertEqual(R.version_label(m),'V1.2.0')
+        with self.assertRaises(ValueError):R.validate_manifest(dict(m,version='1.02.0'),tag)
+        with self.assertRaises(ValueError):R.validate_manifest(dict(m,version='1.2.1'),tag)
     def test_install(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);old=root/'current.exe';new=root/'candidate.exe';old.write_bytes(b'old');new.write_bytes(b'new')

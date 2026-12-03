@@ -91,7 +91,7 @@ def main():
         if messagebox.askyesno('更新软件','下载并校验最新完整版本，保留旧版备份？'):
             work('更新软件',lambda:R.start_update(release,APP),lambda _:w.destroy())
     checkbtn=button(row,'检测更新',check);button(row,'更新本软件',update)
-    ttk.Label(p,text='版本：'+R.COMMIT[:12]).pack(anchor='w',pady=5)
+    ttk.Label(p,text='版本：'+R.version_label()).pack(anchor='w',pady=5)
     def tick():
         nonlocal busy
         try:

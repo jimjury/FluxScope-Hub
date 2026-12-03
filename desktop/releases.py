@@ -2,8 +2,14 @@
 import os,sys,re,json,hashlib,urllib.request,urllib.error,tempfile,shutil,time,subprocess
 import download_network as NET
 from pathlib import Path
-try:from build_info import COMMIT
-except ImportError:COMMIT='development'
+try:from build_info import COMMIT,VERSION
+except ImportError:
+    try:from build_info import COMMIT
+    except ImportError:COMMIT='development'
+    VERSION='1.2.0'
+def version_label(m=None):
+    if m is None:return 'V'+VERSION
+    return 'V'+m['version'] if m.get('version') else m['tag']
 REPO='jimjury/FluxScope-Hub'
 NAMES=('FluxScope-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin')
 PC_NAME='FluxScope-PC.exe'
@@ -54,7 +60,9 @@ def get_json(url,limit=1024**2):
     if len(data)>limit:raise ValueError('UPDATE_SIZE: metadata too large')
     return json.loads(data)
 def validate_manifest(m,tag):
-    if m.get('schema')!=1 or m.get('tag')!=tag or not isinstance(tag,str) or not re.fullmatch(r'hub-[0-9]+-[0-9]+',tag) or not re.fullmatch(r'[a-f0-9]{40}',m.get('commit','')):raise ValueError('UPDATE_MANIFEST: invalid version')
+    if m.get('schema')!=1 or m.get('tag')!=tag or not isinstance(tag,str) or not re.fullmatch(r'(?:hub-[0-9]+-[0-9]+|v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))',tag) or not re.fullmatch(r'[a-f0-9]{40}',m.get('commit','')):raise ValueError('UPDATE_MANIFEST: invalid version')
+    if 'version' in m and (not isinstance(m['version'],str) or not re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)',m['version'])):raise ValueError('UPDATE_MANIFEST: invalid semantic version')
+    if tag.startswith('v') and m.get('version')!=tag[1:]:raise ValueError('UPDATE_MANIFEST: version mismatch')
     files=m.get('files',{})
     if set(files) not in (set(NAMES),{PC_NAME}):raise ValueError('UPDATE_MANIFEST: incomplete release')
     for n,x in files.items():

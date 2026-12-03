@@ -223,7 +223,7 @@ class Manager:
             self.action('禁用远程推理',fn,False)
     def check_update(self):
         def fn(r,p):
-            self.release=None;self.latest_sha='';self.release=R.latest_release();self.latest_sha=self.release['commit'];self.note('稳定发布 '+self.latest_sha+' / 本机管理器 '+R.COMMIT+' / 本地源码 '+((r/'private/installed-commit.txt').read_text().strip() if (r/'private/installed-commit.txt').is_file() else '未知'))
+            self.release=None;self.latest_sha='';self.release=R.latest_release();self.latest_sha=self.release['commit'];self.note('稳定发布 '+R.version_label(self.release)+' / 本机管理器 '+R.version_label()+' / 构建 '+self.latest_sha[:8]+' / 本地源码 '+((r/'private/installed-commit.txt').read_text().strip() if (r/'private/installed-commit.txt').is_file() else '未知'))
         self.action('检测更新',fn,False)
     def apply_update(self):
         if not self.latest_sha:messagebox.showinfo('更新','请先检测更新');return

@@ -36,7 +36,7 @@ def main():
     body=ttk.Frame(w,padding=20);body.pack(fill='both',expand=True)
     ttk.Label(body,text='ESP32 固件烧录工作台',font=('Microsoft YaHei UI',23,'bold')).pack(anchor='w',pady=(0,14))
     engine_status=tk.StringVar(value='内置 esptool：尚未检测');ttk.Label(body,textvariable=engine_status).pack(anchor='w',pady=(0,6))
-    update_status=tk.StringVar(value='本机软件：'+R.COMMIT[:12]+' · 尚未检测更新');ttk.Label(body,textvariable=update_status).pack(anchor='w')
+    update_status=tk.StringVar(value='本机软件：'+R.version_label()+' · 尚未检测更新');ttk.Label(body,textvariable=update_status).pack(anchor='w')
     updater=ttk.Frame(body);updater.pack(fill='x',pady=7)
     profile=tk.StringVar(value='rndis');release=None;online_smoke='--smoke-online' in sys.argv
     form=ttk.Frame(body);form.pack(fill='x')
@@ -104,12 +104,12 @@ def main():
         def fn():
             nonlocal release
             release=None;release=R.latest_release()
-            text='本机 '+R.COMMIT[:12]+' / 发布 '+release['commit'][:12]+(' · 软件已是该版本' if release['commit']==R.COMMIT else ' · 有可用软件更新')
+            text='本机 '+R.version_label()+' / 发布 '+R.version_label(release)+(' · 软件已是该版本' if release['commit']==R.COMMIT else ' · 有可用软件更新')
             events.put(('update',text))
             if online_smoke:return
             try:
                 board=NET.device_status()
-                events.put(('log','设备固件：'+board.get('build_sha','旧版未提供版本')))
+                events.put(('log','设备固件：'+board.get('version',board.get('build_sha','旧版未提供版本'))))
             except Exception:events.put(('log','未连接 USB 网页，无法读取设备固件版本；不影响下载。'))
         background('检测更新',fn)
     def download_firmware():

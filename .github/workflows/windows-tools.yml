@@ -16,7 +16,9 @@ jobs:
       - run: python -m unittest discover -s desktop/tests -v
       - run: python tests/setup_download_smoke.py
       - shell: pwsh
-        run: Set-Content -Path desktop/build_info.py -Encoding ascii -Value ('COMMIT = "' + $env:GITHUB_SHA + '"')
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          Set-Content -Path desktop/build_info.py -Encoding ascii -Value @(('COMMIT = "' + $env:GITHUB_SHA + '"'), ('VERSION = "' + $v + '"'))
       - run: python -m compileall -q desktop
       - run: python desktop/flasher.py --engine engine-test.log version
       - shell: pwsh
