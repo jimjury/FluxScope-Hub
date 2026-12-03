@@ -30,36 +30,94 @@ jobs:
         shell: bash
         run: |
           python - <<'PY'
-          import os,json,hashlib,pathlib
+          import os,json,hashlib,pathlib,re
           root=pathlib.Path('dist')
           names=['FluxScope-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin']
           files={}
           for n in names:
-              data=(root/n).read_bytes()
-              assert 0<len(data)<=100*1024**2
+              path=root/n
+              if not path.is_file(): raise SystemExit('Missing build artifact: '+n)
+              data=path.read_bytes()
+              if not 0<len(data)<=100*1024**2: raise SystemExit('Invalid build artifact size: '+n)
               files[n]={'size':len(data),'sha256':hashlib.sha256(data).hexdigest()}
-          import re
-          version=pathlib.Path('VERSION').read_text().strip()
-          assert re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)',version)
-          # Legacy asset tag preserves old updater compatibility.
+          version=pathlib.Path('VERSION').read_text(encoding='utf-8').strip()
+          if not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)',version):
+              raise SystemExit('VERSION must follow SemVer MAJOR.MINOR.PATCH')
+          # The legacy asset tag remains unchanged for existing desktop updaters.
           tag='hub-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
-          (root/'manifest.json').write_text(json.dumps({'schema':1,'version':version,'tag':tag,'commit':os.environ['GITHUB_SHA'],'files':files},indent=2))
-          pc=(root/'FluxScope-PC.exe').read_bytes()
-          assert 0<len(pc)<=100*1024**2
-          (root/'pc-manifest.json').write_text(json.dumps({'schema':1,'version':version,'tag':tag,'commit':os.environ['GITHUB_SHA'],'files':{'FluxScope-PC.exe':{'size':len(pc),'sha256':hashlib.sha256(pc).hexdigest()}}},indent=2))
+          commit=os.environ['GITHUB_SHA']
+          (root/'manifest.json').write_text(json.dumps({'schema':1,'version':version,'tag':tag,'commit':commit,'files':files},indent=2),encoding='utf-8')
+          pc_path=root/'FluxScope-PC.exe'
+          if not pc_path.is_file(): raise SystemExit('Missing build artifact: FluxScope-PC.exe')
+          pc=pc_path.read_bytes()
+          if not 0<len(pc)<=100*1024**2: raise SystemExit('Invalid build artifact size: FluxScope-PC.exe')
+          (root/'pc-manifest.json').write_text(json.dumps({'schema':1,'version':version,'tag':tag,'commit':commit,'files':{'FluxScope-PC.exe':{'size':len(pc),'sha256':hashlib.sha256(pc).hexdigest()}}},indent=2),encoding='utf-8')
+          print('PASS: release manifests match version, commit, artifact sizes and SHA256')
           PY
       - name: Publish only a successful current main build
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: \${{ github.token }}
         shell: bash
         run: |
-          test "$(gh api repos/$GITHUB_REPOSITORY/branches/main --jq .commit.sha)" = "$GITHUB_SHA"
-          # Reserve a semantic Git tag without changing the legacy release asset URL.
-          # Reject an already published semantic version; never overwrite a release.
-          semtag="v$(cat VERSION)"
-          if gh release view "$semtag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Semantic version already published"; exit 1; fi
-          if gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json name --jq '.[].name' | grep -Fx "FluxScope Hub V$(cat VERSION)"; then echo "Increment VERSION before publishing"; exit 1; fi
-          existing="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$semtag" --jq .object.sha 2>/dev/null || true)"
-          if [ -n "$existing" ]; then test "$existing" = "$GITHUB_SHA"; else gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$semtag" -f sha="$GITHUB_SHA"; fi
-          tag="hub-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          gh release create "$tag" dist/manifest.json dist/pc-manifest.json dist/FluxScope-PC.exe dist/FluxScope-Manager.exe dist/FluxScope-ESP32-Flasher.exe dist/FluxScope-Hub-rndis.bin dist/FluxScope-Hub-ncm.bin --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FluxScope Hub V$(cat VERSION)" --notes-file CHANGELOG.md --latest
+          set -Eeuo pipefail
+          fail() { echo "::error::$*" >&2; exit 1; }
+
+          version="$(tr -d '\r\n' < VERSION)"
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail "Invalid SemVer VERSION: $version"
+          semtag="v$version"
+          release_title="FluxScope Hub V$version"
+
+          current_main_sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" \
+            || fail "Could not verify the current main branch SHA."
+          [[ "$current_main_sha" == "$GITHUB_SHA" ]] \
+            || fail "Stale build: main is $current_main_sha, but this build is $GITHUB_SHA."
+
+          release_rows="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,name)" \
+            || fail "Could not list existing releases; refusing to publish without duplicate checks."
+          RELEASE_ROWS="$release_rows" SEMTAG="$semtag" RELEASE_TITLE="$release_title" python - <<'PY'
+          import json,os
+          rows=json.loads(os.environ['RELEASE_ROWS'])
+          semtag=os.environ['SEMTAG']
+          title=os.environ['RELEASE_TITLE']
+          duplicates=[r for r in rows if r.get('tagName')==semtag or r.get('name')==title]
+          if duplicates:
+              raise SystemExit('Semantic version already has a release; increment VERSION before publishing: '+json.dumps(duplicates,ensure_ascii=False))
+          PY
+
+          # Reserve the source SemVer tag separately from the legacy release-asset tag.
+          # Existing tags are accepted only when they point to this exact tested commit.
+          remote_sem_ref="$(git ls-remote --refs origin "refs/tags/$semtag")" \
+            || fail "Could not inspect remote semantic tag $semtag."
+          if [[ -n "$remote_sem_ref" ]]; then
+            git fetch --no-tags origin "refs/tags/$semtag:refs/tags/$semtag" \
+              || fail "Could not fetch existing semantic tag $semtag."
+            semantic_commit="$(git rev-list -n 1 "$semtag")" \
+              || fail "Could not resolve existing semantic tag $semtag."
+            [[ "$semantic_commit" == "$GITHUB_SHA" ]] \
+              || fail "Semantic tag $semtag points to $semantic_commit, not this tested commit $GITHUB_SHA."
+          else
+            git tag "$semtag" "$GITHUB_SHA" \
+              || fail "Could not create semantic tag $semtag."
+            git push origin "refs/tags/$semtag" \
+              || fail "Could not push semantic tag $semtag. Check the workflow token's Contents: write permission."
+          fi
+
+          # Keep the old updater-compatible asset tag and verify it is new.
+          legacy_tag="hub-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          remote_legacy_ref="$(git ls-remote --refs origin "refs/tags/$legacy_tag")" \
+            || fail "Could not inspect legacy release tag $legacy_tag."
+          [[ -z "$remote_legacy_ref" ]] \
+            || fail "Legacy release tag already exists: $legacy_tag. Refusing to overwrite it."
+          git tag "$legacy_tag" "$GITHUB_SHA" \
+            || fail "Could not create legacy release tag $legacy_tag."
+          git push origin "refs/tags/$legacy_tag" \
+            || fail "Could not push legacy release tag $legacy_tag."
+
+          gh release create "$legacy_tag" \
+            dist/manifest.json dist/pc-manifest.json \
+            dist/FluxScope-PC.exe dist/FluxScope-Manager.exe \
+            dist/FluxScope-ESP32-Flasher.exe \
+            dist/FluxScope-Hub-rndis.bin dist/FluxScope-Hub-ncm.bin \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$release_title" --notes-file CHANGELOG.md --latest
+          echo "PASS: published $release_title from $GITHUB_SHA with semantic tag $semtag and legacy asset tag $legacy_tag"
