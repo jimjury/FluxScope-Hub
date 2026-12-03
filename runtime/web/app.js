@@ -843,13 +843,13 @@ async function start() {
     $('pauseBtn').textContent='Ⅱ 暂停';log('运行 '+result.id+'；'+weightName);
     if(S.runModel.adapter==='builtin'&&['CNN','TCN','Transformer'].includes(S.runModel.architecture))log('此模型按当前历史前缀计算，长序列可能更慢。');
     poll(result.id);
-  }catch(e){lockControls(false);setStatus('failed');throw e;}finally{S.starting=false;updateDemoCard();}
+  }catch(e){lockControls(false);setStatus('failed');throw e;}finally{S.starting=false;syncReplayButton();updateDemoCard();}
 }
 function syncReplayButton(err){
   const remote=!!(S.remoteSource?.id===S.run&&S.remoteData);
   $('startBtn').textContent=remote?'▶ 回放云端结果':'▶ 开始本地推理';
   $('startBtn').disabled=!!(S.active||S.starting||S.loadingRun||(remote?!S.remoteData.length:(err??mappingError())));
-  if($('remoteDelete'))$('remoteDelete').disabled=!!(S.active||S.loadingRun||!$('remoteRunSelect').value);
+  if($('remoteDelete'))$('remoteDelete').disabled=!!(S.active||S.loadingRun||S.deletingRemote||!$('remoteRunSelect').value);
   if($('remoteLocal'))$('remoteLocal').disabled=!!(S.active||S.loadingRun||!remote);
 }
 function clearRemoteView(){
@@ -857,6 +857,7 @@ function clearRemoteView(){
   clearTimeout(S.timer);S.remoteSource=null;S.remoteData=null;S.replay=null;
   S.run=null;S.points=[];S.summary=null;S.runtime={};S.runOutputs=null;S.runModel=null;S.runTargets=null;S.requestWarmup=null;S.seenTruth=null;S.total=0;S.offset=0;S.cursorRow=null;S.cursorPinned=false;
   if($('remoteRunSelect'))$('remoteRunSelect').value='';
+  if(new URLSearchParams(location.search).has('run')){const u=new URL(location.href);u.searchParams.delete('run');history.replaceState(null,'',u)}
   resetChartView();$('resultActions').classList.add('hidden');$('chartEmpty').classList.remove('hidden');$('chartEmpty').querySelector('b').textContent='等待数据流入';
   resetReadout();$('progressText').textContent='0 / —';$('transportSubtitle').textContent='每条观测，对应一次真实推理';setStatus('ready');lockControls(false);handleMappingState();scheduleDraw();
 }
@@ -883,7 +884,7 @@ function replayTick(r){
   const now=performance.now(),dt=Math.max(0,Math.min(250,now-r.last));r.last=now;
   const data=S.remoteData,n=data.length,rate=speed();
   let next=r.index;
-  if(rate==='max')next=Math.min(n,r.index+Math.max(1,Math.ceil(n/75)));
+  if(rate==='max'){next=Math.min(n,r.index+Math.max(1,Math.ceil(n/75)));r.elapsed=Math.max(r.elapsed,r.times[next-1]||0);}
   else{r.elapsed+=dt*Number(rate)/1000;while(next<n&&r.times[next]<=r.elapsed)next++;}
   if(next>r.index){for(let i=r.index;i<next;i++)S.points.push(data[i]);r.index=next;replayProgress();}
   if(r.index===n){finishReplay();return}
@@ -910,7 +911,8 @@ async function deleteRemoteRun(id){
   if(S.active||S.starting||S.loadingRun)throw Error('请先结束当前运行或回放。');
   if(!id)return;
   if(!confirm('永久删除当前电脑浏览器中的这条云端结果？虚拟机原始运行档案与已下载的文件不受影响。'))return;
-  await api('/api/delete-run',{id});
+  S.deletingRemote=true;syncReplayButton();
+  try{await api('/api/delete-run',{id});}finally{S.deletingRemote=false;syncReplayButton();}
   if(S.run===id){clearRemoteView();if(new URLSearchParams(location.search).get('run')===id){const u=new URL(location.href);u.searchParams.delete('run');history.replaceState(null,'',u)}}
   await refreshRemoteRuns();if(S.tab==='history')await loadHistory();toast('本地云端记录已删除');
 }

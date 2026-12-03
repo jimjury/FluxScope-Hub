@@ -47,12 +47,12 @@ with sync_playwright() as pw:
  with page.expect_download() as dl:page.locator('#downloadCsv').evaluate('b=>b.click()')
  assert 'display_sample_stride' in dl.value.path().read_text(encoding='utf-8-sig').splitlines()[0]
  # Full server metrics stay unchanged during sampled local replay.
- page.locator('#speedRange').fill('6')
+ page.locator('#speedRange').fill('2')
  expect(page.locator('#startBtn')).to_contain_text('回放云端结果')
  page.locator('#startBtn').click();page.wait_for_function('S.replay && S.points.length>0 && S.points.length<S.remoteData.length')
  page.locator('#pauseBtn').click();page.wait_for_function('S.paused')
  frozen=page.evaluate('S.points.length');page.wait_for_timeout(200);assert page.evaluate('S.points.length')==frozen
- page.locator('#pauseBtn').click();page.wait_for_function('!S.active && S.points.length===366',timeout=20000)
+ page.locator('#speedRange').fill('6');page.locator('#pauseBtn').click();page.wait_for_function('!S.active && S.points.length===366',timeout=20000)
  assert page.evaluate('S.summary.RMSE')==1 and page.evaluate('S.summary.processed')==7296
  page.locator('#startBtn').click();page.wait_for_function('!!S.replay');page.locator('#stopBtn').click();page.wait_for_function('!S.active && S.points.length===366')
  page.locator('#remoteDelete').click();expect(page.locator('#remoteRunSelect option')).to_have_count(1)

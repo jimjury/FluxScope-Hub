@@ -54,5 +54,12 @@ jobs:
         shell: bash
         run: |
           test "$(gh api repos/$GITHUB_REPOSITORY/branches/main --jq .commit.sha)" = "$GITHUB_SHA"
+          # Reserve a semantic Git tag without changing the legacy release asset URL.
+          # Reject an already published semantic version; never overwrite a release.
+          semtag="v$(cat VERSION)"
+          if gh release view "$semtag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Semantic version already published"; exit 1; fi
+          if gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json name --jq '.[].name' | grep -Fx "FluxScope Hub V$(cat VERSION)"; then echo "Increment VERSION before publishing"; exit 1; fi
+          existing="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$semtag" --jq .object.sha 2>/dev/null || true)"
+          if [ -n "$existing" ]; then test "$existing" = "$GITHUB_SHA"; else gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$semtag" -f sha="$GITHUB_SHA"; fi
           tag="hub-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           gh release create "$tag" dist/manifest.json dist/pc-manifest.json dist/FluxScope-PC.exe dist/FluxScope-Manager.exe dist/FluxScope-ESP32-Flasher.exe dist/FluxScope-Hub-rndis.bin dist/FluxScope-Hub-ncm.bin --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FluxScope Hub V$(cat VERSION)" --notes-file CHANGELOG.md --latest
