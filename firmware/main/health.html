@@ -46,7 +46,7 @@ async function watchUpdate(){
  if(watching)return;watching=true;$('ota-check').disabled=true;$('ota-install').disabled=true;
  try{
   for(let i=0;i<180&&pending;i++){
-   try{const [s,o]=await Promise.all([api('/api/device/status'),api('/api/device/ota/status')]);const state=renderOta(s,o);if(state==='confirmed'||state==='failed')break}
+   try{const [s,o]=await Promise.all([api('/api/device/status'),api('/api/device/ota/status')]);renderOta(s,o);if(!pending)break}
    catch(_){$('ota-message').textContent='设备正在重启或网络暂时断开，尚未确认更新。'}
    if(pending)await new Promise(r=>setTimeout(r,2000))
   }

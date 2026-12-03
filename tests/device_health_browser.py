@@ -40,6 +40,8 @@ with sync_playwright() as pw:
    phase=state['phase']
    if phase=='staging-web':
     state['reads']+=1
+    # The two status requests can straddle a reboot. Return a confirmed OTA state
+    # before device status has caught up; the browser must keep verifying.
     if state['reads']>=2:
      state.update(version='1.2.2',sha=commit,phase='confirmed');phase='confirmed'
    return r.fulfill(json={'state':phase,'current_version':state['version'],'latest_version':'1.2.2','commit':commit,'size':2000000,'web_size':720000,'progress':100 if phase=='confirmed' else 30 if phase=='staging-web' else 0,'busy':phase=='staging-web','pending_verify':False,'ota_supported':True})
