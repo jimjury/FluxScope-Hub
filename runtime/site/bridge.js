@@ -122,6 +122,7 @@
    }
    for(const [i,name] of (job.request?.model?.features||[]).entries())cols.push(['input.'+(i+1)+'.'+name,p=>p.features?.[i]]);
    const cell=v=>{const s=String(v??'');return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+   if(job.display_sample)cols.push(['display_sample_stride',()=>job.display_sample.stride],['full_rows',()=>job.display_sample.total]);
    return '\uFEFF'+cols.map(([name])=>cell(name)).join(',')+'\n'+job.points.map(p=>cols.map(([,get])=>cell(get(p))).join(',')).join('\n');
  }
  async function route(path,options){

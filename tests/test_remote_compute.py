@@ -31,6 +31,10 @@ class Tests(unittest.TestCase):
    a=c.full_result('RUN_test','a'*32,info,0);b=c.full_result('RUN_test','a'*32,info,2048)
    assert a['next_offset']==2048 and b['next_offset']==3001 and len(a['points']+b['points'])==3001
    assert [p['row'] for p in a['points']+b['points']]==list(range(3001))
+   sampled=c.sample_result('RUN_test','a'*32,info,10)
+   self.assertEqual([p['row'] for p in sampled['points']],list(range(0,3001,10)))
+   self.assertEqual(sampled['record']['summary']['processed'],3001)
+   self.assertEqual(sampled['points'][1],a['points'][10])
    assert 'python' not in a['record']['runtime'] and 'python' not in a['record']['request']
    with self.assertRaisesRegex(JobError,'JOB_RESULT_OFFSET'):c.full_result('RUN_test','a'*32,info,1)
    packed=c.full_result('RUN_test','a'*32,info,512,256,True)

@@ -177,13 +177,16 @@ class RemoteCompute:
                 if info.get('control',{}).get('stop'):return {'job':jid,'status':'stopping'}
                 boot=self.local('/api/bootstrap');self.local('/api/control',{'id':rid,'stop':True},boot['token'])
                 return {'job':jid,'status':'stopping'}
-            if action not in ('status','result','full'):raise JobError(400,'JOB_ACTION')
+            if action not in ('status','result','full','sample'):raise JobError(400,'JOB_ACTION')
             info=self.local('/api/run?id='+rid)
             state=info.get('status','unknown');rt=info.get('runtime') or {};summary=info.get('summary') or {}
             out={'job':jid,'status':state,'total':rt.get('total'),'processed':summary.get('processed'),'metrics':{k:summary.get(k) for k in ('RMSE','MAE','scored','total_wall_seconds','target_metrics')}}
             if out['processed'] is None:
                 out['processed']=self.progress(rid)
             if state=='failed':out['error']='JOB_INFERENCE_FAILED: inspect VM worker.log'
+            if action=='sample':
+                if state not in ('completed','stopped'):raise JobError(409,'JOB_NOT_FINISHED')
+                return self.sample_result(rid,jid,info,body.get('stride',0))
             if action=='full':
                 if state not in ('completed','stopped'):raise JobError(409,'JOB_NOT_FINISHED')
                 return self.full_result(rid,jid,info,body.get('offset',0),body.get('page_size',2048),body.get('encoding')=='rows-v1')
@@ -192,7 +195,7 @@ class RemoteCompute:
                 if rid not in self.results or self.results[rid].get('result_version')!=version:
                     if len(self.results)>=8:self.results.pop(next(iter(self.results)))
                     self.results[rid]=dict(self.result(rid,rt,summary),result_version=version)
-                out.update(self.results[rid]);out['full_available']=True;out['compact_full']=True;out['warmup']=max(0,int(info.get('request',{}).get('warmup') or 0))
+                out.update(self.results[rid]);out['full_available']=True;out['compact_full']=True;out['sample_available']=True;out['warmup']=max(0,int(info.get('request',{}).get('warmup') or 0))
             return out
     def result_version(self,rid,summary):
         p=self.runtime/'runs'/rid/'events.jsonl'
@@ -257,6 +260,24 @@ class RemoteCompute:
             out['encoding']='rows-v1';out['keys']=keys
             out['rows']=[[sum(1<<i for i,k in enumerate(keys) if k in p),*[p.get(k) for k in keys]] for p in points]
         return out
+    def sample_result(self,rid,jid,info,stride):
+        if type(stride) is not int or not 0<=stride<=250000:raise JobError(400,'JOB_SAMPLE_STRIDE')
+        first=self.full_result(rid,jid,info,0,128)
+        count=first['total'];stride=max(1,stride,math.ceil(max(0,count-1)/1199))
+        path=self.runtime/'runs'/rid/'events.jsonl'
+        keys=('row','time','axis_x','prediction','truth','error','is_scored','rmse','mae','scored','inference_ms','memory_MiB','memory_peak_MiB','features','outputs')
+        points=[];n=0
+        with path.open('rb') as stream:
+            for i,line in enumerate(stream):
+                if i>=count or len(line)>65536:raise JobError(502,'JOB_RESULT_INTEGRITY')
+                n+=1
+                if i%stride and i!=count-1:continue
+                row=json.loads(line)
+                if row.get('row')!=i:raise JobError(502,'JOB_RESULT_INTEGRITY')
+                points.append({k:row[k] for k in keys if k in row})
+        if n!=count or first['result_version']!=self.result_version(rid,info.get('summary') or {}):raise JobError(409,'JOB_RESULT_CHANGED')
+        if len(json.dumps(points,separators=(',',':'),allow_nan=False).encode())>4*1024**2:raise JobError(502,'JOB_RESULT_PAGE_SIZE')
+        return dict({k:first[k] for k in ('job','result_version','status','total','record')},stride=stride,points=points)
     def progress(self,rid):
         path=self.runtime/'runs'/rid/'events.jsonl'
         try:

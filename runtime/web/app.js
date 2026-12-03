@@ -872,7 +872,7 @@ async function poll(runId) {
       if(reply.failure){log(reply.failure.error,true);toast(reply.failure.error,true);$('chartEmpty').querySelector('b').textContent='运行失败，请查看诊断日志';}
       else log('运行结束：'+S.points.length+'条观测；评分'+(S.summary?.scored||0)+'点。');
       $('resultActions').classList.remove('hidden');$('savedRun').textContent='runs/'+runId;
-      $('transportSubtitle').textContent=S.remoteSource?.id===runId?'云端计算 · 全量结果已保存至当前浏览器':'结果、配置和代码快照已保留';
+      $('transportSubtitle').textContent=S.remoteSource?.id===runId?(S.remoteSource.sample?'云端计算 · 抽样展示；指标来自全量':'云端计算 · 全量结果已保存至当前浏览器'):'结果、配置和代码快照已保留';
       return;
     }
     $('transportSubtitle').textContent=reply.status==='loading'?'正在加载所选环境、数据与权重':'状态持续传递 · 逐点计算';
@@ -968,7 +968,7 @@ async function loadRun(id){
   S.run=id;S.offset=0;S.points=[];S.summary=info.summary;S.runtime=info.runtime;S.runModel=info.request.model;S.runOutputs=info.runtime?.outputs?.length?info.runtime.outputs:schema(S.runModel);S.requestWarmup=info.request.warmup;
   S.latencyTotal=0;S.min=Infinity;S.max=0;S.peak=null;S.total=info.runtime.total;S.started=Date.now();
   describeSignals(req.input_kind||d?.kind);buildFeatureCharts(S.runModel.features.map(name=>({name,column:req.mapping?.[name]||name})));renderTargets(S.runOutputs);resetReadout();$('chartWindow').value='all';showTab('studio');
-  S.remoteSource=info.remote_source?{id,...info.remote_source}:null;
+  S.remoteSource=info.remote_source?{id,...info.remote_source,sample:info.display_sample}:null;
   poll(id);log('查看历史运行 '+id);
 }
 async function download(path){
@@ -1527,7 +1527,7 @@ function bindDetailInspector(){
   };
 }
 function draw(){
-  if(S.browserEdition){const remote=S.remoteSource?.id===S.run?S.remoteSource:null;let banner=$('remoteRunSource');if(!banner){banner=document.createElement('p');banner.id='remoteRunSource';banner.className='hint';document.querySelector('.config-panel').prepend(banner)}banner.hidden=!remote;banner.textContent=remote?'当前轨迹：云端推理 · '+remote.model+' / '+remote.weight+' / '+remote.dataset+'（下方本地选择框用于新任务）':'';const connection=$('connection');if(connection){connection.innerHTML=remote?'<i></i> 云端推理结果':'<i></i> 浏览器推理';connection.title=remote?'计算和统计来自服务器；当前电脑展示全量结果':'GRU 在当前浏览器计算'}}
+  if(S.browserEdition){const remote=S.remoteSource?.id===S.run?S.remoteSource:null;let banner=$('remoteRunSource');if(!banner){banner=document.createElement('p');banner.id='remoteRunSource';banner.className='hint';document.querySelector('.config-panel').prepend(banner)}banner.hidden=!remote;banner.textContent=remote?'当前轨迹：云端推理 · '+remote.model+' / '+remote.weight+' / '+remote.dataset+(remote.sample?' · 每 '+remote.sample.stride+' 点展示 / 原始 '+remote.sample.total+' 点，导出仅含展示样本':' · 全量结果')+'（下方本地选择框用于新任务）':'';const connection=$('connection');if(connection){connection.innerHTML=remote?'<i></i> 云端推理结果':'<i></i> 浏览器推理';connection.title=remote?'计算和统计来自服务器；当前电脑展示已接收结果':'GRU 在当前浏览器计算'}}
   const css=getComputedStyle(document.documentElement),accent=css.getPropertyValue('--accent').trim(),orange=css.getPropertyValue('--orange').trim(),pts=visiblePoints();
   const axis=dataAxis();
   if(S.tab==='raw')for(const {i,points} of S.raw?.visible||[]){
@@ -1773,6 +1773,6 @@ async function boot(){
   }
   $('assetCount').textContent=S.catalog.weights.length+' 套配置';renderLibrary();updateDemoCard();scheduleDraw();
   log('本地观测台就绪。当前资源：'+S.catalog.models.length+'种模型 / '+S.catalog.weights.length+'项权重配置 / '+S.catalog.datasets.length+'份数据。');
-  const remoteRun=new URLSearchParams(location.search).get('run');if(S.browserEdition&&/^RUN_remote_[a-f0-9]{32}$/.test(remoteRun||''))await loadRun(remoteRun);
+  const remoteRun=new URLSearchParams(location.search).get('run');if(S.browserEdition&&/^RUN_remote_[a-f0-9]{32}(_sample_[0-9]+)?$/.test(remoteRun||''))await loadRun(remoteRun);
 }
 guard(boot)();

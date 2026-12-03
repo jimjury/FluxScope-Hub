@@ -263,7 +263,7 @@ class ReadHandler(BaseHTTPRequestHandler):
     def handle_post(self):
         self.metric_bytes=0
         if self.path!='/api/jobs':return self.reply(405,b'{"error":"Read only"}')
-        if not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):return self.reply(401,b'{"error":"Unauthorized"}')
+        # Single-token inference is explicit; ordinary resource GET authorization is unchanged.
         # Browser requests are same-origin; reject cross-origin form submissions.
         if self.headers.get('Content-Type','').split(';')[0]!='application/json':return self.reply(415,b'{"error":"JSON required"}')
         try:
@@ -271,7 +271,16 @@ class ReadHandler(BaseHTTPRequestHandler):
             if not 0<n<=69632:raise JobError(400,'JOB_BODY')
             self.connection.settimeout(15)
             body=json.loads(self.rfile.read(n))
+            if not isinstance(body,dict):raise JobError(400,'JOB_BODY')
+            if body.get('compute_only') is True:
+                if not self.server.compute:raise JobError(403,'COMPUTE_DISABLED')
+                self.server.compute.authenticate(body)
+            elif not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):raise JobError(401,'Unauthorized')
             if not self.server.compute:raise JobError(403,'COMPUTE_DISABLED')
+            if body.get('action')=='catalog':
+                self.server.compute.authenticate(body);group=body.get('group')
+                if group not in ('models','weights','datasets'):raise JobError(400,'JOB_RESOURCE')
+                return self.reply(200,canonical({'group':group,'items':self.server.selection_group(group),'bulk':True}))
             result=self.server.compute.handle(body)
             return self.reply(200,canonical(result))
         except JobError as e:return self.reply(e.status,canonical({'error':str(e)}))

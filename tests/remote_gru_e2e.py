@@ -40,7 +40,10 @@ def test():
    for auth,compute,status in [('wrong',ct,401),(token,'wrong',403)]:
     try:post(dict(body,compute_token=compute),auth);raise AssertionError('unauthorized job')
     except urllib.error.HTTPError as e:assert e.code==status,e.code
-   assert post(body)['status']=='accepted'
+   assert post({'action':'catalog','group':'models','compute_token':ct,'compute_only':True},'')['items'][0]['id']==cat['models'][0]['id']
+   try:post({'action':'catalog','group':'models','compute_token':'bad','compute_only':True},'');raise AssertionError('unauthorized catalog')
+   except urllib.error.HTTPError as e:assert e.code==403
+   assert post(dict(body,compute_only=True),'')['status']=='accepted'
    assert post(body)['status']=='accepted'
    query={'action':'status','job':body['job'],'compute_token':ct}
    for _ in range(100):
@@ -60,6 +63,8 @@ def test():
    page=post(dict(query,action='full',offset=0));assert page['total']==64 and page['next_offset']==64
    assert page['result_version']==r['result_version']
    assert page['record']['summary']['scored']==33 and 'python' not in page['record']['runtime']
+   sampled=post(dict(query,action='sample',stride=5,compute_only=True),'');assert sampled['stride']==5 and [p['row'] for p in sampled['points']]==list(range(0,64,5))+[63]
+   assert sampled['record']['summary']['scored']==33
    events=[json.loads(l) for l in next((rt/'runs').glob('RUN_*/events.jsonl')).read_text().splitlines()]
    assert all(p['prediction']==e['prediction'] and p['truth']==e['truth'] and p['features']==e['features'] and p['is_scored']==e['is_scored'] for p,e in zip(page['points'],events))
    try:post(dict(query,action='full',offset=1));raise AssertionError('bad offset')
