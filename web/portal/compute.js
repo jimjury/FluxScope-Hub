@@ -11,7 +11,7 @@ async function setupNodes(status){
   select.onchange=async()=>{if(busy||polling||transferringFull){select.value=serverKey;return}serverKey=select.value;result=null;partial=null;syncTrace();ready=false;$('compute-token').value='';lock(false);$('node-status').textContent='已切换节点，请重新输入其推理令牌并加载资源';await load(true)};
   async function probe(node){
     const token=$('compute-token').value.trim();if(!token)throw Error('请先输入该节点的推理令牌');
-    return Cloud.safe('jobs',{expectedServer:node.url,body:{action:'node_info',job:'00000000000000000000000000000000',compute_token:token},timeout:8000,attempts:0,budget:8500})
+    return Cloud.safe('jobs',{expectedServer:node.url,body:{action:'node_info',job:'00000000000000000000000000000000',compute_token:token,compute_only:true},timeout:8000,attempts:0,budget:8500})
   }
   $('node-probe').onclick=async()=>{if(busy||polling)return;lock(true);try{const n=nodes.find(x=>x.url===serverKey);const r=await probe(n);$('node-status').textContent='在线 · 运行 '+r.running+' · 排队 '+r.queued+' · CPU '+(r.cpu_percent??'未知')+'% · RAM '+(r.ram_percent??'未知')+'%'}catch(e){$('node-status').textContent=String(e)}finally{lock(false)}};
   $('node-auto').onclick=async()=>{if(busy||polling||job)return alert('仅新任务可自动选择节点；已有任务保持原节点');lock(true);try{const available=[];for(const node of nodes){try{const info=await probe(node);available.push({node,info})}catch(_){}}available.sort((a,b)=>(a.info.running+a.info.queued)-(b.info.running+b.info.queued));if(!available.length)throw Error('没有使用当前令牌可访问的节点');serverKey=available[0].node.url;select.value=serverKey;$('node-status').textContent='已选择 '+available[0].node.name+'，请重新选择该节点资源';ready=false;}catch(e){$('node-status').textContent=String(e)}finally{lock(false)}await load(true)};

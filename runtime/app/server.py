@@ -121,6 +121,9 @@ def queue_worker_locked(run_id):
     request=read_json(folder/'request.json',{})
     if not request:raise ValueError('RESUME_REQUEST_MISSING')
     interpreter=executable(request.get('python'))
+    runtime=read_json(folder/'runtime.json',{}) or {}
+    runtime.update(status='loading')
+    write_json(folder/'runtime.json',runtime)
     log=(folder/'worker.log').open('a',encoding='utf-8')
     try:
         process=subprocess.Popen([interpreter,'-u','-B',str(ROOT/'app/worker.py'),str(folder/'request.json')],
@@ -129,9 +132,6 @@ def queue_worker_locked(run_id):
         log.close()
         raise
     JOBS[run_id]={'process':process,'log':log}
-    runtime=read_json(folder/'runtime.json',{}) or {}
-    runtime.update(status='loading',pid=process.pid)
-    write_json(folder/'runtime.json',runtime)
     def reap():
         code=process.wait();log.close()
         with LOCK:

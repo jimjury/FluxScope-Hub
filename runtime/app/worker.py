@@ -191,6 +191,13 @@ def run(request_path):
                     raise ValueError('RESUME_EVENT_SEQUENCE')
                 if not _same_value(event.get('time'), times[count]):
                     raise ValueError('RESUME_TIME_MISMATCH')
+                recorded=event.get('features')
+                if not isinstance(recorded,list) or len(recorded)!=len(feature_headers) or any(not _same_value(a,b) for a,b in zip(recorded,physical[count])):
+                    raise ValueError('RESUME_FEATURE_MISMATCH')
+                if axis is not None and not _same_value(event.get('axis_x'),axis[count]):
+                    raise ValueError('RESUME_AXIS_MISMATCH')
+                if any(not _same_value(event.get(key),physical[count,j]) for j,key in enumerate(feature_headers)):
+                    raise ValueError('RESUME_CSV_FEATURE_MISMATCH')
                 values = output_values(predictor.predict_one(x[count]), specs)
                 outcomes = {}
                 for j, spec in enumerate(specs):
@@ -316,6 +323,8 @@ def run(request_path):
                     changed = read_json(control_path, {})
                     if changed.get('paused') or changed.get('stop') or changed.get('speed') != control.get('speed'):
                         break
+        cf.flush();os.fsync(cf.fileno())
+        ef.flush();os.fsync(ef.fileno())
     arr = np.asarray(elapsed_times)
     def metrics(tally):
         squared, absolute, scored = tally

@@ -165,11 +165,15 @@ static esp_err_t send_state(httpd_req_t *req,int status){
  char *raw=cJSON_PrintUnformatted(json);cJSON_Delete(json);if(!raw)return ESP_FAIL;httpd_resp_set_status(req,status==202?"202 Accepted":status==409?"409 Conflict":status==503?"503 Service Unavailable":"200 OK");httpd_resp_set_type(req,"application/json; charset=utf-8");httpd_resp_set_hdr(req,"Cache-Control","no-store");esp_err_t err=httpd_resp_sendstr(req,raw);free(raw);return err;
 }
 esp_err_t flux_ota_check_handler(httpd_req_t *req){
- if(s_busy)return send_state(req,409);if(!strcmp(s_phase,"checking"))return send_state(req,202);if(!wifi_and_clock_ready()){set_state("failed","请先连接 Wi-Fi 并等待设备时间同步");return send_state(req,503);}
+ if(s_busy){return send_state(req,409);}
+ if(!strcmp(s_phase,"checking")){return send_state(req,202);}
+ if(!wifi_and_clock_ready()){set_state("failed","请先连接 Wi-Fi 并等待设备时间同步");return send_state(req,503);}
  set_state("checking","");if(xTaskCreate(check_task,"hub_ota_check",8192,NULL,4,NULL)!=pdPASS){set_state("failed","无法启动更新检查任务");return send_state(req,503);}return send_state(req,202);
 }
 esp_err_t flux_ota_start_handler(httpd_req_t *req){
- if(s_busy||strcmp(s_phase,"available")||!checked_at||esp_timer_get_time()-checked_at>600000000LL)return send_state(req,409);if(!wifi_and_clock_ready())return send_state(req,503);if(req->content_len<1||req->content_len>512)return send_state(req,409);
+ if(s_busy||strcmp(s_phase,"available")||!checked_at||esp_timer_get_time()-checked_at>600000000LL){return send_state(req,409);}
+ if(!wifi_and_clock_ready()){return send_state(req,503);}
+ if(req->content_len<1||req->content_len>512){return send_state(req,409);}
  char body[513];size_t pos=0;while(pos<req->content_len){int n=httpd_req_recv(req,body+pos,req->content_len-pos);if(n<=0)return send_state(req,409);pos+=(size_t)n;}body[pos]=0;
  cJSON *json=cJSON_Parse(body);const cJSON *version=json?cJSON_GetObjectItemCaseSensitive(json,"version"):NULL,*commit=json?cJSON_GetObjectItemCaseSensitive(json,"commit"):NULL;bool match=cJSON_IsString(version)&&cJSON_IsString(commit)&&!strcmp(version->valuestring,s_latest_version)&&!strcmp(commit->valuestring,s_latest_commit);if(json)cJSON_Delete(json);if(!match)return send_state(req,409);
  s_busy=true;s_progress=0;set_state("downloading","");if(xTaskCreate(update_task,"hub_ota_update",OTA_TASK_STACK,NULL,5,NULL)!=pdPASS){s_busy=false;set_state("failed","无法启动固件下载任务");return send_state(req,503);}return send_state(req,202);

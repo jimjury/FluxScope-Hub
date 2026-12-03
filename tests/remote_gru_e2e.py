@@ -98,6 +98,66 @@ def test():
    assert status['status']=='completed',status
    assert post(dict(query,job=jid,action='result'))['full_rows']==64
    assert post(dict(query,job=jid,action='cancel'))['status']=='completed'
+
+   # Kill a real stateful worker mid-sequence, then recover its original prefix.
+   baseline=rt/'runs'/('RUN_hub_'+body['job'])
+   folder=rt/'runs'/'RUN_recovery_ci';folder.mkdir()
+   request=json.loads((baseline/'request.json').read_text(encoding='utf-8'))
+   request.pop('hub_job',None);request.pop('hub_intent',None)
+   (folder/'request.json').write_text(json.dumps(request),encoding='utf-8')
+   (folder/'control.json').write_text(json.dumps({'speed':'1','paused':False,'stop':False}),encoding='utf-8')
+   worker=subprocess.Popen([sys.executable,'-u',str(rt/'app/worker.py'),str(folder/'request.json')],cwd=rt,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+   def local_api(path,body=None):
+    headers={}
+    if body is not None:
+     headers={'X-Flux-Token':local_api('/api/bootstrap')['token'],'Content-Type':'application/json'}
+    req=urllib.request.Request('http://127.0.0.1:8879'+path,data=None if body is None else json.dumps(body).encode(),headers=headers)
+    with opener.open(req,timeout=10) as response:return json.load(response)
+   def until_status(run_id,terminal=('completed','failed','stopped'),limit=150):
+    for _ in range(limit):
+     state=local_api('/api/run?id='+run_id)
+     if state['status'] in terminal:return state
+     time.sleep(.2)
+    raise AssertionError('run did not reach '+str(terminal)+': '+str(state['status']))
+   def prefix(path):
+    return [json.loads(line) for line in path.read_bytes().splitlines(keepends=True) if line.endswith(b'\n')] if path.exists() else []
+   try:
+    for _ in range(150):
+     if worker.poll() is not None:raise AssertionError('test worker exited before interruption')
+     if len(prefix(folder/'events.jsonl'))>=4:break
+     time.sleep(.1)
+    else:raise AssertionError('no checkpoints before simulated crash')
+   finally:
+    if worker.poll() is None:worker.kill()
+    worker.wait(timeout=10)
+   saved=prefix(folder/'events.jsonl');assert 4<=len(saved)<64
+   assert local_api('/api/run?id='+folder.name)['status']=='interrupted'
+   # A torn last record must be discarded, not interpreted as a valid prediction.
+   with (folder/'events.jsonl').open('wb') as out:
+    for point in saved:out.write((json.dumps(point)+'\n').encode())
+    out.write(b'{"row":')
+   # Prepare a distinct corrupted request before recovery; its prefix must not be accepted.
+   bad=rt/'runs'/'RUN_recovery_changed_ci';bad.mkdir()
+   for name in ('request.json','control.json','INPUT_SHA256.json','events.jsonl'):
+    shutil.copy2(folder/name,bad/name)
+   changed=dict(request,threads=2 if request.get('threads',1)==1 else 1)
+   (bad/'request.json').write_text(json.dumps(changed),encoding='utf-8')
+   # Recover through the real HTTP endpoint; worker must reconstruct GRU hidden state.
+   (folder/'control.json').write_text(json.dumps({'speed':'max','paused':False,'stop':False}),encoding='utf-8')
+   assert local_api('/api/recover',{'id':folder.name})['status'] in ('queued','loading','running')
+   resumed=until_status(folder.name);assert resumed['status']=='completed',resumed
+   assert resumed['summary']['resumed_from_points']==len(saved),resumed['summary']
+   recovered=prefix(folder/'events.jsonl');assert len(recovered)==64
+   assert [x['row'] for x in recovered]==list(range(64))
+   assert recovered[:len(saved)]==saved
+   assert len(pd.read_csv(folder/'predictions.csv'))==64
+   assert all(math.isclose(x['prediction'],y['prediction'],rel_tol=2e-5,abs_tol=1e-6) for x,y in zip(recovered,events))
+   assert math.isclose(resumed['summary']['RMSE'],r['metrics']['RMSE'],rel_tol=2e-5,abs_tol=1e-6)
+   assert local_api('/api/recover',{'id':bad.name})['status'] in ('queued','loading','running')
+   rejected=until_status(bad.name);assert rejected['status']=='failed',rejected
+   assert 'RESUME_INPUT_CHANGED' in rejected['failure']['error']
+   assert prefix(bad/'events.jsonl')==saved
+   print('PASS: real GRU worker process killed, torn checkpoint repaired, exact prefix and metrics preserved, changed input rejected',flush=True)
    print('PASS: real GRU remote CPU worker, independent authorization, duplicate submission, complete sequence, full-score metrics, Parquet and trajectory equality',flush=True)
   finally:
    server.shutdown();server.server_close();local.terminate()

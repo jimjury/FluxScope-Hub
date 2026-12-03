@@ -278,20 +278,21 @@ static bool persist_server_profiles(void){
     if(nvs_set_u8(settings,"svcount",(uint8_t)server_count)!=ESP_OK||nvs_set_u8(settings,"svactive",(uint8_t)(active_server<0?0:active_server))!=ESP_OK)return false;
     for(int i=0;i<MAX_SERVER_PROFILES;i++){
         char key[12];
-        snprintf(key,sizeof(key),"sv%dname",i);if(i<server_count){if(nvs_set_str(settings,key,server_profiles[i].name)!=ESP_OK)return false;}else nvs_erase_key(settings,key);
-        snprintf(key,sizeof(key),"sv%durl",i);if(i<server_count){if(nvs_set_str(settings,key,server_profiles[i].url)!=ESP_OK)return false;}else nvs_erase_key(settings,key);
-        snprintf(key,sizeof(key),"sv%dtoken",i);if(i<server_count){if(nvs_set_str(settings,key,server_profiles[i].token)!=ESP_OK)return false;}else nvs_erase_key(settings,key);
+        snprintf(key,sizeof(key),"sv%cname",'0'+i);if(i<server_count){if(nvs_set_str(settings,key,server_profiles[i].name)!=ESP_OK)return false;}else nvs_erase_key(settings,key);
+        snprintf(key,sizeof(key),"sv%curl",'0'+i);if(i<server_count){if(nvs_set_str(settings,key,server_profiles[i].url)!=ESP_OK)return false;}else nvs_erase_key(settings,key);
+        snprintf(key,sizeof(key),"sv%ctoken",'0'+i);if(i<server_count){if(nvs_set_str(settings,key,server_profiles[i].token)!=ESP_OK)return false;}else nvs_erase_key(settings,key);
     }
     return nvs_commit(settings)==ESP_OK;
 }
 static void load_server_profiles(void){
     uint8_t count=0,active=0;nvs_get_u8(settings,"svcount",&count);nvs_get_u8(settings,"svactive",&active);
-    if(count>MAX_SERVER_PROFILES)count=0;server_count=count;
+    if(count>MAX_SERVER_PROFILES){count=0;}
+    server_count=count;
     for(int i=0;i<server_count;i++){
         char key[12];size_t n;
-        snprintf(key,sizeof(key),"sv%dname",i);n=sizeof(server_profiles[i].name);if(nvs_get_str(settings,key,server_profiles[i].name,&n)!=ESP_OK)server_profiles[i].name[0]=0;
-        snprintf(key,sizeof(key),"sv%durl",i);n=sizeof(server_profiles[i].url);if(nvs_get_str(settings,key,server_profiles[i].url,&n)!=ESP_OK)server_profiles[i].url[0]=0;
-        snprintf(key,sizeof(key),"sv%dtoken",i);n=sizeof(server_profiles[i].token);if(nvs_get_str(settings,key,server_profiles[i].token,&n)!=ESP_OK)server_profiles[i].token[0]=0;
+        snprintf(key,sizeof(key),"sv%cname",'0'+i);n=sizeof(server_profiles[i].name);if(nvs_get_str(settings,key,server_profiles[i].name,&n)!=ESP_OK)server_profiles[i].name[0]=0;
+        snprintf(key,sizeof(key),"sv%curl",'0'+i);n=sizeof(server_profiles[i].url);if(nvs_get_str(settings,key,server_profiles[i].url,&n)!=ESP_OK)server_profiles[i].url[0]=0;
+        snprintf(key,sizeof(key),"sv%ctoken",'0'+i);n=sizeof(server_profiles[i].token);if(nvs_get_str(settings,key,server_profiles[i].token,&n)!=ESP_OK)server_profiles[i].token[0]=0;
     }
     if(server_count==0&&cloud_url[0]){
         server_count=1;active_server=0;strlcpy(server_profiles[0].name,"默认服务器",sizeof(server_profiles[0].name));strlcpy(server_profiles[0].url,cloud_url,sizeof(server_profiles[0].url));strlcpy(server_profiles[0].token,cloud_token,sizeof(server_profiles[0].token));persist_server_profiles();
@@ -300,7 +301,8 @@ static void load_server_profiles(void){
     }else active_server=-1;
 }
 static bool activate_server(int id){
-    if(id<0||id>=server_count)return false;active_server=id;
+    if(id<0||id>=server_count){return false;}
+    active_server=id;
     strlcpy(cloud_url,server_profiles[id].url,sizeof(cloud_url));strlcpy(cloud_token,server_profiles[id].token,sizeof(cloud_token));
     return nvs_set_str(settings,"cloud_url",cloud_url)==ESP_OK&&nvs_set_str(settings,"cloud_token",cloud_token)==ESP_OK&&persist_server_profiles();
 }
