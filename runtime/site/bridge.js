@@ -278,7 +278,7 @@
    if(action==='/api/run')return json(await getJob(u.searchParams.get('id')));
    if(action==='/api/history'){
      const saved=await persisted('all').catch(()=>[]);const combined=new Map(saved.map(j=>[j.id,j]));for(const [k,j] of jobs)combined.set(k,j);
-     return json([...combined.values()].filter(j=>j.id.startsWith('RUN_')&&j.request.model.id!=='example-model').sort((a,b)=>b.id.localeCompare(a.id)).map(j=>({id:j.id,status:j.status,summary:j.summary,model:j.request.model.name,dataset_id:j.request.dataset_id})));
+     return json([...combined.values()].filter(j=>j.id.startsWith('RUN_')&&j.request.model.id!=='example-model').sort((a,b)=>b.id.localeCompare(a.id)).map(j=>({id:j.id,status:j.status,summary:j.summary,model:j.request.model.name,dataset_id:j.request.dataset_id,remote_source:j.remote_source||null,display_sample:j.display_sample||null})));
    }
    if(action==='/api/delete-run'){
      if(active===body.id)throw Error('请先结束推理');

@@ -942,8 +942,17 @@ function renderLibrary(){
   $('libraryTable').innerHTML='<thead><tr><th>权重分组</th><th>配置数量</th><th>文件管理</th></tr></thead><tbody>'+Object.entries(groups).map(([name,n])=>'<tr><td>'+esc(displayName(name))+'</td><td>'+n+'</td><td>SHA256去重</td></tr>').join('')+'</tbody>';
   renderConditionLibrary();
 }
+async function refreshRemoteRuns(){
+  if(!S.browserEdition)return;
+  let wrap=$('remoteRunPicker');
+  if(!wrap){wrap=document.createElement('div');wrap.id='remoteRunPicker';wrap.className='field';const label=document.createElement('label');label.textContent='已保存的云端结果';label.htmlFor='remoteRunSelect';const select=document.createElement('select');select.id='remoteRunSelect';wrap.append(label,select);document.querySelector('.config-panel').prepend(wrap);select.onchange=guard(async()=>{if(select.value)await loadRun(select.value)})}
+  const select=$('remoteRunSelect'),rows=await api('/api/history');select.replaceChildren(new Option('选择本地云端运行记录',''));
+  for(const r of rows.filter(r=>r.remote_source)){const label=[r.remote_source.model,r.remote_source.weight,r.remote_source.dataset,r.display_sample?'抽样 '+r.display_sample.stride+' 点间隔':'全量',r.id.slice(11,19)].filter(Boolean).join(' · ');select.append(new Option(label,r.id))}
+  select.value=[...select.options].some(o=>o.value===S.run)?S.run:'';
+}
 async function loadHistory(){
   const rows=await api('/api/history');
+  if(S.browserEdition)await refreshRemoteRuns();
   $('historyList').innerHTML=rows.length?rows.map(r=>'<article class="card history-row"><div><h3>'+esc(r.id)+'</h3><p>'+esc(displayName(r.model))+' · '+esc(r.dataset_id)+' · '+esc(r.status)+'</p></div><div><span class="history-summary">RMSE '+esc(r.summary?.outputs?.length>1?r.summary.outputs.map(o=>o.label+': '+num(r.summary.target_metrics?.[o.id]?.RMSE)).join(' / '):num(r.summary?.RMSE)+' / MAE '+num(r.summary?.MAE))+'</span><button class="secondary" data-load-run="'+esc(r.id)+'">查看曲线</button><button class="secondary" data-run-report="'+esc(r.id)+'">报告 ↗</button><button class="secondary danger-btn" data-delete-run="'+esc(r.id)+'">删除</button></div></article>').join(''):'<div class="card form-card"><p>还没有运行记录。开始第一次观测后，记录会保存在这里。</p></div>';
 }
 async function loadRun(id){
@@ -969,6 +978,7 @@ async function loadRun(id){
   S.latencyTotal=0;S.min=Infinity;S.max=0;S.peak=null;S.total=info.runtime.total;S.started=Date.now();
   describeSignals(req.input_kind||d?.kind);buildFeatureCharts(S.runModel.features.map(name=>({name,column:req.mapping?.[name]||name})));renderTargets(S.runOutputs);resetReadout();$('chartWindow').value='all';showTab('studio');
   S.remoteSource=info.remote_source?{id,...info.remote_source,sample:info.display_sample}:null;
+  if($('remoteRunSelect'))$('remoteRunSelect').value=info.remote_source?id:'';
   poll(id);log('查看历史运行 '+id);
 }
 async function download(path){
@@ -1773,6 +1783,7 @@ async function boot(){
   }
   $('assetCount').textContent=S.catalog.weights.length+' 套配置';renderLibrary();updateDemoCard();scheduleDraw();
   log('本地观测台就绪。当前资源：'+S.catalog.models.length+'种模型 / '+S.catalog.weights.length+'项权重配置 / '+S.catalog.datasets.length+'份数据。');
+  if(S.browserEdition)await refreshRemoteRuns();
   const remoteRun=new URLSearchParams(location.search).get('run');if(S.browserEdition&&/^RUN_remote_[a-f0-9]{32}(_sample_[0-9]+)?$/.test(remoteRun||''))await loadRun(remoteRun);
 }
 guard(boot)();

@@ -70,6 +70,8 @@ with sync_playwright() as pw:
   with page.expect_download() as dl:page.locator('#downloadCsv').evaluate('b=>b.click()')
   assert len(dl.value.path().read_text(encoding='utf-8-sig').splitlines())==count+1
   page.reload();page.wait_for_function('S.points.length===13788',timeout=90000)
+  before=list(offsets);page.goto(origin+'/compute.html');page.locator('#open-local').click();page.wait_for_url('**/fluxscope/?run=*',timeout=15000);page.wait_for_function('S.points.length===13788',timeout=30000);assert offsets==before
+  assert page.locator('#remoteRunSelect').input_value().startswith('RUN_remote_')
   assert not errors,errors
   page.close()
  browser.close()

@@ -350,7 +350,7 @@ static void proxy_worker(void *arg){
     /* Release the async request before asking the HTTP server to close the session. */
     esp_err_t released=httpd_req_async_handler_complete(r);
     transferring=false;
-    if(released!=ESP_OK)ESP_LOGW(TAG,"Async release failed: %s",esp_err_to_name(released));
+    if(ret!=ESP_OK||released!=ESP_OK)ESP_LOGW(TAG,"Proxy outcome: %s; async release: %s",esp_err_to_name(ret),esp_err_to_name(released));
     httpd_sess_trigger_close(h,fd);
     vTaskDelete(NULL);
 }
@@ -358,6 +358,7 @@ static esp_err_t proxy_handler(httpd_req_t *r){
     REQUIRE_USB(r);
     if(r->method==HTTP_POST){char type[64]={0};if(httpd_req_get_hdr_value_str(r,"Content-Type",type,sizeof(type))!=ESP_OK||strncmp(type,"application/json",16))return error(r,"400 Bad Request","JOB_JSON_REQUIRED");if(r->content_len<1||r->content_len>69632)return error(r,"400 Bad Request","JOB_BODY");}
     if(!wifi_online)return error(r,"503 Service Unavailable","ESP32 Wi-Fi is disconnected");
+    char expected[200]={0};if(httpd_req_get_hdr_value_str(r,"X-Flux-Server",expected,sizeof(expected))==ESP_OK&&strcmp(expected,cloud_url))return error(r,"409 Conflict","Cloud server changed; reconnect before sending credentials");
     if(!cloud_url[0]||(!cloud_token[0]&&r->method!=HTTP_POST))return error(r,"503 Service Unavailable","Save cloud HTTPS URL; downloads also require read token");
     if(transferring||restarting)return error(r,"429 Too Many Requests","One cloud transfer at a time; retry after completion");
     httpd_req_t *copy=NULL;

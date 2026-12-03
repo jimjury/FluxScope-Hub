@@ -6,7 +6,7 @@ const Cloud=(()=>{
  async function call(path,options={}){
    if(leaving)throw Error('HUB_PAGE_CLOSED');const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),options.timeout||65000);active.add(ctrl);
    try{
-     const headers={...(options.body?{'Content-Type':'application/json'}:{}),...(direct?{'Authorization':'Bearer '+token}:{})};
+     const headers={...(options.body?{'Content-Type':'application/json'}:{}),...(direct?{'Authorization':'Bearer '+token}:options.expectedServer?{'X-Flux-Server':options.expectedServer}:{})};
      const r=await fetch((direct?'/api/':'/api/hub/')+path,{method:options.body?'POST':'GET',headers,body:options.body?JSON.stringify(options.body):undefined,cache:'no-store',signal:ctrl.signal});
      if(!r.ok){let msg=(await r.text()).slice(0,300);const e=Error('HTTP '+r.status+' · '+msg);e.status=r.status;throw e}
      return await r.json();
