@@ -1,8 +1,6 @@
-# Huawei 独立部署分支
-
-本分支的 Windows 管理器通过已验证 SSH 管理 Ubuntu 独立 8766 HTTPS 服务，使用 Huawei 独立 Release 更新通道，不覆盖 main 的 VM 发布。详见 [Huawei 双 EXE 指南](docs/HUAWEI_DEPLOY.md)。下方为继承的 VM 基线说明，Huawei 使用步骤以上方指南为准。
-
 # FluxScope Hub · 虚拟机快速部署
+
+**新用户 / 第三方模型接入：** [中文图文使用手册](docs/USER_GUIDE_CN.md) · [AI 通用资源准备提示词](docs/AI_ASSET_PREPARATION_PROMPT.md) · [可导入示例](docs/examples/README.md)。
 
 新电脑可以从管理器的“首次部署 / 网络设置”开始：下载源码、准备独立 CPU 环境、下载并验证 Tailscale、登录及配置 IP/端口。详见 [首次部署指南](docs/FIRST_RUN_SETUP.md)。
 
@@ -71,3 +69,6 @@
 - https://github.com/Leonxlnx/taste-skill （界面设计原则，适配科研应用，未跑完整 gate）
 - https://github.com/espressif/esp-idf/tree/v5.5.3/examples/peripherals/usb/device/tusb_ncm （官方 USB 模式参考）
 - https://github.com/MQM-M/esp32s3-usb-ncm-router （USB esp_netif 路由参考，保留源码标注）
+
+## 电脑直接访问（无需 ESP32）
+在联网电脑浏览器打开资源服务的公网 HTTPS 根地址或 `/pc.html`。也可从正式发布下载 `FluxScope-PC.exe`，输入该地址并打开独立应用窗口。资源与云端推理沿用原有令牌与模型支持范围。先更新服务器源码并重启资源服务，旧 ESP32 使用方式保留。

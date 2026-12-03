@@ -253,7 +253,7 @@ static esp_err_t json_send(httpd_req_t *r,cJSON *j){char *s=cJSON_PrintUnformatt
 static cJSON *read_body(httpd_req_t *r){if(r->content_len>2048||r->content_len<1)return NULL;char b[2049];size_t pos=0;while(pos<r->content_len){int n=httpd_req_recv(r,b+pos,r->content_len-pos);if(n<=0)return NULL;pos+=n;}b[pos]=0;return cJSON_Parse(b);}
 static const char *jstr(cJSON *j,const char *key){cJSON *x=cJSON_GetObjectItemCaseSensitive(j,key);return cJSON_IsString(x)?x->valuestring:NULL;}
 static esp_err_t ok(httpd_req_t *r){cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"ok",true);return json_send(r,j);}
-static esp_err_t status_handler(httpd_req_t *r){REQUIRE_USB(r);cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"wifi",wifi_online);cJSON_AddBoolToObject(j,"cloud",cloud_url[0]&&cloud_token[0]);cJSON_AddStringToObject(j,"cloud_url",cloud_url);cJSON_AddNumberToObject(j,"brightness",brightness);cJSON_AddBoolToObject(j,"busy",transferring);cJSON_AddStringToObject(j,"protocol","hub-5-huawei");cJSON_AddBoolToObject(j,"private_ca",cloud_ca[0]!=0);cJSON_AddStringToObject(j,"build_sha",HUB_BUILD_SHA);cJSON_AddStringToObject(j,"led",led_names[led_code]);cJSON_AddStringToObject(j,"color",led_colors[led_code]);return json_send(r,j);}
+static esp_err_t status_handler(httpd_req_t *r){REQUIRE_USB(r);cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"wifi",wifi_online);cJSON_AddBoolToObject(j,"cloud",cloud_url[0]&&cloud_token[0]);cJSON_AddStringToObject(j,"cloud_url",cloud_url);cJSON_AddNumberToObject(j,"brightness",brightness);cJSON_AddBoolToObject(j,"busy",transferring);cJSON_AddStringToObject(j,"protocol","hub-5-huawei");cJSON_AddBoolToObject(j,"private_ca",cloud_ca[0]!=0);cJSON_AddStringToObject(j,"build_sha",HUB_BUILD_SHA);cJSON_AddStringToObject(j,"version",HUB_VERSION);cJSON_AddStringToObject(j,"led",led_names[led_code]);cJSON_AddStringToObject(j,"color",led_colors[led_code]);return json_send(r,j);}
 static esp_err_t scan_handler(httpd_req_t *r){REQUIRE_USB(r);if(transferring||restarting)return error(r,"409 Conflict","HUB_BUSY: wait for transfer");if(connecting)return error(r,"409 Conflict","Wi-Fi connecting; try after it finishes");wifi_scan_config_t cfg={0};esp_err_t e=esp_wifi_scan_start(&cfg,true);if(e!=ESP_OK)return error(r,"503 Service Unavailable","Wi-Fi scan failed");uint16_t n=20;wifi_ap_record_t *aps=calloc(n,sizeof(*aps));if(!aps)return error(r,"500 Internal Server Error","No memory");e=esp_wifi_scan_get_ap_records(&n,aps);if(e!=ESP_OK){free(aps);return error(r,"503 Service Unavailable","Scan results unavailable");}cJSON *j=cJSON_CreateObject(),*arr=cJSON_AddArrayToObject(j,"networks");for(int i=0;i<n;i++){cJSON *a=cJSON_CreateObject();cJSON_AddStringToObject(a,"ssid",(char*)aps[i].ssid);cJSON_AddNumberToObject(a,"rssi",aps[i].rssi);cJSON_AddItemToArray(arr,a);}free(aps);return json_send(r,j);}
 static esp_err_t wifi_connect_handler(httpd_req_t *r){REQUIRE_USB(r);if(transferring||restarting)return error(r,"409 Conflict","HUB_BUSY: wait for transfer");cJSON *j=read_body(r);if(!j)return error(r,"400 Bad Request","Invalid JSON");const char *s=jstr(j,"ssid"),*p=jstr(j,"password");if(!s||!p||!strlen(s)||strlen(s)>32||strlen(p)>63||(strlen(p)>0&&strlen(p)<8)){cJSON_Delete(j);return error(r,"400 Bad Request","Invalid Wi-Fi credentials");}wifi_config_t cfg={0};memcpy(cfg.sta.ssid,s,strlen(s));memcpy(cfg.sta.password,p,strlen(p));cJSON_Delete(j);wifi_wanted=false;esp_wifi_disconnect();connecting=false;wifi_online=false;esp_err_t e=esp_wifi_set_config(WIFI_IF_STA,&cfg);if(e!=ESP_OK)return error(r,"400 Bad Request","Cannot save Wi-Fi");wifi_wanted=true;connecting=true;if(esp_wifi_connect()!=ESP_OK)connecting=false;return ok(r);}
 static esp_err_t wifi_disconnect_handler(httpd_req_t *r){REQUIRE_USB(r);if(transferring||restarting)return error(r,"409 Conflict","HUB_BUSY: wait for transfer");wifi_wanted=false;connecting=false;wifi_online=false;esp_wifi_disconnect();wifi_config_t blank={0};esp_wifi_set_config(WIFI_IF_STA,&blank);return ok(r);}
@@ -262,7 +262,7 @@ static bool valid_url(const char *u){if(!u||strncmp(u,"https://",8)||strlen(u)>=
 static bool cloud_profile(cJSON *j,bool persist){
     const char *url=jstr(j,"url"),*token=jstr(j,"token"),*ca=jstr(j,"ca_pem");
     if(!ca)ca="";
-    if(!valid_url(url)||!token||strlen(token)<24||strlen(token)>=sizeof(cloud_token)||strpbrk(token,"\r\n")||strlen(ca)>=sizeof(cloud_ca)||strstr(ca,"PRIVATE KEY"))return false;
+    if(!valid_url(url)||!token||(strlen(token)>0&&strlen(token)<24)||strlen(token)>=sizeof(cloud_token)||strpbrk(token,"\r\n")||strlen(ca)>=sizeof(cloud_ca)||strstr(ca,"PRIVATE KEY"))return false;
     char origin[sizeof(cloud_url)];strlcpy(origin,url,sizeof(origin));
     if(origin[strlen(origin)-1]=='/')origin[strlen(origin)-1]=0;
     if(ca[0]){
@@ -300,7 +300,7 @@ static esp_err_t diagnostics_handler(httpd_req_t *r){
     cJSON_AddBoolToObject(j,"clock_ready",time(NULL)>1700000000);cJSON_AddBoolToObject(j,"busy",transferring);
     cJSON_AddNumberToObject(j,"wifi_disconnect_reason",wifi_disconnect_reason);cJSON_AddNumberToObject(j,"upstream_http",cloud_http_status);
     cJSON_AddStringToObject(j,"connect_error",esp_err_to_name(cloud_connect_error));cJSON_AddNumberToObject(j,"transfer_error",cloud_transfer_error);
-    cJSON_AddNumberToObject(j,"elapsed_ms",cloud_elapsed_ms);cJSON_AddNumberToObject(j,"uptime_s",now_us()/1000000);
+    cJSON_AddNumberToObject(j,"elapsed_ms",cloud_elapsed_ms);cJSON_AddNumberToObject(j,"active_ms",transferring?(now_us()-cloud_started)/1000:0);cJSON_AddNumberToObject(j,"uptime_s",now_us()/1000000);
     cJSON_AddNumberToObject(j,"heap_free",esp_get_free_heap_size());cJSON_AddNumberToObject(j,"heap_min",esp_get_minimum_free_heap_size());
     cJSON_AddNumberToObject(j,"usb_busy_drops",rndis_busy_drops);
 #if CONFIG_TINYUSB_NET_MODE_ECM_RNDIS
@@ -336,17 +336,21 @@ static esp_err_t proxy_transfer(httpd_req_t *r){
             snprintf(url,sizeof(url),"%s/api/resources?%s",cloud_url,query);
         }else snprintf(url,sizeof(url),"%s/api/resources",cloud_url);
     }
-    bool response_gzip=false;esp_http_client_config_t cfg={.event_handler=upstream_header,.user_data=&response_gzip,.url=url,.crt_bundle_attach=cloud_ca[0]?NULL:esp_crt_bundle_attach,.cert_pem=cloud_ca[0]?cloud_ca:NULL,.skip_cert_common_name_check=false,.timeout_ms=(blob||job)?30000:10000,.disable_auto_redirect=true,.buffer_size=8192};esp_http_client_handle_t client=esp_http_client_init(&cfg);if(!client)return error(r,"500 Internal Server Error","HTTP init failed");
+    bool response_gzip=false;esp_http_client_config_t cfg={.event_handler=upstream_header,.user_data=&response_gzip,.url=url,.crt_bundle_attach=cloud_ca[0]?NULL:esp_crt_bundle_attach,.cert_pem=cloud_ca[0]?cloud_ca:NULL,.skip_cert_common_name_check=false,.timeout_ms=blob?30000:15000,.disable_auto_redirect=true,.buffer_size=8192};esp_http_client_handle_t client=esp_http_client_init(&cfg);if(!client)return error(r,"500 Internal Server Error","HTTP init failed");
     char auth[205];snprintf(auth,sizeof(auth),"Bearer %s",cloud_token);esp_http_client_set_header(client,"Authorization",auth);char accept[160]={0};bool gzip_ok=!blob&&httpd_req_get_hdr_value_str(r,"Accept-Encoding",accept,sizeof(accept))==ESP_OK&&strstr(accept,"gzip")&&!strstr(accept,"gzip;q=0");esp_http_client_set_header(client,"Accept-Encoding",gzip_ok?"gzip":"identity");
     char *job_body=NULL;int job_len=0;
     if(job){
-        cJSON *body=read_body(r);if(!body){esp_http_client_cleanup(client);return error(r,"400 Bad Request","JOB_BODY");}
-        job_body=cJSON_PrintUnformatted(body);cJSON_Delete(body);
+        /* Bounded raw JSON forwarding: large upload chunks never enter cJSON or flash. */
+        job_len=r->content_len;
+        job_body=heap_caps_malloc(job_len,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+        if(!job_body)job_body=malloc(job_len);
         if(!job_body){esp_http_client_cleanup(client);return error(r,"500 Internal Server Error","JOB_MEMORY");}
-        job_len=strlen(job_body);esp_http_client_set_method(client,HTTP_METHOD_POST);esp_http_client_set_header(client,"Content-Type","application/json");
+        size_t received=0;
+        while(received<(size_t)job_len){int got=httpd_req_recv(r,job_body+received,job_len-received);if(got<=0){free(job_body);esp_http_client_cleanup(client);return ESP_FAIL;}received+=got;}
+        esp_http_client_set_method(client,HTTP_METHOD_POST);esp_http_client_set_header(client,"Content-Type","application/json");
     }
     esp_err_t ret=esp_http_client_open(client,job_len);
-    if(job&&ret==ESP_OK&&esp_http_client_write(client,job_body,job_len)!=job_len)ret=ESP_FAIL;
+    if(job&&ret==ESP_OK){int sent=0;while(sent<job_len){int wrote=esp_http_client_write(client,job_body+sent,job_len-sent);if(wrote<=0){ret=ESP_FAIL;break;}sent+=wrote;}}
     free(job_body);
     if(ret!=ESP_OK&&!blob&&!job&&wifi_online){
         esp_http_client_close(client);vTaskDelay(pdMS_TO_TICKS(300));response_gzip=false;
@@ -362,8 +366,9 @@ static esp_err_t proxy_transfer(httpd_req_t *r){
     if(job&&status!=200){const char *st=status==400?"400 Bad Request":status==401?"401 Unauthorized":status==403?"403 Forbidden":status==404?"404 Not Found":status==409?"409 Conflict":status==429?"429 Too Many Requests":status==503?"503 Service Unavailable":"502 Bad Gateway";httpd_resp_set_status(r,st);}
     httpd_resp_set_type(r,blob?"application/octet-stream":"application/json");
     if(response_gzip){httpd_resp_set_hdr(r,"Content-Encoding","gzip");}
+    httpd_resp_set_hdr(r,"Connection","close");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");char *buf=malloc(8192);if(!buf){esp_http_client_close(client);esp_http_client_cleanup(client);return error(r,"500 Internal Server Error","No memory");}
-    size_t total=0;int n;ret=ESP_OK;while((n=esp_http_client_read(client,buf,8192))>0){total+=n;if(total>(blob?536870912u:8388608u)||httpd_resp_send_chunk(r,buf,n)!=ESP_OK){ret=ESP_FAIL;break;}}
+    size_t total=0;int n=0;ret=ESP_OK;bool known_length=length>0&&!esp_http_client_is_chunked_response(client);while(!known_length||total<(size_t)length){if(!blob&&now_us()-cloud_started>45000000LL){ret=ESP_ERR_TIMEOUT;break;}char peer;int live=recv(httpd_req_to_sockfd(r),&peer,1,MSG_PEEK|MSG_DONTWAIT);if(live==0){ret=ESP_FAIL;break;}n=esp_http_client_read(client,buf,8192);if(n<=0)break;total+=n;if(total>(blob?536870912u:8388608u)||(known_length&&total>(size_t)length)||httpd_resp_send_chunk(r,buf,n)!=ESP_OK){ret=ESP_FAIL;break;}}
     bool chunked=esp_http_client_is_chunked_response(client);
     bool complete=esp_http_client_is_complete_data_received(client);
     /* For a response with an explicit positive Content-Length, exact bytes are
@@ -375,17 +380,20 @@ static esp_err_t proxy_transfer(httpd_req_t *r){
 static void proxy_worker(void *arg){
     httpd_req_t *r=arg;httpd_handle_t h=r->handle;int fd=httpd_req_to_sockfd(r);
     esp_err_t ret=proxy_transfer(r);
-    httpd_req_async_handler_complete(r);
-    if(ret!=ESP_OK)httpd_sess_trigger_close(h,fd);
     cloud_elapsed_ms=(unsigned)((now_us()-cloud_started)/1000);
+    /* Release the async request before asking the HTTP server to close the session. */
+    esp_err_t released=httpd_req_async_handler_complete(r);
     transferring=false;
+    if(ret!=ESP_OK||released!=ESP_OK)ESP_LOGW(TAG,"Proxy outcome: %s; async release: %s",esp_err_to_name(ret),esp_err_to_name(released));
+    httpd_sess_trigger_close(h,fd);
     vTaskDelete(NULL);
 }
 static esp_err_t proxy_handler(httpd_req_t *r){
     REQUIRE_USB(r);
-    if(r->method==HTTP_POST){char type[64]={0};if(httpd_req_get_hdr_value_str(r,"Content-Type",type,sizeof(type))!=ESP_OK||strncmp(type,"application/json",16))return error(r,"400 Bad Request","JOB_JSON_REQUIRED");if(r->content_len<1||r->content_len>2048)return error(r,"400 Bad Request","JOB_BODY");}
+    if(r->method==HTTP_POST){char type[64]={0};if(httpd_req_get_hdr_value_str(r,"Content-Type",type,sizeof(type))!=ESP_OK||strncmp(type,"application/json",16))return error(r,"400 Bad Request","JOB_JSON_REQUIRED");if(r->content_len<1||r->content_len>69632)return error(r,"400 Bad Request","JOB_BODY");}
     if(!wifi_online)return error(r,"503 Service Unavailable","ESP32 Wi-Fi is disconnected");
-    if(!cloud_url[0]||!cloud_token[0])return error(r,"503 Service Unavailable","Save cloud HTTPS URL and read token first");
+    char expected[200]={0};if(httpd_req_get_hdr_value_str(r,"X-Flux-Server",expected,sizeof(expected))==ESP_OK&&strcmp(expected,cloud_url))return error(r,"409 Conflict","Cloud server changed; reconnect before sending credentials");
+    if(!cloud_url[0]||(!cloud_token[0]&&r->method!=HTTP_POST))return error(r,"503 Service Unavailable","Save cloud HTTPS URL; downloads also require read token");
     if(transferring||restarting)return error(r,"429 Too Many Requests","One cloud transfer at a time; retry after completion");
     httpd_req_t *copy=NULL;
     if(httpd_req_async_handler_begin(r,&copy)!=ESP_OK)return error(r,"503 Service Unavailable","Cannot allocate cloud request");
@@ -412,7 +420,7 @@ static esp_err_t static_handler(httpd_req_t *r){
     bool cache=ext&&(!strcmp(ext,".js")||!strcmp(ext,".css")||!strcmp(ext,".svg"));
     httpd_resp_set_hdr(r,"Cache-Control",cache?"public, max-age=600":"no-cache");char buf[4096];size_t count;esp_err_t ret=ESP_OK;while((count=fread(buf,1,sizeof(buf),f))>0){if(httpd_resp_send_chunk(r,buf,count)!=ESP_OK){ret=ESP_FAIL;break;}}fclose(f);return ret==ESP_OK?httpd_resp_send_chunk(r,NULL,0):ret;
 }
-static void start_http(void){httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.uri_match_fn=httpd_uri_match_wildcard;config.max_uri_handlers=16;config.stack_size=10240;config.recv_wait_timeout=30;config.send_wait_timeout=30;config.lru_purge_enable=true;config.max_open_sockets=7;httpd_handle_t h=NULL;ESP_ERROR_CHECK(httpd_start(&h,&config));
+static void start_http(void){httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.uri_match_fn=httpd_uri_match_wildcard;config.max_uri_handlers=16;config.stack_size=10240;config.recv_wait_timeout=15;config.send_wait_timeout=15;config.lru_purge_enable=true;config.max_open_sockets=7;httpd_handle_t h=NULL;ESP_ERROR_CHECK(httpd_start(&h,&config));
     const httpd_uri_t routes[]={ {.uri="/api/device/status",.method=HTTP_GET,.handler=status_handler},{.uri="/api/device/diagnostics",.method=HTTP_GET,.handler=diagnostics_handler},{.uri="/api/device/restart",.method=HTTP_POST,.handler=restart_handler},{.uri="/api/wifi/scan",.method=HTTP_GET,.handler=scan_handler},{.uri="/api/wifi/connect",.method=HTTP_POST,.handler=wifi_connect_handler},{.uri="/api/wifi/disconnect",.method=HTTP_POST,.handler=wifi_disconnect_handler},{.uri="/api/cloud/connect",.method=HTTP_POST,.handler=cloud_handler},{.uri="/api/session/heartbeat",.method=HTTP_POST,.handler=heartbeat_handler},{.uri="/api/led/config",.method=HTTP_POST,.handler=led_handler},{.uri="/api/hub/resources",.method=HTTP_GET,.handler=proxy_handler},{.uri="/api/hub/blob",.method=HTTP_GET,.handler=proxy_handler},{.uri="/api/hub/jobs",.method=HTTP_POST,.handler=proxy_handler},{.uri="/*",.method=HTTP_GET,.handler=static_handler}};
     for(size_t i=0;i<sizeof(routes)/sizeof(routes[0]);i++)ESP_ERROR_CHECK(httpd_register_uri_handler(h,&routes[i]));
 }

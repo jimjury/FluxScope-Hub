@@ -40,7 +40,10 @@ def test():
    for auth,compute,status in [('wrong',ct,401),(token,'wrong',403)]:
     try:post(dict(body,compute_token=compute),auth);raise AssertionError('unauthorized job')
     except urllib.error.HTTPError as e:assert e.code==status,e.code
-   assert post(body)['status']=='accepted'
+   assert post({'action':'catalog','group':'models','compute_token':ct,'compute_only':True},'')['items'][0]['id']==cat['models'][0]['id']
+   try:post({'action':'catalog','group':'models','compute_token':'bad','compute_only':True},'');raise AssertionError('unauthorized catalog')
+   except urllib.error.HTTPError as e:assert e.code==403
+   assert post(dict(body,compute_only=True),'')['status']=='accepted'
    assert post(body)['status']=='accepted'
    query={'action':'status','job':body['job'],'compute_token':ct}
    for _ in range(100):
@@ -50,8 +53,51 @@ def test():
    assert result['status']=='completed',result
    r=post(dict(query,action='result'));assert r['full_rows']==64 and len(r['points'])==64
    assert r['metrics']['scored']==33 and math.isfinite(r['metrics']['RMSE'])
+   assert r['full_available'] is True and len(r['result_version'])==64
+   server.compute=RemoteCompute(rt,cat,tp)
+   assert post(query)['status']=='completed'
+   assert post(body)['status']=='accepted'
+   try:post(dict(body,data='different'));raise AssertionError('changed intent accepted')
+   except urllib.error.HTTPError as e:assert e.code==409
+   assert len(list((rt/'runs').glob('RUN_*')))==1
+   page=post(dict(query,action='full',offset=0));assert page['total']==64 and page['next_offset']==64
+   assert page['result_version']==r['result_version']
+   assert page['record']['summary']['scored']==33 and 'python' not in page['record']['runtime']
+   sampled=post(dict(query,action='sample',stride=5,compute_only=True),'');assert sampled['stride']==5 and [p['row'] for p in sampled['points']]==list(range(0,64,5))+[63]
+   assert sampled['record']['summary']['scored']==33
+   events=[json.loads(l) for l in next((rt/'runs').glob('RUN_*/events.jsonl')).read_text().splitlines()]
+   assert all(p['prediction']==e['prediction'] and p['truth']==e['truth'] and p['features']==e['features'] and p['is_scored']==e['is_scored'] for p,e in zip(page['points'],events))
+   try:post(dict(query,action='full',offset=1));raise AssertionError('bad offset')
+   except urllib.error.HTTPError as e:assert e.code==400
    full=next((rt/'runs').glob('RUN_*/predictions.csv'));df=pd.read_csv(full);assert len(df)==64
    assert max(abs(row[2]-df.iloc[i]['prediction']) for i,row in enumerate(r['points']))<1e-10
+   import base64
+   jid='2'*32;raw=data.read_bytes();upload={'action':'upload','job':jid,'compute_token':ct,'format':'csv','total':len(raw),'offset':0,'chunk':base64.b64encode(raw).decode()}
+   assert post(upload)['next_offset']==len(raw);assert post(upload)['next_offset']==len(raw)
+   time.sleep(3.1)
+   assert post(dict(body,job=jid,data='upload',normalized=True,upload_target='SOC',upload_factor=100))['status']=='accepted'
+   for _ in range(100):
+    status=post(dict(query,job=jid))
+    if status['status'] in ('completed','failed','interrupted'):break
+    time.sleep(.3)
+   assert status['status']=='completed',status
+   packed=post(dict(query,job=jid,action='full',offset=0,page_size=128,encoding='rows-v1'))
+   assert packed['total']==64 and len(packed['rows'])==64
+   assert [{k:x[i+1] for i,k in enumerate(packed['keys']) if x[0]&(1<<i)} for x in packed['rows']][0]['prediction']==page['points'][0]['prediction']
+   # Real Parquet upload through the same gateway, not merely an import mock.
+   jid='3'*32;raw=blobs[cat['datasets'][0]['files']['parquet']['sha256']][0].read_bytes()
+   for offset in range(0,len(raw),49152):
+    chunk=raw[offset:offset+49152]
+    assert post({'action':'upload','job':jid,'compute_token':ct,'format':'parquet','total':len(raw),'offset':offset,'chunk':base64.b64encode(chunk).decode()})['next_offset']==offset+len(chunk)
+   time.sleep(3.1)
+   assert post(dict(body,job=jid,data='upload',normalized=True,upload_target='SOC',upload_factor=100))['status']=='accepted'
+   for _ in range(100):
+    status=post(dict(query,job=jid))
+    if status['status'] in ('completed','failed','interrupted'):break
+    time.sleep(.3)
+   assert status['status']=='completed',status
+   assert post(dict(query,job=jid,action='result'))['full_rows']==64
+   assert post(dict(query,job=jid,action='cancel'))['status']=='completed'
    print('PASS: real GRU remote CPU worker, independent authorization, duplicate submission, complete sequence, full-score metrics, Parquet and trajectory equality',flush=True)
   finally:
    server.shutdown();server.server_close();local.terminate()

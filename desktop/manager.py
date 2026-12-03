@@ -10,9 +10,9 @@ import setup_wizard as W
 class Manager:
     def __init__(self,w):
         self.w=w;self.root=C.ROOT;self.jobs={};self.busy=False;self.events=queue.Queue();self.public='';self.latest_sha='';self.release=None;self.buttons=[]
-        w.title('FluxScope Manager · Hub 4');w.geometry('1080x790');w.minsize(850,680);w.configure(bg='#f3f6f3')
+        w.title('FluxScope / 资源服务管理');w.geometry('1080x790');w.minsize(850,680);w.configure(bg='#f3f6f3')
         style=ttk.Style();style.theme_use('clam');style.configure('.',font=('Microsoft YaHei UI',10));style.configure('TFrame',background='#f3f6f3');style.configure('TLabel',background='#f3f6f3',foreground='#1b382a');style.configure('TButton',padding=8);style.configure('Accent.TButton',background='#17694d',foreground='white')
-        head=ttk.Frame(w,padding=18);head.pack(fill='x');ttk.Label(head,text='FluxScope / 资源服务管理',font=('Microsoft YaHei UI',23,'bold')).pack(anchor='w');ttk.Label(head,text='PRIVATE RESOURCE SERVER   ·   HUB 4').pack(anchor='w')
+        head=ttk.Frame(w,padding=18);head.pack(fill='x');ttk.Label(head,text='FluxScope / 资源服务管理',font=('Microsoft YaHei UI',23,'bold')).pack(anchor='w')
         self.path=tk.StringVar(value=str(self.root));self.py=tk.StringVar(value=(C.python_candidates(self.root) or [''])[0])
         config=ttk.Frame(w,padding=(18,0));config.pack(fill='x')
         ttk.Label(config,text='项目目录').grid(row=0,column=0,sticky='w');self.path_entry=ttk.Entry(config,textvariable=self.path);self.path_entry.grid(row=0,column=1,sticky='ew',padx=8);ttk.Button(config,text='浏览',command=self.choose_root).grid(row=0,column=2)
@@ -30,10 +30,11 @@ class Manager:
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
         self.btn(row,'导入原始 ZIP',self.import_zip);self.btn(row,'准备全部数据缓存',self.prepare,True);self.btn(row,'安装 Parquet 依赖',self.deps);self.btn(row,'清理旧版缓存',self.clean)
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
-        self.btn(row,'更新访问令牌',self.rotate);self.check_button=self.btn(row,'检查 GitHub 更新',self.check_update);self.btn(row,'应用源码更新',self.apply_update);self.btn(row,'更新管理器',self.update_self)
+        self.btn(row,'更新访问令牌',self.rotate);self.check_button=self.btn(row,'检测更新',self.check_update);self.check_button.configure(width=10);self.btn(row,'应用源码更新',self.apply_update);self.btn(row,'更新管理器',self.update_self)
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
-        self.btn(row,'启用 / 更新远程推理令牌',self.enable_compute);self.btn(row,'复制推理令牌',self.copy_compute);self.btn(row,'禁用远程推理',self.disable_compute)
-        ttk.Label(b,text='更新仅替换程序文件；数据、配置、令牌和实验记录保留。更新前停止服务并备份旧源码。EXE 与项目均使用同一通过测试的 GitHub 发布版本。',wraplength=850).pack(anchor='w',pady=12)
+        self.btn(row,'准备浏览器模型',self.prepare_browser);self.btn(row,'启用 / 更新远程推理令牌',self.enable_compute);self.btn(row,'复制推理令牌',self.copy_compute);self.btn(row,'禁用远程推理',self.disable_compute)
+        ttk.Label(b,text='更新仅替换程序文件；数据、配置、令牌和实验记录保留。更新前停止服务并备份旧源码。EXE 与项目均使用同一通过测试的正式发布版本。',wraplength=850).pack(anchor='w',pady=12)
+        self.tabs=tabs;self.maintenance_tab=b
         W.build(self,tabs)
         self.log=tk.Text(d,bg='#172820',fg='#d9eadf',insertbackground='white',font=('Consolas',10),wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
         row=ttk.Frame(d);row.pack(fill='x');self.btn(row,'导出诊断日志',self.export_log);self.btn(row,'最近 HTTP 请求',self.recent);self.btn(row,'清空显示',self.clear_log)
@@ -184,6 +185,12 @@ class Manager:
             self.offline();helper=self.cache_environment(r,p)
             self.run(r,str(helper),['tools/prepare_cache.py'],1800)
         self.action('准备 Parquet 缓存',fn)
+    def prepare_browser(self):
+        if not messagebox.askyesno('准备浏览器模型','仅转换已登记的兼容 GRU，使用现有推理 Python 环境，不修改原权重。请先停止服务。继续？'):return
+        legacy=messagebox.askyesno('旧权重格式','如果安全权重读取失败，是否允许读取你确认可信的旧 PyTorch checkpoint？陌生来源请选择否。')
+        def fn(r,p):
+            self.offline();self.run(r,p,['tools/browser_assets.py']+(['--trusted-legacy'] if legacy else []),7200)
+        self.action('准备浏览器模型',fn)
     def cache_environment(self,r,p):
         helper=r/'private/parquet-env/Scripts/python.exe'
         if not helper.is_file():self.run(r,p,['-m','venv',str(helper.parents[1])],120)
@@ -216,10 +223,10 @@ class Manager:
             self.action('禁用远程推理',fn,False)
     def check_update(self):
         def fn(r,p):
-            self.release=None;self.latest_sha='';self.release=R.latest_release();self.latest_sha=self.release['commit'];self.note('稳定发布 '+self.latest_sha+' / 本机管理器 '+R.COMMIT+' / 本地源码 '+((r/'private/installed-commit.txt').read_text().strip() if (r/'private/installed-commit.txt').is_file() else '未知'))
-        self.action('检查更新',fn,False)
+            self.release=None;self.latest_sha='';self.release=R.latest_release();self.latest_sha=self.release['commit'];self.note('稳定发布 '+R.version_label(self.release)+' / 本机管理器 '+R.version_label()+' / 构建 '+self.latest_sha[:8]+' / 本地源码 '+((r/'private/installed-commit.txt').read_text().strip() if (r/'private/installed-commit.txt').is_file() else '未知'))
+        self.action('检测更新',fn,False)
     def apply_update(self):
-        if not self.latest_sha:messagebox.showinfo('更新','请先检查 GitHub 更新');return
+        if not self.latest_sha:messagebox.showinfo('更新','请先检测更新');return
         installed=self.root/'private/installed-commit.txt'
         if installed.is_file() and installed.read_text(encoding='ascii').strip()==self.latest_sha:
             self.note('源码已是当前发布版本，保留已验证的本地流程修复。');self.status.set('源码已是当前版本');return
@@ -227,7 +234,7 @@ class Manager:
             def fn(r,p):self.offline();b,n=C.update(r,self.latest_sha);self.note(f'已更新 {n} 个源码文件，备份：{b}')
             self.action('应用更新',fn,False)
     def update_self(self):
-        if not self.release:messagebox.showinfo('更新','请先检查 GitHub 更新');return
+        if not self.release:messagebox.showinfo('更新','请先检测更新');return
         if self.release['commit']==R.COMMIT:messagebox.showinfo('更新','管理器已是该发布版本');return
         if messagebox.askyesno('更新管理器','停止服务后更新本 EXE 并重新启动？旧版将保留。'):
             def fn(r,p):self.offline();R.start_update(self.release,'FluxScope-Manager.exe');self.events.put(('exit',''))
@@ -246,6 +253,7 @@ class Manager:
             except queue.Empty:break
             if k=='python':self.py.set(v);continue
             if k=='exit':self.w.destroy();return
+            v=R.display_message(v)
             if k=='done':
                 self.busy=False;self.status.set(v);[b.configure(state='normal') for b in self.buttons]
             else:
@@ -281,9 +289,17 @@ def main():
         def smoke():
             nonlocal started
             if not started:
+                try:
+                    w.geometry('850x680');manager.tabs.select(manager.maintenance_tab);w.update_idletasks()
+                    assert manager.check_button.cget('text')=='检测更新'
+                    assert manager.check_button.winfo_width()>=manager.check_button.winfo_reqwidth()
+                    assert manager.check_button.winfo_rootx()+manager.check_button.winfo_width()<=w.winfo_rootx()+w.winfo_width()
+                    assert all('github' not in str(b.cget('text')).lower() for b in manager.buttons)
+                except Exception as e:
+                    Path(sys.argv[sys.argv.index('--smoke-online')+1]).write_text('FAIL: '+str(e),encoding='utf-8');w.destroy();return
                 started=True;manager.check_button.invoke();w.after(150,smoke);return
             if manager.busy and time.monotonic()<deadline:w.after(150,smoke);return
-            result='PASS: manager live GitHub check button' if manager.release and manager.latest_sha==manager.release['commit'] and not manager.busy else 'FAIL: '+manager.status.get()
+            result='PASS: manager live update button and compact layout' if manager.release and manager.latest_sha==manager.release['commit'] and not manager.busy and 'github' not in (manager.log.get('1.0','end')+manager.status.get()).lower() else 'FAIL: '+manager.status.get()
             Path(sys.argv[sys.argv.index('--smoke-online')+1]).write_text(result,encoding='utf-8');w.destroy()
         w.after(350,smoke)
     elif '--smoke' in sys.argv:w.after(1000,w.destroy)

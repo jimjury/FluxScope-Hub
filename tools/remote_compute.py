@@ -1,5 +1,5 @@
 """Opt-in constrained remote inference; never expose local control API or execute client code."""
-import os,json,hashlib,secrets,re,threading,time,sys,math,urllib.request,urllib.error
+import os,json,hashlib,secrets,re,threading,time,sys,math,urllib.request,urllib.error,base64,binascii,csv,io
 from pathlib import Path
 
 class JobError(Exception):
@@ -8,7 +8,7 @@ class JobError(Exception):
 class RemoteCompute:
     def __init__(self,runtime,catalog,token_path):
         self.runtime=runtime.resolve();self.catalog=catalog;self.token_path=token_path
-        self.jobs={};self.lock=threading.Lock();self.last_start=0;self.results={}
+        self.jobs={};self.lock=threading.Lock();self.last_start=0;self.results={};self.full_indexes={}
         self.opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
     def enabled(self):
         try:return bool(re.fullmatch(r'[A-Za-z0-9_-]{32,128}',self.token_path.read_text(encoding='ascii').strip()))
@@ -37,17 +37,20 @@ class RemoteCompute:
         if r is None:raise JobError(400,'JOB_RESOURCE')
         return r
     def request(self,body,local_catalog):
-        m=self.pick('models',body.get('model'));w=self.pick('weights',body.get('weight'));d=self.pick('datasets',body.get('data'))
+        m=self.pick('models',body.get('model'));w=self.pick('weights',body.get('weight'));uploaded=body.get('data')=='upload'
+        d=None if uploaded else self.pick('datasets',body.get('data'))
         if w.get('model_signature')!=m.get('signature') or w.get('model_id')!=m.get('original_id'):raise JobError(400,'JOB_MODEL_WEIGHT')
-        if d.get('kind')!='normalized':raise JobError(400,'JOB_USE_NORMALIZED')
+        if not uploaded and d.get('kind')!='normalized':raise JobError(400,'JOB_USE_NORMALIZED')
         if m.get('adapter','builtin')!='builtin' or m.get('files',{}).get('plugin_path'):raise JobError(400,'JOB_BUILTIN_ONLY')
         # Resolve the original registered IDs again on the actual inference server.
-        try:lm,lw,ld=[next(x for x in local_catalog[g] if x['id']==r['original_id']) for g,r in [('models',m),('weights',w),('datasets',d)]]
+        try:
+            lm,lw=[next(x for x in local_catalog[g] if x['id']==r['original_id']) for g,r in [('models',m),('weights',w)]]
+            ld=self.upload_dataset(body,lm) if uploaded else next(x for x in local_catalog['datasets'] if x['id']==d['original_id'])
         except (StopIteration,KeyError):raise JobError(409,'JOB_CATALOG_CHANGED')
         if lm.get('adapter','builtin')!='builtin' or lm.get('plugin_path') or lw.get('model_id')!=lm['id'] or lw.get('sha256')!=w.get('files',{}).get('path',{}).get('sha256') or ld.get('kind')!='normalized':raise JobError(409,'JOB_CATALOG_CHANGED')
         # Only approved local resources, not newly imported arbitrary client paths/code.
         if any(x.get('hub_origin')=='cloud' or x.get('hub_sources') for x in (lm,lw,ld)):raise JobError(400,'JOB_LOCAL_ONLY')
-        for row,field,remote in [(lw,'path',w),(ld,'path',d)]:
+        for row,field,remote in [(lw,'path',w)]+([] if uploaded else [(ld,'path',d)]):
             p=(self.runtime/row[field]).resolve()
             if (self.runtime/'library').resolve() not in p.parents or not p.is_file():raise JobError(409,'JOB_FILE')
             h=hashlib.sha256()
@@ -67,40 +70,214 @@ class RemoteCompute:
         if len(specs)==1 and ld.get('target') in ld.get('columns',[]) and ld.get('target') not in features:
             targets[specs[0]['id']]={'column':ld['target'],'factor':ld.get('target_factor',1)}
         # Use registered data semantics; no client-supplied interpreter, mapping, paths or code.
-        return {'python':sys.executable,'model_id':lm['id'],'weight_id':lw['id'],'dataset_id':ld['id'],'mapping':{},'targets':targets,'input_kind':'normalized','scaler_path':'','time_column':ld.get('time') or '', 'sample_interval':1,'warmup':lw.get('warmup',ld.get('warmup',0)),'max_points':rows,'threads':1,'device':'cpu','speed':'max','format':ld.get('format') or {},'trusted_model':True}
+        return {'python':sys.executable,'model_id':lm['id'],'weight_id':lw['id'],'dataset_id':ld['id'],'mapping':{},'targets':targets,'input_kind':'normalized','scaler_path':'','time_column':ld.get('time') or '', 'sample_interval':ld.get('sample_interval',1),'warmup':lw.get('warmup',ld.get('warmup',0)),'max_points':rows,'threads':1,'device':'cpu','speed':'max','format':ld.get('format') or {},'trusted_model':True,**({'hub_upload':ld['path']} if uploaded else {})}
+    UPLOAD_LIMIT=8*1024**2
+    def upload_dir(self):
+        p=self.runtime/'library'/'hub_uploads'
+        p.mkdir(parents=True,exist_ok=True)
+        if (self.runtime/'library').resolve() not in p.resolve().parents:raise JobError(409,'JOB_UPLOAD_PATH')
+        return p
+    def lookup_job(self,jid):
+        rid=self.jobs.get(jid)
+        if rid:return rid
+        rid='RUN_hub_'+jid
+        p=self.runtime/'runs'/rid/'request.json'
+        try:
+            if (self.runtime/'runs').resolve() not in p.resolve().parents:return None
+            req=json.loads(p.read_text(encoding='utf-8'))
+            if req.get('hub_job')==jid and re.fullmatch('[a-f0-9]{64}',req.get('hub_intent','')):return rid
+        except (OSError,ValueError,TypeError):pass
+        return None
+    def intent(self,body):
+        keys=('model','weight','data','normalized','upload_target','upload_time','upload_factor','upload_interval')
+        return hashlib.sha256(json.dumps({k:body.get(k) for k in keys},sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
+    def upload(self,jid,body):
+        if self.lookup_job(jid):raise JobError(409,'JOB_ALREADY_STARTED')
+        ext=body.get('format');total=body.get('total');offset=body.get('offset')
+        if ext not in ('csv','parquet') or type(total) is not int or not 0<total<=self.UPLOAD_LIMIT or type(offset) is not int or not 0<=offset<total:raise JobError(400,'JOB_UPLOAD_SIZE')
+        try:
+            encoded=body['chunk']
+            if not isinstance(encoded,str) or len(encoded)>65536:raise ValueError()
+            raw=base64.b64decode(encoded,validate=True)
+        except (ValueError,KeyError,TypeError,binascii.Error):raise JobError(400,'JOB_UPLOAD_CHUNK')
+        if not raw or len(raw)>49152 or offset+len(raw)>total:raise JobError(400,'JOB_UPLOAD_SIZE')
+        root=self.upload_dir();p=root/(jid+'.'+ext);meta=root/(jid+'.json')
+        if p.is_symlink() or meta.is_symlink():raise JobError(409,'JOB_UPLOAD_PATH')
+        if not meta.exists():
+            if offset!=0:raise JobError(409,'JOB_UPLOAD_OFFSET')
+            if sum(json.loads(x.read_text())['total'] for x in root.glob('*.json'))+total>128*1024**2 or len(list(root.glob('*.json')))>=128:raise JobError(429,'JOB_UPLOAD_QUOTA: ask server administrator to archive uploads')
+            meta.write_text(json.dumps({'format':ext,'total':total}),encoding='ascii')
+        if json.loads(meta.read_text())!={'format':ext,'total':total}:raise JobError(409,'JOB_UPLOAD_CHANGED')
+        size=p.stat().st_size if p.exists() else 0
+        if offset<size:
+            with p.open('rb') as stream:stream.seek(offset);prefix=stream.read(len(raw))
+            if prefix!=raw[:len(prefix)]:raise JobError(409,'JOB_UPLOAD_CHANGED')
+            if len(prefix)<len(raw):
+                with p.open('ab') as stream:stream.write(raw[len(prefix):])
+        elif offset==size:
+            with p.open('ab') as stream:stream.write(raw)
+        else:raise JobError(409,'JOB_UPLOAD_OFFSET')
+        return {'job':jid,'next_offset':offset+len(raw),'total':total}
+    def upload_dataset(self,body,model):
+        jid=body.get('job')
+        if not isinstance(jid,str) or not re.fullmatch('[a-f0-9]{32}',jid):raise JobError(400,'JOB_ID')
+        root=self.upload_dir();meta=root/(jid+'.json')
+        try:
+            if meta.is_symlink():raise ValueError()
+            m=json.loads(meta.read_text());ext=m['format'];p=root/(jid+'.'+ext)
+            if ext not in ('csv','parquet') or p.is_symlink() or p.stat().st_size!=m['total'] or not 0<m['total']<=self.UPLOAD_LIMIT:raise ValueError()
+            if ext=='csv':
+                with p.open(encoding='utf-8-sig',newline='') as stream:
+                    reader=csv.reader(stream);cols=next(reader);cols=[v.strip() for v in cols]
+                    if not 0<len(cols)<=32 or len(set(cols))!=len(cols):raise ValueError()
+                    rows=0
+                    for row in reader:
+                        if len(row)!=len(cols):raise ValueError()
+                        rows+=1
+                        if rows>250000:raise ValueError()
+            else:
+                import pyarrow.parquet as pq
+                pf=pq.ParquetFile(p);cols=pf.schema_arrow.names;rows=pf.metadata.num_rows
+                if len(cols)>32 or sum(pf.metadata.row_group(i).total_byte_size for i in range(pf.metadata.num_row_groups))>64*1024**2:raise ValueError()
+            if not rows or rows>250000 or len(set(cols))!=len(cols):raise ValueError()
+            features=model.get('features',[]);target=body.get('upload_target','');axis=body.get('upload_time','');factor=body.get('upload_factor',1);step=body.get('upload_interval',1)
+            if body.get('normalized') is not True or not set(features).issubset(cols) or not isinstance(target,str) or not isinstance(axis,str) or (target and (target not in cols or target in features)) or (axis and (axis not in cols or axis in features or axis==target)):raise ValueError()
+            if type(factor) not in (int,float) or not math.isfinite(factor) or not factor or type(step) not in (int,float) or not math.isfinite(step) or step<=0:raise ValueError()
+            # Worker validates finite values, exact feature mapping, and monotonic time using its existing data contract.
+            return {'id':'upload_'+jid,'path':p.relative_to(self.runtime).as_posix(),'kind':'normalized','columns':cols,'rows':rows,'target':target,'target_factor':factor,'time':axis,'sample_interval':step,'format':{'delimiter':','} if ext=='csv' else {}}
+        except (OSError,ValueError,TypeError,KeyError,StopIteration,ImportError) as e:raise JobError(400,'JOB_UPLOAD_DATA: verify format, normalized features, columns and size') from e
     def handle(self,body):
         self.authenticate(body);action=body.get('action');jid=body.get('job')
         if not isinstance(jid,str) or not re.fullmatch('[a-f0-9]{32}',jid):raise JobError(400,'JOB_ID')
         with self.lock:
+            if action=='upload':return self.upload(jid,body)
             if action=='start':
-                if jid in self.jobs:return {'job':jid,'status':'accepted'}
+                intent=self.intent(body)
+                existing=self.lookup_job(jid)
+                if existing:
+                    if existing.startswith('RUN_hub_'):
+                        old=json.loads((self.runtime/'runs'/existing/'request.json').read_text(encoding='utf-8'))
+                        if old.get('hub_intent')!=intent:raise JobError(409,'JOB_INTENT_CHANGED')
+                    return {'job':jid,'status':'accepted'}
                 if time.monotonic()-self.last_start<3:raise JobError(429,'JOB_RATE')
-                if len(self.jobs)>=128:raise JobError(429,'JOB_LIMIT: restart gateway after saving results')
+                if len(self.jobs)>=128:self.jobs.pop(next(iter(self.jobs)))
                 boot=self.local('/api/bootstrap');req=self.request(body,boot['catalog'])
+                req.update(hub_job=jid,hub_intent=intent)
                 self.last_start=time.monotonic()
                 run=self.local('/api/start',req,boot['token'])
                 rid=run.get('id','')
                 if not re.fullmatch(r'RUN_[A-Za-z0-9_-]+',rid):raise JobError(502,'JOB_RUN_ID')
                 self.jobs[jid]=rid
                 return {'job':jid,'status':'accepted'}
-            rid=self.jobs.get(jid)
-            if not rid:raise JobError(404,'JOB_UNKNOWN: gateway restarted or job not found')
+            rid=self.lookup_job(jid)
+            if not rid:raise JobError(404,'JOB_UNKNOWN: task not found; check job ID and server')
             if action=='cancel':
+                info=self.local('/api/run?id='+rid)
+                if info.get('status') in ('completed','stopped','failed','interrupted'):return {'job':jid,'status':info['status']}
+                if info.get('control',{}).get('stop'):return {'job':jid,'status':'stopping'}
                 boot=self.local('/api/bootstrap');self.local('/api/control',{'id':rid,'stop':True},boot['token'])
                 return {'job':jid,'status':'stopping'}
-            if action not in ('status','result'):raise JobError(400,'JOB_ACTION')
+            if action not in ('status','result','full','sample'):raise JobError(400,'JOB_ACTION')
             info=self.local('/api/run?id='+rid)
             state=info.get('status','unknown');rt=info.get('runtime') or {};summary=info.get('summary') or {}
             out={'job':jid,'status':state,'total':rt.get('total'),'processed':summary.get('processed'),'metrics':{k:summary.get(k) for k in ('RMSE','MAE','scored','total_wall_seconds','target_metrics')}}
             if out['processed'] is None:
                 out['processed']=self.progress(rid)
             if state=='failed':out['error']='JOB_INFERENCE_FAILED: inspect VM worker.log'
+            if action=='sample':
+                if state not in ('completed','stopped'):raise JobError(409,'JOB_NOT_FINISHED')
+                return self.sample_result(rid,jid,info,body.get('stride',0))
+            if action=='full':
+                if state not in ('completed','stopped'):raise JobError(409,'JOB_NOT_FINISHED')
+                return self.full_result(rid,jid,info,body.get('offset',0),body.get('page_size',2048),body.get('encoding')=='rows-v1')
             if action=='result' and state in ('completed','stopped'):
-                if rid not in self.results:
+                version=self.result_version(rid,summary)
+                if rid not in self.results or self.results[rid].get('result_version')!=version:
                     if len(self.results)>=8:self.results.pop(next(iter(self.results)))
-                    self.results[rid]=self.result(rid,rt,summary)
-                out.update(self.results[rid]);out['warmup']=max(0,int(info.get('request',{}).get('warmup') or 0))
+                    self.results[rid]=dict(self.result(rid,rt,summary),result_version=version)
+                out.update(self.results[rid]);out['full_available']=True;out['compact_full']=True;out['sample_available']=True;out['warmup']=max(0,int(info.get('request',{}).get('warmup') or 0))
             return out
+    def result_version(self,rid,summary):
+        p=self.runtime/'runs'/rid/'events.jsonl'
+        if (self.runtime/'runs').resolve() not in p.resolve().parents or not p.is_file():raise JobError(404,'JOB_RESULT')
+        st=p.stat()
+        return hashlib.sha256(json.dumps([rid,st.st_size,st.st_mtime_ns,summary],sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
+    def full_result(self,rid,jid,info,offset,page_size=2048,compact=False):
+        # Fixed, bounded pages from the finished run. No client file paths or local control credentials.
+        if type(page_size) is not int or page_size not in (128,256,512,1024,2048):raise JobError(400,'JOB_RESULT_PAGE_SIZE')
+        index_size=128
+        summary=info.get('summary') or {};rt=info.get('runtime') or {};req=info.get('request') or {}
+        count=summary.get('processed')
+        if type(count) is not int or not 0<=count<=250000:raise JobError(502,'JOB_RESULT_LIMIT')
+        if type(offset) is not int or not 0<=offset<=count or (offset%(index_size if compact else page_size) and offset!=count):raise JobError(400,'JOB_RESULT_OFFSET')
+        path=self.runtime/'runs'/rid/'events.jsonl'
+        if (self.runtime/'runs').resolve() not in path.resolve().parents or not path.is_file():raise JobError(404,'JOB_RESULT')
+        stat=path.stat();fingerprint=(stat.st_size,stat.st_mtime_ns,count)
+        cached=self.full_indexes.get(rid)
+        if not cached or cached[0]!=fingerprint:
+            offsets=[];n=0
+            with path.open('rb') as stream:
+                while True:
+                    pos=stream.tell();line=stream.readline(65537)
+                    if not line:break
+                    if len(line)>65536 or not line.endswith(b'\n') or n>=count:raise JobError(502,'JOB_RESULT_INTEGRITY')
+                    if n%index_size==0:offsets.append(pos)
+                    n+=1
+            if n!=count:raise JobError(502,'JOB_RESULT_INTEGRITY')
+            if len(self.full_indexes)>=8:self.full_indexes.pop(next(iter(self.full_indexes)))
+            cached=(fingerprint,offsets);self.full_indexes[rid]=cached
+        fields=('row','time','axis_x','prediction','truth','error','is_scored','rmse','mae','scored','inference_ms','memory_MiB','memory_peak_MiB','features','outputs')
+        points=[]
+        if offset<count:
+            with path.open('rb') as stream:
+                stream.seek(cached[1][offset//index_size])
+                for _ in range(offset%index_size):stream.readline(65537)
+                for i in range(offset,min(count,offset+page_size)):
+                    row=json.loads(stream.readline(65537))
+                    if row.get('row')!=i:raise JobError(502,'JOB_RESULT_INTEGRITY')
+                    points.append({k:row[k] for k in fields if k in row})
+        if (path.stat().st_size,path.stat().st_mtime_ns)!=(stat.st_size,stat.st_mtime_ns):raise JobError(409,'JOB_RESULT_CHANGED')
+        if len(json.dumps(points,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode())>4*1024**2:raise JobError(502,'JOB_RESULT_PAGE_SIZE')
+        out={'job':jid,'result_version':self.result_version(rid,summary),'status':info['status'],'offset':offset,'next_offset':offset+len(points),'total':count,'points':points}
+        if offset==0:
+            runtime_keys=('status','total','original_rows','data_seconds','model_load_seconds','torch','numpy','device','warmup','features','weight_sha256','baseline_memory_MiB','output_unit','outputs')
+            summary_keys=('status','processed','RMSE','MAE','scored','target_metrics','replay_wall_seconds','total_wall_seconds','inference_total_seconds','inference_mean_ms','inference_min_ms','inference_max_ms','inference_p50_ms','inference_p95_ms','inference_p99_ms','inference_first_ms','points_per_compute_second','memory_peak_MiB','memory_final_MiB','memory_sampling','cuda_peak_allocated_MiB','timing_scope','first_point_included','state_reset')
+            runtime={k:rt[k] for k in runtime_keys if k in rt}
+            result_summary=dict(runtime,**{k:summary[k] for k in summary_keys if k in summary})
+            model={k:req.get('model',{})[k] for k in ('id','name','architecture','adapter','features','outputs','output_factor','output_unit','output_name') if k in req.get('model',{})}
+            names={}
+            for field,group in [('model','models'),('weight','weights'),('dataset','datasets')]:
+                rid_local=req.get(field+'_id')
+                match=next((x for x in self.catalog.get(group,[]) if x.get('original_id')==rid_local),{})
+                names[field]=match.get('name') or ('本地上传数据' if field=='dataset' and req.get('hub_upload') else None) or (model.get('name') if field=='model' else rid_local) or '未记录'
+            request={k:req[k] for k in ('model_id','weight_id','dataset_id','mapping','targets','input_kind','time_column','sample_interval','warmup','max_points','axis_column') if k in req}
+            request['model']=model
+            out['record']={'id':'RUN_remote_'+jid,'status':info['status'],'runtime':runtime,'summary':result_summary,'request':request,'remote_source':names}
+        if compact:
+            # Preserve presence vs null and every original numeric value; omit repeated key strings.
+            keys=list(fields)
+            out.pop('points')
+            out['encoding']='rows-v1';out['keys']=keys
+            out['rows']=[[sum(1<<i for i,k in enumerate(keys) if k in p),*[p.get(k) for k in keys]] for p in points]
+        return out
+    def sample_result(self,rid,jid,info,stride):
+        if type(stride) is not int or not 0<=stride<=250000:raise JobError(400,'JOB_SAMPLE_STRIDE')
+        first=self.full_result(rid,jid,info,0,128)
+        count=first['total'];stride=max(1,stride,math.ceil(max(0,count-1)/1199))
+        path=self.runtime/'runs'/rid/'events.jsonl'
+        keys=('row','time','axis_x','prediction','truth','error','is_scored','rmse','mae','scored','inference_ms','memory_MiB','memory_peak_MiB','features','outputs')
+        points=[];n=0
+        with path.open('rb') as stream:
+            for i,line in enumerate(stream):
+                if i>=count or len(line)>65536:raise JobError(502,'JOB_RESULT_INTEGRITY')
+                n+=1
+                if i%stride and i!=count-1:continue
+                row=json.loads(line)
+                if row.get('row')!=i:raise JobError(502,'JOB_RESULT_INTEGRITY')
+                points.append({k:row[k] for k in keys if k in row})
+        if n!=count or first['result_version']!=self.result_version(rid,info.get('summary') or {}):raise JobError(409,'JOB_RESULT_CHANGED')
+        if len(json.dumps(points,separators=(',',':'),allow_nan=False).encode())>4*1024**2:raise JobError(502,'JOB_RESULT_PAGE_SIZE')
+        return dict({k:first[k] for k in ('job','result_version','status','total','record')},stride=stride,points=points)
     def progress(self,rid):
         path=self.runtime/'runs'/rid/'events.jsonl'
         try:

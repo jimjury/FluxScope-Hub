@@ -1,0 +1,14 @@
+{
+  "features": [
+    "特征 A",
+    "特征 B"
+  ],
+  "outputs": [
+    {
+      "id": "trend",
+      "label": "目标值",
+      "unit": "",
+      "factor": 1
+    }
+  ]
+}

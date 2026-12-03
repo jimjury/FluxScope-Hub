@@ -122,6 +122,7 @@
    }
    for(const [i,name] of (job.request?.model?.features||[]).entries())cols.push(['input.'+(i+1)+'.'+name,p=>p.features?.[i]]);
    const cell=v=>{const s=String(v??'');return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+   if(job.display_sample)cols.push(['display_sample_stride',()=>job.display_sample.stride],['full_rows',()=>job.display_sample.total]);
    return '\uFEFF'+cols.map(([name])=>cell(name)).join(',')+'\n'+job.points.map(p=>cols.map(([,get])=>cell(get(p))).join(',')).join('\n');
  }
  async function route(path,options){
@@ -277,11 +278,12 @@
    if(action==='/api/run')return json(await getJob(u.searchParams.get('id')));
    if(action==='/api/history'){
      const saved=await persisted('all').catch(()=>[]);const combined=new Map(saved.map(j=>[j.id,j]));for(const [k,j] of jobs)combined.set(k,j);
-     return json([...combined.values()].filter(j=>j.id.startsWith('RUN_')&&j.request.model.id!=='example-model').sort((a,b)=>b.id.localeCompare(a.id)).map(j=>({id:j.id,status:j.status,summary:j.summary,model:j.request.model.name,dataset_id:j.request.dataset_id})));
+     return json([...combined.values()].filter(j=>j.id.startsWith('RUN_')&&j.request.model.id!=='example-model').sort((a,b)=>b.id.localeCompare(a.id)).map(j=>({id:j.id,status:j.status,summary:j.summary,model:j.request.model.name,dataset_id:j.request.dataset_id,remote_source:j.remote_source||null,display_sample:j.display_sample||null})));
    }
    if(action==='/api/delete-run'){
      if(active===body.id)throw Error('请先结束推理');
      const job=await getJob(body.id);
+     if(job.remote_source){await persisted('delete',body.id);jobs.delete(body.id);return json({deleted:body.id,recoverable:false,scope:'local browser only'});}
      const trash=await persisted('get','trash')||{id:'trash',records:[]};
      trash.records.push(job);await persisted('put',null,trash);jobs.delete(body.id);await persisted('delete',body.id);
      return json({deleted:body.id,recoverable:true,archive:'浏览器IndexedDB回收记录'});
@@ -290,7 +292,7 @@
      const p=u.searchParams.get('path'),runId=p.split('/')[1],j=await getJob(runId),name=p.split('/').pop();
      if(name==='predictions.csv')return new Response(csv(j),{headers:{'Content-Type':'text/csv'}});
      if(name==='summary.json')return json(j.summary);
-     return new Response('<!doctype html><meta charset="utf-8"><title>FluxScope browser report</title><h1>FluxScope · 浏览器推理</h1><pre>'+JSON.stringify(j.summary,null,2).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</pre>',{headers:{'Content-Type':'text/html; charset=utf-8'}});
+     return new Response('<!doctype html><meta charset="utf-8"><title>FluxScope browser report</title><h1>FluxScope · '+(j.remote_source?'云端推理':'浏览器推理')+'</h1><pre>'+JSON.stringify(j.summary,null,2).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</pre>',{headers:{'Content-Type':'text/html; charset=utf-8'}});
    }
    if(action==='/api/package')throw Error('在线版无需打包；请从GitHub Releases下载本地版');
    return json({error:'在线版不支持此本地接口'},400);

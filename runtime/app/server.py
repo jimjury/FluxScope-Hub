@@ -1,3 +1,4 @@
+import re
 """Loopback-only, dependency-free control server. ML runs in a selected subprocess."""
 import json
 import mimetypes
@@ -109,6 +110,14 @@ def run_info(run_id):
 
 def start_run(body):
     with LOCK:
+        hub_job=body.get('hub_job');hub_intent=body.get('hub_intent')
+        if hub_job is not None:
+            if not isinstance(hub_job,str) or not re.fullmatch('[a-f0-9]{32}',hub_job) or not isinstance(hub_intent,str) or not re.fullmatch('[a-f0-9]{64}',hub_intent):raise ValueError('Invalid remote job identity')
+            existing=ROOT/'runs'/('RUN_hub_'+hub_job)
+            if existing.exists():
+                previous=read_json(existing/'request.json',{})
+                if previous.get('hub_job')!=hub_job or previous.get('hub_intent')!=hub_intent:raise ValueError('Remote task identity changed or incomplete')
+                return {'id':existing.name,'status':run_info(existing.name)['status']}
         if any(j['process'].poll() is None for j in JOBS.values()):
             raise ValueError('A run is already active. Stop or finish it before starting another.')
         c = catalog()
@@ -120,6 +129,12 @@ def start_run(body):
             raise ValueError('Confirm that you trust the imported model/adapter before executing it')
         interpreter = executable(body.get('python'))
         d = next((x for x in c['datasets'] if x['id'] == body.get('dataset_id')), None)
+        if not d and body.get('hub_upload'):
+            rel=body['hub_upload']
+            if not isinstance(rel,str) or not re.fullmatch(r'library/hub_uploads/[a-f0-9]{32}\.(csv|parquet)',rel):raise ValueError('Invalid uploaded dataset')
+            p=local(rel)
+            if (ROOT/'library'/'hub_uploads').resolve() not in p.parents or not p.is_file() or p.stat().st_size>8*1024**2:raise ValueError('Invalid uploaded dataset')
+            d={'path':rel}
         if not d:
             raise ValueError('Choose a registered data file')
         req = dict(body, model=m, weight_path=w['path'], weight_sha256=w['sha256'],
@@ -131,7 +146,7 @@ def start_run(body):
         local(req['data_path'])
         if req.get('scaler_path'):
             local(req['scaler_path'])
-        run_id = 'RUN_' + uid()
+        run_id = 'RUN_hub_'+hub_job if hub_job is not None else 'RUN_' + uid()
         folder = ROOT / 'runs' / run_id
         folder.mkdir(parents=True)
         write_json(folder / 'request.json', req)

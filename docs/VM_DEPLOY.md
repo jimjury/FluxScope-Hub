@@ -26,7 +26,7 @@ The read-only gateway publishes private local request metrics (counts, transfer 
 
 ## Windows 管理器与烧录器（Hub 4）
 - GitHub Actions → Build Windows portable tools：下载 FluxScope-Manager-Windows、FluxScope-ESP32-Flasher-Windows。管理器 EXE 放在原有项目根目录；烧录器可独立运行。管理器使用现有 Python/Conda 执行推理与资源服务，烧录器打包独立 esptool。首次部署前关闭旧 START_VM / START_LOCAL 或旧版管理器启动的服务。
-- 管理器：选项目目录和已有 Python；检查 GitHub 更新 → 应用源码更新（两个服务必须停止）；安装 Parquet 依赖（如缺失）→ 准备全部数据缓存 → 启动全部 → 检查本地/公网。现有 Funnel 不需重配，如未启用可点击开启。旧资源和 token 保留。
+- 管理器：选项目目录和已有 Python；检测更新 → 应用源码更新（两个服务必须停止）；安装 Parquet 依赖（如缺失）→ 准备全部数据缓存 → 启动全部 → 检查本地/公网。现有 Funnel 不需重配，如未启用可点击开启。旧资源和 token 保留。
 - 令牌更新需停止服务，重新启动后在 ESP32 保存新 token。下载和推理未完成时不要关闭服务。管理器仅停止它创建的进程，不终止其他应用。
 - 诊断：VM 请求指标写入 private/service-metrics.json；设备侧仍通过 USB 网页 /api/device/diagnostics 查看 Wi-Fi、TLS、USB 重试与内存。VM 无法直接读取不在其 USB 网络上的 ESP32 私有诊断接口。
 - GitHub 更新以固定 commit 下载，保护 runtime/config、runtime/library、private、runs；更新备份位于 private/updates。管理器 EXE 本身仍从 Actions 下载替换，不做运行中自替换。原始 SOC_View.zip 不会上传。自动压缩缓存优先较小且数值无损的 Parquet；不更改原始权重。实际速度、串口与硬件需现场验证。
@@ -49,3 +49,32 @@ The local/browser observatories and remote results page share the same three com
 The existing Flasher includes an optional '设备插入提醒' helper window that can run independently while minimized. It detects the fixed local USB interface and FluxScope status response, prompts once per observed connection, offers open/copy, and optionally starts at Windows sign-in only with user consent. No driver/network-policy changes or forced browser navigation. The desktop URL shortcut works without the helper. Close the helper before updating the Flasher EXE. An unconfigured PC cannot reliably auto-open a page from RNDIS alone; the portable helper must first run. No extra hardware required.
 
 Device entry starts minimized when explicitly enabled at Windows sign-in. A temporarily busy/unresponsive device status endpoint does not count as a physical disconnect, avoiding repeated prompts during transfers. Windows CI also launches the bundled reminder window in a separate smoke-test mode without requiring an ESP32.
+
+### Large catalog USB regression
+The resource browser now requests at most 24 entries per network transfer (two 12-row pages), caches up to 64 blocks in page memory, and uses server-side search. Switching back and revisiting cached blocks do not fetch again; explicit refresh invalidates that group's cache. Failed page navigation preserves the last usable page. Catalog GETs retry at most once after transient failures, with bounded status polling; job POSTs are never replayed. Remote inference uses a selection-only catalog without weight file hashes/config/scalers. The VM and firmware should be updated together. Wi-Fi password has a local visibility toggle, masked by default and reset on successful connection or page hiding. A simulated 756-weight regression checks switching, pagination, transient 429/504 recovery and password controls. Actual USB throughput and network-specific timeouts still require hardware validation.
+
+### Desktop update wording and direct version jumps
+The two Windows tools use the compact label `检测更新`. Decorative English subtitles are removed; user-facing update messages use neutral wording while retaining error codes, version IDs and actionable diagnostics. The download transport is unchanged. The latest stable manifest selects a complete EXE/BIN and a fixed source commit; compatible older installations can skip intermediate releases. This is not a guarantee for legacy clients with incompatible update protocols or unavailable network access; those need the manual replacement path.
+
+### 独立电脑访问
+更新虚拟机源码并重启资源服务后，直接在联网电脑浏览器打开公网 HTTPS 根地址（或 `/pc.html`），无需 ESP32。`/health` 保持 JSON，旧非浏览器根地址探测兼容。工作台可进入资源和远程推理页面，分别输入现有只读及独立推理令牌；不在 URL 或磁盘保存令牌。`FluxScope-PC.exe` 为便携连接管理器，保存非敏感服务器地址，检测服务，优先使用 Windows Edge 应用窗口打开同一工作台，缺少 Edge 时使用默认浏览器；不内置另一套推理引擎。它使用独立 pc-manifest.json 更新，旧两个 EXE 继续读取原 manifest.json。PC 必须自身联网；云端计算权限及模型限制不变。无需重新烧录。
+
+### 浏览器模型资源
+资源服务管理器先停止服务，再选择「准备浏览器模型」，使用现有推理 Python 环境生成兼容 GRU 的 `.flux.json` 缓存。仅用户明确确认可信旧 checkpoint 时才允许旧式 pickle 读取；公网请求绝不触发转换。重启资源服务后，兼容权重增加浏览器模型下载项，原始 PT、配置、归一化参数及原始资源 ID 保留。生成文件按处理数据（已归一化）使用，不猜测 scaler 语义；非兼容模型使用云端推理或专业版。已登记的 `.flux.json` 也可通过此流程生成兼容下载项。浏览器模型缓存不是替代原训练权重。云端推理从设备首页「开始云端推理」进入，使用独立推理令牌，不下载模型。
+
+### 云端全量结果与统一观测台
+新版网关在原有预览结果之外提供经过双令牌授权的 `full` 操作，只允许读取已完成/已停止且属于当前网关任务的逐点结果，每页最多 2048 点、4 MiB，不暴露服务器本地路径或控制令牌。完成后自动分批下载所有预测、真值、输入、时间、评分标记和性能数据，核对点数与连续性，再一次性登记浏览器运行档案并打开原 FluxScope 观测台。服务器全量指标不重新计算。旧网关仍显示预览。下载或浏览器存储失败时保留预览与重试入口，原任务不用重跑。联网 PC 与 ESP32 使用同一套观测台；不同浏览器来源的本地档案分别保存，服务器完整原件不变。传输速度和浏览器大容量存储需实机验证。
+
+### 云端本地文件输入与紧凑结果恢复
+云端推理观测台可选择已按训练方式处理的 CSV（UTF-8、逗号分隔）或 Parquet，最大 8 MiB，输入列名匹配模型。填写真值列（可空）、真值倍率及时间列/采样间隔，明确确认上传及服务器保留；模型/权重仍仅限已登记可信内置结构。分块上传双令牌鉴权，重复块校验，不重复启动任务，服务器使用独立 library/hub_uploads 文件，不登记进公开资源目录。容量 128 MiB/128 份，管理员应按需归档已完成任务输入；不自动删除复现所需文件。全量结果采用无损紧凑数组及原有 HTTP gzip，不降低精度；USB 512 点分块，遇持续瞬态错误缩小至 128 点，PC 2048 点。已验证结果块独立存入浏览器 IndexedDB；本页重试或重新进入页面均可从检查点继续（浏览器存储不足则回退到本页缓存），完成后清理临时块；令牌不写入 URL。电脑有网时可通过直连云端推理链接继续同一个任务。状态/结果/上传块可有限重试；启动和取消不自动重放。真实 USB 性能仍需现场验证。
+
+### 可靠性复核
+新创建的云端任务使用与客户端任务编号对应的持久运行目录；资源网关重启后可以恢复已完成任务，同一编号不同任务参数拒绝重复提交。旧版本已完成但未持久绑定编号的任务不自动迁移；可从虚拟机档案取原结果。结果页与缓存增加版本标记，防止变化后混用。结果分块每次最多一次自动重试，且每个重试阶段有时间预算，后续再降级分块；使用指数退避与随机抖动。实际网络吞吐量未由模拟测试证明。真实硬件发布验收需测 Wi-Fi 丢包、USB 拔插、长时间循环、低内存、Windows 多浏览器及公网重连；测试报告区分模拟与实机。
+
+### Reliability review: release gates
+Validate unchanged and changed result versions separately on resumed transfers, including 13788 points, 429/504, page navigation and local upload. A version change invalidates both memory and disk checkpoints. Plot toggles must not unlock ongoing transfer controls. Cancel invalidates the old poll generation; direct downloads abort on page exit. Real USB/Wi-Fi throughput, repeated physical disconnect and long-duration soak remain hardware acceptance tests, not implied by CI. Avoid increasing concurrency or changing numeric precision without measurements.
+
+### Single-token inference and result reuse
+Save the HTTPS origin on ESP32; read token may be blank for compute-only use. `compute_only:true` on POST /api/jobs is authorized by the independently revocable compute token. Catalog action returns selection metadata only; regular GET resource and blob authorization is unchanged. The compute token may be remembered in sessionStorage for the current tab, bound to the server origin, and cleared explicitly. Never persist it in project files or a URL. After inference choose fast sampled view (automatic or requested stride, capped at about 1200 points) or full view. Sample records have separate IDs, original row numbers and full-server statistics; CSV is explicitly marked as sampled. Full results are cached by job/result version/server and can be reopened or downloaded as JSON from browser storage without re-transfer. Previous archives remain accessible under Run History. Proxy responses use connection close and release async request before closing session; transient retry no longer treats a missing status response as proof of permanent busy. Verify real USB hardware separately.
+
+The shared studio also lists locally saved cloud runs in a dedicated selector; full and sample entries are distinguishable. Tests exercise reopening a complete run without another full request and a 7296-point single-token sampled workflow. A saved token is never sent to a differently configured ESP32 upstream when the expected-server header is present.

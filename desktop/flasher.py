@@ -2,6 +2,7 @@
 import os,sys,time,threading,queue,subprocess,hashlib,ctypes,io,traceback
 from pathlib import Path
 import releases as R
+import download_network as NET
 import device_entry as D
 
 def engine():
@@ -30,13 +31,12 @@ def main():
         dll=ctypes.WinDLL('kernel32',use_last_error=True);dll.CreateMutexW.restype=ctypes.c_void_p
         mutex=dll.CreateMutexW(None,False,'Local\\FluxScopeFlasherHub4')
         if ctypes.get_last_error()==183:ctypes.windll.user32.MessageBoxW(None,'烧录工具已运行。','FluxScope',0x40);return
-    w=tk.Tk();w.title('FluxScope / ESP32 Flasher');w.geometry('960x830');w.minsize(850,730);w.configure(bg='#f3f6f3')
+    w=tk.Tk();w.title('FluxScope / ESP32 固件烧录');w.geometry('960x830');w.minsize(850,730);w.configure(bg='#f3f6f3')
     style=ttk.Style();style.theme_use('clam');style.configure('.',font=('Microsoft YaHei UI',10));style.configure('TFrame',background='#f3f6f3');style.configure('TLabel',background='#f3f6f3',foreground='#183b2c');style.configure('TButton',padding=8);style.configure('Accent.TButton',background='#17694d',foreground='white')
     body=ttk.Frame(w,padding=20);body.pack(fill='both',expand=True)
-    ttk.Label(body,text='ESP32 固件烧录工作台',font=('Microsoft YaHei UI',23,'bold')).pack(anchor='w')
-    ttk.Label(body,text='FLUXSCOPE   /   PORTABLE FLASHER   /   ESPTOOL').pack(anchor='w',pady=(0,16))
+    ttk.Label(body,text='ESP32 固件烧录工作台',font=('Microsoft YaHei UI',23,'bold')).pack(anchor='w',pady=(0,14))
     engine_status=tk.StringVar(value='内置 esptool：尚未检测');ttk.Label(body,textvariable=engine_status).pack(anchor='w',pady=(0,6))
-    update_status=tk.StringVar(value='本机软件：'+R.COMMIT[:12]+' · '+('Huawei' if R.CHANNEL=='huawei' else 'VM')+' · 尚未检查更新');ttk.Label(body,textvariable=update_status).pack(anchor='w')
+    update_status=tk.StringVar(value='本机软件：'+R.version_label()+(' · 华为云' if R.CHANNEL=='huawei' else '')+' · 尚未检测更新');ttk.Label(body,textvariable=update_status).pack(anchor='w')
     updater=ttk.Frame(body);updater.pack(fill='x',pady=7)
     profile=tk.StringVar(value='rndis');release=None;online_smoke='--smoke-online' in sys.argv
     form=ttk.Frame(body);form.pack(fill='x')
@@ -104,29 +104,54 @@ def main():
         def fn():
             nonlocal release
             release=None;release=R.latest_release()
-            text='本机 '+R.COMMIT[:12]+' / 发布 '+release['commit'][:12]+(' · 软件已是该版本' if release['commit']==R.COMMIT else ' · 有可用软件更新')
+            text='本机 '+R.version_label()+' / 发布 '+R.version_label(release)+(' · 软件已是该版本' if release['commit']==R.COMMIT else ' · 有可用软件更新')
             events.put(('update',text))
             if online_smoke:return
             try:
-                with R.request('http://192.168.10.1/api/device/status',timeout=2) as r:board=__import__('json').load(r)
-                events.put(('log','设备固件：'+board.get('build_sha','旧版未提供版本')))
+                board=NET.device_status()
+                events.put(('log','设备固件：'+board.get('version',board.get('build_sha','旧版未提供版本'))))
             except Exception:events.put(('log','未连接 USB 网页，无法读取设备固件版本；不影响下载。'))
-        background('检查 GitHub 更新',fn)
+        background('检测更新',fn)
     def download_firmware():
-        if release is None:messagebox.showinfo('更新','请先检查 GitHub 更新');return
+        if release is None:messagebox.showinfo('更新','请先检测更新');return
         name='FluxScope-Hub-'+profile.get()+'.bin'
         def fn():
             p=R.download(release,name,R.cache(release));events.put(('firmware',str(p)));events.put(('log','固件 SHA256 校验通过：'+release['commit'][:12]))
         background('下载固件',fn)
     def update_self():
         if D.watcher_running():messagebox.showinfo('更新','请先关闭 FluxScope 设备入口提醒窗口，更新后可重新开启。');return
-        if release is None:messagebox.showinfo('更新','请先检查 GitHub 更新');return
+        if release is None:messagebox.showinfo('更新','请先检测更新');return
         if release['commit']==R.COMMIT:messagebox.showinfo('更新','当前软件已是该发布版本');return
         if messagebox.askyesno('更新烧录器','下载、校验并替换当前 EXE，保留旧版备份后重新启动？不会烧录 ESP32。'):
             def fn():
                 R.start_update(release,'FluxScope-ESP32-Flasher.exe');events.put(('exit',''))
             background('更新烧录器',fn)
-    check_button=button(updater,'检查 GitHub 更新',check_update,True)
+    network_row=ttk.Frame(body);network_row.pack(fill='x',before=form,pady=5)
+    def network_settings():
+        dialog=tk.Toplevel(w);dialog.title('下载连接设置');dialog.transient(w)
+        try:cfg=NET.load()
+        except RuntimeError:cfg={'mode':'auto','proxy':''}
+        mode=tk.StringVar(value=NET.LABELS[cfg['mode']]);proxy=tk.StringVar(value=cfg['proxy']);transfer=tk.StringVar(value=str(cfg.get('transfer_timeout',600)))
+        ttk.Label(dialog,text='仅影响 FluxScope 下载，不修改系统代理。自动优先环境代理，其次 Windows 静态代理。',wraplength=550).pack(padx=16,pady=10)
+        ttk.Combobox(dialog,textvariable=mode,values=list(NET.LABELS.values()),state='readonly',width=20).pack(pady=5)
+        ttk.Label(dialog,text='手动地址（填写这台电脑实际使用的代理地址；PAC 可使用此项）').pack(padx=16,pady=5)
+        ttk.Entry(dialog,textvariable=proxy,width=60).pack(padx=16,pady=5)
+        ttk.Label(dialog,text='大文件下载超时（60–3600 秒，默认 600；失败保留断点）').pack(padx=16,pady=5)
+        ttk.Entry(dialog,textvariable=transfer,width=20).pack(pady=5)
+        def save_network():
+            try:NET.save({'mode':next(k for k,v in NET.LABELS.items() if v==mode.get()),'proxy':proxy.get(),'transfer_timeout':transfer.get()})
+            except Exception as e:messagebox.showerror('连接设置',str(e),parent=dialog);return
+            status.set('下载连接已保存，请点击连接诊断或重新检测更新');dialog.destroy()
+        ttk.Button(dialog,text='保存',command=save_network).pack(pady=12)
+    def diagnose_network():
+        def fn():
+            _,route,_=NET.route(R.LATEST_MANIFEST);events.put(('log','下载连接方式：'+route))
+            started=time.monotonic();manifest=R.latest_release()
+            events.put(('log','稳定清单读取成功：'+manifest['tag']+'；耗时 '+str(round(time.monotonic()-started,1))+' 秒。清单成功不代表大文件传输一定成功。'))
+        background('连接诊断',fn)
+    button(network_row,'下载连接设置',network_settings);button(network_row,'连接诊断',diagnose_network)
+    ttk.Label(network_row,text='失败时请先诊断连接；无需关闭安全校验').pack(side='left')
+    check_button=button(updater,'检测更新',check_update,True);check_button.configure(width=10)
     profiles=ttk.Combobox(updater,textvariable=profile,values=['rndis','ncm'],state='readonly',width=8);profiles.pack(side='left',padx=4);fields.append(profiles)
     download_button=button(updater,'下载最新固件',download_firmware)
     button(updater,'更新本软件',update_self)
@@ -186,6 +211,7 @@ def main():
         while True:
             try:k,s=events.get_nowait()
             except queue.Empty:break
+            s=R.display_message(s)
             log.configure(state='normal');log.insert('end',s+'\n');log.see('end');log.configure(state='disabled')
             if k=='engine':engine_status.set(s)
             if k=='update':update_status.set(s)
@@ -208,12 +234,20 @@ def main():
             try:
                 if time.monotonic()>deadline:raise RuntimeError('online button test timeout')
                 if busy:w.after(150,smoke_step);return
-                if phase==0:phase=1;engine_button.invoke()
+                if phase==0:
+                    w.geometry('850x730');w.update_idletasks()
+                    assert check_button.cget('text')=='检测更新'
+                    assert check_button.winfo_width()>=check_button.winfo_reqwidth()
+                    assert check_button.winfo_rootx()+check_button.winfo_width()<=w.winfo_rootx()+w.winfo_width()
+                    assert all('github' not in str(b.cget('text')).lower() for b in buttons)
+                    assert not any('PORTABLE FLASHER' in str(c.cget('text')) for c in body.winfo_children() if isinstance(c,ttk.Label))
+                    phase=1;engine_button.invoke()
                 elif phase==1:
                     assert '检测通过' in engine_status.get(),status.get()
                     phase=2;check_button.invoke()
                 elif phase==2:
                     assert release and '发布 ' in update_status.get(),status.get()
+                    assert 'github' not in (log.get('1.0','end')+status.get()+update_status.get()).lower()
                     phase=3;download_button.invoke()
                 elif phase==3:
                     path=Path(firm.get());assert path.is_file(),status.get()

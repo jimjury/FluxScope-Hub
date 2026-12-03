@@ -1,38 +1,61 @@
 """Public, CI-gated release discovery and integrity-checked update staging."""
 import os,sys,re,json,hashlib,urllib.request,urllib.error,tempfile,shutil,time,subprocess
+import download_network as NET
 from pathlib import Path
-try:from build_info import COMMIT
-except ImportError:COMMIT='development'
+try:from build_info import COMMIT,VERSION
+except ImportError:
+    try:from build_info import COMMIT
+    except ImportError:COMMIT='development'
+    VERSION='1.2.0'
 try:from build_info import CHANNEL
 except ImportError:CHANNEL='hub'
+def version_label(m=None):
+    if m is None:return 'V'+VERSION
+    return 'V'+m['version'] if m.get('version') else m['tag']
 REPO='jimjury/FluxScope-Hub'
-NAMES=('FluxScope-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin') if CHANNEL!='huawei' else ('FluxScope-Huawei-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin','FluxScope-Huawei-Source.zip')
+NAMES=('FluxScope-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin')
+HUAWEI_NAMES=('FluxScope-Huawei-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin','FluxScope-Huawei-Source.zip')
+PC_NAME='FluxScope-PC.exe'
+if CHANNEL=='huawei':NAMES=HUAWEI_NAMES
+PC_MANIFEST='https://github.com/'+REPO+('/releases/download/huawei-stable/pc-manifest.json' if CHANNEL=='huawei' else '/releases/latest/download/pc-manifest.json')
 LIMIT=100*1024**2
+def display_message(value):
+    """Keep user-facing update diagnostics neutral; transport URLs stay unchanged."""
+    text=str(value)
+    text=re.sub(r'https?://[^\s；，。]*github[^\s；，。]*', '更新服务地址',text,flags=re.I)
+    return re.sub(r'github(?:usercontent)?(?:\.com)?','更新服务',text,flags=re.I)
 def request(url,timeout=40):
     # System curl honors the VM proxy and uses Windows TLS. Keep bounded
     # connect/transfer timeouts and HTTPS-only redirects; never bypass certificates.
+    options,route=NET.curl_options(url)
     curl=Path(os.environ.get('SystemRoot','C:/Windows'))/'System32/curl.exe'
     if os.name=='nt' and curl.is_file():
         fd,path=tempfile.mkstemp(prefix='fluxscope-download-');os.close(fd)
         try:
             args=[str(curl),'--silent','--show-error','--location','--fail','--proto','=https','--proto-redir','=https',
                   '--connect-timeout','10','--max-time',str(timeout),'--retry','1','--retry-delay','1','--max-filesize',str(LIMIT),
-                  '--output',path,'--write-out','%{http_code}',url]
+                  '--header','Cache-Control: no-cache','--output',path,'--write-out','%{http_code} %{size_download} %{time_total}',*options,url]
             from common import external_call
             result=external_call(subprocess.run,args,capture_output=True,text=True,timeout=timeout*2+15,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
             if result.returncode:
-                code=result.stdout.strip()[-3:]
-                raise RuntimeError('UPDATE_HTTP_'+code if code.isdigit() and int(code)>=400 else 'UPDATE_NETWORK: 下载超时或传输未完成，请检查网络或代理后重试。')
+                fields=result.stdout.strip().split();code=fields[0] if fields else '000'
+                detail='；连接方式：'+route+'；curl='+str(result.returncode)+'；HTTP='+code
+                if len(fields)>1:detail+='；已下载字节='+fields[1]
+                if code.isdigit() and int(code)>=400:raise RuntimeError('UPDATE_HTTP_'+code+detail)
+                raise RuntimeError('UPDATE_NETWORK: '+NET.explain_error(result.returncode)+detail+'。请使用下载连接设置和连接诊断；原软件未被替换。')
             stream=tempfile.TemporaryFile();
             with open(path,'rb') as downloaded:shutil.copyfileobj(downloaded,stream)
             stream.seek(0);return stream
         finally:
             if os.path.exists(path):os.unlink(path)
     try:
-        return urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'FluxScope-Updater','Accept':'application/vnd.github+json' if url.startswith('https://api.github.com/') else '*/*'}),timeout=timeout)
+        proxy,_,bypass=NET.route(url)
+        proxies={url.split(':',1)[0]:proxy} if proxy and not urllib.request.proxy_bypass_environment(url.split('/')[2],{'no':bypass}) else {}
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler(proxies))
+        return opener.open(urllib.request.Request(url,headers={'User-Agent':'FluxScope-Updater','Cache-Control':'no-cache','Accept':'application/vnd.github+json' if url.startswith('https://api.github.com/') else '*/*'}),timeout=timeout)
     except urllib.error.HTTPError as e:
-        if e.code==404:raise RuntimeError('UPDATE_HTTP_404: '+('GitHub 尚无可用正式发布版本，或仓库不可访问' if '/releases/latest' in url else '发布文件不存在或尚未同步')+'；'+url) from e
-        if e.code in (403,429):raise RuntimeError('UPDATE_HTTP_'+str(e.code)+': GitHub 下载入口或网络代理限制访问；本版本不需要 REST API 额度。请检查网络，或从正式发布页手动下载；'+url) from e
+        if e.code==404:raise RuntimeError('UPDATE_HTTP_404: '+('尚无可用正式发布版本，或更新服务不可访问' if '/releases/latest' in url else '发布文件不存在或尚未同步')+'；'+url) from e
+        if e.code in (403,429):raise RuntimeError('UPDATE_HTTP_'+str(e.code)+': 更新服务或网络代理限制访问。请检查网络，或手动下载正式发布文件；'+url) from e
         raise RuntimeError('UPDATE_HTTP_'+str(e.code)+': '+url) from e
     except (urllib.error.URLError,TimeoutError) as e:
         raise RuntimeError('UPDATE_NETWORK: '+str(e)+'；'+url) from e
@@ -41,9 +64,13 @@ def get_json(url,limit=1024**2):
     if len(data)>limit:raise ValueError('UPDATE_SIZE: metadata too large')
     return json.loads(data)
 def validate_manifest(m,tag):
-    if m.get('schema')!=1 or m.get('tag')!=tag or not isinstance(tag,str) or not re.fullmatch((r'huawei' if CHANNEL=='huawei' else r'hub')+r'-[0-9]+-[0-9]+',tag) or not re.fullmatch(r'[a-f0-9]{40}',m.get('commit','')):raise ValueError('UPDATE_MANIFEST: invalid version')
+    if m.get('schema')!=1 or m.get('tag')!=tag or not isinstance(tag,str) or not re.fullmatch(r'(?:hub-[0-9]+-[0-9]+|huawei-[0-9]+-[0-9]+|v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))',tag) or not re.fullmatch(r'[a-f0-9]{40}',m.get('commit','')):raise ValueError('UPDATE_MANIFEST: invalid version')
+    if 'version' in m and (not isinstance(m['version'],str) or not re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)',m['version'])):raise ValueError('UPDATE_MANIFEST: invalid semantic version')
+    if tag.startswith('v') and m.get('version')!=tag[1:]:raise ValueError('UPDATE_MANIFEST: version mismatch')
+    if CHANNEL=='huawei' and not tag.startswith('huawei-'):raise ValueError('UPDATE_CHANNEL: expected Huawei release')
+    if CHANNEL!='huawei' and tag.startswith('huawei-'):raise ValueError('UPDATE_CHANNEL: expected Hub release')
     files=m.get('files',{})
-    if set(files)!=set(NAMES):raise ValueError('UPDATE_MANIFEST: incomplete release')
+    if set(files) not in (set(NAMES),{PC_NAME}):raise ValueError('UPDATE_MANIFEST: incomplete release')
     for n,x in files.items():
         if type(x.get('size')) is not int or not 0<x['size']<=LIMIT or not re.fullmatch(r'[a-f0-9]{64}',x.get('sha256','')):raise ValueError('UPDATE_MANIFEST: invalid file')
     return m
@@ -53,6 +80,11 @@ LATEST_MANIFEST='https://github.com/'+REPO+('/releases/download/huawei-stable/ma
 def latest_release():
     m=get_json(LATEST_MANIFEST)
     if not isinstance(m,dict):raise ValueError('UPDATE_MANIFEST: expected JSON object')
+    if set(m.get('files',{}))!=set(NAMES):raise ValueError('UPDATE_MANIFEST: incomplete release')
+    return validate_manifest(m,m.get('tag',''))
+def latest_pc_release():
+    m=get_json(PC_MANIFEST)
+    if not isinstance(m,dict) or set(m.get('files',{}))!={PC_NAME}:raise ValueError('UPDATE_MANIFEST: PC release unavailable')
     return validate_manifest(m,m.get('tag',''))
 def sha(path):
     h=hashlib.sha256()
@@ -61,13 +93,28 @@ def sha(path):
     return h.hexdigest()
 def download(m,name,folder):
     validate_manifest(m,m['tag'])
-    if name not in NAMES:raise ValueError('Invalid asset')
+    if name not in (*NAMES,PC_NAME) or name not in m['files']:raise ValueError('Invalid asset')
     folder=Path(folder);folder.mkdir(parents=True,exist_ok=True);dest=folder/name;expected=m['files'][name]
     if dest.is_file() and dest.stat().st_size==expected['size'] and sha(dest)==expected['sha256']:return dest
+    timeout=NET.load()['transfer_timeout']
+    curl=Path(os.environ.get('SystemRoot','C:/Windows'))/'System32/curl.exe'
+    if os.name=='nt' and curl.is_file():
+        part=folder/('.'+name+'.part');meta=folder/('.'+name+'.part.json')
+        identity={'commit':m['commit'],**expected}
+        try:previous=json.loads(meta.read_text(encoding='utf-8'))
+        except (OSError,ValueError):previous=None
+        if previous!=identity:
+            part.unlink(missing_ok=True);meta.write_text(json.dumps(identity),encoding='utf-8')
+        if part.exists() and part.stat().st_size>expected['size']:part.unlink()
+        if not (part.is_file() and part.stat().st_size==expected['size'] and sha(part)==expected['sha256']):
+            NET.fetch_file('https://github.com/'+REPO+'/releases/download/'+m['tag']+'/'+name,part,timeout=timeout)
+        if part.stat().st_size!=expected['size']:raise ValueError('UPDATE_SIZE: incomplete download; partial file retained for retry')
+        if sha(part)!=expected['sha256']:
+            part.unlink();raise ValueError('UPDATE_HASH: download integrity failed; unsafe partial removed')
+        os.replace(part,dest);meta.unlink(missing_ok=True);return dest
     fd,tmp=tempfile.mkstemp(dir=folder,prefix='.download-')
     try:
         h=hashlib.sha256();n=0
-        timeout=max(180,min(600,expected['size']//(128*1024)+60))
         with os.fdopen(fd,'wb') as out,request('https://github.com/'+REPO+'/releases/download/'+m['tag']+'/'+name,timeout=timeout) as r:
             for b in iter(lambda:r.read(65536),b''):
                 n+=len(b)

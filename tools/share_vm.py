@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from remote_compute import RemoteCompute, JobError
+from browser_assets import lookup as browser_lookup
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'cloud'))
 from catalog_store import ROLES,FIELDS,signature,digest,sanitized,canonical,MAX_FILE
@@ -78,6 +79,7 @@ def parquet_variant(runtime,row,original,detail=None,prepare=False):
 def index(runtime):
     runtime=Path(runtime).resolve();lib=(runtime/'library').resolve()
     raw=json.loads((runtime/'config/catalog.json').read_text(encoding='utf-8-sig'))
+    local_models={m['id']:m for m in raw.get('models',[])}
     result={k:[] for k in ROLES.values()};blobs={};models={};memo={};report=[]
     def asset(rel,expected=None):
         p=(runtime/rel).resolve()
@@ -98,6 +100,13 @@ def index(runtime):
             if role=='model':row['signature']=signature(row);models[old['id']]=row
             if role=='weight':row['model_signature']=models[old['model_id']]['signature']
             row['original_id']=old['id'];row['id']=digest(row);row['version']=row['id'][:12]
+            if role=='weight' and 'path' in row['files']:
+                original=row['files']['path']
+                variant,reason=browser_lookup(runtime,local_models[old['model_id']],old,original['sha256'])
+                row['browser_status']=reason
+                if variant:
+                    # Keep native path and its ID untouched for remote compute and hybrid inference.
+                    row['files']['browser_model']={**asset(str(variant.relative_to(runtime))),'name':original['name'] if original['name'].lower().endswith('.flux.json') else Path(original['name']).stem+'.flux.json'}
             if role=='data' and 'path' in row['files']:
                 detail={};variant=parquet_variant(runtime,old,row['files']['path'],detail);row['transport_reason']=detail.get('reason','unknown')
                 if variant:
@@ -125,14 +134,14 @@ class ReadServer(ThreadingHTTPServer):
     def __init__(self,addr,token,resource_index,metrics_path=None,runtime=None):
         self.token=token;self.catalog,self.blobs=resource_index
         self.compute=RemoteCompute(Path(runtime),self.catalog,ROOT/'private'/'compute-token.txt') if runtime is not None else None
-        self.compact={};self.bulk_payload={}
+        self.compact={};self.bulk_payload={};self.selection={}
         self.payload=canonical(self.catalog);self.payload_gzip=gzip.compress(self.payload,compresslevel=5,mtime=0)
         self.metrics_path=Path(metrics_path) if metrics_path else None;self.metrics_lock=threading.Lock();self.metrics={'pid':os.getpid(),'started':time.time(),'requests':0,'active':0,'bytes_sent':0,'errors':0,'last_status':0,'last_ms':0,'last_route':'','recent':[],'counts':{k:len(v) for k,v in self.catalog.items()}}
         super().__init__(addr,ReadHandler)
         self.publish_metrics()
     def compact_group(self,group):
         if group not in self.compact:
-            keys=('id','original_id','name','collection','dataset_name','temperature','condition','kind','mode','data_kind','files','version','transport_reason','model_id','model_signature','signature','features','columns','target','target_factor','time','warmup','adapter','architecture','outputs','output_name','output_unit','output_factor','dataset','rows')
+            keys=('id','original_id','name','collection','dataset_name','temperature','condition','kind','mode','data_kind','files','version','transport_reason','browser_status','model_id','model_signature','signature','features','columns','target','target_factor','time','warmup','adapter','architecture','outputs','output_name','output_unit','output_factor','dataset','rows')
             rows=[]
             for row in self.catalog[group]:
                 item={k:row[k] for k in keys if k in row}
@@ -140,6 +149,15 @@ class ReadServer(ThreadingHTTPServer):
                 rows.append(item)
             self.compact[group]=rows
         return self.compact[group]
+    def selection_group(self,group):
+        if group not in self.selection:
+            keys=('id','original_id','name','collection','temperature','condition','kind','model_id','model_signature','signature','features','columns','target','warmup','adapter','dataset','rows')
+            self.selection[group]=[]
+            for row in self.compact_group(group):
+                item={k:row[k] for k in keys if k in row}
+                if group=='models' and row.get('files',{}).get('plugin_path'):item['files']={'plugin_path':True}
+                self.selection[group].append(item)
+        return self.selection[group]
     def publish_metrics(self):
         if self.metrics_path:
             try:atomic_json(self.metrics_path,self.metrics)
@@ -172,13 +190,24 @@ class ReadHandler(BaseHTTPRequestHandler):
                 m['recent']=(m['recent']+[{'time':time.time(),'route':route,'status':self.metric_status,'ms':m['last_ms'],'bytes':self.metric_bytes}])[-30:]
                 self.server.publish_metrics()
     def handle_get(self):
-        if self.path in ('/','/health'):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True}))
-        public={'/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js'}
+        if self.path=='/health' or (self.path=='/' and 'text/html' not in self.headers.get('Accept','')):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True,'pc_workspace':True}))
+        public={'/':'pc.html','/pc.html':'pc.html','/pc.js':'pc.js','/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js'}
         if urlsplit(self.path).path in public:
             name=public[urlsplit(self.path).path]
             p=ROOT/'web'/'portal'/name
             kind='text/html; charset=utf-8' if name.endswith('.html') else 'text/css; charset=utf-8' if name.endswith('.css') else 'application/javascript; charset=utf-8'
             return self.reply(200,p.read_bytes(),kind)
+        # Public, strictly allowlisted UI assets; no library/config/runs or arbitrary filesystem access.
+        studio_path=urlsplit(self.path).path
+        studio_files={'index.html','app.js','bridge.js','workspace-ui.js','device-ui.js','style.css','favicon.svg','gru-worker.js','parquet-worker.js','catalog.json','demo/raw.csv','demo/processed.csv','demo/model.flux.json'}
+        if studio_path.startswith('/fluxscope/'):
+            rel=studio_path[len('/fluxscope/'):] or 'index.html'
+            if rel not in studio_files:return self.reply(404,b'Not found','text/plain')
+            # Do not publish a modified local catalog; browser resources are intentionally empty.
+            if rel=='catalog.json':return self.reply(200,canonical({'version':'1.2.0','models':[],'weights':[],'datasets':[]}))
+            p=ROOT/'runtime'/'site'/rel
+            types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.csv':'text/csv; charset=utf-8','.json':'application/json'}
+            return self.reply(200,p.read_bytes(),types[p.suffix])
         if not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):return self.reply(401,b'{"error":"Unauthorized"}')
         u=urlsplit(self.path)
         if u.path=='/api/resources':
@@ -190,16 +219,17 @@ class ReadHandler(BaseHTTPRequestHandler):
             if group=='summary':return self.reply(200,canonical({'counts':counts,'paged':True,'bulk_catalog':True,'compute_enabled':bool(self.server.compute and self.server.compute.enabled())}))
             if group not in self.server.catalog:return self.reply(400,b'{"error":"Invalid group"}')
             if q.get('all',['0'])[0]=='1' and q.get('view',[''])[0]=='compact':
-                if group not in self.server.bulk_payload:
-                    data=canonical({'group':group,'items':self.server.compact_group(group),'counts':counts,'bulk':True,'paged':True})
-                    self.server.bulk_payload[group]=(data,gzip.compress(data,compresslevel=5,mtime=0))
-                raw,zipped=self.server.bulk_payload[group]
+                select=q.get('purpose',[''])[0]=='select';key=(group,select)
+                if key not in self.server.bulk_payload:
+                    data=canonical({'group':group,'items':self.server.selection_group(group) if select else self.server.compact_group(group),'counts':counts,'bulk':True,'paged':True})
+                    self.server.bulk_payload[key]=(data,gzip.compress(data,compresslevel=5,mtime=0))
+                raw,zipped=self.server.bulk_payload[key]
                 if 'gzip' in self.headers.get('Accept-Encoding',''):return self.reply(200,zipped,encoded=True)
                 return self.reply(200,raw)
             try:page=max(1,int(q.get('page',['1'])[0]));limit=max(1,min(30,int(q.get('limit',['15'])[0])))
             except (ValueError,OverflowError):return self.reply(400,b'{"error":"Invalid page"}')
             term=q.get('q',[''])[0].casefold()[:100]
-            rows=[r for r in self.server.catalog[group] if not term or term in ' '.join(str(r.get(k,'')) for k in ('name','original_id','collection','temperature','condition')).casefold()]
+            rows=[r for r in self.server.catalog[group] if not term or term in ' '.join(str(r.get(k,'')) for k in ('name','original_id','collection','temperature','condition','kind')).casefold()]
             pages=max(1,(len(rows)+limit-1)//limit);page=min(page,pages)
             items=rows[(page-1)*limit:page*limit]
             if q.get('view',[''])[0]=='compact':
@@ -233,15 +263,24 @@ class ReadHandler(BaseHTTPRequestHandler):
     def handle_post(self):
         self.metric_bytes=0
         if self.path!='/api/jobs':return self.reply(405,b'{"error":"Read only"}')
-        if not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):return self.reply(401,b'{"error":"Unauthorized"}')
+        # Single-token inference is explicit; ordinary resource GET authorization is unchanged.
         # Browser requests are same-origin; reject cross-origin form submissions.
         if self.headers.get('Content-Type','').split(';')[0]!='application/json':return self.reply(415,b'{"error":"JSON required"}')
         try:
             n=int(self.headers.get('Content-Length','0'))
-            if not 0<n<=2048:raise JobError(400,'JOB_BODY')
+            if not 0<n<=69632:raise JobError(400,'JOB_BODY')
             self.connection.settimeout(15)
             body=json.loads(self.rfile.read(n))
+            if not isinstance(body,dict):raise JobError(400,'JOB_BODY')
+            if body.get('compute_only') is True:
+                if not self.server.compute:raise JobError(403,'COMPUTE_DISABLED')
+                self.server.compute.authenticate(body)
+            elif not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):raise JobError(401,'Unauthorized')
             if not self.server.compute:raise JobError(403,'COMPUTE_DISABLED')
+            if body.get('action')=='catalog':
+                self.server.compute.authenticate(body);group=body.get('group')
+                if group not in ('models','weights','datasets'):raise JobError(400,'JOB_RESOURCE')
+                return self.reply(200,canonical({'group':group,'items':self.server.selection_group(group),'bulk':True}))
             result=self.server.compute.handle(body)
             return self.reply(200,canonical(result))
         except JobError as e:return self.reply(e.status,canonical({'error':str(e)}))

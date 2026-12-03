@@ -149,7 +149,7 @@ def latest():
 def allowed_source(rel):
     # Only known source subtrees. Never overwrite imported assets/config, private,
     # builds, logs, reports, caches, archives, user runs or existing executables.
-    if rel in ('START_VM.cmd','START_LOCAL.cmd','IMPORT_LOCAL.cmd','FLASH_BUILD.cmd','README.md','AGENTS.md','runtime/main.py','runtime/requirements.txt','runtime/START.cmd'):return True
+    if rel in ('START_VM.cmd','START_LOCAL.cmd','IMPORT_LOCAL.cmd','FLASH_BUILD.cmd','README.md','AGENTS.md','VERSION','CHANGELOG.md','runtime/main.py','runtime/requirements.txt','runtime/START.cmd'):return True
     if any(p in ('..','.','__pycache__') for p in PurePosixPath(rel).parts):return False
     prefixes=('tools/','desktop/','firmware/main/','web/portal/','runtime/app/','runtime/web/','runtime/site/','runtime/browser/','runtime/models/','runtime/tools/','runtime/docs/','docs/','tests/','.github/workflows/','cloud/','huawei/')
     if rel.startswith('firmware/') and '/' not in rel[len('firmware/'):] and re.fullmatch(r'firmware/(CMakeLists\.txt|partitions\.csv|sdkconfig\.[a-z]+)',rel):return True
