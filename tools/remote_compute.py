@@ -30,7 +30,7 @@ class RemoteCompute:
                 if len(raw)>16*1024**2:raise JobError(502,'JOB_LOCAL_SIZE')
                 return json.loads(raw)
         except urllib.error.HTTPError as e:
-            raise JobError(409 if e.code==400 else 502,'JOB_LOCAL_REJECTED: check VM inference log / active run') from e
+            raise JobError(409 if e.code==400 else 502,'JOB_LOCAL_REJECTED: check server inference log / active run') from e
         except (urllib.error.URLError,TimeoutError) as e:raise JobError(503,'JOB_LOCAL_OFFLINE: start configured local inference service') from e
     def pick(self,group,rid):
         r=next((r for r in self.catalog[group] if r['id']==rid),None)
@@ -183,7 +183,7 @@ class RemoteCompute:
             out={'job':jid,'status':state,'total':rt.get('total'),'processed':summary.get('processed'),'metrics':{k:summary.get(k) for k in ('RMSE','MAE','scored','total_wall_seconds','target_metrics')}}
             if out['processed'] is None:
                 out['processed']=self.progress(rid)
-            if state=='failed':out['error']='JOB_INFERENCE_FAILED: inspect VM worker.log'
+            if state=='failed':out['error']='JOB_INFERENCE_FAILED: inspect server worker.log'
             if action=='sample':
                 if state not in ('completed','stopped'):raise JobError(409,'JOB_NOT_FINISHED')
                 return self.sample_result(rid,jid,info,body.get('stride',0))

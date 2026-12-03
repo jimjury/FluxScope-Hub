@@ -13,7 +13,7 @@ COMPUTE_PORT=18879
 COMPUTE_ENV=APP/'compute-venv'
 PREFIX='FluxScope-Hub/'
 REQUIRED={'huawei/gateway.py','huawei/deploy.py','tools/share_vm.py','tools/remote_compute.py','tools/import_local_archive.py','tools/prepare_cache.py','cloud/catalog_store.py','web/portal/resources.html','web/portal/resources.js','web/portal/portal.css','web/portal/cloud-client.js'}
-REQUIRED |= {'VERSION','tools/browser_assets.py','web/portal/pc.html','web/portal/pc.js','runtime/site/index.html','runtime/site/app.js','runtime/site/bridge.js','runtime/site/gru-worker.js','runtime/site/style.css','runtime/site/parquet-worker.js','runtime/main.py','runtime/app/server.py','runtime/app/storage.py','runtime/models/network.py'}
+REQUIRED |= {'huawei/launch.py','VERSION','tools/browser_assets.py','web/portal/pc.html','web/portal/pc.js','runtime/site/index.html','runtime/site/app.js','runtime/site/bridge.js','runtime/site/gru-worker.js','runtime/site/style.css','runtime/site/parquet-worker.js','runtime/main.py','runtime/app/server.py','runtime/app/storage.py','runtime/models/network.py'}
 ALLOWED=set(REQUIRED)|{'web/portal/compute.html','web/portal/compute.js'}
 def allowed(rel):
     p=PurePosixPath(rel)
@@ -145,7 +145,7 @@ Type=simple
 User=fluxscope-huawei
 Group=fluxscope-huawei
 WorkingDirectory=/opt/fluxscope-huawei/current
-ExecStart=/usr/bin/python3 -B /opt/fluxscope-huawei/current/huawei/gateway.py --state /var/lib/fluxscope-huawei
+ExecStart=/usr/bin/python3 -B /opt/fluxscope-huawei/current/huawei/launch.py --state /var/lib/fluxscope-huawei
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
@@ -263,6 +263,7 @@ def change_bind(bind):
 def rollback():
     previous=(APP/'previous').read_text().strip()
     if not re.fullmatch('[0-9a-f]{40}',previous) or not (APP/'releases'/previous).is_dir():raise RuntimeError('No previous release')
+    if compute_enabled() and not (APP/'releases'/previous/'huawei/launch.py').is_file():raise RuntimeError('Disable cloud inference before rolling back to a legacy release')
     current=(APP/'current').resolve().name;was_compute=compute_active()
     if was_compute:run('systemctl','stop',COMPUTE)
     link_current(previous)
@@ -290,6 +291,7 @@ def prepare_parquet():
         if was:run('systemctl','start',UNIT);health()
 def compute_health(timeout=30):
     import urllib.request
+    if not compute_active():raise RuntimeError('Dedicated inference service is not active')
     op=urllib.request.build_opener(urllib.request.ProxyHandler({}))
     end=time.monotonic()+timeout
     while time.monotonic()<end:
@@ -322,7 +324,7 @@ def enable_compute():
         run('systemctl','disable','--now',COMPUTE,check=False);run('systemctl','restart',UNIT,check=False);raise
 def disable_compute():
     (STATE/'compute-token.txt').unlink(missing_ok=True)
-    run('systemctl','disable','--now',COMPUTE,check=False)
+    run('systemctl','disable','--now',COMPUTE)
     if active():run('systemctl','restart',UNIT);health()
 def compute_token():
     if not compute_enabled():raise RuntimeError('Remote compute disabled')

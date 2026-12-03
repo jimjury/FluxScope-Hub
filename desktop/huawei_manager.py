@@ -38,7 +38,7 @@ class Manager:
         for i,(label,var,fn) in enumerate([('独立电脑端目录',self.root,lambda:self.select(self.root,True)),('已有 Python / Conda',self.py,lambda:self.select(self.py))]):
             ttk.Label(loc,text=label).grid(row=i,column=0,sticky='w',pady=6);ttk.Entry(loc,textvariable=var).grid(row=i,column=1,sticky='ew',padx=8);ttk.Button(loc,text='选择',command=fn).grid(row=i,column=2)
         self.row(local,[('下载 / 更新本地源码',self.update_pc),('导入本地 ZIP',self.local_import),('获取连接配置',lambda:self.task('连接配置',self.get_profile)),('配置 USB 设备',self.device)])
-        self.row(local,[('导出连接 JSON',self.export),('测试公网 TLS',self.test_public),('打开 ESP32 网页',lambda:webbrowser.open('http://192.168.10.1/'))])
+        self.row(local,[('导出连接 JSON',self.export),('导出 CA 证书',self.export_ca),('测试公网 TLS',self.test_public),('打开 ESP32 网页',lambda:webbrowser.open('http://192.168.10.1/'))])
         ttk.Radiobutton(local,text='USB 转发：电脑可离线，ESP32 必须联网',variable=self.route,value='usb').pack(anchor='w',pady=5)
         ttk.Radiobutton(local,text='电脑 HTTPS 直连：使用专属 CA，不经过 USB',variable=self.route,value='direct').pack(anchor='w',pady=5)
         self.row(local,[('启动本地推理',self.start_local),('打开观测台',lambda:webbrowser.open('http://127.0.0.1:8879/')),('停止本地服务',self.stop_local)],True)
@@ -85,7 +85,7 @@ class Manager:
             self.logline('SSH host key verified · '+out.strip());self.save(s)
     def remote_status(self,s):
         with self.ssh(s) as ssh:r=json.loads(ssh.controller('status'))
-        m=r.get('metrics',{});self.q.put(('summary',f"版本 V{r.get('version','legacy')} · {r['commit'][:12]} · 服务 {'运行' if r['active'] else '停止'} · 公网 {'开启' if r['public'] else '关闭'}\n{r['url']}\n资源 {m.get('counts',{})} · 请求 {m.get('requests',0)} · 已传输 {m.get('bytes_sent',0)} bytes"))
+        m=r.get('metrics',{});self.q.put(('summary',f"版本 V{r.get('version','legacy')} · {r['commit'][:12]} · 服务 {'运行' if r['active'] else '停止'} · 公网 {'开启' if r['public'] else '关闭'} · 云端推理 {'启用' if r.get('compute') else '关闭'}\n{r['url']}\n资源 {m.get('counts',{})} · 请求 {m.get('requests',0)} · 已传输 {m.get('bytes_sent',0)} bytes"))
     def release(self):
         if R.CHANNEL!='huawei':raise RuntimeError('Use the Huawei-channel built EXE')
         self.manifest=R.latest_release();self.q.put(('release','正式版 '+R.version_label(self.manifest)+' · '+self.manifest['commit'][:12]));return self.manifest
@@ -129,6 +129,11 @@ class Manager:
         dest=filedialog.asksaveasfilename(defaultextension='.json',initialfile='fluxscope-connection.json')
         if dest:
             self.task('导出私有配置',lambda s:C.atom(Path(dest),json.dumps(self.read_profile(s)).encode()))
+    def export_ca(self):
+        dest=filedialog.asksaveasfilename(defaultextension='.cer',initialfile='fluxscope-huawei-ca.cer')
+        if dest:
+            import ssl
+            self.task('导出 CA',lambda s:C.atom(Path(dest),ssl.PEM_cert_to_DER_cert(self.read_profile(s)['ca_pem'])))
     def device(self):
         if not messagebox.askyesno('设备配置','将当前私有 CA、服务器地址和读取令牌写入通过 USB 连接的 Huawei 固件？'):return
         self.task('写入 ESP32',lambda s:self.logline('设备连接配置已确认：'+H.provision(self.read_profile(s))['cloud_url']))

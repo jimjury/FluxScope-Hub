@@ -61,7 +61,10 @@ def envs():
 
 
 def executable(value):
-    p = Path(value or sys.executable).expanduser().resolve()
+    p = Path(value or sys.executable).expanduser().absolute()
+    # Preserve a venv entry-point symlink; resolving it loses the environment on Linux.
+    if os.environ.get('FLUXSCOPE_DATA_ROOT') and p != Path(sys.executable).absolute():
+        raise ValueError('Huawei CPU service uses its configured interpreter only')
     if not p.is_file():
         raise ValueError('Python interpreter does not exist: ' + str(p))
     if 'python' not in p.name.lower() and 'pypy' not in p.name.lower():

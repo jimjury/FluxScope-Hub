@@ -1,5 +1,5 @@
 """Real CPU GRU worker on synthetic data, through authenticated HTTP gateway."""
-import json,sys,tempfile,shutil,subprocess,time,threading,urllib.request,urllib.error,hashlib,math
+import json,sys,tempfile,shutil,subprocess,time,threading,urllib.request,urllib.error,hashlib,math,os,ssl
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT/'tools'),str(ROOT/'runtime')]
 from share_vm import ReadServer,index
@@ -10,8 +10,10 @@ import torch,pandas as pd
 torch.set_num_threads(1)
 
 def test():
+ huawei='--huawei' in sys.argv
  with tempfile.TemporaryDirectory() as d:
   temp=Path(d);rt=temp/'runtime';shutil.copytree(ROOT/'runtime',rt,ignore=shutil.ignore_patterns('library','runs','Archive','reports','__pycache__'))
+  code=ROOT/'runtime' if huawei else rt
   lib=rt/'library';lib.mkdir(exist_ok=True);w=lib/'sample.pt';data=lib/'sample.csv'
   torch.manual_seed(42);torch.save({'model':Network(input_dim=3,hidden=8,bottleneck=4,projection=6,head_dim=5).state_dict()},w)
   pd.DataFrame({'V':[.2+i/200 for i in range(64)],'I':[.4]*64,'T':[.5]*64,'SOC':[1-i/100 for i in range(64)]}).to_csv(data,index=False)
@@ -21,19 +23,26 @@ def test():
   prepare(rt);cat,blobs=index(rt);assert 'parquet' in cat['datasets'][0]['files']
   assert pd.read_csv(data).shape==pd.read_parquet(blobs[cat['datasets'][0]['files']['parquet']['sha256']][0]).shape
   token='a'*40;ct='b'*40;tp=temp/'compute-token.txt';tp.write_text(ct)
-  server=ReadServer(('127.0.0.1',0),token,(cat,blobs))
-  server.compute=RemoteCompute(rt,cat,tp)
+  if huawei:
+   sys.path.insert(0,str(ROOT/'huawei'));from gateway import TLSReadServer,context
+   cert=temp/'cert.pem';key=temp/'key.pem'
+   subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-keyout',str(key),'-out',str(cert),'-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+   server=TLSReadServer(('127.0.0.1',0),token,(cat,blobs),context(cert,key),None)
+  else:server=ReadServer(('127.0.0.1',0),token,(cat,blobs))
+  server.compute=RemoteCompute(rt,cat,tp,interpreter=sys.executable if huawei else None,port=18879 if huawei else None)
   th=threading.Thread(target=server.serve_forever,daemon=True);th.start()
-  local=subprocess.Popen([sys.executable,str(rt/'main.py'),'serve','--no-browser'],cwd=rt,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-  opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+  env=os.environ.copy()
+  if huawei:env['FLUXSCOPE_DATA_ROOT']=str(rt)
+  local=subprocess.Popen([sys.executable,str(code/'main.py'),'serve','--no-browser','--port','18879' if huawei else '8879'],cwd=rt,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+  opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),*([urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=str(cert)))] if huawei else []))
   def post(body,auth=token):
-   request=urllib.request.Request('http://127.0.0.1:'+str(server.server_port)+'/api/jobs',data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+auth,'Content-Type':'application/json'})
+   request=urllib.request.Request(('https' if huawei else 'http')+'://127.0.0.1:'+str(server.server_port)+'/api/jobs',data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+auth,'Content-Type':'application/json'})
    with opener.open(request,timeout=25) as f:return json.load(f)
   try:
    for _ in range(80):
     if local.poll() is not None:raise RuntimeError('Local service stopped')
     try:
-     with opener.open('http://127.0.0.1:8879/api/bootstrap',timeout=1):break
+     with opener.open('http://127.0.0.1:'+('18879' if huawei else '8879')+'/api/bootstrap',timeout=1):break
     except OSError:time.sleep(.1)
    else:raise RuntimeError('Local server not ready')
    body={'action':'start','job':'1'*32,'compute_token':ct,'model':cat['models'][0]['id'],'weight':cat['weights'][0]['id'],'data':cat['datasets'][0]['id']}
@@ -54,7 +63,7 @@ def test():
    r=post(dict(query,action='result'));assert r['full_rows']==64 and len(r['points'])==64
    assert r['metrics']['scored']==33 and math.isfinite(r['metrics']['RMSE'])
    assert r['full_available'] is True and len(r['result_version'])==64
-   server.compute=RemoteCompute(rt,cat,tp)
+   server.compute=RemoteCompute(rt,cat,tp,interpreter=sys.executable if huawei else None,port=18879 if huawei else None)
    assert post(query)['status']=='completed'
    assert post(body)['status']=='accepted'
    try:post(dict(body,data='different'));raise AssertionError('changed intent accepted')
@@ -98,7 +107,7 @@ def test():
    assert status['status']=='completed',status
    assert post(dict(query,job=jid,action='result'))['full_rows']==64
    assert post(dict(query,job=jid,action='cancel'))['status']=='completed'
-   print('PASS: real GRU remote CPU worker, independent authorization, duplicate submission, complete sequence, full-score metrics, Parquet and trajectory equality',flush=True)
+   print(('Huawei HTTPS / split data root · ' if huawei else '')+'PASS: real GRU remote CPU worker, independent authorization, duplicate submission, complete sequence, full-score metrics, Parquet and trajectory equality',flush=True)
   finally:
    server.shutdown();server.server_close();local.terminate()
    try:local.wait(timeout=10)
