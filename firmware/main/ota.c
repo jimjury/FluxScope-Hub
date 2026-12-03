@@ -108,7 +108,7 @@ void flux_ota_init(void){
  const esp_partition_t *running=esp_ota_get_running_partition();esp_ota_img_states_t state;
  if(running&&esp_ota_get_state_partition(running,&state)==ESP_OK&&state==ESP_OTA_IMG_PENDING_VERIFY){s_pending_verify=true;set_state("pending-verify","新固件等待首次工作台自检");}
 }
-bool flux_ota_busy(void){return s_busy;}
+bool flux_ota_busy(void){return s_busy||!strcmp(s_phase,"checking");}
 esp_err_t flux_ota_confirm_pending(void){
  if(!s_pending_verify)return ESP_OK;esp_err_t err=esp_ota_mark_app_valid_cancel_rollback();
  if(err==ESP_OK){s_pending_verify=false;set_state("confirmed","");ESP_LOGI(TAG,"OTA application confirmed after successful USB portal request");}else ESP_LOGE(TAG,"Could not confirm OTA app: %s",esp_err_to_name(err));return err;
