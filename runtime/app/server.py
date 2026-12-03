@@ -15,7 +15,7 @@ import time
 import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from app.storage import ROOT, VERSION, archive, catalog, local, read_json, sha, snapshot, uid, write_json
+from app.storage import ROOT, CODE_ROOT, VERSION, archive, catalog, local, read_json, sha, snapshot, uid, write_json
 
 TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.RLock()
@@ -25,7 +25,7 @@ STARTED = time.time()
 
 def inspect_file(body, out):
     write_json(out / 'request.json', body)
-    p = subprocess.run([executable(body.get('python')), '-B', str(ROOT / 'app/worker.py'), str(out / 'request.json'), '--preview'],
+    p = subprocess.run([executable(body.get('python')), '-B', str(CODE_ROOT / 'app/worker.py'), str(out / 'request.json'), '--preview'],
                        cwd=str(ROOT), env=child_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, **subprocess_options())
     if p.returncode:
         error = read_json(out / 'failure.json', {})
@@ -157,7 +157,7 @@ def start_run(body):
             shutil.copy2(str(plugin), str(folder / 'snapshot' / 'plugin.py'))
         log = (folder / 'worker.log').open('w', encoding='utf-8')
         try:
-            process = subprocess.Popen([interpreter, '-u', '-B', str(ROOT / 'app/worker.py'), str(folder / 'request.json')],
+            process = subprocess.Popen([interpreter, '-u', '-B', str(CODE_ROOT / 'app/worker.py'), str(folder / 'request.json')],
                                        cwd=str(ROOT), stdout=log, stderr=subprocess.STDOUT, env=child_env(), **subprocess_options())
         except Exception:
             log.close()
@@ -244,8 +244,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not (ROOT / 'runs' in p.parents or ROOT / 'packages' in p.parents or ROOT / 'docs' in p.parents):
                     raise ValueError('Only reports, run outputs and portable packages may be downloaded')
                 return self.file(p, attachment=True)
-            paths = {'/': ROOT / 'web/index.html', '/style.css': ROOT / 'web/style.css',
-                     '/app.js': ROOT / 'web/app.js', '/hub-ui.js': ROOT / 'web/hub-ui.js', '/workspace-ui.js': ROOT / 'web/workspace-ui.js', '/favicon.svg': ROOT / 'web/favicon.svg'}
+            paths = {'/': CODE_ROOT / 'web/index.html', '/style.css': CODE_ROOT / 'web/style.css',
+                     '/app.js': CODE_ROOT / 'web/app.js', '/hub-ui.js': CODE_ROOT / 'web/hub-ui.js', '/workspace-ui.js': CODE_ROOT / 'web/workspace-ui.js', '/favicon.svg': CODE_ROOT / 'web/favicon.svg'}
             if parsed.path in paths:
                 return self.file(paths[parsed.path])
             self.send_json({'error': 'Not found'}, 404)
@@ -301,7 +301,7 @@ class Handler(BaseHTTPRequestHandler):
                 from app.hub import heartbeat
                 return self.send_json(heartbeat(body.get('state', 'idle')))
             if parsed.path == '/api/probe':
-                p = subprocess.run([executable(body.get('python')), '-B', str(ROOT / 'app/probe.py')], cwd=str(ROOT),
+                p = subprocess.run([executable(body.get('python')), '-B', str(CODE_ROOT / 'app/probe.py')], cwd=str(ROOT),
                                    env=child_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, **subprocess_options())
                 if p.returncode:
                     raise ValueError(p.stderr.decode('utf-8', errors='replace')[-4000:])

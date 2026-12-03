@@ -1,10 +1,12 @@
 import hashlib
+import os
 import json
 import shutil
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+CODE_ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ.get('FLUXSCOPE_DATA_ROOT',str(CODE_ROOT))).resolve()
 VERSION = '1.2.0'
 
 
@@ -54,15 +56,16 @@ def snapshot(dest):
     dest = Path(dest)
     manifest = {}
     for folder in ['app', 'models', 'web', 'config', 'AGENT']:
-        for p in (ROOT / folder).rglob('*'):
+        base=ROOT if folder=='config' else CODE_ROOT
+        for p in (base / folder).rglob('*'):
             if p.is_file() and '__pycache__' not in p.parts:
-                rel = p.relative_to(ROOT)
+                rel = p.relative_to(base)
                 target = dest / rel
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(str(p), str(target))
                 manifest[str(rel).replace('\\', '/')] = sha(p)
-    shutil.copy2(str(ROOT / 'main.py'), str(dest / 'main.py'))
-    manifest['main.py'] = sha(ROOT / 'main.py')
+    shutil.copy2(str(CODE_ROOT / 'main.py'), str(dest / 'main.py'))
+    manifest['main.py'] = sha(CODE_ROOT / 'main.py')
     write_json(dest / 'SHA256.json', manifest)
 
 

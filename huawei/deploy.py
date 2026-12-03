@@ -8,9 +8,16 @@ USER='fluxscope-huawei'
 UNIT='fluxscope-huawei.service'
 UNITFILE=Path('/etc/systemd/system')/UNIT
 TIMER='fluxscope-huawei-renew.timer'
+COMPUTE='fluxscope-huawei-inference.service'
+COMPUTE_PORT=18879
+COMPUTE_ENV=APP/'compute-venv'
 PREFIX='FluxScope-Hub/'
 REQUIRED={'huawei/gateway.py','huawei/deploy.py','tools/share_vm.py','tools/remote_compute.py','tools/import_local_archive.py','tools/prepare_cache.py','cloud/catalog_store.py','web/portal/resources.html','web/portal/resources.js','web/portal/portal.css','web/portal/cloud-client.js'}
+REQUIRED |= {'VERSION','tools/browser_assets.py','web/portal/pc.html','web/portal/pc.js','runtime/site/index.html','runtime/site/app.js','runtime/site/bridge.js','runtime/site/gru-worker.js','runtime/site/style.css','runtime/site/parquet-worker.js','runtime/main.py','runtime/app/server.py','runtime/app/storage.py','runtime/models/network.py'}
 ALLOWED=set(REQUIRED)|{'web/portal/compute.html','web/portal/compute.js'}
+def allowed(rel):
+    p=PurePosixPath(rel)
+    return rel in ALLOWED or (rel.startswith(('runtime/site/','runtime/app/','runtime/models/','runtime/web/','runtime/docs/')) and p.suffix in ('.py','.html','.js','.css','.json','.svg','.txt','.md','.csv') and not any(x in p.parts for x in ('private','library','runs','__pycache__')))
 def run(*args,timeout=120,check=True):
     return subprocess.run([str(x) for x in args],check=check,timeout=timeout)
 def sha(path):
@@ -31,6 +38,8 @@ def write_json(path,data,group=None):atomic(path,json.dumps(data,ensure_ascii=Fa
 def config():return json.loads((STATE/'config.json').read_text())
 def set_config(c):write_json(STATE/'config.json',c,pwd.getpwnam(USER).pw_gid)
 def active():return subprocess.run(['systemctl','is-active','--quiet',UNIT],timeout=15).returncode==0
+def compute_enabled():return (STATE/'compute-token.txt').is_file()
+def compute_active():return subprocess.run(['systemctl','is-active','--quiet',COMPUTE],timeout=15).returncode==0
 def installed():return UNITFILE.is_file() and 'FluxScope Huawei isolated gateway' in UNITFILE.read_text()
 def verify_port():
     with socket.socket() as s:
@@ -48,8 +57,8 @@ def extract_source(archive,target):
             p=PurePosixPath(i.filename)
             if not i.filename.startswith(PREFIX) or '\\' in i.filename or p.is_absolute() or '..' in p.parts:raise ValueError('Invalid source archive path')
             rel=i.filename[len(PREFIX):]
-            if rel not in ALLOWED:continue
-            if rel in seen or i.file_size>2*1024**2 or (i.external_attr>>16)&0o170000==0o120000:raise ValueError('Invalid source entry')
+            if not allowed(rel):continue
+            if rel in seen or i.file_size>8*1024**2 or (i.external_attr>>16)&0o170000==0o120000:raise ValueError('Invalid source entry')
             seen.add(rel);members[rel]=i
         if not REQUIRED.issubset(members):raise ValueError('Incomplete Huawei source package')
         for rel,i in members.items():
@@ -153,6 +162,35 @@ WantedBy=multi-user.target
     renew=Path('/etc/systemd/system/fluxscope-huawei-renew.service');timer=Path('/etc/systemd/system')/TIMER
     atomic(renew,b'[Unit]\nDescription=FluxScope Huawei leaf certificate maintenance\n[Service]\nType=oneshot\nExecStart=/usr/bin/python3 -B /opt/fluxscope-huawei/current/huawei/deploy.py renew\n',0o644)
     atomic(timer,b'[Unit]\nDescription=FluxScope Huawei certificate check\n[Timer]\nOnCalendar=daily\nPersistent=true\nRandomizedDelaySec=1800\n[Install]\nWantedBy=timers.target\n',0o644)
+    compute_unit=Path('/etc/systemd/system')/COMPUTE
+    if compute_unit.exists() and 'FluxScope Huawei constrained CPU inference' not in compute_unit.read_text():raise RuntimeError('Unowned inference unit collision')
+    atomic(compute_unit,('''[Unit]
+Description=FluxScope Huawei constrained CPU inference
+After=network-online.target
+[Service]
+Type=simple
+User=fluxscope-huawei
+Group=fluxscope-huawei
+WorkingDirectory=/opt/fluxscope-huawei/current/runtime
+Environment=FLUXSCOPE_DATA_ROOT=/var/lib/fluxscope-huawei/runtime
+Environment=OMP_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+ExecStart=/opt/fluxscope-huawei/compute-venv/bin/python -B /opt/fluxscope-huawei/current/runtime/main.py serve --no-browser --port 18879
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/fluxscope-huawei/runtime
+UMask=0027
+MemoryMax=768M
+CPUQuota=100%
+TasksMax=48
+[Install]
+WantedBy=multi-user.target
+''').encode(),0o644)
     run('systemctl','daemon-reload')
 def install(archive,expected,commit,ip):
     archive=stage_file(archive,expected);ip=str(ipaddress.IPv4Address(ip))
@@ -176,13 +214,19 @@ def install(archive,expected,commit,ip):
         with tempfile.TemporaryDirectory(dir=APP/'releases') as d:
             out=Path(d)/'check';out.mkdir();extract_source(archive,out)
             if any(sha(out/p)!=sha(target/p) for p in REQUIRED):raise RuntimeError('Existing release differs; refuse overwrite')
-    was_running=active();link_current(commit)
+    was_running=active();was_compute=compute_active()
+    if was_compute:run('systemctl','stop',COMPUTE)
+    link_current(commit)
     try:
-        install_unit();run('systemctl','restart',UNIT);health();run('systemctl','enable',UNIT);run('systemctl','enable','--now',TIMER)
+        install_unit()
+        if compute_enabled():run('systemctl','start',COMPUTE);compute_health()
+        run('systemctl','restart',UNIT);health();run('systemctl','enable',UNIT);run('systemctl','enable','--now',TIMER)
         if old and old!=commit:atomic(APP/'previous',old.encode())
     except Exception:
+        if compute_active():run('systemctl','stop',COMPUTE,check=False)
         if old:
             link_current(old)
+            if was_compute:run('systemctl','start',COMPUTE,check=False)
             if was_running:run('systemctl','restart',UNIT,check=False)
             else:run('systemctl','stop',UNIT,check=False)
         else:
@@ -195,18 +239,20 @@ def import_archive(archive,expected):
     # Copy privately for the unprivileged importer; never expose /root.
     incoming=STATE/'incoming';incoming.mkdir(exist_ok=True);incoming.chmod(0o750);os.chown(incoming,0,u.pw_gid)
     fd,tmp=tempfile.mkstemp(dir=incoming,suffix='.zip');os.close(fd)
-    was=active()
+    was=active();was_compute=compute_active()
     try:
         shutil.copyfile(p,tmp);os.chown(tmp,0,u.pw_gid);os.chmod(tmp,0o640)
         if was:run('systemctl','stop',UNIT)
+        if was_compute:run('systemctl','stop',COMPUTE)
         code='import sys;from pathlib import Path;sys.path.insert(0,"/opt/fluxscope-huawei/current/tools");import import_local_archive as m;m.ROOT=Path("/var/lib/fluxscope-huawei/runtime");m.main(sys.argv[1])'
         run('runuser','-u',USER,'--','/usr/bin/python3','-B','-c',code,tmp,timeout=1800)
     finally:
         Path(tmp).unlink(missing_ok=True)
+        if was_compute:run('systemctl','start',COMPUTE);compute_health()
         if was:run('systemctl','start',UNIT);health()
 def status():
     c=config();m=STATE/'metrics/metrics.json'
-    print(json.dumps({'installed':installed(),'active':active(),'commit':(APP/'current').resolve().name,'public':c['bind']=='0.0.0.0','url':'https://'+c['ip']+':8766','metrics':json.loads(m.read_text()) if m.exists() else {}},ensure_ascii=False))
+    print(json.dumps({'installed':installed(),'active':active(),'commit':(APP/'current').resolve().name,'version':(APP/'current/VERSION').read_text().strip() if (APP/'current/VERSION').is_file() else 'legacy','compute':compute_enabled(),'public':c['bind']=='0.0.0.0','url':'https://'+c['ip']+':8766','metrics':json.loads(m.read_text()) if m.exists() else {}},ensure_ascii=False))
 def profile():
     c=config()
     print(json.dumps({'protocol':1,'url':'https://'+c['ip']+':8766','token':(STATE/'read-token.txt').read_text().strip(),'ca_pem':(STATE/'tls/ca.pem').read_text()},ensure_ascii=False))
@@ -217,9 +263,16 @@ def change_bind(bind):
 def rollback():
     previous=(APP/'previous').read_text().strip()
     if not re.fullmatch('[0-9a-f]{40}',previous) or not (APP/'releases'/previous).is_dir():raise RuntimeError('No previous release')
-    current=(APP/'current').resolve().name;link_current(previous)
-    try:run('systemctl','restart',UNIT);health();atomic(APP/'previous',current.encode())
-    except Exception:link_current(current);run('systemctl','restart',UNIT,check=False);raise
+    current=(APP/'current').resolve().name;was_compute=compute_active()
+    if was_compute:run('systemctl','stop',COMPUTE)
+    link_current(previous)
+    try:
+        if was_compute:run('systemctl','start',COMPUTE);compute_health()
+        run('systemctl','restart',UNIT);health();atomic(APP/'previous',current.encode())
+    except Exception:
+        link_current(current)
+        if was_compute:run('systemctl','restart',COMPUTE,check=False)
+        run('systemctl','restart',UNIT,check=False);raise
 def prepare_parquet():
     # Explicit opt-in: isolate data-format dependencies and cap cache-worker resources.
     env=APP/'cache-venv'
@@ -235,10 +288,49 @@ def prepare_parquet():
         run('systemd-run','--wait','--pipe','--collect','--uid='+USER,'--property=MemoryMax=512M','--property=CPUQuota=100%','--property=RuntimeMaxSec=1800','--setenv=OMP_NUM_THREADS=1','--setenv=OPENBLAS_NUM_THREADS=1',env/'bin/python','-B',APP/'current/tools/prepare_cache.py','--runtime',STATE/'runtime',timeout=1850)
     finally:
         if was:run('systemctl','start',UNIT);health()
+def compute_health(timeout=30):
+    import urllib.request
+    op=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    end=time.monotonic()+timeout
+    while time.monotonic()<end:
+        try:
+            with op.open('http://127.0.0.1:18879/api/bootstrap',timeout=2) as r:
+                value=json.loads(r.read(8*1024**2))
+                if isinstance(value.get('catalog'),dict) and value.get('token'):return
+        except Exception:time.sleep(.5)
+    raise RuntimeError('Local CPU service failed health check')
+def enable_compute():
+    if compute_enabled() and compute_active():compute_health();return
+    if not compute_active():
+        with socket.socket() as s:s.bind(('127.0.0.1',COMPUTE_PORT))
+    if shutil.disk_usage(APP).free<3*1024**3:raise RuntimeError('At least 3 GiB free for isolated CPU environment required')
+    old_mask=os.umask(0o022)
+    try:
+        if not (COMPUTE_ENV/'bin/python').is_file():run('/usr/bin/python3','-m','venv',COMPUTE_ENV,timeout=120)
+        env=dict(os.environ,OMP_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',MKL_NUM_THREADS='1')
+        subprocess.run([str(COMPUTE_ENV/'bin/python'),'-m','pip','install','--disable-pip-version-check','torch','--index-url','https://download.pytorch.org/whl/cpu'],env=env,check=True,timeout=1200)
+        subprocess.run([str(COMPUTE_ENV/'bin/python'),'-m','pip','install','--disable-pip-version-check','numpy','pandas','psutil','pyarrow'],env=env,check=True,timeout=900)
+        run(COMPUTE_ENV/'bin/python','-c','import torch,pandas,pyarrow,psutil',timeout=60)
+    finally:os.umask(old_mask)
+    old=(STATE/'compute-token.txt').read_bytes() if compute_enabled() else None
+    try:
+        atomic(STATE/'compute-token.txt',old or secrets.token_urlsafe(32).encode(),0o640,pwd.getpwnam(USER).pw_gid)
+        run('systemctl','enable','--now',COMPUTE);compute_health()
+        run('systemctl','restart',UNIT);assert health()['compute_enabled']
+    except Exception:
+        if old is None:(STATE/'compute-token.txt').unlink(missing_ok=True)
+        run('systemctl','disable','--now',COMPUTE,check=False);run('systemctl','restart',UNIT,check=False);raise
+def disable_compute():
+    (STATE/'compute-token.txt').unlink(missing_ok=True)
+    run('systemctl','disable','--now',COMPUTE,check=False)
+    if active():run('systemctl','restart',UNIT);health()
+def compute_token():
+    if not compute_enabled():raise RuntimeError('Remote compute disabled')
+    print((STATE/'compute-token.txt').read_text().strip())
 def main():
     if os.geteuid()!=0:raise SystemExit('Run through authorized root SSH')
     os.umask(0o077)
-    p=argparse.ArgumentParser();p.add_argument('action',choices=['install','import','status','profile','start','stop','restart','publish','private','rollback','renew','rotate','logs','cache']);p.add_argument('args',nargs='*');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('action',choices=['install','import','status','profile','start','stop','restart','publish','private','rollback','renew','rotate','logs','cache','compute-enable','compute-disable','compute-token']);p.add_argument('args',nargs='*');a=p.parse_args()
     STAGE.mkdir(mode=0o700,exist_ok=True)
     with (STAGE/'deploy.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -258,8 +350,15 @@ def main():
                 atomic(STATE/'read-token.txt',secrets.token_urlsafe(32).encode(),0o640,pwd.getpwnam(USER).pw_gid);run('systemctl','restart',UNIT);health()
             except Exception:atomic(STATE/'read-token.txt',old,0o640,pwd.getpwnam(USER).pw_gid);run('systemctl','restart',UNIT,check=False);raise
         elif a.action=='cache':prepare_parquet()
+        elif a.action=='compute-enable':enable_compute()
+        elif a.action=='compute-disable':disable_compute()
+        elif a.action=='compute-token':compute_token()
         elif a.action=='logs':run('journalctl','-u',UNIT,'-n','50','--no-pager',timeout=20)
         elif a.action in ('start','stop','restart'):
-            run('systemctl',a.action,UNIT)
-            if a.action!='stop':health()
+            if a.action=='stop':
+                run('systemctl','stop',UNIT)
+                if compute_active():run('systemctl','stop',COMPUTE)
+            else:
+                if compute_enabled():run('systemctl',a.action,COMPUTE);compute_health()
+                run('systemctl',a.action,UNIT);health()
 if __name__=='__main__':main()

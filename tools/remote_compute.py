@@ -6,8 +6,8 @@ class JobError(Exception):
     def __init__(self,status,code):super().__init__(code);self.status=status
 
 class RemoteCompute:
-    def __init__(self,runtime,catalog,token_path):
-        self.runtime=runtime.resolve();self.catalog=catalog;self.token_path=token_path
+    def __init__(self,runtime,catalog,token_path,interpreter=None,port=None):
+        self.runtime=runtime.resolve();self.catalog=catalog;self.token_path=token_path;self.interpreter=str(interpreter) if interpreter else sys.executable;self.port=port
         self.jobs={};self.lock=threading.Lock();self.last_start=0;self.results={};self.full_indexes={}
         self.opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
     def enabled(self):
@@ -23,7 +23,7 @@ class RemoteCompute:
     def local(self,path,body=None,token=None):
         headers={'Content-Type':'application/json'}
         if token:headers['X-Flux-Token']=token
-        req=urllib.request.Request('http://127.0.0.1:'+os.environ.get('HUB_INFERENCE_PORT','8879')+path,data=json.dumps(body).encode() if body is not None else None,headers=headers)
+        req=urllib.request.Request('http://127.0.0.1:'+str(self.port or os.environ.get('HUB_INFERENCE_PORT','8879'))+path,data=json.dumps(body).encode() if body is not None else None,headers=headers)
         try:
             with self.opener.open(req,timeout=15) as r:
                 raw=r.read(16*1024**2+1)
@@ -70,7 +70,7 @@ class RemoteCompute:
         if len(specs)==1 and ld.get('target') in ld.get('columns',[]) and ld.get('target') not in features:
             targets[specs[0]['id']]={'column':ld['target'],'factor':ld.get('target_factor',1)}
         # Use registered data semantics; no client-supplied interpreter, mapping, paths or code.
-        return {'python':sys.executable,'model_id':lm['id'],'weight_id':lw['id'],'dataset_id':ld['id'],'mapping':{},'targets':targets,'input_kind':'normalized','scaler_path':'','time_column':ld.get('time') or '', 'sample_interval':ld.get('sample_interval',1),'warmup':lw.get('warmup',ld.get('warmup',0)),'max_points':rows,'threads':1,'device':'cpu','speed':'max','format':ld.get('format') or {},'trusted_model':True,**({'hub_upload':ld['path']} if uploaded else {})}
+        return {'python':self.interpreter,'model_id':lm['id'],'weight_id':lw['id'],'dataset_id':ld['id'],'mapping':{},'targets':targets,'input_kind':'normalized','scaler_path':'','time_column':ld.get('time') or '', 'sample_interval':ld.get('sample_interval',1),'warmup':lw.get('warmup',ld.get('warmup',0)),'max_points':rows,'threads':1,'device':'cpu','speed':'max','format':ld.get('format') or {},'trusted_model':True,**({'hub_upload':ld['path']} if uploaded else {})}
     UPLOAD_LIMIT=8*1024**2
     def upload_dir(self):
         p=self.runtime/'library'/'hub_uploads'
