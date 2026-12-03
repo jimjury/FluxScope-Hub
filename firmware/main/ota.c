@@ -144,9 +144,22 @@ static void update_task(void *arg){
  if(esp_ota_set_boot_partition(target)!=ESP_OK)fail_update("无法切换到新固件；旧固件保持不变");
  s_progress=100;set_state("rebooting","");vTaskDelay(pdMS_TO_TICKS(1200));esp_restart();vTaskDelete(NULL);
 }
+static void pending_watchdog(void *arg){
+ (void)arg;
+ vTaskDelay(pdMS_TO_TICKS(180000));
+ if(s_pending_verify){
+  const esp_partition_t *running=esp_ota_get_running_partition();esp_ota_img_states_t state;
+  if(running&&esp_ota_get_state_partition(running,&state)==ESP_OK&&state==ESP_OTA_IMG_PENDING_VERIFY){
+   ESP_LOGE(TAG,"New app did not confirm USB portal; rolling back");
+   esp_ota_mark_app_invalid_rollback_and_reboot();
+   esp_restart();
+  }
+ }
+ vTaskDelete(NULL);
+}
 void flux_ota_init(void){
  const esp_partition_t *running=esp_ota_get_running_partition();esp_ota_img_states_t state;
- if(running&&esp_ota_get_state_partition(running,&state)==ESP_OK&&state==ESP_OTA_IMG_PENDING_VERIFY){s_pending_verify=true;set_state("pending-verify","新固件等待首次工作台自检");}
+ if(running&&esp_ota_get_state_partition(running,&state)==ESP_OK&&state==ESP_OTA_IMG_PENDING_VERIFY){s_pending_verify=true;set_state("pending-verify","新固件等待首次工作台自检");if(xTaskCreate(pending_watchdog,"ota_verify",3072,NULL,3,NULL)!=pdPASS){ESP_LOGE(TAG,"Cannot start OTA verification watchdog");esp_restart();}}
 }
 bool flux_ota_busy(void){return s_busy||!strcmp(s_phase,"checking");}
 esp_err_t flux_ota_confirm_pending(void){
@@ -165,13 +178,13 @@ static esp_err_t send_state(httpd_req_t *req,int status){
  char *raw=cJSON_PrintUnformatted(json);cJSON_Delete(json);if(!raw)return ESP_FAIL;httpd_resp_set_status(req,status==202?"202 Accepted":status==409?"409 Conflict":status==503?"503 Service Unavailable":"200 OK");httpd_resp_set_type(req,"application/json; charset=utf-8");httpd_resp_set_hdr(req,"Cache-Control","no-store");esp_err_t err=httpd_resp_sendstr(req,raw);free(raw);return err;
 }
 esp_err_t flux_ota_check_handler(httpd_req_t *req){
- if(s_busy){return send_state(req,409);}
+ if(s_busy||s_pending_verify){return send_state(req,409);}
  if(!strcmp(s_phase,"checking")){return send_state(req,202);}
  if(!wifi_and_clock_ready()){set_state("failed","请先连接 Wi-Fi 并等待设备时间同步");return send_state(req,503);}
  set_state("checking","");if(xTaskCreate(check_task,"hub_ota_check",8192,NULL,4,NULL)!=pdPASS){set_state("failed","无法启动更新检查任务");return send_state(req,503);}return send_state(req,202);
 }
 esp_err_t flux_ota_start_handler(httpd_req_t *req){
- if(s_busy||strcmp(s_phase,"available")||!checked_at||esp_timer_get_time()-checked_at>600000000LL){return send_state(req,409);}
+ if(s_busy||s_pending_verify||strcmp(s_phase,"available")||!checked_at||esp_timer_get_time()-checked_at>600000000LL){return send_state(req,409);}
  if(!wifi_and_clock_ready()){return send_state(req,503);}
  if(req->content_len<1||req->content_len>512){return send_state(req,409);}
  char body[513];size_t pos=0;while(pos<req->content_len){int n=httpd_req_recv(req,body+pos,req->content_len-pos);if(n<=0)return send_state(req,409);pos+=(size_t)n;}body[pos]=0;
