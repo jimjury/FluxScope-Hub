@@ -811,7 +811,7 @@ function renderFocusReadout(point){
   }
 }
 function setStatus(status) {
-  const labels={ready:['准备就绪','READY TO OBSERVE'],loading:['载入环境与模型','INITIALIZING'],running:['正在逐点推理','STREAMING'],finalizing:['正在保存结果','FINALIZING'],paused:['已暂停','PAUSED'],stopping:['正在结束','STOPPING'],completed:['推理完成','COMPLETE'],stopped:['已结束 · 部分结果','STOPPED'],failed:['运行失败','FAILED'],interrupted:['运行中断','INTERRUPTED']};
+  const labels={ready:['准备就绪','READY TO OBSERVE'],queued:['等待计算节点','QUEUED'],loading:['载入环境与模型','INITIALIZING'],running:['正在逐点推理','STREAMING'],finalizing:['正在保存结果','FINALIZING'],paused:['已暂停','PAUSED'],stopping:['正在结束','STOPPING'],completed:['推理完成','COMPLETE'],stopped:['已结束 · 部分结果','STOPPED'],failed:['运行失败','FAILED'],interrupted:['运行中断','INTERRUPTED']};
   const [title,sub]=labels[status]||labels.ready;
   if($('runBadge')){$('runBadge').querySelector('b').textContent=title;$('runBadge').querySelector('small').textContent=sub;}
   $('transportTitle').textContent=title;
