@@ -70,3 +70,6 @@ The two Windows tools use the compact label `检测更新`. Decorative English s
 
 ### 可靠性复核
 新创建的云端任务使用与客户端任务编号对应的持久运行目录；资源网关重启后可以恢复已完成任务，同一编号不同任务参数拒绝重复提交。旧版本已完成但未持久绑定编号的任务不自动迁移；可从虚拟机档案取原结果。结果页与缓存增加版本标记，防止变化后混用。结果分块每次最多一次自动重试，且每个重试阶段有时间预算，后续再降级分块；使用指数退避与随机抖动。实际网络吞吐量未由模拟测试证明。真实硬件发布验收需测 Wi-Fi 丢包、USB 拔插、长时间循环、低内存、Windows 多浏览器及公网重连；测试报告区分模拟与实机。
+
+### Reliability review: release gates
+Validate unchanged and changed result versions separately on resumed transfers, including 13788 points, 429/504, page navigation and local upload. A version change invalidates both memory and disk checkpoints. Plot toggles must not unlock ongoing transfer controls. Cancel invalidates the old poll generation; direct downloads abort on page exit. Real USB/Wi-Fi throughput, repeated physical disconnect and long-duration soak remain hardware acceptance tests, not implied by CI. Avoid increasing concurrency or changing numeric precision without measurements.

@@ -60,7 +60,7 @@ const Cloud=(()=>{
  async function download(file){
    if(!direct)throw Error('Use device download link');
    if(file.size>128*1024**2)throw Error('文件超过浏览器直连下载上限，请使用专业版');
-   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),180000);
+   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),180000);active.add(ctrl);
    try{
      const r=await fetch('/api/blobs/'+encodeURIComponent(file.sha256),{headers:{Authorization:'Bearer '+token},signal:ctrl.signal,cache:'no-store'});
      if(!r.ok)throw Error('HTTP '+r.status);
@@ -69,7 +69,7 @@ const Cloud=(()=>{
      const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
      if(digest!==file.sha256)throw Error('HUB_HASH · 下载校验失败');
      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
-   }finally{clearTimeout(timer)}
+   }finally{clearTimeout(timer);active.delete(ctrl)}
  }
  return {direct,call,safe,idle,group,page,setup,download};
 })();
