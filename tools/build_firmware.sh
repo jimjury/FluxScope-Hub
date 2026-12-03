@@ -10,3 +10,9 @@ idf.py -B "build-$profile" -D "SDKCONFIG=sdkconfig.$profile.generated" -D "SDKCO
 cd "build-$profile"
 # Use IDF's actual flasher_args, no guessed offsets.
 python -m esptool --chip esp32s3 merge_bin -o "FluxScope-Hub-$profile.bin" @flash_args
+app_bin="fluxscope_hub.bin"
+[[ -s "$app_bin" ]] || { echo "Missing application image: $app_bin"; exit 1; }
+app_size=$(stat -c%s "$app_bin")
+(( app_size > 0 && app_size <= 3145728 )) || { echo "OTA app image exceeds the 3 MiB slot: $app_size bytes"; exit 1; }
+cp "$app_bin" "FluxScope-Hub-$profile-ota.bin"
+echo "OTA application image: $app_size bytes / 3145728 bytes"

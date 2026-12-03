@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
+file(READ "${CMAKE_CURRENT_LIST_DIR}/../VERSION" HUB_PROJECT_VERSION)
+string(STRIP "${HUB_PROJECT_VERSION}" HUB_PROJECT_VERSION)
+set(PROJECT_VER "${HUB_PROJECT_VERSION}")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(fluxscope_hub)
 spiffs_create_partition_image(web ${CMAKE_CURRENT_SOURCE_DIR}/web_image FLASH_IN_PROJECT)

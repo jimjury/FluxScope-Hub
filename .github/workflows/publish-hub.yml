@@ -2,6 +2,8 @@ name: Publish tested Hub release
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,6 +18,7 @@ jobs:
   tests:
     uses: ./.github/workflows/hub3-tests.yml
   publish:
+    if: github.event_name != 'pull_request'
     needs: [windows, firmware, tests]
     runs-on: ubuntu-latest
     permissions:
@@ -33,13 +36,21 @@ jobs:
           import os,json,hashlib,pathlib,re
           root=pathlib.Path('dist')
           names=['FluxScope-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin']
+          ota_names=['FluxScope-Hub-rndis-ota.bin','FluxScope-Hub-ncm-ota.bin']
           files={}
+          ota_files={}
           for n in names:
               path=root/n
               if not path.is_file(): raise SystemExit('Missing build artifact: '+n)
               data=path.read_bytes()
               if not 0<len(data)<=100*1024**2: raise SystemExit('Invalid build artifact size: '+n)
               files[n]={'size':len(data),'sha256':hashlib.sha256(data).hexdigest()}
+          for n in ota_names:
+              path=root/n
+              if not path.is_file(): raise SystemExit('Missing OTA application artifact: '+n)
+              data=path.read_bytes()
+              if not 0<len(data)<=3*1024*1024: raise SystemExit('OTA image must fit the 3 MiB app slot: '+n)
+              ota_files[n]={'size':len(data),'sha256':hashlib.sha256(data).hexdigest()}
           version=pathlib.Path('VERSION').read_text(encoding='utf-8').strip()
           if not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)',version):
               raise SystemExit('VERSION must follow SemVer MAJOR.MINOR.PATCH')
@@ -47,6 +58,11 @@ jobs:
           tag='hub-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
           commit=os.environ['GITHUB_SHA']
           (root/'manifest.json').write_text(json.dumps({'schema':1,'version':version,'tag':tag,'commit':commit,'files':files},indent=2),encoding='utf-8')
+          firmware={'schema':1,'version':version,'tag':tag,'commit':commit,'chip':'esp32s3','flash_mib':16,'partition_layout':'fluxscope-s3-16m-ota3m-web9m-v1','profiles':{}}
+          for profile in ('rndis','ncm'):
+              name='FluxScope-Hub-'+profile+'-ota.bin'
+              firmware['profiles'][profile]={'asset':name,**ota_files[name]}
+          (root/'firmware-manifest.json').write_text(json.dumps(firmware,indent=2),encoding='utf-8')
           pc_path=root/'FluxScope-PC.exe'
           if not pc_path.is_file(): raise SystemExit('Missing build artifact: FluxScope-PC.exe')
           pc=pc_path.read_bytes()
@@ -114,7 +130,7 @@ jobs:
             || fail "Could not push legacy release tag $legacy_tag."
 
           gh release create "$legacy_tag" \
-            dist/manifest.json dist/pc-manifest.json \
+            dist/manifest.json dist/pc-manifest.json dist/firmware-manifest.json dist/FluxScope-Hub-rndis-ota.bin dist/FluxScope-Hub-ncm-ota.bin \
             dist/FluxScope-PC.exe dist/FluxScope-Manager.exe \
             dist/FluxScope-ESP32-Flasher.exe \
             dist/FluxScope-Hub-rndis.bin dist/FluxScope-Hub-ncm.bin \
