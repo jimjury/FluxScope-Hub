@@ -1,5 +1,27 @@
+async function setupNodes(){
+ if(Cloud.direct)return;
+ try{
+  const r=await fetch('/api/device/servers',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!r.ok)return;
+  const d=await r.json();nodes=(d.items||[]).filter(n=>typeof n.url==='string'&&n.url.startsWith('https://'));
+  if(!nodes.length)return;
+  const select=$('node-select');select.replaceChildren(...nodes.map(n=>{const o=document.createElement('option');o.value=n.url;o.textContent=n.name+' · '+n.url;return o}));
+  const original=job&&bindings()[job]?.node;
+  if(original&&nodes.some(n=>n.url===original))serverKey=original;
+  select.value=serverKey; $('node-panel').hidden=false;
+  select.onchange=async()=>{if(busy||polling||transferringFull){select.value=serverKey;return}serverKey=select.value;result=null;partial=null;syncTrace();ready=false;$('compute-token').value='';lock(false);$('node-status').textContent='已切换节点，请重新输入其推理令牌并加载资源';await load(true)};
+  async function probe(node){
+    const token=$('compute-token').value.trim();if(!token)throw Error('请先输入该节点的推理令牌');
+    return Cloud.safe('jobs',{expectedServer:node.url,body:{action:'node_info',job:'00000000000000000000000000000000',compute_token:token},timeout:8000,attempts:0,budget:8500})
+  }
+  $('node-probe').onclick=async()=>{if(busy||polling)return;lock(true);try{const n=nodes.find(x=>x.url===serverKey);const r=await probe(n);$('node-status').textContent='在线 · 运行 '+r.running+' · 排队 '+r.queued+' · CPU '+(r.cpu_percent??'未知')+'% · RAM '+(r.ram_percent??'未知')+'%'}catch(e){$('node-status').textContent=String(e)}finally{lock(false)}};
+  $('node-auto').onclick=async()=>{if(busy||polling||job)return alert('仅新任务可自动选择节点；已有任务保持原节点');lock(true);try{const available=[];for(const node of nodes){try{const info=await probe(node);available.push({node,info})}catch(_){}}available.sort((a,b)=>(a.info.running+a.info.queued)-(b.info.running+b.info.queued));if(!available.length)throw Error('没有使用当前令牌可访问的节点');serverKey=available[0].node.url;select.value=serverKey;$('node-status').textContent='已选择 '+available[0].node.name+'，请重新选择该节点资源';ready=false;}catch(e){$('node-status').textContent=String(e)}finally{lock(false)}await load(true)};
+ }catch(_){}
+}
 const $=id=>document.getElementById(id);let models=[],weights=[],data=[],busy=false,job=null,result=null,polling=false,ready=false,transferringFull=false,partial=null,pollGeneration=0,computeOnly=false,serverKey=Cloud.direct?location.origin:'',authReady=false;
-try{const saved=new URLSearchParams(location.search).get('job')||sessionStorage.getItem('fluxscope-remote-job');if(/^[a-f0-9]{32}$/.test(saved||'')){job=saved;$('job-id').value=job}}catch(e){}
+const jobStorage='fluxscope-job-binding-v2';let nodes=[];
+function bindings(){try{return JSON.parse(localStorage.getItem(jobStorage)||'{}')||{}}catch(_){return {}}}
+function persistJob(id){try{const all=bindings();all[id]={node:serverKey,at:Date.now()};const ordered=Object.entries(all).sort((a,b)=>b[1].at-a[1].at).slice(0,128);localStorage.setItem(jobStorage,JSON.stringify(Object.fromEntries(ordered)));localStorage.setItem('fluxscope-remote-job',id);const url=new URL(location.href);url.searchParams.set('job',id);history.replaceState(null,'',url.pathname+url.search+url.hash)}catch(_){}}
+try{const saved=new URLSearchParams(location.search).get('job')||localStorage.getItem('fluxscope-remote-job')||sessionStorage.getItem('fluxscope-remote-job');if(/^[a-f0-9]{32}$/.test(saved||'')){job=saved;$('job-id').value=job}}catch(e){}
 const terminal=['completed','stopped','failed','interrupted'];
 const traceVisibility={pred:true,truth:true,warm:true};
 function syncTrace(){for(const k of Object.keys(traceVisibility))$('show-'+k).setAttribute('aria-pressed',String(traceVisibility[k]));$('show-warm').disabled=!result||!Number.isInteger(result.warmup)||result.warmup<=0||!traceVisibility.pred;}
@@ -17,12 +39,12 @@ function describe(){const m=models.find(x=>x.id===$('model').value),w=weights.fi
 function modelChange(){const m=models.find(x=>x.id===$('model').value);optionList('weight',weights.filter(w=>m&&w.model_id===m.original_id&&w.model_signature===m.signature));selection()}
 function lock(v){busy=v;for(const id of ['model','weight','data','compute-token','reload','auth-load','use-upload','upload-file','upload-target','upload-factor','upload-time','upload-interval','upload-confirm','connect-compute','forget-compute','remember-compute','display-stride','open-local','save-local'])$(id).disabled=v||polling;$('open-sample').disabled=v||polling||!result?.sample_available;$('start').disabled=v||polling||!ready||!$('weight').value||(!uploadSelected()&&!$('data').value)||(uploadSelected()&&(!$('upload-file').files.length||!$('upload-confirm').checked));$('job-id').disabled=v||polling;$('resume').disabled=v||polling||!(/^[a-f0-9]{32}$/.test($('job-id').value.trim()));$('cancel').disabled=v||!job||!polling;$('save').disabled=!result||transferringFull;$('open-full').disabled=!result?.full_available||v||transferringFull}
 async function load(force=false){if(busy||polling)return;lock(true);ready=false;$('message').textContent='加载模型、权重和处理数据目录…';
- try{const get=g=>computeOnly?call('catalog',{group:g}):Cloud.group(g,force);const m=await get('models'),w=await get('weights'),d=await get('datasets');
+ try{const get=g=>computeOnly?call('catalog',{group:g}):Cloud.group(g,force,serverKey);const m=await get('models'),w=await get('weights'),d=await get('datasets');
  models=m.items.filter(x=>(x.adapter||'builtin')==='builtin'&&!x.files?.plugin_path);weights=w.items;data=d.items.filter(x=>x.kind==='normalized');optionList('model',models);ready=true;modelChange();$('message').textContent=computeOnly?'推理服务已授权，资源就绪。':'资源就绪。请输入独立推理令牌。'}
  catch(e){$('message').textContent=String(e)}finally{lock(false)}
 }
 function saveAuth(){try{if(serverKey&&$('remember-compute').checked&&$('compute-token').value.trim())sessionStorage.setItem('fluxscope-compute-auth',JSON.stringify({server:serverKey,token:$('compute-token').value.trim(),only:computeOnly}));else sessionStorage.removeItem('fluxscope-compute-auth')}catch(_){}}
-async function call(action,extra={}){const token=$('compute-token').value.trim();if(!token)throw Error('请输入独立推理令牌');const readOnly=['status','result','full','upload','sample','catalog'].includes(action);return (readOnly?Cloud.safe:Cloud.call)('jobs',{expectedServer:serverKey,body:{action,job,compute_token:token,...(computeOnly?{compute_only:true}:{}),...extra},timeout:action==='full'?(Cloud.direct?25000:65000):65000,...(action==='full'?{attempts:1,budget:100000}:{})})}
+async function call(action,extra={}){const token=$('compute-token').value.trim();if(!token)throw Error('请输入独立推理令牌');const readOnly=['status','result','full','upload','sample','catalog','node_info'].includes(action);return (readOnly?Cloud.safe:Cloud.call)('jobs',{expectedServer:serverKey,body:{action,job,compute_token:token,...(computeOnly?{compute_only:true}:{}),...extra},timeout:action==='full'?(Cloud.direct?25000:65000):65000,...(action==='full'?{attempts:1,budget:100000}:{})})}
 $('compute-token').addEventListener('change',saveAuth);$('remember-compute').onchange=saveAuth;
 $('forget-compute').onclick=()=>{if(busy||polling)return;try{sessionStorage.removeItem('fluxscope-compute-auth')}catch(_){}$('compute-token').value='';computeOnly=false;ready=false;lock(false);$('message').textContent='已清除推理授权'};
 $('connect-compute').onclick=async()=>{if(busy||polling)return;if(!$('compute-token').value.trim()){$('message').textContent='请输入推理令牌';return}computeOnly=true;await load(true);if(ready)saveAuth();else{try{sessionStorage.removeItem('fluxscope-compute-auth')}catch(_){}}};
@@ -34,10 +56,10 @@ async function poll(){if(polling)return;const generation=++pollGeneration;pollin
 }
 for(const id of ['use-upload','upload-file','upload-confirm'])$(id).onchange=describe;
 $('model').onchange=modelChange;$('weight').onchange=selection;$('data').onchange=describe;$('reload').onclick=()=>load(true);
-$('start').onclick=async()=>{if(busy||polling||!ready)return;if(!confirm('使用所选模型和权重在虚拟机执行完整推理？'))return;job=newId();$('job-id').value=job;try{sessionStorage.setItem('fluxscope-remote-job',job)}catch(e){}result=null;partial=null;$('full-progress').textContent='';syncTrace();$('charts').replaceChildren();lock(true);let accepted=false;
+$('start').onclick=async()=>{if(busy||polling||!ready)return;if(!confirm('使用所选模型和权重在虚拟机执行完整推理？'))return;job=newId();$('job-id').value=job;persistJob(job)result=null;partial=null;$('full-progress').textContent='';syncTrace();$('charts').replaceChildren();lock(true);let accepted=false;
  try{const task={model:$('model').value,weight:$('weight').value,data:$('data').value};if(uploadSelected()){await sendUpload();Object.assign(task,{data:'upload',normalized:true,upload_target:$('upload-target').value.trim(),upload_time:$('upload-time').value.trim(),upload_factor:Number($('upload-factor').value),upload_interval:Number($('upload-interval').value)})}await call('start',task);accepted=true;$('message').textContent='任务已提交'}
  catch(e){$('message').textContent=String(e)+' · 若请求中断，请先查询 / 恢复结果，避免重复任务'}finally{lock(false)}if(accepted)poll()};
-$('job-id').oninput=()=>lock(busy);$('resume').onclick=()=>{if(!busy&&!polling){const value=$('job-id').value.trim();if(/^[a-f0-9]{32}$/.test(value)){if(job!==value){result=null;partial=null;syncTrace();$('charts').replaceChildren();$('metrics').replaceChildren();$('full-progress').textContent=''}job=value;try{sessionStorage.setItem('fluxscope-remote-job',job)}catch(_){}poll()}}};
+$('job-id').oninput=()=>lock(busy);$('resume').onclick=()=>{if(!busy&&!polling){const value=$('job-id').value.trim();if(/^[a-f0-9]{32}$/.test(value)){const saved=bindings()[value];if(saved&&saved.node!==serverKey){$('message').textContent='此任务属于 '+saved.node+'，请切换到原节点后恢复';return;}if(job!==value){result=null;partial=null;syncTrace();$('charts').replaceChildren();$('metrics').replaceChildren();$('full-progress').textContent=''}job=value;persistJob(job)poll()}}};
 $('cancel').onclick=async()=>{if(busy||!job)return;if(!confirm('停止该远端任务？'))return;polling=false;++pollGeneration;lock(true);try{await call('cancel');$('message').textContent='已请求停止；点击查询 / 恢复结果查看停止后的轨迹'}catch(e){$('message').textContent=String(e)}finally{lock(false)}};
 async function sendUpload(){
  const file=$('upload-file').files[0],ext=file?.name.split('.').pop().toLowerCase();
@@ -126,6 +148,7 @@ function chart(parent,title,rows,series){const value=(r,s)=>r[0]<s.warm?null:r[s
  series.forEach(s=>{ctx.beginPath();ctx.strokeStyle=s.color;ctx.lineWidth=2;ctx.setLineDash(s.dash?[6,4]:[]);let fresh=true;for(const r of rows){const v=value(r,s);if(!Number.isFinite(v)){fresh=true;continue}const x=60+(r[1]-x0)/(x1-x0)*(W-75),y=12+(hi-v)/(hi-lo)*(H-44);if(fresh){ctx.moveTo(x,y);fresh=false}else ctx.lineTo(x,y)}ctx.stroke();ctx.setLineDash([])})}
 if(Cloud.direct){$('home').href='/pc.html';$('home').textContent='工作台'};async function setupAuth(){
  if(!Cloud.direct){try{const r=await fetch('/api/device/status',{cache:'no-store',signal:AbortSignal.timeout(5000)});const st=await r.json();serverKey=st.cloud_url||'';authReady=st.cloud===true||st.cloud===undefined}catch(_){}}
+ await setupNodes();
  try{const a=JSON.parse(sessionStorage.getItem('fluxscope-compute-auth')||'null');if(a&&serverKey&&a.server===serverKey){$('compute-token').value=a.token;computeOnly=!!a.only}}catch(_){}
  Cloud.setup(()=>{if(computeOnly||authReady||Cloud.direct)load(true);else $('message').textContent='请输入推理令牌并连接推理服务。'});
  if(Cloud.direct&&computeOnly&&$('compute-token').value)load(true);

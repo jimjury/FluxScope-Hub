@@ -373,19 +373,20 @@ static esp_err_t upstream_header(esp_http_client_event_t *evt){
     }
     return ESP_OK;
 }
+static char request_url[192],request_token[192];
 static esp_err_t proxy_transfer(httpd_req_t *r){
     if(!wifi_online)return error(r,"503 Service Unavailable","ESP32 Wi-Fi is disconnected");
     bool job=!strcmp(r->uri,"/api/hub/jobs");bool blob=!strncmp(r->uri,"/api/hub/blob",13);char hash[65]={0};char query[300];char url[520];
-    if(job){snprintf(url,sizeof(url),"%s/api/jobs",cloud_url);}else if(blob){if(httpd_req_get_url_query_str(r,query,sizeof(query))!=ESP_OK||httpd_query_key_value(query,"sha",hash,sizeof(hash))!=ESP_OK||strlen(hash)!=64)return error(r,"400 Bad Request","Invalid SHA256");for(int i=0;i<64;i++)if(!((hash[i]>='0'&&hash[i]<='9')||(hash[i]>='a'&&hash[i]<='f')))return error(r,"400 Bad Request","Invalid SHA256");snprintf(url,sizeof(url),"%s/api/blobs/%s",cloud_url,hash);}else {
+    if(job){snprintf(url,sizeof(url),"%s/api/jobs",request_url);}else if(blob){if(httpd_req_get_url_query_str(r,query,sizeof(query))!=ESP_OK||httpd_query_key_value(query,"sha",hash,sizeof(hash))!=ESP_OK||strlen(hash)!=64)return error(r,"400 Bad Request","Invalid SHA256");for(int i=0;i<64;i++)if(!((hash[i]>='0'&&hash[i]<='9')||(hash[i]>='a'&&hash[i]<='f')))return error(r,"400 Bad Request","Invalid SHA256");snprintf(url,sizeof(url),"%s/api/blobs/%s",request_url,hash);}else {
         /* Only permit the catalog endpoint; never accept an arbitrary upstream URL. */
         if(httpd_req_get_url_query_len(r)>0){
             if(httpd_req_get_url_query_str(r,query,sizeof(query))!=ESP_OK)return error(r,"400 Bad Request","Catalog query too long");
             for(const char *p=query;*p;p++)if(!isalnum((unsigned char)*p)&&!strchr("=&%+-_.~",*p))return error(r,"400 Bad Request","Invalid catalog query");
-            snprintf(url,sizeof(url),"%s/api/resources?%s",cloud_url,query);
-        }else snprintf(url,sizeof(url),"%s/api/resources",cloud_url);
+            snprintf(url,sizeof(url),"%s/api/resources?%s",request_url,query);
+        }else snprintf(url,sizeof(url),"%s/api/resources",request_url);
     }
     bool response_gzip=false;esp_http_client_config_t cfg={.event_handler=upstream_header,.user_data=&response_gzip,.url=url,.crt_bundle_attach=esp_crt_bundle_attach,.timeout_ms=blob?30000:15000,.disable_auto_redirect=true,.buffer_size=8192};esp_http_client_handle_t client=esp_http_client_init(&cfg);if(!client)return error(r,"500 Internal Server Error","HTTP init failed");
-    char auth[205];snprintf(auth,sizeof(auth),"Bearer %s",cloud_token);esp_http_client_set_header(client,"Authorization",auth);char accept[160]={0};bool gzip_ok=!blob&&httpd_req_get_hdr_value_str(r,"Accept-Encoding",accept,sizeof(accept))==ESP_OK&&strstr(accept,"gzip")&&!strstr(accept,"gzip;q=0");esp_http_client_set_header(client,"Accept-Encoding",gzip_ok?"gzip":"identity");
+    char auth[205];snprintf(auth,sizeof(auth),"Bearer %s",request_token);esp_http_client_set_header(client,"Authorization",auth);char accept[160]={0};bool gzip_ok=!blob&&httpd_req_get_hdr_value_str(r,"Accept-Encoding",accept,sizeof(accept))==ESP_OK&&strstr(accept,"gzip")&&!strstr(accept,"gzip;q=0");esp_http_client_set_header(client,"Accept-Encoding",gzip_ok?"gzip":"identity");
     char *job_body=NULL;int job_len=0;
     if(job){
         /* Bounded raw JSON forwarding: large upload chunks never enter cJSON or flash. */
@@ -440,9 +441,17 @@ static esp_err_t proxy_handler(httpd_req_t *r){
     REQUIRE_USB(r);if(flux_ota_busy())return error(r,"409 Conflict","HUB_OTA_BUSY: wait for firmware update");
     if(r->method==HTTP_POST){char type[64]={0};if(httpd_req_get_hdr_value_str(r,"Content-Type",type,sizeof(type))!=ESP_OK||strncmp(type,"application/json",16))return error(r,"400 Bad Request","JOB_JSON_REQUIRED");if(r->content_len<1||r->content_len>69632)return error(r,"400 Bad Request","JOB_BODY");}
     if(!wifi_online)return error(r,"503 Service Unavailable","ESP32 Wi-Fi is disconnected");
-    char expected[200]={0};if(httpd_req_get_hdr_value_str(r,"X-Flux-Server",expected,sizeof(expected))==ESP_OK&&strcmp(expected,cloud_url))return error(r,"409 Conflict","Cloud server changed; reconnect before sending credentials");
-    if(!cloud_url[0]||(!cloud_token[0]&&r->method!=HTTP_POST))return error(r,"503 Service Unavailable","Save cloud HTTPS URL; downloads also require read token");
     if(transferring||restarting)return error(r,"429 Too Many Requests","One cloud transfer at a time; retry after completion");
+    char expected[200]={0};int idx=-1;
+    esp_err_t hdr= httpd_req_get_hdr_value_str(r,"X-Flux-Server",expected,sizeof(expected));
+    if(hdr==ESP_OK&&expected[0]){
+        for(int i=0;i<server_count;i++)if(!strcmp(expected,server_profiles[i].url)){idx=i;break;}
+        if(idx<0)return error(r,"409 Conflict","Saved task node is no longer registered; restore the original profile");
+        strlcpy(request_url,server_profiles[idx].url,sizeof(request_url));strlcpy(request_token,server_profiles[idx].token,sizeof(request_token));
+    }else if(hdr==ESP_ERR_NOT_FOUND){
+        strlcpy(request_url,cloud_url,sizeof(request_url));strlcpy(request_token,cloud_token,sizeof(request_token));
+    }else return error(r,"400 Bad Request","Invalid node selector");
+    if(!request_url[0]||(!request_token[0]&&r->method!=HTTP_POST))return error(r,"503 Service Unavailable","Select a registered compute node");
     httpd_req_t *copy=NULL;
     if(httpd_req_async_handler_begin(r,&copy)!=ESP_OK)return error(r,"503 Service Unavailable","Cannot allocate cloud request");
     transferring=true;cloud_started=now_us();cloud_http_status=0;cloud_connect_error=0;cloud_transfer_error=0;cloud_elapsed_ms=0;

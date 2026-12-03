@@ -16,10 +16,10 @@ const Cloud=(()=>{
    if(direct)return;for(let i=0;i<45&&Date.now()<deadline;i++){if(leaving)throw Error('HUB_PAGE_CLOSED');let st;const c=new AbortController(),t=setTimeout(()=>c.abort(),2500);try{st=await(await fetch('/api/device/status',{cache:'no-store',signal:c.signal})).json()}catch(_){}finally{clearTimeout(t)}if(st?.busy===false)return;if(!st)return;await wait(1000)}throw Error('HUB_BUSY · 设备仍报告传输中，可稍后恢复原任务');
  }
  async function safe(path,options={}){const deadline=Date.now()+(options.budget||90000),attempts=options.attempts??2;for(let n=0;;n++){try{return await call(path,{...options,timeout:Math.max(1,Math.min(options.timeout||65000,deadline-Date.now()))})}catch(e){if(leaving||n>=attempts||Date.now()>=deadline||!(e.timeout||e instanceof TypeError||[429,502,503,504].includes(e.status)))throw e;if(e.status===429||e.timeout){try{await idle(Math.min(deadline-1000,Date.now()+8000))}catch(err){if(leaving)throw err}}await wait(Math.min(2000,300*2**n)+Math.floor(Math.random()*250));if(Date.now()>=deadline)throw e}}}
- async function catalog(path){
+ async function catalog(path,expectedServer){
    // Only idempotent catalog GETs can retry. Do not replay job POSTs.
    for(let attempt=0;;attempt++){
-     try{return await call(path,{timeout:direct?25000:55000})}
+     try{return await call(path,{expectedServer,timeout:direct?25000:55000})}
      catch(e){
        if(attempt>=1||!(e.status===429||e.status===502||e.status===503||e.status===504||e.timeout||e instanceof TypeError))throw e;
        if(!direct){try{await idle(Date.now()+8000)}catch(e){if(leaving)throw e}}else await wait(700);
@@ -35,12 +35,13 @@ const Cloud=(()=>{
    if(pages.size>=64)pages.delete(pages.keys().next().value);
    pages.set(JSON.stringify([name,r.page,term]),r);return r;
  }
- async function group(name,refresh=false){
-   if(!refresh&&cache.has(name))return cache.get(name);
+ async function group(name,refresh=false,expectedServer=''){
+   const key=JSON.stringify([expectedServer,name]);
+   if(!refresh&&cache.has(key))return cache.get(key);
    // Remote inference needs selection metadata, not downloadable file manifests.
-   const first=await catalog('resources?group='+name+'&view=compact&all=1&purpose=select');
+   const first=await catalog('resources?group='+name+'&view=compact&all=1&purpose=select',expectedServer);
    if(!first.bulk||!Array.isArray(first.items))throw Error('HUB_VERSION · 请先将虚拟机与 ESP32 更新到配套版本');
-   cache.set(name,first);return first;
+   cache.set(key,first);return first;
  }
  function setup(start){
    const panel=$('direct-auth'),link=$('direct-link');
