@@ -27,8 +27,15 @@ jobs:
       - run: python tests/remote_gru_e2e.py
       - run: python tests/ota_firmware_contract.py
       - run: python tests/browser_assets_e2e.py
+      - name: Runtime isolated unit and model-contract validation
+        working-directory: runtime
+        run: |
+          python -m pip install psutil onnx onnxruntime
+          python -c "from app.validation import validate; result = validate(timeout=90); print(result); assert result['status'] == 'PASS', result"
       - run: python -m pip install playwright
       - run: python -m playwright install chromium --only-shell
+      - name: Runtime browser workbench end-to-end validation
+        run: python runtime/tests/browser_smoke.py
       - run: python tests/multi_node_browser.py
       - run: python tests/portal_hub5_browser.py
       - run: python tests/curve_controls_browser.py
