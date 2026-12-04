@@ -54,7 +54,7 @@ def main():
     assert 'esp_ota_end(handle)' in ota_c and 'esp_ota_set_boot_partition(target)' in ota_c
     assert 'esp_ota_mark_app_invalid_rollback_and_reboot()' in web
     assert 'slot(esp_ota_get_next_update_partition(NULL))' in web
-    assert 'slot(esp_ota_get_running_partition())' in web
+    assert re.search(r'const esp_partition_t\s*\*\s*(\w+)\s*=\s*esp_ota_get_running_partition\(\)\s*;\s*char\s+\w+\s*=\s*slot\(\1\)',web), 'boot must select web slot from the actual running app partition'
     assert 'esp_ota_mark_app_valid_cancel_rollback()' in ota_c
 
     assert 'OTA_DISABLED_NO_TRUST_KEY' in build
