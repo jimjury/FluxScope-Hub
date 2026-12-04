@@ -13,3 +13,6 @@ CONFIG_LWIP_DHCPS=y
 
 # HTTP server sockets + TLS upstream socket headroom
 CONFIG_LWIP_MAX_SOCKETS=16
+
+# Enable bootloader rollback for OTA applications; the app confirms only after a successful USB portal request.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

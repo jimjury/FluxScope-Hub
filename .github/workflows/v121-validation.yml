@@ -1,0 +1,33 @@
+name: V1.2.1 candidate validation
+on:
+  push:
+    branches: [v1.2.1-stability]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p test_ota_package.py -v
+      - run: python -m unittest discover -s tests -p test_run_lock.py -v
+      - run: python tools/stage_web.py
+      - run: python tools/ota_package.py bundle firmware/web_image /tmp/FluxScope-Hub-web.bin
+      - run: python tests/ota_firmware_contract.py
+      - run: python tests/ui_copy_contract.py
+      - run: python tests/version_consistency.py
+      - run: python -m compileall -q runtime/app tools desktop tests
+      - run: node --check web/portal/compute.js && node --check web/portal/cloud-client.js
+  firmware:
+    needs: packages
+    uses: ./.github/workflows/firmware.yml
+  windows:
+    needs: packages
+    uses: ./.github/workflows/windows-tools.yml
+  regression:
+    needs: packages
+    uses: ./.github/workflows/hub3-tests.yml

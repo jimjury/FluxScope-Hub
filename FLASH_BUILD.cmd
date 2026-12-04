@@ -18,10 +18,13 @@ if /i "%PROFILE%"=="rndis" (
  exit /b 1
 )
 python tools\stage_web.py || exit /b 1
+python tools\ota_package.py bundle firmware\web_image firmware\FluxScope-Hub-web.bin || exit /b 1
 cd firmware
 idf.py -B build-%PROFILE% -D SDKCONFIG=sdkconfig.%PROFILE%.generated -D "SDKCONFIG_DEFAULTS=%DEFAULTS%" set-target esp32s3 || exit /b 1
 idf.py -B build-%PROFILE% -D SDKCONFIG=sdkconfig.%PROFILE%.generated -D "SDKCONFIG_DEFAULTS=%DEFAULTS%" build || exit /b 1
 cd build-%PROFILE%
 python -m esptool --chip esp32s3 merge_bin -o FluxScope-Hub-%PROFILE%.bin @flash_args || exit /b 1
+copy /Y fluxscope_hub.bin FluxScope-Hub-%PROFILE%-ota.bin >nul || exit /b 1
+python -c "from pathlib import Path; assert 0 < Path('FluxScope-Hub-%PROFILE%-ota.bin').stat().st_size <= 3145728" || exit /b 1
 echo Firmware image built: %CD%\FluxScope-Hub-%PROFILE%.bin
 pause

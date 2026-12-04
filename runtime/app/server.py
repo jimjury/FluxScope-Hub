@@ -17,6 +17,8 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from app.storage import ROOT, VERSION, archive, catalog, local, read_json, sha, snapshot, uid, write_json
 
+from app.run_lock import held
+
 TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.RLock()
 JOBS = {}
@@ -93,19 +95,108 @@ def run_info(run_id):
     summary = read_json(folder / 'summary.json')
     failure = read_json(folder / 'failure.json')
     job = JOBS.get(run_id)
-    alive = job is not None and job['process'].poll() is None
+    alive = (job is not None and job['process'].poll() is None) or held(folder / '.worker.lock')
     if failure:
         status = 'failed'
     elif summary and alive:
         status = 'finalizing'
     elif summary:
         status = summary['status']
+    elif not alive and info.get('status')=='queued':
+        status = 'queued'
     elif alive:
         status = 'paused' if read_json(folder / 'control.json', {}).get('paused') else ('running' if info else 'loading')
     else:
         status = 'interrupted'
     return {'id': run_id, 'status': status, 'runtime': info, 'summary': summary, 'failure': failure,
             'control': read_json(folder / 'control.json', {}), 'request': read_json(folder / 'request.json', {})}
+
+
+def active_worker():
+    return any(j['process'].poll() is None for j in JOBS.values()) or held(ROOT / 'runs' / '.compute.lock')
+
+
+def queue_worker_locked(run_id):
+    folder=ROOT/'runs'/run_id
+    request=read_json(folder/'request.json',{})
+    if not request:raise ValueError('RESUME_REQUEST_MISSING')
+    interpreter=executable(request.get('python'))
+    runtime=read_json(folder/'runtime.json',{}) or {}
+    runtime.update(status='loading')
+    write_json(folder/'runtime.json',runtime)
+    log=(folder/'worker.log').open('a',encoding='utf-8')
+    try:
+        process=subprocess.Popen([interpreter,'-u','-B',str(ROOT/'app/worker.py'),str(folder/'request.json')],
+                                 cwd=str(ROOT),stdout=log,stderr=subprocess.STDOUT,env=child_env(),**subprocess_options())
+    except Exception:
+        log.close()
+        raise
+    JOBS[run_id]={'process':process,'log':log}
+    def reap():
+        code=process.wait();log.close()
+        with LOCK:
+            JOBS.pop(run_id,None)
+            if code==75 and not (folder/'summary.json').exists() and not (folder/'failure.json').exists():
+                r=read_json(folder/'runtime.json',{}) or {};r['status']='queued';write_json(folder/'runtime.json',r)
+            # A process killed externally has no failure.json; retain interrupted data for recovery.
+    threading.Thread(target=reap,daemon=True).start()
+
+
+def start_next_locked():
+    if active_worker():return
+    waiting=[]
+    for folder in (ROOT/'runs').glob('RUN_*'):
+        runtime=read_json(folder/'runtime.json',{}) or {}
+        if runtime.get('status')=='queued' and not (folder/'summary.json').exists() and not (folder/'failure.json').exists():
+            waiting.append((runtime.get('queued_at',0),folder.name))
+    for _,rid in sorted(waiting):
+        folder=ROOT/'runs'/rid
+        control=read_json(folder/'control.json',{}) or {}
+        if control.get('stop'):
+            write_json(folder/'summary.json',{'status':'stopped','processed':0,'total':0})
+            continue
+        try:
+            queue_worker_locked(rid)
+            return
+        except Exception as exc:
+            write_json(folder/'failure.json',{'status':'failed','error':'WORKER_START: '+str(exc)})
+
+
+def recover_run(run_id):
+    with LOCK:
+        info=run_info(run_id)
+        if info['status']!='interrupted':return {'id':run_id,'status':info['status']}
+        folder=ROOT/'runs'/run_id
+        request=info.get('request') or {}
+        control=info.get('control') or {}
+        if not request or control.get('stop'):raise ValueError('RESUME_NOT_ALLOWED')
+        events=folder/'events.jsonl'
+        if events.is_file() and events.stat().st_size:
+            fingerprints=read_json(folder/'INPUT_SHA256.json',{}) or {}
+            if not fingerprints.get('request') or not fingerprints.get('model'):
+                raise ValueError('RESUME_LEGACY_CHECKPOINT: keep old record; start a new task')
+        runtime=info.get('runtime') or {}
+        runtime.update(status='queued',queued_at=time.time(),recovering=True)
+        write_json(folder/'runtime.json',runtime)
+        start_next_locked()
+        return {'id':run_id,'status':run_info(run_id)['status']}
+
+
+def queue_monitor(stop):
+    # Automatic recovery is once per service startup; no infinite crash/retry loop.
+    with LOCK:
+        for folder in sorted((ROOT/'runs').glob('RUN_*')):
+            try:
+                info=run_info(folder.name)
+                if info['status']=='interrupted' and (info.get('request') or {}).get('version')==VERSION:
+                    recover_run(folder.name)
+            except (OSError,ValueError,RuntimeError):
+                pass
+    while not stop.wait(1):
+        try:
+            with LOCK:start_next_locked()
+        except (OSError,ValueError,RuntimeError):
+            pass
 
 
 def start_run(body):
@@ -118,8 +209,6 @@ def start_run(body):
                 previous=read_json(existing/'request.json',{})
                 if previous.get('hub_job')!=hub_job or previous.get('hub_intent')!=hub_intent:raise ValueError('Remote task identity changed or incomplete')
                 return {'id':existing.name,'status':run_info(existing.name)['status']}
-        if any(j['process'].poll() is None for j in JOBS.values()):
-            raise ValueError('A run is already active. Stop or finish it before starting another.')
         c = catalog()
         m = next((x for x in c['models'] if x['id'] == body.get('model_id')), None)
         w = next((x for x in c['weights'] if x['id'] == body.get('weight_id')), None)
@@ -155,22 +244,10 @@ def start_run(body):
         if m.get('plugin_path'):
             plugin = local(m['plugin_path'])
             shutil.copy2(str(plugin), str(folder / 'snapshot' / 'plugin.py'))
-        log = (folder / 'worker.log').open('w', encoding='utf-8')
-        try:
-            process = subprocess.Popen([interpreter, '-u', '-B', str(ROOT / 'app/worker.py'), str(folder / 'request.json')],
-                                       cwd=str(ROOT), stdout=log, stderr=subprocess.STDOUT, env=child_env(), **subprocess_options())
-        except Exception:
-            log.close()
-            raise
-        JOBS[run_id] = {'process': process, 'log': log}
-        def reap():
-            code = process.wait()
-            log.close()
-            if code and not (folder / 'failure.json').exists():
-                write_json(folder / 'failure.json', {'status': 'failed', 'error': 'Worker exited with code ' + str(code) + '; see worker.log'})
-        threading.Thread(target=reap, daemon=True).start()
+        write_json(folder/'runtime.json',{'status':'queued','queued_at':time.time()})
         write_json(ROOT / 'config/settings.json', {'python': interpreter})
-        return {'id': run_id, 'status': 'loading'}
+        start_next_locked()
+        return {'id':run_id,'status':run_info(run_id)['status']}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -294,7 +371,7 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == '/api/hub/resolve':
                 from app.hub import resolve
                 with LOCK:
-                    if any(j['process'].poll() is None for j in JOBS.values()):
+                    if active_worker():
                         raise ValueError('Finish the active run before resolving resources')
                     return self.send_json(resolve(body))
             if parsed.path == '/api/hub/heartbeat':
@@ -318,12 +395,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(inspect_file(body, out))
             if parsed.path == '/api/start':
                 return self.send_json(start_run(body))
+            if parsed.path == '/api/recover':
+                return self.send_json(recover_run(body.get('id','')))
             if parsed.path == '/api/delete-run':
                 with LOCK:
                     info = run_info(body['id'])
                     job = JOBS.get(info['id'])
-                    if job and job['process'].poll() is None:
-                        raise ValueError('运行进行中，请先停止后删除')
+                    if info['status'] in ('queued','loading','running','paused','finalizing') or (job and job['process'].poll() is None):
+                        raise ValueError('运行或排队中，请先停止后删除')
                     source = local('runs/' + info['id'])
                     destination = local('Archive/deleted_runs/' + uid() + '/' + info['id'])
                     destination.parent.mkdir(parents=True, exist_ok=False)
@@ -336,7 +415,7 @@ class Handler(BaseHTTPRequestHandler):
                     info = run_info(body['id'])
                     control = info['control']
                     job = JOBS.get(info['id'])
-                    if not job or job['process'].poll() is not None or control.get('stop'):
+                    if info['status'] not in ('queued','loading','running','paused') or control.get('stop'):
                         raise ValueError('此运行已结束，不能继续。')
                     control.update({k: body[k] for k in ['paused', 'speed'] if k in body})
                     if body.get('stop'):
@@ -432,7 +511,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({'model': m, 'weight': w})
             if parsed.path == '/api/archive-weight':
                 with LOCK:
-                    if any(j['process'].poll() is None for j in JOBS.values()):
+                    if active_worker():
                         raise ValueError('Finish the active run before changing resource registration')
                     c = catalog()
                     w = next((x for x in c['weights'] if x['id'] == body.get('id')), None)
@@ -468,6 +547,8 @@ def serve(port=8879, open_browser=True):
     (ROOT / 'Archive').mkdir(exist_ok=True)
     server = LocalServer(('127.0.0.1', port), Handler)
     server.daemon_threads = True
+    stop_queue=threading.Event()
+    threading.Thread(target=queue_monitor,args=(stop_queue,),daemon=True).start()
     url = 'http://127.0.0.1:' + str(server.server_port)
     print('FluxScope ' + VERSION + ' | ' + url, flush=True)
     if open_browser:
@@ -477,8 +558,5 @@ def serve(port=8879, open_browser=True):
     except KeyboardInterrupt:
         pass
     finally:
-        with LOCK:
-            for run_id, job in JOBS.items():
-                if job['process'].poll() is None:
-                    write_json(ROOT / 'runs' / run_id / 'control.json', {'stop': True, 'paused': False, 'speed': 'max'})
+        stop_queue.set()
         server.server_close()

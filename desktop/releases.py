@@ -6,7 +6,7 @@ try:from build_info import COMMIT,VERSION
 except ImportError:
     try:from build_info import COMMIT
     except ImportError:COMMIT='development'
-    VERSION='1.2.0'
+    VERSION='1.2.1'
 def version_label(m=None):
     if m is None:return 'V'+VERSION
     return 'V'+m['version'] if m.get('version') else m['tag']

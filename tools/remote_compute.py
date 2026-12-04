@@ -150,6 +150,15 @@ class RemoteCompute:
         self.authenticate(body);action=body.get('action');jid=body.get('job')
         if not isinstance(jid,str) or not re.fullmatch('[a-f0-9]{32}',jid):raise JobError(400,'JOB_ID')
         with self.lock:
+            if action=='node_info':
+                runs=self.local('/api/history') or []
+                states=[x.get('status') for x in runs if isinstance(x,dict)]
+                cpu=ram=None
+                try:
+                    import psutil
+                    cpu=psutil.cpu_percent(interval=None);ram=psutil.virtual_memory().percent
+                except (ImportError,OSError):pass
+                return {'status':'online','running':sum(x in ('running','paused','loading','finalizing') for x in states),'queued':states.count('queued'),'cpu_percent':cpu,'ram_percent':ram}
             if action=='upload':return self.upload(jid,body)
             if action=='start':
                 intent=self.intent(body)
@@ -171,6 +180,9 @@ class RemoteCompute:
                 return {'job':jid,'status':'accepted'}
             rid=self.lookup_job(jid)
             if not rid:raise JobError(404,'JOB_UNKNOWN: task not found; check job ID and server')
+            if action=='recover':
+                boot=self.local('/api/bootstrap')
+                return dict(self.local('/api/recover',{'id':rid},boot['token']),job=jid)
             if action=='cancel':
                 info=self.local('/api/run?id='+rid)
                 if info.get('status') in ('completed','stopped','failed','interrupted'):return {'job':jid,'status':info['status']}
