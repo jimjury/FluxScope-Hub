@@ -90,7 +90,7 @@ with sync_playwright() as pw:
      assert m['pageOverflow']<=1, f"{width}px page horizontal overflow: {m}"
      assert m['cardOverflow']<=1, f"{width}px device card overflow: {m}"
      assert m['deviceIdInside'], f"{width}px device ID bounds: {m}"
-  assert m['versionInside'] and m['versionEllipsis'], f"{width}px version label bounds: {m}"
+     assert m['versionInside'] and m['versionEllipsis'], f"{width}px version label bounds: {m}"
      assert m['versionTitle']=='完整提交：'+state['sha'], f"{width}px full SHA not accessible: {m}"
      assert m['actionGap']>=8 and m['actionMargin']>=12, f"{width}px action spacing: {m}"
      assert m['bottomPadding']>=16 and m['bottomGap']>=16, f"{width}px card bottom spacing: {m}"
