@@ -34,6 +34,9 @@ def main():
         for match in re.finditer(r'\btext\s*=\s*([\'"])(.*?)\1',path.read_text(encoding='utf-8')):
             if DECORATIVE_COPY.search(match.group(2)):errors.append(f'{path.relative_to(ROOT)} decorative label: {match.group(2)}')
     assert not errors,'\n'.join(errors)
-    assert len(pages)>=10
+    required={'web/portal/index.html','web/portal/network.html','web/portal/resources.html','web/portal/compute.html','web/portal/pc.html',
+              'runtime/site/index.html','runtime/web/index.html','firmware/main/health.html','cloud/index.html'}
+    actual={p.relative_to(ROOT).as_posix() for p in pages}
+    assert required<=actual,'missing UI page(s): '+', '.join(sorted(required-actual))
     print(f'PASS: functional UI copy contract, {len(pages)} HTML pages, dynamic status and desktop labels')
 if __name__=='__main__':main()
