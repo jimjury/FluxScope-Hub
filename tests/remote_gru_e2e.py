@@ -159,6 +159,47 @@ def test():
    assert prefix(bad/'events.jsonl')==saved
    print('PASS: real GRU worker process killed, torn checkpoint repaired, exact prefix and metrics preserved, changed input rejected',flush=True)
    print('PASS: real GRU remote CPU worker, independent authorization, duplicate submission, complete sequence, full-score metrics, Parquet and trajectory equality',flush=True)
+
+   # Exercise the real local worker controls and recoverable deletion through HTTP.
+   control_body=dict(request,hub_job=None,hub_intent=None,speed='0.1',sample_interval=1)
+   local_run=local_api('/api/start',control_body)
+   control_id=local_run['id'];control_dir=rt/'runs'/control_id
+   for _ in range(150):
+    if len(prefix(control_dir/'events.jsonl'))>=1:break
+    state=local_api('/api/run?id='+control_id)
+    if state['status'] in ('failed','interrupted'):raise AssertionError(state)
+    time.sleep(.05)
+   else:raise AssertionError('slow local run did not emit its first point')
+   local_api('/api/control',{'id':control_id,'paused':True})
+   for _ in range(80):
+    state=local_api('/api/run?id='+control_id)
+    if state['status']=='paused':break
+    time.sleep(.05)
+   assert state['status']=='paused',state
+   frozen=len(prefix(control_dir/'events.jsonl'));time.sleep(.4)
+   assert len(prefix(control_dir/'events.jsonl'))==frozen,'paused worker kept advancing'
+   local_api('/api/control',{'id':control_id,'paused':False,'speed':'max'})
+   finished=until_status(control_id);assert finished['status']=='completed',finished
+   assert finished['summary']['processed']==64
+
+   stop_body=dict(control_body,speed='0.1')
+   stopped_run=local_api('/api/start',stop_body)
+   stop_id=stopped_run['id'];stop_dir=rt/'runs'/stop_id
+   for _ in range(150):
+    if len(prefix(stop_dir/'events.jsonl'))>=1:break
+    state=local_api('/api/run?id='+stop_id)
+    if state['status'] in ('failed','interrupted'):raise AssertionError(state)
+    time.sleep(.05)
+   else:raise AssertionError('stop test run did not emit its first point')
+   local_api('/api/control',{'id':stop_id,'stop':True,'paused':False})
+   stopped=until_status(stop_id,terminal=('stopped','completed','failed'))
+   assert stopped['status']=='stopped',stopped
+   assert 1<=stopped['summary']['processed']<64,stopped['summary']
+   deleted=local_api('/api/delete-run',{'id':stop_id})
+   assert deleted['deleted']==stop_id and deleted['recoverable'] is True
+   assert not stop_dir.exists() and (rt/deleted['archive']).is_dir()
+   assert stop_id not in [x['id'] for x in local_api('/api/history')]
+   print('PASS: local worker pause/resume, speed change, graceful stop, partial-result save and recoverable record deletion',flush=True)
   finally:
    server.shutdown();server.server_close();local.terminate()
    try:local.wait(timeout=10)
