@@ -320,11 +320,14 @@ static esp_err_t servers_handler(httpd_req_t *r){
     const char *action=jstr(j,"action");cJSON *idj=cJSON_GetObjectItemCaseSensitive(j,"id");int id=cJSON_IsNumber(idj)?idj->valueint:-1;bool ok_result=false;
     if(action&&!strcmp(action,"save")){
         const char *name=jstr(j,"name"),*url=jstr(j,"url"),*token=jstr(j,"token");
-        if(name&&url&&token&&strlen(name)>0&&strlen(name)<sizeof(server_profiles[0].name)&&valid_url(url)&&strlen(token)<sizeof(server_profiles[0].token)&&(!strlen(token)||strlen(token)>=24)&&id>=-1&&id<=server_count){
+        if(name&&url&&token&&strlen(name)>0&&strlen(name)<sizeof(server_profiles[0].name)&&valid_url(url)&&strlen(token)<sizeof(server_profiles[0].token)&&!strpbrk(token,"\r\n")&&(!strlen(token)||strlen(token)>=24)&&id>=-1&&id<=server_count){
             if(id<0)id=server_count;
             if(id<MAX_SERVER_PROFILES&&(id<server_count||server_count<MAX_SERVER_PROFILES)){
-                if(id==server_count)server_count++;
-                strlcpy(server_profiles[id].name,name,sizeof(server_profiles[id].name));strlcpy(server_profiles[id].url,url,sizeof(server_profiles[id].url));if(server_profiles[id].url[0]&&server_profiles[id].url[strlen(server_profiles[id].url)-1]=='/')server_profiles[id].url[strlen(server_profiles[id].url)-1]=0;
+                char normalized[192];strlcpy(normalized,url,sizeof(normalized));if(normalized[strlen(normalized)-1]=='/')normalized[strlen(normalized)-1]=0;
+                for(int i=0;i<server_count;i++)if(i!=id&&!strcmp(server_profiles[i].url,normalized)){cJSON_Delete(j);return error(r,"409 Conflict","Server URL already registered");}
+                if(id==server_count){memset(&server_profiles[id],0,sizeof(server_profiles[id]));server_count++;}
+                else if(strcmp(server_profiles[id].url,normalized))memset(server_profiles[id].token,0,sizeof(server_profiles[id].token));
+                strlcpy(server_profiles[id].name,name,sizeof(server_profiles[id].name));strlcpy(server_profiles[id].url,normalized,sizeof(server_profiles[id].url));
                 if(token[0])strlcpy(server_profiles[id].token,token,sizeof(server_profiles[id].token));
                 active_server=id;ok_result=activate_server(id);
             }
@@ -333,7 +336,7 @@ static esp_err_t servers_handler(httpd_req_t *r){
         ok_result=activate_server(id);
     }else if(action&&!strcmp(action,"delete")&&id>=0&&id<server_count){
         for(int i=id;i<server_count-1;i++)server_profiles[i]=server_profiles[i+1];
-        server_count--;if(server_count==0){active_server=-1;cloud_url[0]=0;cloud_token[0]=0;nvs_set_str(settings,"cloud_url","");nvs_set_str(settings,"cloud_token","");}
+        server_count--;memset(&server_profiles[server_count],0,sizeof(server_profiles[server_count]));if(server_count==0){active_server=-1;cloud_url[0]=0;cloud_token[0]=0;nvs_set_str(settings,"cloud_url","");nvs_set_str(settings,"cloud_token","");}
         else{if(active_server>id)active_server--;else if(active_server==id)active_server=id<server_count?id:server_count-1;strlcpy(cloud_url,server_profiles[active_server].url,sizeof(cloud_url));strlcpy(cloud_token,server_profiles[active_server].token,sizeof(cloud_token));nvs_set_str(settings,"cloud_url",cloud_url);nvs_set_str(settings,"cloud_token",cloud_token);}
         ok_result=persist_server_profiles();
     }

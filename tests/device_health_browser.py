@@ -6,7 +6,7 @@ import json
 ROOT=Path(__file__).resolve().parents[1]
 origin='http://hub.test'
 commit='a'*40
-state={'version':'1.2.1','sha':'b'*40,'phase':'idle','reads':0,'starts':0,'saved':[],'addresses':[]}
+state={'version':'1.2.1','sha':'b'*40,'phase':'idle','reads':0,'starts':0,'saved':[],'addresses':[],'active':0,'fail_update':True}
 nodes=[{'id':0,'name':'PC','url':'https://pc.test','active':True,'has_token':True}]
 with sync_playwright() as pw:
  browser=pw.chromium.launch()
@@ -26,15 +26,24 @@ with sync_playwright() as pw:
    if r.request.method=='POST':
     body=r.request.post_data_json;state['saved'].append(body)
     if body['action']=='save':
-     assert body['id'] is None and body['name']=='VM'
-     nodes.append({'id':1,'name':'VM','url':body['url'],'active':False})
+     i=len(nodes) if body['id'] is None else body['id']
+     item={'id':i,'name':body['name'],'url':body['url'],'has_token':False}
+     if i==len(nodes):nodes.append(item)
+     else:nodes[i]=item
+     state['active']=i
+    elif body['action']=='select':state['active']=body['id']
+    elif body['action']=='delete':
+     nodes.pop(body['id'])
+     for i,n in enumerate(nodes):n['id']=i
+     state['active']=0 if nodes else -1
+    else:raise AssertionError(body)
     return r.fulfill(json={'ok':True})
-   return r.fulfill(json={'items':nodes,'active':0,'count':len(nodes)})
+   return r.fulfill(json={'items':[dict(n,active=n['id']==state['active']) for n in nodes],'active':state['active'],'count':len(nodes)})
   if path=='/api/device/ota/check':
    state['phase']='available';return r.fulfill(json={'state':'checking'})
   if path=='/api/device/ota/start':
    assert r.request.post_data_json=={'version':'1.2.2','commit':commit}
-   state['starts']+=1;state['phase']='staging-web'
+   state['starts']+=1;state['reads']=0;state['phase']='failed' if state['fail_update'] else 'staging-web'
    return r.fulfill(json={'state':'staging-web'},status=202)
   if path=='/api/device/ota/status':
    phase=state['phase']
@@ -44,7 +53,7 @@ with sync_playwright() as pw:
     # before device status has caught up; the browser must keep verifying.
     if state['reads']>=2:
      state.update(version='1.2.2',sha=commit,phase='confirmed');phase='confirmed'
-   return r.fulfill(json={'state':phase,'current_version':state['version'],'latest_version':'1.2.2','commit':commit,'size':2000000,'web_size':720000,'progress':100 if phase=='confirmed' else 30 if phase=='staging-web' else 0,'busy':phase=='staging-web','pending_verify':False,'ota_supported':True})
+   return r.fulfill(json={'state':phase,'current_version':state['version'],'latest_version':'1.2.2','commit':commit,'size':2000000,'web_size':720000,'progress':100 if phase=='confirmed' else 30 if phase=='staging-web' else 0,'busy':phase=='staging-web','pending_verify':False,'ota_supported':True,'error':'模拟网页哈希不匹配' if phase=='failed' else ''})
   if path=='/api/device/address':
    state['addresses'].append(r.request.post_data_json);return r.fulfill(json={'ok':True})
   raise AssertionError('Unexpected route '+path)
@@ -57,17 +66,36 @@ with sync_playwright() as pw:
  page.locator('#server-name').fill('VM');page.locator('#server-url').fill('https://vm.test');page.locator('#server-save').click()
  expect(page.locator('#server-count')).to_contain_text('2 / 8')
  assert state['saved'][0]['id'] is None
+ expect(page.locator('#server-name')).to_have_value('VM')
+ page.locator('#server-name').fill('VM revised');page.locator('#server-save').click()
+ expect(page.locator('#server-list')).to_contain_text('VM revised')
+ page.locator('#server-list').select_option('0');expect(page.locator('#server-name')).to_have_value('PC')
+ page.locator('#server-select').click();expect(page.locator('#server-message')).to_contain_text('已切换服务器')
+ page.locator('#server-list').select_option('1')
+ page.locator('#server-delete').click();assert len(nodes)==2
+ dialogs['accept']=True;page.locator('#server-delete').click()
+ expect(page.locator('#server-count')).to_contain_text('1 / 8')
+ assert len(nodes)==1 and state['saved'][-1]['action']=='delete'
+ dialogs['accept']=False
  with page.expect_download() as d:page.locator('#export-diag').click()
  report=json.loads(d.value.path().read_text());assert 'password' not in report and report['flash_bytes']==16777216
  page.locator('#ota-check').click();expect(page.locator('#ota-install')).to_be_enabled(timeout=10000)
  page.locator('#ota-install').click();assert state['starts']==0
  dialogs['accept']=True;page.locator('#ota-install').click()
+ expect(page.locator('#ota-message')).to_contain_text('模拟网页哈希不匹配',timeout=15000)
+ assert state['starts']==1 and state['version']=='1.2.1'
+ assert page.evaluate("sessionStorage.getItem('fluxscope-ota-target')") is None
+ state['fail_update']=False
+ page.locator('#ota-check').click();expect(page.locator('#ota-install')).to_be_enabled(timeout=10000)
+ page.locator('#ota-install').click()
  expect(page.locator('#ota-message')).to_contain_text('备用网页槽',timeout=10000)
  expect(page.locator('#ota-message')).to_contain_text('更新成功：V1.2.2',timeout=15000)
- assert state['starts']==1
- page.locator('#subnet').fill('11');page.locator('#change-subnet').click()
+ assert state['starts']==2
+ expect(page.locator('#device-version')).to_contain_text('V1.2.2')
+ page.locator('#subnet').fill('11');dialogs['accept']=False;page.locator('#change-subnet').click();assert not state['addresses']
+ dialogs['accept']=True;page.locator('#change-subnet').click()
  expect(page.locator('#ota-message')).to_contain_text('192.168.11.1')
  assert state['addresses']==[{'subnet':11,'confirm':'change-address'}]
  assert not errors,errors
  browser.close()
- print('PASS: device health browser, real-field diagnostics, node creation, redacted export, OTA human confirmation/progress/commit, alternate address (mock device)')
+ print('PASS: device health browser, real-field diagnostics, node create/edit/select/delete, redacted export, OTA cancel/failure/retry/confirmation/progress/commit, alternate address (mock device)')
