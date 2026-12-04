@@ -67,15 +67,16 @@ with sync_playwright() as pw:
  expect(page.locator('#server-count')).to_contain_text('2 / 8')
  assert state['saved'][0]['id'] is None
  expect(page.locator('#server-name')).to_have_value('VM')
- page.locator('#server-name').fill('VM revised');page.locator('#server-save').click()
+ page.locator('#server-name').fill('VM revised');page.locator('#server-save').evaluate("b=>{b.click();b.click()}")
  expect(page.locator('#server-list')).to_contain_text('VM revised')
+ assert len([x for x in state['saved'] if x['action']=='save'])==2
  page.locator('#server-list').select_option('0');expect(page.locator('#server-name')).to_have_value('PC')
  page.locator('#server-select').click();expect(page.locator('#server-message')).to_contain_text('已切换服务器')
  page.locator('#server-list').select_option('1')
  page.locator('#server-delete').click();assert len(nodes)==2
  dialogs['accept']=True;page.locator('#server-delete').click()
  expect(page.locator('#server-count')).to_contain_text('1 / 8')
- assert len(nodes)==1 and state['saved'][-1]['action']=='delete'
+ assert len(nodes)==1 and nodes[0]['name']=='PC' and state['saved'][-1]=={'action':'delete','id':1}
  dialogs['accept']=False
  with page.expect_download() as d:page.locator('#export-diag').click()
  report=json.loads(d.value.path().read_text());assert 'password' not in report and report['flash_bytes']==16777216

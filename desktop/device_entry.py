@@ -91,18 +91,18 @@ def main():
     status=tk.StringVar(value='等待 USB 网页连接…');ttk.Label(panel,textvariable=status).pack(anchor='w',pady=6)
     address=tk.StringVar(value=URL);ttk.Label(panel,textvariable=address).pack(anchor='w')
     row=ttk.Frame(panel);row.pack(fill='x',pady=8)
-    ttk.Button(row,text='打开网页',style='Accent.TButton',command=lambda:webbrowser.open(address.get())).pack(side='left')
+    open_button=ttk.Button(row,text='打开网页',style='Accent.TButton',command=lambda:webbrowser.open(address.get()));open_button.pack(side='left')
     def copy():
         w.clipboard_clear();w.clipboard_append(address.get())
-    ttk.Button(row,text='复制地址',command=copy).pack(side='left',padx=8)
-    ttk.Button(row,text='最小化等待',command=w.iconify).pack(side='left')
+    copy_button=ttk.Button(row,text='复制地址',command=copy);copy_button.pack(side='left',padx=8)
+    minimize_button=ttk.Button(row,text='最小化等待',command=lambda:w.iconify());minimize_button.pack(side='left')
     auto=tk.BooleanVar(value=auto_enabled())
     def change():
         try:
             if auto.get() and not messagebox.askyesno('开机提醒','允许本程序在当前 Windows 用户登录后运行，检测设备网页并提示？',parent=w):auto.set(False);return
             set_auto(auto.get())
         except Exception as e:messagebox.showerror('启动设置',str(e),parent=w);auto.set(auto_enabled())
-    ttk.Checkbutton(panel,text='登录 Windows 后自动检测（可取消）',variable=auto,command=change).pack(anchor='w')
+    auto_button=ttk.Checkbutton(panel,text='登录 Windows 后自动检测（可取消）',variable=auto,command=change);auto_button.pack(anchor='w')
     ttk.Label(panel,text='关闭本窗口即停止检测；不自动打开浏览器。',foreground='#53695c').pack(anchor='w',pady=3)
     q=queue.Queue();presence=Presence();inflight=False
     def tick():
@@ -118,8 +118,27 @@ def main():
         if not inflight:
             inflight=True;threading.Thread(target=lambda:q.put(probe()),daemon=True).start()
         w.after(2500,tick)
-    if '--watch-smoke' in sys.argv:w.after(700,w.destroy)
+    smoke_errors=[]
+    if '--watch-smoke' in sys.argv:
+        def smoke():
+            # Run the actual Tk callbacks without opening a browser or changing
+            # the Windows registry. Clipboard readback is tested on the runner.
+            try:
+                from unittest.mock import patch
+                target='http://192.168.11.1/'
+                address.set(target)
+                with patch.object(webbrowser,'open') as opened, patch.object(w,'iconify') as minimized, patch(__name__+'.set_auto') as autostart, patch.object(messagebox,'askyesno',side_effect=[False,True]):
+                    open_button.invoke();opened.assert_called_once_with(target)
+                    copy_button.invoke();assert w.clipboard_get()==target
+                    minimize_button.invoke();minimized.assert_called_once()
+                    auto.set(False);auto_button.invoke();assert not auto.get();autostart.assert_not_called()
+                    auto_button.invoke();assert auto.get();autostart.assert_called_once_with(True)
+                    auto_button.invoke();assert not auto.get();assert [x.args for x in autostart.call_args_list]==[(True,),(False,)]
+            except Exception as exc:smoke_errors.append(exc)
+            finally:w.destroy()
+        w.after(700,smoke)
     else:
         if '--quiet-watch' in sys.argv:w.iconify()
         tick()
     w.mainloop()
+    if smoke_errors:raise RuntimeError('Device reminder button regression failed') from smoke_errors[0]
