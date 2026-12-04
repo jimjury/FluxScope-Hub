@@ -1,0 +1,38 @@
+"""Functional UI copy gate; technical labels and actual operational help remain allowed."""
+from pathlib import Path
+from html.parser import HTMLParser
+import re
+
+ROOT=Path(__file__).resolve().parents[1]
+DECORATIVE_CLASS=re.compile(r'(^|[\s_-])(eyebrow|overline|kicker|decorative[-_]text)([\s_-]|$)',re.I)
+DECORATIVE_COPY=re.compile(r'\b(?:INFERENCE OBSERVATORY|WORKSPACE\s*/\s*01|FROM OBSERVATION TO PREDICTION|READY TO OBSERVE|LIVE SIGNAL|CRYSTAL READOUT|INCOMING OBSERVATIONS|EXECUTION PROFILE|INPUT STREAM|INFERENCE ENGINE|LIVE OUTPUT|MODEL OUTPUT|WORKER RSS|PRIVATE SERVER|RESOURCE CENTER|BROWSER EDITION|CLOUD EDITION|Observe the process\. Understand the prediction\.)\b',re.I)
+class CopyParser(HTMLParser):
+    def __init__(self,path):
+        super().__init__();self.path=path;self.errors=[];self.skip=0
+    def handle_starttag(self,tag,attrs):
+        attrs=dict(attrs)
+        if DECORATIVE_CLASS.search(attrs.get('class','')):self.errors.append(f'{self.path}:{self.getpos()[0]} decorative class {attrs.get("class")}')
+        if tag in ('script','style'):self.skip+=1
+    def handle_endtag(self,tag):
+        if tag in ('script','style'):self.skip=max(0,self.skip-1)
+    def handle_data(self,data):
+        if not self.skip and DECORATIVE_COPY.search(data):self.errors.append(f'{self.path}:{self.getpos()[0]} {data.strip()}')
+def main():
+    pages=[*ROOT.glob('web/portal/*.html'),*ROOT.glob('runtime/site/*.html'),*ROOT.glob('runtime/web/*.html'),*ROOT.glob('firmware/main/*.html'),*ROOT.glob('cloud/*.html')]
+    errors=[]
+    for path in pages:
+        p=CopyParser(path.relative_to(ROOT));p.feed(path.read_text(encoding='utf-8'));errors.extend(p.errors)
+    scripts=[ROOT/'runtime/site/app.js',ROOT/'runtime/web/app.js']
+    for path in scripts:
+        text=path.read_text(encoding='utf-8')
+        match=DECORATIVE_COPY.search(text)
+        if match:errors.append(f'{path.relative_to(ROOT)} dynamic decorative copy: {match.group()}')
+        if re.search(r"querySelector\(['\"]small['\"]\)\.textContent\s*=\s*sub\b",text):errors.append(f'{path.relative_to(ROOT)} duplicate status subtitle')
+    for path in (ROOT/'desktop').glob('*.py'):
+        # Inspect visible label literals, not protocol names or internal identifiers.
+        for match in re.finditer(r'\btext\s*=\s*([\'"])(.*?)\1',path.read_text(encoding='utf-8')):
+            if DECORATIVE_COPY.search(match.group(2)):errors.append(f'{path.relative_to(ROOT)} decorative label: {match.group(2)}')
+    assert not errors,'\n'.join(errors)
+    assert len(pages)>=10
+    print(f'PASS: functional UI copy contract, {len(pages)} HTML pages, dynamic status and desktop labels')
+if __name__=='__main__':main()

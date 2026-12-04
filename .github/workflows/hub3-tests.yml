@@ -40,4 +40,5 @@ jobs:
       - run: python tests/compute_only_sample_browser.py
       - run: python tests/device_health_browser.py
       - run: node --check runtime/site/app.js && node --check runtime/web/app.js
+      - run: python tests/ui_copy_contract.py
       - run: python tests/version_consistency.py

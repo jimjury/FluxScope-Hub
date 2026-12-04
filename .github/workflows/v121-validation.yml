@@ -18,6 +18,7 @@ jobs:
       - run: python tools/stage_web.py
       - run: python tools/ota_package.py bundle firmware/web_image /tmp/FluxScope-Hub-web.bin
       - run: python tests/ota_firmware_contract.py
+      - run: python tests/ui_copy_contract.py
       - run: python tests/version_consistency.py
       - run: python -m compileall -q runtime/app tools desktop tests
       - run: node --check web/portal/compute.js && node --check web/portal/cloud-client.js
