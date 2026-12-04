@@ -58,7 +58,49 @@ with sync_playwright() as pw:
    state['addresses'].append(r.request.post_data_json);return r.fulfill(json={'ok':True})
   raise AssertionError('Unexpected route '+path)
  page.route(origin+'/**',route)
+
+def assert_health_layout(width):
+    page.set_viewport_size({'width':width,'height':1000})
+    page.wait_for_timeout(40)
+    m=page.evaluate("""() => {
+      const version=document.querySelector('#device-version');
+      const card=version.closest('.card');
+      const backup=document.querySelector('#backup-usb');
+      const group=backup.querySelector('.health-actions');
+      const buttons=[...group.querySelectorAll('button')].map(x=>x.getBoundingClientRect());
+      const a=buttons[0],b=buttons[1];
+      const separated=(b.left-a.right>=8)||(a.left-b.right>=8)||(b.top-a.bottom>=8)||(a.top-b.bottom>=8);
+      const cs=getComputedStyle(group),vr=version.getBoundingClientRect(),cr=card.getBoundingClientRect();
+      const br=backup.getBoundingClientRect();
+      return {
+        pageOverflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
+        cardOverflow:card.scrollWidth-card.clientWidth,
+        versionInside:vr.left>=cr.left&&vr.right<=cr.right,
+        versionEllipsis:getComputedStyle(version).overflow==='hidden'&&getComputedStyle(version).textOverflow==='ellipsis',
+        versionTitle:version.title,
+        actionGap:parseFloat(cs.gap)||0,
+        actionMargin:parseFloat(cs.marginTop)||0,
+        bottomPadding:parseFloat(getComputedStyle(backup).paddingBottom)||0,
+        bottomGap:br.bottom-Math.max(a.bottom,b.bottom),
+        buttonsSeparated:separated,
+        subnetLabel:document.querySelector('label[for="subnet"]')?.textContent||''
+      };
+    }""")
+    assert m['pageOverflow']<=1, f"{width}px page horizontal overflow: {m}"
+    assert m['cardOverflow']<=1, f"{width}px device card overflow: {m}"
+    assert m['versionInside'] and m['versionEllipsis'], f"{width}px version label bounds: {m}"
+    assert m['versionTitle']=='完整提交：'+state['sha'], f"{width}px full SHA not accessible: {m}"
+    assert m['actionGap']>=8 and m['actionMargin']>=12, f"{width}px action spacing: {m}"
+    assert m['bottomPadding']>=16 and m['bottomGap']>=16, f"{width}px card bottom spacing: {m}"
+    assert m['buttonsSeparated'], f"{width}px action buttons overlap: {m}"
+    assert '备用网段号' in m['subnetLabel'], f"{width}px subnet input label missing: {m}"
+
  page.goto(origin+'/health.html')
+ expect(page.locator('#device-version')).to_have_text('固件 V1.2.1 · bbbbbbbb…')
+ expect(page.locator('#device-version')).to_have_attribute('aria-label','固件版本 1.2.1，完整提交 '+state['sha'])
+ for width in (320,375,680,768,1024,1440):
+  assert_health_layout(width)
+ page.set_viewport_size({'width':1280,'height':1000})
  expect(page.locator('#psram-free')).to_contain_text('6.68 MiB')
  expect(page.locator('#ota-install')).to_be_disabled()
  page.locator('#diagnose').click();expect(page.locator('#diagnostics')).to_contain_text('PSRAM')
@@ -103,4 +145,4 @@ with sync_playwright() as pw:
  assert state['starts']==2
  assert not errors,errors
  browser.close()
- print('PASS: device health browser, real-field diagnostics, node create/edit/select/delete, redacted export, OTA cancel/failure/retry/confirmation/progress/commit, alternate address (mock device)')
+ print('PASS: device health browser, responsive layout 320/375/680/768/1024/1440px, long build SHA, spaced actions, real-field diagnostics, node create/edit/select/delete, redacted export, OTA cancel/failure/retry/confirmation/progress/commit, alternate address (mock device)')

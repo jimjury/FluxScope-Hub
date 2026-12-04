@@ -13,3 +13,8 @@
 | 宣传口号或品牌英文小字 | 删除 |
 
 RMSE、MAE、CPU、GPU、USB、Wi-Fi、OTA、Flash、PSRAM、CSV、JSON、MiB 等具有技术意义，不因英文或字号较小而删除。错误原文、诊断日志与源路径仍可保留用于定位问题。
+
+
+## 长标识与操作组的实施示例
+
+设备健康中心的固件提交号不应以 40 位 SHA 直接挤占状态卡片。建议卡片显示前 8 位加省略号，并将完整 SHA 放入 title 与 aria-label，既保证布局，也保留排障信息。操作按钮应放在独立的 flex 操作组中，gap 10px；与上方输入至少留 12px，卡片底部保留至少 16px。示例页面为 firmware/main/health.html，对应浏览器几何回归为 tests/device_health_browser.py。

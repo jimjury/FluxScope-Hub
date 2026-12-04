@@ -204,7 +204,7 @@ class ReadHandler(BaseHTTPRequestHandler):
             rel=studio_path[len('/fluxscope/'):] or 'index.html'
             if rel not in studio_files:return self.reply(404,b'Not found','text/plain')
             # Do not publish a modified local catalog; browser resources are intentionally empty.
-            if rel=='catalog.json':return self.reply(200,canonical({'version':'1.2.1','models':[],'weights':[],'datasets':[]}))
+            if rel=='catalog.json':return self.reply(200,canonical({'version':'1.2.2','models':[],'weights':[],'datasets':[]}))
             p=ROOT/'runtime'/'site'/rel
             types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.csv':'text/csv; charset=utf-8','.json':'application/json'}
             return self.reply(200,p.read_bytes(),types[p.suffix])
