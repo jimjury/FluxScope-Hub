@@ -8,21 +8,27 @@ DECORATIVE_CLASS=re.compile(r'(^|[\s_-])(eyebrow|overline|kicker|decorative[-_]t
 DECORATIVE_COPY=re.compile(r'\b(?:INFERENCE OBSERVATORY|WORKSPACE\s*/\s*01|FROM OBSERVATION TO PREDICTION|READY TO OBSERVE|LIVE SIGNAL|CRYSTAL READOUT|INCOMING OBSERVATIONS|EXECUTION PROFILE|INPUT STREAM|INFERENCE ENGINE|LIVE OUTPUT|MODEL OUTPUT|WORKER RSS|PRIVATE SERVER|RESOURCE CENTER|BROWSER EDITION|CLOUD EDITION|Observe the process\. Understand the prediction\.)\b',re.I)
 class CopyParser(HTMLParser):
     def __init__(self,path):
-        super().__init__();self.path=path;self.errors=[];self.skip=0
+        super().__init__();self.path=path;self.errors=[];self.skip=0;self.script=False
     def handle_starttag(self,tag,attrs):
         attrs=dict(attrs)
         if DECORATIVE_CLASS.search(attrs.get('class','')):self.errors.append(f'{self.path}:{self.getpos()[0]} decorative class {attrs.get("class")}')
         if tag in ('script','style'):self.skip+=1
+        if tag=='script':self.script=True
     def handle_endtag(self,tag):
         if tag in ('script','style'):self.skip=max(0,self.skip-1)
+        if tag=='script':self.script=False
     def handle_data(self,data):
-        if not self.skip and DECORATIVE_COPY.search(data):self.errors.append(f'{self.path}:{self.getpos()[0]} {data.strip()}')
+        if (not self.skip or self.script) and DECORATIVE_COPY.search(data):self.errors.append(f'{self.path}:{self.getpos()[0]} {data.strip()}')
 def main():
     pages=[*ROOT.glob('web/portal/*.html'),*ROOT.glob('runtime/site/*.html'),*ROOT.glob('runtime/web/*.html'),*ROOT.glob('firmware/main/*.html'),*ROOT.glob('cloud/*.html')]
     errors=[]
     for path in pages:
         p=CopyParser(path.relative_to(ROOT));p.feed(path.read_text(encoding='utf-8'));errors.extend(p.errors)
-    scripts=[ROOT/'runtime/site/app.js',ROOT/'runtime/web/app.js']
+    # UI modules are discovered rather than restricting dynamic checks to two app.js files.
+    # Workers and bundled bridges contain model/protocol terms, not page copy.
+    scripts=sorted(p for base in ('web/portal','runtime/site','runtime/web','cloud','firmware/main')
+                   for p in (ROOT/base).glob('*.js')
+                   if not (p.name.endswith('-worker.js') or p.name=='bridge.js'))
     for path in scripts:
         text=path.read_text(encoding='utf-8')
         visible_source='\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('//'))
@@ -38,5 +44,11 @@ def main():
               'runtime/site/index.html','runtime/web/index.html','firmware/main/health.html','cloud/index.html'}
     actual={p.relative_to(ROOT).as_posix() for p in pages}
     assert required<=actual,'missing UI page(s): '+', '.join(sorted(required-actual))
-    print(f'PASS: functional UI copy contract, {len(pages)} HTML pages, dynamic status and desktop labels')
+    required_scripts={'runtime/site/app.js','runtime/web/app.js','web/portal/compute.js','web/portal/resources.js','web/portal/pc.js','web/portal/portal.js'}
+    assert required_scripts<={p.relative_to(ROOT).as_posix() for p in scripts},'missing required UI scripts'
+    # Mutation-style checks ensure static, CSS-class and inline-script detection stay active.
+    for bad in ('<h1>LIVE SIGNAL</h1>', '<span class="eyebrow">x</span>', '<script>const label="LIVE OUTPUT";</script>'):
+        parser=CopyParser('self-test');parser.feed(bad);assert parser.errors,bad
+    parser=CopyParser('self-test');parser.feed('<p>CPU · RMSE · USB · 失败：HUB_TIMEOUT</p>');assert not parser.errors
+    print(f'PASS: functional UI copy contract, {len(pages)} HTML pages, {len(scripts)} UI scripts and desktop labels')
 if __name__=='__main__':main()
