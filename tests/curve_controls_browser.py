@@ -30,7 +30,7 @@ with sync_playwright() as pw:
     assert page.locator("#transportTitle").inner_text().strip()
     assert page.locator("#runBadge small").count()==0
    page.evaluate("setStatus('ready')")
-   assert not page.locator("body").inner_text().find("READY TO OBSERVE")>=0
+   assert "READY TO OBSERVE" not in page.locator("body").inner_text()
    page.evaluate("""() => {
      S.runOutputs=[{id:'prediction',label:'SOC',unit:'%',factor:1}];
      S.runTargets={prediction:{column:'SOC',factor:1}};S.requestWarmup=2;

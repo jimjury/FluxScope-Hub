@@ -25,7 +25,8 @@ def main():
     scripts=[ROOT/'runtime/site/app.js',ROOT/'runtime/web/app.js']
     for path in scripts:
         text=path.read_text(encoding='utf-8')
-        match=DECORATIVE_COPY.search(text)
+        visible_source='\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('//'))
+        match=DECORATIVE_COPY.search(visible_source)
         if match:errors.append(f'{path.relative_to(ROOT)} dynamic decorative copy: {match.group()}')
         if re.search(r"querySelector\(['\"]small['\"]\)\.textContent\s*=\s*sub\b",text):errors.append(f'{path.relative_to(ROOT)} duplicate status subtitle')
     for path in (ROOT/'desktop').glob('*.py'):
