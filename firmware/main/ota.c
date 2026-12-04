@@ -84,6 +84,11 @@ static bool signature_ok(const uint8_t *raw,size_t n,const uint8_t *sig,size_t s
  if(!rc)rc=mbedtls_pk_verify(&pk,MBEDTLS_MD_SHA256,hash,32,sig,sig_n);
  mbedtls_pk_free(&pk);return rc==0;
 }
+static bool ota_trust_ready(void){
+ mbedtls_pk_context pk;mbedtls_pk_init(&pk);
+ int rc=mbedtls_pk_parse_public_key(&pk,ota_trust_pem_start,ota_trust_pem_end-ota_trust_pem_start);
+ mbedtls_pk_free(&pk);return rc==0;
+}
 static bool ota_layout_ready(const esp_partition_t **target_out){
  const esp_partition_t *running=esp_ota_get_running_partition(),*otadata=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_OTA,NULL),*target=esp_ota_get_next_update_partition(NULL);uint32_t flash_size=0;
  if(esp_flash_get_size(NULL,&flash_size)!=ESP_OK||flash_size!=16*1024*1024||!running||running->type!=ESP_PARTITION_TYPE_APP||!otadata||!target||target->size<0x300000)return false;
@@ -100,13 +105,13 @@ static esp_err_t fetch_release(release_info_t *release){
   uint8_t sig[129]={0};http_context_t sc={.buffer=sig,.capacity=sizeof(sig),.expected=128,.error=ESP_OK};int st=0;int64_t sl=-1;
   err=perform_https("https://github.com/jimjury/FluxScope-Hub/releases/latest/download/ota-manifest.sig",&sc,&st,&sl);
   if(err==ESP_OK&&st==200&&sc.received&&signature_ok(buffer,ctx.received,sig,sc.received))err=parse_release(buffer,ctx.received,release);else err=ESP_ERR_INVALID_CRC;
- }else if(err==ESP_OK)err=ESP_FAIL;
+ }else if(status==404)err=ESP_ERR_NOT_FOUND;else if(err==ESP_OK)err=ESP_FAIL;
  free(buffer);return err;
 }
 static void publish_release(const release_info_t *r){strlcpy(s_latest_version,r->version,sizeof(s_latest_version));strlcpy(s_latest_commit,r->commit,sizeof(s_latest_commit));strlcpy(s_latest_tag,r->tag,sizeof(s_latest_tag));strlcpy(s_latest_asset,r->asset,sizeof(s_latest_asset));strlcpy(s_latest_sha,r->sha256,sizeof(s_latest_sha));s_latest_size=r->size;s_web_size=r->web_size;strlcpy(s_web_sha,r->web_sha,sizeof(s_web_sha));checked_at=esp_timer_get_time();}
 static void check_task(void *arg){
  (void)arg;release_info_t release={0};esp_err_t err=fetch_release(&release);
- if(err!=ESP_OK)set_state("failed",!wifi_and_clock_ready()?"请先连接 Wi-Fi 并等待设备时间同步":err==ESP_ERR_NOT_SUPPORTED?"当前设备分区或 Flash 配置不支持 OTA，请使用烧录器升级":"无法读取正式固件清单；请检查 Wi-Fi、DNS 和 GitHub 连接");
+ if(err!=ESP_OK)set_state("failed",!wifi_and_clock_ready()?"请先连接 Wi-Fi 并等待设备时间同步":err==ESP_ERR_NOT_SUPPORTED?"当前设备分区或 Flash 配置不支持 OTA，请使用烧录器升级":err==ESP_ERR_NOT_FOUND?"最新版本未提供签名 OTA，请使用 Windows 烧录工具通过 USB 升级":"无法读取或验证正式固件清单；请检查网络及签名配置");
  else{int cmp=version_compare(release.version,HUB_VERSION);publish_release(&release);if(cmp<=0)set_state("up-to-date","");else{s_progress=0;set_state("available","");}}
  vTaskDelete(NULL);
 }
@@ -174,16 +179,18 @@ void flux_ota_add_diagnostics(cJSON *json){
  cJSON_AddNumberToObject(json,"flash_bytes",flash_size);cJSON_AddBoolToObject(json,"ota_supported",ota_layout_ready(NULL));cJSON_AddBoolToObject(json,"ota_pending_verify",s_pending_verify);cJSON_AddStringToObject(json,"ota_state",name);cJSON_AddStringToObject(json,"ota_phase",s_phase);cJSON_AddNumberToObject(json,"ota_progress",s_progress);cJSON_AddNumberToObject(json,"ota_slot_bytes",next?next->size:0);if(running)cJSON_AddStringToObject(json,"ota_active_partition",running->label);
 }
 static esp_err_t send_state(httpd_req_t *req,int status){
- cJSON *json=cJSON_CreateObject();if(!json)return ESP_FAIL;cJSON_AddStringToObject(json,"state",s_phase);cJSON_AddStringToObject(json,"current_version",HUB_VERSION);cJSON_AddStringToObject(json,"latest_version",s_latest_version);cJSON_AddStringToObject(json,"commit",s_latest_commit);cJSON_AddStringToObject(json,"profile",OTA_PROFILE);cJSON_AddStringToObject(json,"asset",s_latest_asset);cJSON_AddNumberToObject(json,"size",s_latest_size);cJSON_AddNumberToObject(json,"web_size",s_web_size);cJSON_AddNumberToObject(json,"progress",s_progress);cJSON_AddBoolToObject(json,"busy",s_busy);cJSON_AddBoolToObject(json,"pending_verify",s_pending_verify);cJSON_AddBoolToObject(json,"has_update",!strcmp(s_phase,"available"));cJSON_AddBoolToObject(json,"ota_supported",ota_layout_ready(NULL));cJSON_AddStringToObject(json,"error",s_error);
+ cJSON *json=cJSON_CreateObject();if(!json)return ESP_FAIL;cJSON_AddStringToObject(json,"state",s_phase);cJSON_AddStringToObject(json,"current_version",HUB_VERSION);cJSON_AddStringToObject(json,"latest_version",s_latest_version);cJSON_AddStringToObject(json,"commit",s_latest_commit);cJSON_AddStringToObject(json,"profile",OTA_PROFILE);cJSON_AddStringToObject(json,"asset",s_latest_asset);cJSON_AddNumberToObject(json,"size",s_latest_size);cJSON_AddNumberToObject(json,"web_size",s_web_size);cJSON_AddNumberToObject(json,"progress",s_progress);cJSON_AddBoolToObject(json,"busy",s_busy);cJSON_AddBoolToObject(json,"pending_verify",s_pending_verify);cJSON_AddBoolToObject(json,"has_update",!strcmp(s_phase,"available"));cJSON_AddBoolToObject(json,"ota_supported",ota_layout_ready(NULL));cJSON_AddBoolToObject(json,"ota_trust_ready",ota_trust_ready());cJSON_AddStringToObject(json,"error",s_error);
  char *raw=cJSON_PrintUnformatted(json);cJSON_Delete(json);if(!raw)return ESP_FAIL;httpd_resp_set_status(req,status==202?"202 Accepted":status==409?"409 Conflict":status==503?"503 Service Unavailable":"200 OK");httpd_resp_set_type(req,"application/json; charset=utf-8");httpd_resp_set_hdr(req,"Cache-Control","no-store");esp_err_t err=httpd_resp_sendstr(req,raw);free(raw);return err;
 }
 esp_err_t flux_ota_check_handler(httpd_req_t *req){
  if(s_busy||s_pending_verify){return send_state(req,409);}
  if(!strcmp(s_phase,"checking")){return send_state(req,202);}
+ if(!ota_trust_ready()){set_state("failed","本固件未配置无线 OTA 信任公钥，请使用 Windows 烧录工具通过 USB 升级");return send_state(req,200);}
  if(!wifi_and_clock_ready()){set_state("failed","请先连接 Wi-Fi 并等待设备时间同步");return send_state(req,503);}
  set_state("checking","");if(xTaskCreate(check_task,"hub_ota_check",8192,NULL,4,NULL)!=pdPASS){set_state("failed","无法启动更新检查任务");return send_state(req,503);}return send_state(req,202);
 }
 esp_err_t flux_ota_start_handler(httpd_req_t *req){
+ if(!ota_trust_ready()){return send_state(req,409);}
  if(s_busy||s_pending_verify||strcmp(s_phase,"available")||!checked_at||esp_timer_get_time()-checked_at>600000000LL){return send_state(req,409);}
  if(!wifi_and_clock_ready()){return send_state(req,503);}
  if(req->content_len<1||req->content_len>512){return send_state(req,409);}

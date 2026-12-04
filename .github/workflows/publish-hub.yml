@@ -71,13 +71,19 @@ jobs:
           print('PASS: release manifests match version, commit, artifact sizes and SHA256')
           PY
       - name: Sign and verify combined OTA manifest
+        id: ota
         shell: bash
         env:
           OTA_PRIVATE: ${{ secrets.FLUXSCOPE_OTA_SIGNING_KEY_PEM }}
           OTA_PUBLIC: ${{ vars.FLUXSCOPE_OTA_PUBLIC_KEY_PEM }}
         run: |
           set -euo pipefail
-          test -n "$OTA_PRIVATE" && test -n "$OTA_PUBLIC" || { echo "::error::OTA signing key and public trust anchor are required"; exit 1; }
+          if [[ -z "$OTA_PRIVATE" && -z "$OTA_PUBLIC" ]]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "OTA disabled: desktop and full USB images only; no unsigned wireless assets will be published."
+            exit 0
+          fi
+          test -n "$OTA_PRIVATE" && test -n "$OTA_PUBLIC" || { echo "::error::Incomplete OTA signing configuration; configure both keys or neither"; exit 1; }
           trap 'rm -f "$RUNNER_TEMP/ota-private.pem" "$RUNNER_TEMP/ota-public.pem"' EXIT
           umask 077
           printf '%s\n' "$OTA_PRIVATE" > "$RUNNER_TEMP/ota-private.pem"
@@ -85,9 +91,11 @@ jobs:
           python tools/ota_package.py manifest dist "$(cat VERSION)" "$GITHUB_SHA" "hub-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           python tools/ota_package.py sign dist "$RUNNER_TEMP/ota-private.pem"
           python tools/ota_package.py verify dist "$RUNNER_TEMP/ota-public.pem"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
       - name: Publish only a successful current main build
         env:
           GH_TOKEN: ${{ github.token }}
+          OTA_ENABLED: ${{ steps.ota.outputs.enabled }}
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -114,6 +122,17 @@ jobs:
           if duplicates:
               raise SystemExit('Semantic version already has a release; increment VERSION before publishing: '+json.dumps(duplicates,ensure_ascii=False))
           PY
+
+          # Only the signing step can authorize publishing wireless update assets.
+          ota_assets=()
+          case "$OTA_ENABLED" in
+            true) ota_assets=(dist/firmware-manifest.json dist/ota-manifest.json dist/ota-manifest.sig dist/FluxScope-Hub-web.bin dist/FluxScope-Hub-rndis-ota.bin dist/FluxScope-Hub-ncm-ota.bin)
+                  ota_note="无线 OTA：已签名并验证。";;
+            false) ota_note="无线 OTA：本版本未启用。请使用 Windows 烧录工具通过 USB 完整升级 ESP32；EXE 可正常在线更新。";;
+            *) fail "Missing or invalid OTA signing decision.";;
+          esac
+          cp CHANGELOG.md release-notes.md
+          printf '\n\n## 本次发布的更新方式\n%s\n' "$ota_note" >> release-notes.md
 
           # Reserve the source SemVer tag separately from the legacy release-asset tag.
           # Existing tags are accepted only when they point to this exact tested commit.
@@ -145,10 +164,10 @@ jobs:
             || fail "Could not push legacy release tag $legacy_tag."
 
           gh release create "$legacy_tag" \
-            dist/manifest.json dist/pc-manifest.json dist/firmware-manifest.json dist/ota-manifest.json dist/ota-manifest.sig dist/FluxScope-Hub-web.bin dist/FluxScope-Hub-rndis-ota.bin dist/FluxScope-Hub-ncm-ota.bin \
+            dist/manifest.json dist/pc-manifest.json "${ota_assets[@]}" \
             dist/FluxScope-PC.exe dist/FluxScope-Manager.exe \
             dist/FluxScope-ESP32-Flasher.exe \
             dist/FluxScope-Hub-rndis.bin dist/FluxScope-Hub-ncm.bin \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$release_title" --notes-file CHANGELOG.md --latest
+            --title "$release_title" --notes-file release-notes.md --latest
           echo "PASS: published $release_title from $GITHUB_SHA with semantic tag $semtag and legacy asset tag $legacy_tag"

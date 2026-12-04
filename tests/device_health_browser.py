@@ -6,7 +6,7 @@ import json
 ROOT=Path(__file__).resolve().parents[1]
 origin='http://hub.test'
 commit='a'*40
-state={'version':'1.2.1','sha':'b'*40,'phase':'idle','reads':0,'starts':0,'saved':[],'addresses':[],'active':0,'fail_update':True}
+state={'version':'1.2.1','sha':'b'*40,'phase':'idle','reads':0,'starts':0,'saved':[],'addresses':[],'active':0,'fail_update':True,'trust_ready':True}
 nodes=[{'id':0,'name':'PC','url':'https://pc.test','active':True,'has_token':True}]
 with sync_playwright() as pw:
  browser=pw.chromium.launch()
@@ -53,7 +53,7 @@ with sync_playwright() as pw:
     # before device status has caught up; the browser must keep verifying.
     if state['reads']>=2:
      state.update(version='1.2.2',sha=commit,phase='confirmed');phase='confirmed'
-   return r.fulfill(json={'state':phase,'current_version':state['version'],'latest_version':'1.2.2','commit':commit,'size':2000000,'web_size':720000,'progress':100 if phase=='confirmed' else 30 if phase=='staging-web' else 0,'busy':phase=='staging-web','pending_verify':False,'ota_supported':True,'error':'模拟网页哈希不匹配' if phase=='failed' else ''})
+   return r.fulfill(json={'state':phase,'current_version':state['version'],'latest_version':'1.2.2','commit':commit,'size':2000000,'web_size':720000,'progress':100 if phase=='confirmed' else 30 if phase=='staging-web' else 0,'busy':phase=='staging-web','pending_verify':False,'ota_supported':True,'ota_trust_ready':state['trust_ready'],'error':'模拟网页哈希不匹配' if phase=='failed' else ''})
   if path=='/api/device/address':
    state['addresses'].append(r.request.post_data_json);return r.fulfill(json={'ok':True})
   raise AssertionError('Unexpected route '+path)
@@ -97,6 +97,10 @@ with sync_playwright() as pw:
  dialogs['accept']=True;page.locator('#change-subnet').click()
  expect(page.locator('#ota-message')).to_contain_text('192.168.11.1')
  assert state['addresses']==[{'subnet':11,'confirm':'change-address'}]
+ state['trust_ready']=False;state['phase']='idle'
+ page.reload();expect(page.locator('#ota-message')).to_contain_text('未启用无线 OTA')
+ expect(page.locator('#ota-check')).to_be_disabled();expect(page.locator('#ota-install')).to_be_disabled()
+ assert state['starts']==2
  assert not errors,errors
  browser.close()
  print('PASS: device health browser, real-field diagnostics, node create/edit/select/delete, redacted export, OTA cancel/failure/retry/confirmation/progress/commit, alternate address (mock device)')

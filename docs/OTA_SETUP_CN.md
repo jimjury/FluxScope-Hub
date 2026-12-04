@@ -1,16 +1,16 @@
 # V1.2.1 签名 OTA 与验收
 
-本版本是开发候选，尚未完成自动化或真实硬件测试。
+本文件说明签名无线 OTA 的可选配置。EXE 自动更新和完整 USB 镜像发布不依赖 OTA 生产密钥；实际硬件由用户验收。
 
 ## 正式发布配置
 OTA 同时更新 ESP32 固件与工作台网页。生产密钥由仓库所有者在可信电脑生成和保管，不提交私钥，不使用测试密钥作为信任根。
 
 - 在本地生成 ECDSA P-256 私钥、公钥并妥善保管。可使用 OpenSSL：`openssl ecparam -name prime256v1 -genkey -noout -out ota-private.pem`；`openssl pkey -in ota-private.pem -pubout -out ota-public.pem`。
 - 仓库 Settings / Secrets and variables / Actions：私钥 PEM 放入 Secret `FLUXSCOPE_OTA_SIGNING_KEY_PEM`，公钥 PEM 放入 Variable `FLUXSCOPE_OTA_PUBLIC_KEY_PEM`。
-- 正式构建将公钥编入 ESP32；发布工作流签名并校验实际资产。缺少任一配置禁止发布。
+- 正式构建将公钥编入 ESP32；发布工作流签名并校验实际资产。两个配置均为空时仅发布桌面 EXE 与完整 USB 镜像及其完整性清单；不公开无线 OTA 资产。仅配置一项或签名验证失败时禁止发布。
 - 本地完整烧录之前将可信公钥写入 firmware/main/ota_trust.pem。占位内容不允许通过签名验证。
 - 现有 V1.2.0 设备首先用对应完整 USB 烧录镜像升级 bootloader，不能使用 OTA app 镜像替代完整烧录包。保留原 EXE 进行救援。
-- 后续 OTA：连接 Wi-Fi，打开设备健康中心，检测正式版本，确认更新，等待网页与应用写入备用槽。启动后检查版本、网页、USB 和网络，确认成功后才验收。
+- 在同时具备有效生产签名与对应设备信任公钥的后续版本，OTA：连接 Wi-Fi，打开设备健康中心，检测正式版本，确认更新，等待网页与应用写入备用槽。启动后检查版本、网页、USB 和网络，确认成功后才验收。
 
 ## 验收矩阵
 | 类别 | 必测 | 当前 |
