@@ -113,8 +113,18 @@ def many_signals(browser, port, width, errors):
     assert int(page.locator(f'#featureValue{width-1}').inner_text()) < width+1390
     for w in (1440,800,390):
         page.set_viewport_size({'width':w,'height':900})
-        page.wait_for_function('document.documentElement.scrollWidth <= innerWidth+1')
-        assert page.locator(f'#featureCanvas{width-1}').bounding_box()['width']>100
+        # ResizeObserver can replace the canvas while the viewport is changing.
+        # Assert the settled responsive state and geometry atomically, not a detached node.
+        page.wait_for_function('''i => {
+            const c=document.getElementById('featureCanvas'+i), r=c?.getBoundingClientRect();
+            return document.documentElement.scrollWidth <= innerWidth+1
+                && S.signalView.pageSize===signalPageCapacity()
+                && S.signalView.mode==='compare'
+                && document.querySelectorAll('#featureCharts canvas').length===4
+                && !!r && r.width>100 && r.height>0;
+        }''', arg=width-1)
+        expect(page.locator('#signalCompare')).to_have_attribute('aria-pressed','true')
+        expect(page.locator('#featureCharts canvas')).to_have_count(4)
     page.locator('#themeToggle').click()
     page.locator(f'.signal-pin[value="{width-1}"]').click()
     expect(page.locator('#featureCharts canvas')).to_have_count(3)
