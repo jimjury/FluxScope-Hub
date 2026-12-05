@@ -3,6 +3,7 @@
 #include "esp_http_server.h"
 #include "cJSON.h"
 void flux_ota_init(void);
+void flux_ota_set_mirror(const char *origin);
 bool flux_ota_busy(void);
 esp_err_t flux_ota_confirm_pending(void);
 void flux_ota_add_diagnostics(cJSON *json);

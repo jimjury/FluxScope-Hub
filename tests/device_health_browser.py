@@ -53,7 +53,7 @@ with sync_playwright() as pw:
     # before device status has caught up; the browser must keep verifying.
     if state['reads']>=2:
      state.update(version='1.2.2',sha=commit,phase='confirmed');phase='confirmed'
-   return r.fulfill(json={'state':phase,'current_version':state['version'],'latest_version':'1.2.2','commit':commit,'size':2000000,'web_size':720000,'progress':100 if phase=='confirmed' else 30 if phase=='staging-web' else 0,'busy':phase=='staging-web','pending_verify':False,'ota_supported':True,'ota_trust_ready':state['trust_ready'],'error':'模拟网页哈希不匹配' if phase=='failed' else ''})
+   return r.fulfill(json={'state':phase,'current_version':state['version'],'latest_version':'1.2.2','source':'云端镜像','commit':commit,'size':2000000,'web_size':720000,'progress':100 if phase=='confirmed' else 30 if phase=='staging-web' else 0,'busy':phase=='staging-web','pending_verify':False,'ota_supported':True,'ota_trust_ready':state['trust_ready'],'error':'模拟网页哈希不匹配' if phase=='failed' else ''})
   if path=='/api/device/address':
    state['addresses'].append(r.request.post_data_json);return r.fulfill(json={'ok':True})
   raise AssertionError('Unexpected route '+path)
@@ -125,6 +125,8 @@ with sync_playwright() as pw:
  with page.expect_download() as d:page.locator('#export-diag').click()
  report=json.loads(d.value.path().read_text());assert 'password' not in report and report['flash_bytes']==16777216
  page.locator('#ota-check').click();expect(page.locator('#ota-install')).to_be_enabled(timeout=10000)
+ expect(page.locator('#ota-message')).to_contain_text('来源：云端镜像')
+ assert 'V1.2.1 首次启用 OTA' not in page.locator('body').inner_text()
  page.locator('#ota-install').click();assert state['starts']==0
  dialogs['accept']=True;page.locator('#ota-install').click()
  expect(page.locator('#ota-message')).to_contain_text('模拟网页哈希不匹配',timeout=15000)

@@ -42,6 +42,8 @@ static volatile bool s_busy=false,s_pending_verify=false;
 static volatile unsigned s_progress=0;
 static char s_phase[24]="idle",s_error[160]="";
 static char s_latest_version[32]="",s_latest_commit[41]="",s_latest_tag[64]="",s_latest_asset[64]="",s_latest_sha[65]="";
+static char s_mirror[192]="",s_release_base[256]=OTA_RELEASE_BASE,s_source[24]="",s_fetch_error[160]="";
+void flux_ota_set_mirror(const char *origin){if(!flux_ota_busy())strlcpy(s_mirror,origin?origin:"",sizeof(s_mirror));}
 static size_t s_latest_size=0,s_web_size=0;
 static char s_web_sha[65];static int64_t checked_at;
 typedef struct {uint8_t *buffer;size_t capacity,received,expected;esp_ota_handle_t handle;bool write_ota;FILE *file;esp_err_t error;mbedtls_sha256_context sha;} http_context_t;
@@ -61,7 +63,7 @@ static esp_err_t http_event(esp_http_client_event_t *event){
  return ESP_OK;
 }
 static esp_err_t perform_https(const char *url,http_context_t *ctx,int *status,int64_t *content_length){
- esp_http_client_config_t config={.url=url,.event_handler=http_event,.user_data=ctx,.crt_bundle_attach=esp_crt_bundle_attach,.timeout_ms=60000,.buffer_size=4096,.disable_auto_redirect=false};
+ esp_http_client_config_t config={.url=url,.event_handler=http_event,.user_data=ctx,.crt_bundle_attach=esp_crt_bundle_attach,.timeout_ms=ctx->write_ota||ctx->file?60000:8000,.buffer_size=4096,.disable_auto_redirect=false};
  esp_http_client_handle_t client=esp_http_client_init(&config);if(!client)return ESP_ERR_NO_MEM;
  esp_http_client_set_header(client,"User-Agent","FluxScope-ESP32-OTA");esp_http_client_set_header(client,"Cache-Control","no-cache");
  esp_err_t err=esp_http_client_perform(client);if(status)*status=esp_http_client_get_status_code(client);if(content_length)*content_length=esp_http_client_get_content_length(client);if(ctx->error!=ESP_OK)err=ctx->error;esp_http_client_cleanup(client);return err;
@@ -96,36 +98,59 @@ static bool ota_layout_ready(const esp_partition_t **target_out){
  if(target_out){*target_out=target;}
  return true;
 }
-static esp_err_t fetch_release(release_info_t *release){
+static esp_err_t fetch_release_from(const char *index_url,const char *base,release_info_t *release){
  if(!wifi_and_clock_ready()){return ESP_ERR_INVALID_STATE;}
  if(!ota_layout_ready(NULL)){return ESP_ERR_NOT_SUPPORTED;}
  uint8_t *buffer=calloc(1,OTA_MANIFEST_MAX+1);if(!buffer)return ESP_ERR_NO_MEM;
  http_context_t ctx={.buffer=buffer,.capacity=OTA_MANIFEST_MAX+1,.expected=OTA_MANIFEST_MAX,.error=ESP_OK};int status=0;int64_t length=-1;
  /* The discovery pointer is not trusted: both manifest and payload must pass
   * signature, version and hash verification. Fetch the pair from one immutable tag. */
- char tag[64]={0},url[256];
+ char tag[64]={0},url[384];
  http_context_t index={.buffer=(uint8_t*)tag,.capacity=sizeof(tag),.expected=sizeof(tag)-1,.error=ESP_OK};
- esp_err_t err=perform_https(OTA_INDEX_URL,&index,&status,&length);
+ esp_err_t err=perform_https(index_url,&index,&status,&length);
  if(err!=ESP_OK||status!=200||!index.received||strlen(tag)!=index.received||strncmp(tag,"hub-fw-",7)||!valid_tag(tag)){
-  free(buffer);return status==404?ESP_ERR_NOT_FOUND:ESP_ERR_INVALID_RESPONSE;
+  snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_INDEX · HTTP %d · %s",status,esp_err_to_name(err));free(buffer);return status==404?ESP_ERR_NOT_FOUND:ESP_ERR_INVALID_RESPONSE;
  }
- snprintf(url,sizeof(url),OTA_RELEASE_BASE "%s/ota-manifest.json",tag);
+ snprintf(url,sizeof(url),"%s%s/ota-manifest.json",base,tag);
  status=0;length=-1;
  err=perform_https(url,&ctx,&status,&length);
  if(err==ESP_OK&&status==200&&ctx.received>0&&(length<=0||(size_t)length==ctx.received)){
   uint8_t sig[129]={0};http_context_t sc={.buffer=sig,.capacity=sizeof(sig),.expected=128,.error=ESP_OK};int st=0;int64_t sl=-1;
-  snprintf(url,sizeof(url),OTA_RELEASE_BASE "%s/ota-manifest.sig",tag);
+  snprintf(url,sizeof(url),"%s%s/ota-manifest.sig",base,tag);
   err=perform_https(url,&sc,&st,&sl);
-  if(err==ESP_OK&&st==200&&sc.received&&signature_ok(buffer,ctx.received,sig,sc.received))err=parse_release(buffer,ctx.received,release);else err=ESP_ERR_INVALID_CRC;
-  if(err==ESP_OK&&strcmp(release->tag,tag))err=ESP_ERR_INVALID_RESPONSE;
- }else if(status==404)err=ESP_ERR_NOT_FOUND;else if(err==ESP_OK)err=ESP_FAIL;
+  if(err==ESP_OK&&st==200&&sc.received&&signature_ok(buffer,ctx.received,sig,sc.received))err=parse_release(buffer,ctx.received,release);else {snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_SIGNATURE · HTTP %d · %s",st,esp_err_to_name(err));err=ESP_ERR_INVALID_CRC;}
+  if(err==ESP_OK&&(strcmp(release->tag,tag)||strcmp(tag+7,release->version)))err=ESP_ERR_INVALID_RESPONSE;
+  if(err!=ESP_OK&&!s_fetch_error[0])snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_MANIFEST_INVALID · %s",esp_err_to_name(err));
+ }else {snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_MANIFEST · HTTP %d · %s",status,esp_err_to_name(err));if(status==404)err=ESP_ERR_NOT_FOUND;else if(err==ESP_OK)err=ESP_FAIL;}
  free(buffer);return err;
+}
+static esp_err_t fetch_release(release_info_t *release){
+ if(!wifi_and_clock_ready())return ESP_ERR_INVALID_STATE;
+ if(!ota_layout_ready(NULL))return ESP_ERR_NOT_SUPPORTED;
+ char index[256],base[256]; release_info_t mirror={0};
+ bool have_mirror=false;
+ s_source[0]=0;s_fetch_error[0]=0;
+ if(!strncmp(s_mirror,"https://",8)){
+  snprintf(index,sizeof(index),"%s/api/ota/firmware-release.txt",s_mirror);
+  snprintf(base,sizeof(base),"%s/api/ota/",s_mirror);
+  esp_err_t e=fetch_release_from(index,base,&mirror);
+  have_mirror=e==ESP_OK;
+  if(have_mirror&&version_compare(mirror.version,HUB_VERSION)>0){
+   *release=mirror;strlcpy(s_release_base,base,sizeof(s_release_base));strlcpy(s_source,"云端镜像",sizeof(s_source));return ESP_OK;
+  }
+ }
+ char mirror_error[160];strlcpy(mirror_error,s_fetch_error,sizeof(mirror_error));s_fetch_error[0]=0;
+ esp_err_t e=fetch_release_from(OTA_INDEX_URL,OTA_RELEASE_BASE,release);
+ if(e==ESP_OK){strlcpy(s_release_base,OTA_RELEASE_BASE,sizeof(s_release_base));strlcpy(s_source,"正式发布源",sizeof(s_source));return ESP_OK;}
+ if(have_mirror){*release=mirror;strlcpy(s_release_base,base,sizeof(s_release_base));strlcpy(s_source,"云端镜像",sizeof(s_source));strlcpy(s_fetch_error,"正式发布源不可达，仅确认镜像版本",sizeof(s_fetch_error));return ESP_OK;}
+ if(mirror_error[0]){char direct[160];strlcpy(direct,s_fetch_error,sizeof(direct));snprintf(s_fetch_error,sizeof(s_fetch_error),"镜像 %.60s；正式源 %.65s",mirror_error,direct);}
+ return e;
 }
 static void publish_release(const release_info_t *r){strlcpy(s_latest_version,r->version,sizeof(s_latest_version));strlcpy(s_latest_commit,r->commit,sizeof(s_latest_commit));strlcpy(s_latest_tag,r->tag,sizeof(s_latest_tag));strlcpy(s_latest_asset,r->asset,sizeof(s_latest_asset));strlcpy(s_latest_sha,r->sha256,sizeof(s_latest_sha));s_latest_size=r->size;s_web_size=r->web_size;strlcpy(s_web_sha,r->web_sha,sizeof(s_web_sha));checked_at=esp_timer_get_time();}
 static void check_task(void *arg){
  (void)arg;release_info_t release={0};esp_err_t err=fetch_release(&release);
- if(err!=ESP_OK)set_state("failed",!wifi_and_clock_ready()?"请先连接 Wi-Fi 并等待设备时间同步":err==ESP_ERR_NOT_SUPPORTED?"当前设备分区或 Flash 配置不支持 OTA，请使用烧录器升级":err==ESP_ERR_NOT_FOUND?"最新版本未提供签名 OTA，请使用 Windows 烧录工具通过 USB 升级":"无法读取或验证正式固件清单；请检查网络及签名配置");
- else{int cmp=version_compare(release.version,HUB_VERSION);publish_release(&release);if(cmp<=0)set_state("up-to-date","");else{s_progress=0;set_state("available","");}}
+ if(err!=ESP_OK)set_state("failed",!wifi_and_clock_ready()?"请先连接 Wi-Fi 并等待设备时间同步":err==ESP_ERR_NOT_SUPPORTED?"当前设备分区或 Flash 配置不支持 OTA，请使用烧录器升级":s_fetch_error[0]?s_fetch_error:err==ESP_ERR_NOT_FOUND?"最新版本未提供签名 OTA，请使用 Windows 烧录工具通过 USB 升级":"无法读取或验证正式固件清单；请检查网络及签名配置");
+ else{int cmp=version_compare(release.version,HUB_VERSION);publish_release(&release);if(cmp<=0)set_state("up-to-date",!strcmp(s_source,"云端镜像")?s_fetch_error:"");else{s_progress=0;set_state("available","");}}
  vTaskDelete(NULL);
 }
 static __attribute__((noreturn)) void fail_update(const char *message){set_state("failed",message);s_busy=false;vTaskDelete(NULL);__builtin_unreachable();}
@@ -134,8 +159,8 @@ static esp_err_t stage_web(void){
  if(esp_spiffs_info("web",&total,&used)!=ESP_OK||used+s_web_size+65536>total*3/4)return ESP_ERR_NO_MEM;
  FILE *f=fopen(path,"wb");if(!f)return ESP_FAIL;
  http_context_t ctx={.file=f,.expected=s_web_size,.error=ESP_OK};mbedtls_sha256_init(&ctx.sha);
- int rc=mbedtls_sha256_starts(&ctx.sha,0);int status=0;int64_t length=-1;char url[256];uint8_t hash[32];char hex[65];
- snprintf(url,sizeof(url),"https://github.com/jimjury/FluxScope-Hub/releases/download/%s/FluxScope-Hub-web.bin",s_latest_tag);
+ int rc=mbedtls_sha256_starts(&ctx.sha,0);int status=0;int64_t length=-1;char url[384];uint8_t hash[32];char hex[65];
+ snprintf(url,sizeof(url),"%s%s/FluxScope-Hub-web.bin",s_release_base,s_latest_tag);
  esp_err_t e=rc?ESP_FAIL:perform_https(url,&ctx,&status,&length);
  if(e==ESP_OK&&(status!=200||ctx.received!=s_web_size||mbedtls_sha256_finish(&ctx.sha,hash)!=0))e=ESP_FAIL;
  mbedtls_sha256_free(&ctx.sha);if(fclose(f)!=0)e=ESP_FAIL;
@@ -143,24 +168,38 @@ static esp_err_t stage_web(void){
  if(e==ESP_OK)e=web_ota_prepare(s_latest_version,s_latest_commit,path,s_web_size);
  unlink(path);return e;
 }
+static bool alternate_source(void){
+ if(!strcmp(s_release_base,OTA_RELEASE_BASE)){
+  if(strncmp(s_mirror,"https://",8))return false;
+  snprintf(s_release_base,sizeof(s_release_base),"%s/api/ota/",s_mirror);
+  strlcpy(s_source,"云端镜像",sizeof(s_source));
+ }else{
+  strlcpy(s_release_base,OTA_RELEASE_BASE,sizeof(s_release_base));
+  strlcpy(s_source,"正式发布源",sizeof(s_source));
+ }
+ return true;
+}
 static void update_task(void *arg){
  (void)arg;release_info_t release={0};strlcpy(release.version,s_latest_version,sizeof(release.version));strlcpy(release.commit,s_latest_commit,sizeof(release.commit));strlcpy(release.tag,s_latest_tag,sizeof(release.tag));strlcpy(release.asset,s_latest_asset,sizeof(release.asset));strlcpy(release.sha256,s_latest_sha,sizeof(release.sha256));release.size=s_latest_size;
  const esp_partition_t *target=NULL;if(!wifi_and_clock_ready()||!ota_layout_ready(&target))fail_update("设备网络或 OTA 分区不可用");
- set_state("staging-web","");if(stage_web()!=ESP_OK)fail_update("网页下载、签名清单哈希或备用槽校验失败；当前工作台保持不变");
+ set_state("staging-web","");if(stage_web()!=ESP_OK&&(!alternate_source()||stage_web()!=ESP_OK))fail_update("网页下载、签名清单哈希或备用槽校验失败；当前工作台保持不变");
+ for(int attempt=0;attempt<2;attempt++){
  esp_ota_handle_t handle=0;if(esp_ota_begin(target,release.size,&handle)!=ESP_OK)fail_update("无法准备备用固件分区");
  http_context_t ctx={.expected=release.size,.handle=handle,.write_ota=true,.error=ESP_OK};mbedtls_sha256_init(&ctx.sha);
  if(mbedtls_sha256_starts(&ctx.sha,0)!=0){esp_ota_abort(handle);mbedtls_sha256_free(&ctx.sha);fail_update("无法初始化 SHA256 校验");}
- char url[256];snprintf(url,sizeof(url),"https://github.com/jimjury/FluxScope-Hub/releases/download/%s/%s",release.tag,release.asset);
+ char url[384];snprintf(url,sizeof(url),"%s%s/%s",s_release_base,release.tag,release.asset);
  int status=0;int64_t length=-1;set_state("downloading","");
  esp_err_t err=perform_https(url,&ctx,&status,&length);
- if(err!=ESP_OK||status!=200||ctx.received!=release.size||(length>0&&(size_t)length!=release.size)){esp_ota_abort(handle);mbedtls_sha256_free(&ctx.sha);fail_update("固件下载中断或长度不匹配；旧固件未切换");}
+ if(err!=ESP_OK||status!=200||ctx.received!=release.size||(length>0&&(size_t)length!=release.size)){esp_ota_abort(handle);mbedtls_sha256_free(&ctx.sha);if(attempt==0&&alternate_source()){s_progress=0;continue;}fail_update("OTA_APP_DOWNLOAD：固件下载中断或长度不匹配；旧固件未切换");}
  uint8_t digest[32];char hex[65];if(mbedtls_sha256_finish(&ctx.sha,digest)!=0){esp_ota_abort(handle);mbedtls_sha256_free(&ctx.sha);fail_update("SHA256 计算失败");}mbedtls_sha256_free(&ctx.sha);
  for(int i=0;i<32;i++)snprintf(hex+i*2,3,"%02x",digest[i]);
- if(strcmp(hex,release.sha256)){esp_ota_abort(handle);fail_update("SHA256 不匹配；旧固件保持不变");}
+ if(strcmp(hex,release.sha256)){esp_ota_abort(handle);if(attempt==0&&alternate_source()){s_progress=0;continue;}fail_update("SHA256 不匹配；旧固件保持不变");}
  set_state("verifying","");err=esp_ota_end(handle);if(err!=ESP_OK)fail_update("固件镜像结构校验失败；旧固件保持不变");
  esp_app_desc_t desc={0};if(esp_ota_get_partition_description(target,&desc)!=ESP_OK||strcmp(desc.version,release.version)||strcmp(desc.project_name,"fluxscope_hub"))fail_update("固件版本或项目标识与发布清单不一致");
  if(esp_ota_set_boot_partition(target)!=ESP_OK)fail_update("无法切换到新固件；旧固件保持不变");
- s_progress=100;set_state("rebooting","");vTaskDelay(pdMS_TO_TICKS(1200));esp_restart();vTaskDelete(NULL);
+ s_progress=100;set_state("rebooting","");vTaskDelay(pdMS_TO_TICKS(1200));esp_restart();vTaskDelete(NULL);return;
+ }
+ fail_update("OTA_APP_DOWNLOAD：备用来源也无法完成下载");
 }
 static void pending_watchdog(void *arg){
  (void)arg;
@@ -192,7 +231,7 @@ void flux_ota_add_diagnostics(cJSON *json){
  cJSON_AddNumberToObject(json,"flash_bytes",flash_size);cJSON_AddBoolToObject(json,"ota_supported",ota_layout_ready(NULL));cJSON_AddBoolToObject(json,"ota_pending_verify",s_pending_verify);cJSON_AddStringToObject(json,"ota_state",name);cJSON_AddStringToObject(json,"ota_phase",s_phase);cJSON_AddNumberToObject(json,"ota_progress",s_progress);cJSON_AddNumberToObject(json,"ota_slot_bytes",next?next->size:0);if(running)cJSON_AddStringToObject(json,"ota_active_partition",running->label);
 }
 static esp_err_t send_state(httpd_req_t *req,int status){
- cJSON *json=cJSON_CreateObject();if(!json)return ESP_FAIL;cJSON_AddStringToObject(json,"state",s_phase);cJSON_AddStringToObject(json,"current_version",HUB_VERSION);cJSON_AddStringToObject(json,"latest_version",s_latest_version);cJSON_AddStringToObject(json,"commit",s_latest_commit);cJSON_AddStringToObject(json,"profile",OTA_PROFILE);cJSON_AddStringToObject(json,"asset",s_latest_asset);cJSON_AddNumberToObject(json,"size",s_latest_size);cJSON_AddNumberToObject(json,"web_size",s_web_size);cJSON_AddNumberToObject(json,"progress",s_progress);cJSON_AddBoolToObject(json,"busy",s_busy);cJSON_AddBoolToObject(json,"pending_verify",s_pending_verify);cJSON_AddBoolToObject(json,"has_update",!strcmp(s_phase,"available"));cJSON_AddBoolToObject(json,"ota_supported",ota_layout_ready(NULL));cJSON_AddBoolToObject(json,"ota_trust_ready",ota_trust_ready());cJSON_AddStringToObject(json,"error",s_error);
+ cJSON *json=cJSON_CreateObject();if(!json)return ESP_FAIL;cJSON_AddStringToObject(json,"state",s_phase);cJSON_AddStringToObject(json,"current_version",HUB_VERSION);cJSON_AddStringToObject(json,"latest_version",s_latest_version);cJSON_AddStringToObject(json,"commit",s_latest_commit);cJSON_AddStringToObject(json,"profile",OTA_PROFILE);cJSON_AddStringToObject(json,"asset",s_latest_asset);cJSON_AddNumberToObject(json,"size",s_latest_size);cJSON_AddNumberToObject(json,"web_size",s_web_size);cJSON_AddNumberToObject(json,"progress",s_progress);cJSON_AddBoolToObject(json,"busy",s_busy);cJSON_AddBoolToObject(json,"pending_verify",s_pending_verify);cJSON_AddBoolToObject(json,"has_update",!strcmp(s_phase,"available"));cJSON_AddBoolToObject(json,"ota_supported",ota_layout_ready(NULL));cJSON_AddBoolToObject(json,"ota_trust_ready",ota_trust_ready());cJSON_AddStringToObject(json,"error",s_error);cJSON_AddStringToObject(json,"source",s_source);
  char *raw=cJSON_PrintUnformatted(json);cJSON_Delete(json);if(!raw)return ESP_FAIL;httpd_resp_set_status(req,status==202?"202 Accepted":status==409?"409 Conflict":status==503?"503 Service Unavailable":"200 OK");httpd_resp_set_type(req,"application/json; charset=utf-8");httpd_resp_set_hdr(req,"Cache-Control","no-store");esp_err_t err=httpd_resp_sendstr(req,raw);free(raw);return err;
 }
 esp_err_t flux_ota_check_handler(httpd_req_t *req){

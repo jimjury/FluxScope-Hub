@@ -218,7 +218,14 @@ static void init_usb(void){
 static void wifi_event(void *arg,esp_event_base_t base,int32_t id,void *data){
     if(base==IP_EVENT&&id==IP_EVENT_STA_GOT_IP){
         wifi_online=true;connecting=false;fault=false;esp_netif_set_default_netif(sta_netif);
-        if(!sntp_started){esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);esp_sntp_setservername(0,"pool.ntp.org");esp_sntp_init();sntp_started=true;}
+        if(!sntp_started){esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);esp_sntp_setservername(0,"pool.ntp.org");
+#if CONFIG_LWIP_SNTP_MAX_SERVERS > 1
+        esp_sntp_setservername(1,"time.cloudflare.com");
+#endif
+#if CONFIG_LWIP_SNTP_MAX_SERVERS > 2
+        esp_sntp_setservername(2,"ntp.aliyun.com");
+#endif
+        esp_sntp_init();sntp_started=true;}
     }else if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_DISCONNECTED){wifi_online=false;connecting=false;if(data)wifi_disconnect_reason=((wifi_event_sta_disconnected_t*)data)->reason;}
 }
 static void init_wifi(void){
@@ -469,7 +476,7 @@ static esp_err_t proxy_handler(httpd_req_t *r){
 extern const uint8_t health_html_start[] asm("_binary_health_html_start");
 extern const uint8_t health_html_end[] asm("_binary_health_html_end");
 static esp_err_t health_page_handler(httpd_req_t *r){REQUIRE_USB(r);httpd_resp_set_type(r,"text/html; charset=utf-8");httpd_resp_set_hdr(r,"Cache-Control","no-store");esp_err_t e=httpd_resp_send(r,(const char*)health_html_start,health_html_end-health_html_start);if(e==ESP_OK)flux_ota_confirm_pending();return e;}
-static esp_err_t ota_check_route(httpd_req_t *r){REQUIRE_USB(r);if(transferring||restarting)return error(r,"409 Conflict","HUB_BUSY");return flux_ota_check_handler(r);}
+static esp_err_t ota_check_route(httpd_req_t *r){REQUIRE_USB(r);if(transferring||restarting)return error(r,"409 Conflict","HUB_BUSY");flux_ota_set_mirror(cloud_url);return flux_ota_check_handler(r);}
 static esp_err_t ota_start_route(httpd_req_t *r){REQUIRE_USB(r);if(transferring||restarting)return error(r,"409 Conflict","HUB_BUSY");return flux_ota_start_handler(r);}
 static esp_err_t ota_status_route(httpd_req_t *r){REQUIRE_USB(r);return flux_ota_status_handler(r);}
 static esp_err_t static_handler(httpd_req_t *r){

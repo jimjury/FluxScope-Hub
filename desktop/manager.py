@@ -6,6 +6,8 @@ from pathlib import Path
 import common as C
 import releases as R
 import setup_wizard as W
+if not getattr(sys,'frozen',False):sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+import ota_mirror
 
 class Manager:
     def __init__(self,w):
@@ -33,6 +35,7 @@ class Manager:
         self.btn(row,'更新访问令牌',self.rotate);self.check_button=self.btn(row,'检测更新',self.check_update);self.check_button.configure(width=10);self.btn(row,'应用源码更新',self.apply_update);self.btn(row,'更新软件',self.update_self)
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
         self.btn(row,'准备浏览器模型',self.prepare_browser);self.btn(row,'启用 / 更新远程推理令牌',self.enable_compute);self.btn(row,'复制推理令牌',self.copy_compute);self.btn(row,'禁用远程推理',self.disable_compute)
+        row=ttk.Frame(b);row.pack(fill='x',pady=6);self.btn(row,'同步固件镜像',self.sync_ota_mirror)
         ttk.Label(b,text='更新仅替换程序文件；数据、配置、令牌和实验记录保留。更新前停止服务并备份旧源码。软件与服务源码分别检测更新。',wraplength=850).pack(anchor='w',pady=12)
         self.tabs=tabs;self.maintenance_tab=b
         W.build(self,tabs)
@@ -224,6 +227,18 @@ class Manager:
             def fn(r,p):
                 (r/'private/compute-token.txt').unlink(missing_ok=True);self.note('远程推理已禁用')
             self.action('禁用远程推理',fn,False)
+    def sync_ota_mirror(self):
+        def fn(r,p):
+            if not (r/'tools/ota_mirror.py').is_file():
+                raise RuntimeError('请先部署支持固件镜像的服务源码')
+            def reader(url,limit):
+                with R.request(url,timeout=60) as response:data=response.read(limit+1)
+                if not 0<len(data)<=limit:raise ValueError('OTA_MIRROR_SIZE')
+                return data
+            tag=ota_mirror.sync(r/'private'/'ota-mirror',reader)
+            self.note(tag)
+            self.note('已同步正式固件镜像；设备更新仍独立验证签名和 SHA256。')
+        self.action('同步固件镜像',fn,False)
     def check_update(self):
         def fn(r,p):
             self.release=None;self.latest_sha=''
@@ -232,7 +247,7 @@ class Manager:
                 self.release=R.component_release('manager');self.note('管理器：本机 '+R.version_label()+' / 发布 '+R.version_label(self.release)+(' · 有可用更新' if R.update_available(self.release) else ' · 无需更新'))
             except Exception as e:errors.append('软件：'+str(e))
             try:
-                self.latest_sha=R.latest_release()['commit'];self.note('服务源码发布 '+self.latest_sha[:8]+' / 本地源码 '+((r/'private/installed-commit.txt').read_text().strip() if (r/'private/installed-commit.txt').is_file() else '未知'))
+                self.latest_sha=self.release['commit'] if self.release else R.latest_release()['commit'];self.note('服务源码发布 '+self.latest_sha[:8]+' / 本地源码 '+((r/'private/installed-commit.txt').read_text().strip() if (r/'private/installed-commit.txt').is_file() else '未知'))
             except Exception as e:errors.append('源码：'+str(e))
             if errors:raise RuntimeError('；'.join(errors))
         self.action('检测更新',fn,False)
