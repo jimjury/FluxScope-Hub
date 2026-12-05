@@ -811,9 +811,9 @@ function renderFocusReadout(point){
   }
 }
 function setStatus(status) {
-  const labels={ready:['准备就绪','READY TO OBSERVE'],loading:['载入环境与模型','INITIALIZING'],running:['正在逐点推理','STREAMING'],finalizing:['正在保存结果','FINALIZING'],paused:['已暂停','PAUSED'],stopping:['正在结束','STOPPING'],completed:['推理完成','COMPLETE'],stopped:['已结束 · 部分结果','STOPPED'],failed:['运行失败','FAILED'],interrupted:['运行中断','INTERRUPTED']};
-  const [title,sub]=labels[status]||labels.ready;
-  if($('runBadge')){$('runBadge').querySelector('b').textContent=title;$('runBadge').querySelector('small').textContent=sub;}
+  const labels={ready:'准备就绪',loading:'载入环境与模型',running:'正在逐点推理',finalizing:'正在保存结果',paused:'已暂停',stopping:'正在结束',completed:'推理完成',stopped:'已结束 · 部分结果',failed:'运行失败',interrupted:'运行中断'};
+  const title=labels[status]||labels.ready;
+  if($('runBadge'))$('runBadge').querySelector('b').textContent=title;
   $('transportTitle').textContent=title;
   document.body.classList.toggle('running',['running','loading','paused','stopping','finalizing'].includes(status));
   document.body.classList.toggle('paused',status==='paused');
@@ -859,7 +859,7 @@ function clearRemoteView(){
   if($('remoteRunSelect'))$('remoteRunSelect').value='';
   if(new URLSearchParams(location.search).has('run')){const u=new URL(location.href);u.searchParams.delete('run');history.replaceState(null,'',u)}
   resetChartView();$('resultActions').classList.add('hidden');$('chartEmpty').classList.remove('hidden');$('chartEmpty').querySelector('b').textContent='等待数据流入';
-  resetReadout();$('progressText').textContent='0 / —';$('transportSubtitle').textContent='每条观测，对应一次真实推理';setStatus('ready');lockControls(false);handleMappingState();scheduleDraw();
+  resetReadout();$('progressText').textContent='0 / —';$('transportSubtitle').textContent='等待开始推理';setStatus('ready');lockControls(false);handleMappingState();scheduleDraw();
 }
 function replayProgress(){
   const r=S.replay,source=S.remoteData||[],n=S.points.length;
@@ -947,7 +947,7 @@ async function poll(runId) {
       $('transportSubtitle').textContent=S.remoteSource?.id===runId?(S.remoteSource.sample?'云端计算 · 抽样展示；指标来自全量':'云端计算 · 全量结果已保存至当前浏览器'):'结果、配置和代码快照已保留';
       return;
     }
-    $('transportSubtitle').textContent=reply.status==='loading'?'正在加载所选环境、数据与权重':'状态持续传递 · 逐点计算';
+    $('transportSubtitle').textContent=reply.status==='loading'?'正在加载所选环境、数据与权重':'正在逐点计算';
     S.timer=setTimeout(()=>poll(runId),150);
   }catch(e){
     if(S.run!==runId)return;

@@ -84,7 +84,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: [protocol, linux-install, huawei-compute, regression, firmware, windows]
-    if: github.ref == 'refs/heads/huawei-cloud'
+    if: github.ref == 'refs/heads/huawei-cloud' && !contains(github.event.head_commit.message, '[candidate]')
     runs-on: ubuntu-latest
     permissions:
       contents: write
