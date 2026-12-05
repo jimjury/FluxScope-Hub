@@ -6,7 +6,7 @@ try:from build_info import COMMIT,VERSION
 except ImportError:
     try:from build_info import COMMIT
     except ImportError:COMMIT='development'
-    VERSION='1.2.1'
+    VERSION='1.2.2'
 def version_label(m=None):
     if m is None:return 'V'+VERSION
     return 'V'+m['version'] if m.get('version') else m['tag']
@@ -60,6 +60,12 @@ def get_json(url,limit=1024**2):
     if len(data)>limit:raise ValueError('UPDATE_SIZE: metadata too large')
     return json.loads(data)
 def validate_manifest(m,tag):
+    if m.get('component') in COMPONENT_FILES:
+        component=m['component']
+        if set(m.get('files',{}))!=COMPONENT_FILES[component] or tag!=m.get('tag') or not re.fullmatch(r'hub-'+PREFIX[component]+r'-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)',tag) or m.get('version')!=tag[len('hub-'+PREFIX[component]+'-'):] or not re.fullmatch(r'[a-f0-9]{40}',m.get('commit','')) or m.get('schema')!=1:raise ValueError('UPDATE_MANIFEST: invalid component identity')
+        for x in m['files'].values():
+            if type(x.get('size')) is not int or not 0<x['size']<=LIMIT or not re.fullmatch(r'[a-f0-9]{64}',x.get('sha256','')):raise ValueError('UPDATE_MANIFEST: invalid file')
+        return m
     if m.get('schema')!=1 or m.get('tag')!=tag or not isinstance(tag,str) or not re.fullmatch(r'(?:hub-[0-9]+-[0-9]+|v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))',tag) or not re.fullmatch(r'[a-f0-9]{40}',m.get('commit','')):raise ValueError('UPDATE_MANIFEST: invalid version')
     if 'version' in m and (not isinstance(m['version'],str) or not re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)',m['version'])):raise ValueError('UPDATE_MANIFEST: invalid semantic version')
     if tag.startswith('v') and m.get('version')!=tag[1:]:raise ValueError('UPDATE_MANIFEST: version mismatch')
@@ -80,6 +86,34 @@ def latest_pc_release():
     m=get_json(PC_MANIFEST)
     if not isinstance(m,dict) or set(m.get('files',{}))!={PC_NAME}:raise ValueError('UPDATE_MANIFEST: PC release unavailable')
     return validate_manifest(m,m.get('tag',''))
+# Separate stable indexes; only the migration baseline may use legacy manifests.
+COMPONENT_FILES={'esp32':set(NAMES[2:]),'manager':{NAMES[0]},'flasher':{NAMES[1]},'pc':{PC_NAME}}
+PREFIX={'esp32':'fw','manager':'manager','flasher':'flasher','pc':'pc'}
+def component_release(component):
+    prefix=PREFIX[component]
+    branch='esp32-ota-stable' if component=='esp32' else component+'-stable'
+    url=f'https://raw.githubusercontent.com/{REPO}/{branch}/'+('firmware-release.txt' if component=='esp32' else 'release.txt')
+    try:
+        with request(url) as response:tag=response.read(128).decode('ascii').strip()
+    except RuntimeError as e:
+        if component!='esp32' and 'UPDATE_HTTP_404' in str(e):return latest_pc_release() if component=='pc' else latest_release()
+        raise
+    if not re.fullmatch(r'hub-'+prefix+r'-[0-9]+\.[0-9]+\.[0-9]+',tag):raise ValueError('UPDATE_MANIFEST: invalid component index')
+    name='firmware-usb-manifest.json' if component=='esp32' else 'component-manifest.json'
+    m=get_json(f'https://github.com/{REPO}/releases/download/{tag}/{name}')
+    validate_manifest(m,tag)
+    if m.get('component')!=component:raise ValueError('UPDATE_MANIFEST: wrong component')
+    return m
+def update_available(m,local=None):
+    def v(x):return tuple(map(int,x.split('.')))
+    return v(m['version'])>v(local or VERSION)
+def dated(text):
+    return time.strftime('%Y-%m-%d %H:%M:%S')+'  '+str(text)
+def open_folder(path):
+    path=Path(path)
+    if not path.is_dir():raise ValueError('目录不存在')
+    if os.name=='nt':os.startfile(str(path))
+    else:subprocess.Popen(['xdg-open',str(path)])
 def sha(path):
     h=hashlib.sha256()
     with Path(path).open('rb') as r:
@@ -122,7 +156,8 @@ def cache(m):
     return Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope'/'updates'/m['tag']
 def child_env():
     env=os.environ.copy();env['PYINSTALLER_RESET_ENVIRONMENT']='1';return env
-def start_update(m,name):
+def start_update(m,name,keep_backup=True):
+    if not update_available(m):raise ValueError("UPDATE_VERSION: no newer version")
     if not getattr(sys,'frozen',False) or os.name!='nt':raise RuntimeError('Self-update requires the packaged Windows EXE')
     target=Path(sys.executable).resolve();stage=download(m,name,cache(m))
     # Prevent overwriting the live process or running an incompatible candidate.
@@ -131,13 +166,13 @@ def start_update(m,name):
         marker=Path(d)/'version.txt'
         p=subprocess.run([str(stage),'--update-probe',str(marker)],env=child_env(),timeout=60,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         if p.returncode or not marker.is_file() or marker.read_text(encoding='ascii')!=m['commit']:raise RuntimeError('UPDATE_PROBE: candidate version check failed')
-    subprocess.Popen([str(stage),'--install-update',str(target),m['files'][name]['sha256'],str(os.getpid())],env=child_env(),creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-def install_candidate(stage,target,expected,timeout=90):
+    subprocess.Popen([str(stage),'--install-update',str(target),m['files'][name]['sha256'],str(os.getpid()),'keep' if keep_backup else 'discard'],env=child_env(),creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+def install_candidate(stage,target,expected,timeout=90,backup_path=None):
     stage=Path(stage);target=Path(target)
     if not re.fullmatch(r'[a-f0-9]{64}',expected) or sha(stage)!=expected:raise ValueError('UPDATE_HASH: staged executable mismatch')
     if not target.is_file() or target.suffix.lower()!='.exe' or stage.resolve()==target.resolve():raise ValueError('UPDATE_PATH: invalid executable target')
     fd,tmp=tempfile.mkstemp(dir=target.parent,suffix='.exe');os.close(fd)
-    backup=target.with_name(target.name+'.previous')
+    backup=Path(backup_path) if backup_path else target.with_name(target.name+'.previous')
     try:
         shutil.copyfile(stage,tmp)
         if sha(tmp)!=expected:raise ValueError('UPDATE_HASH: copied executable mismatch')
@@ -156,18 +191,20 @@ def install_candidate(stage,target,expected,timeout=90):
 def special_mode():
     if len(sys.argv)==3 and sys.argv[1]=='--update-probe':
         Path(sys.argv[2]).write_text(COMMIT,encoding='ascii');return True
-    if len(sys.argv)==5 and sys.argv[1]=='--install-update':
+    if len(sys.argv) in (5,6) and sys.argv[1]=='--install-update':
         target=Path(sys.argv[2]);log=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope'/'update.log'
         log.parent.mkdir(parents=True,exist_ok=True)
         try:
             import psutil
             try:psutil.Process(int(sys.argv[4])).wait(timeout=90)
             except psutil.NoSuchProcess:pass
-            backup=install_candidate(Path(sys.executable),target,sys.argv[3])
+            keep=len(sys.argv)==5 or sys.argv[5]=='keep'
+            backup=install_candidate(Path(sys.executable),target,sys.argv[3],backup_path=None if keep else target.with_name(target.name+'.rollback-'+str(os.getpid())))
             try:subprocess.Popen([str(target)],env=child_env(),creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
             except Exception:
                 os.replace(backup,target);raise
-            with log.open('a',encoding='utf-8') as out:out.write('Updated '+target.name+' to '+COMMIT+'\n')
+            if not keep:backup.unlink(missing_ok=True)
+            with log.open('a',encoding='utf-8') as out:out.write(dated('Updated '+target.name+' to '+COMMIT)+'\n')
         except Exception as e:
             with log.open('a',encoding='utf-8') as out:out.write('UPDATE_INSTALL: '+str(e)+'\n')
             if os.name=='nt':

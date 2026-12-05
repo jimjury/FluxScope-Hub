@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+c=$1
+case "$c" in flasher) name=FluxScope-ESP32-Flasher.exe;; manager) name=FluxScope-Manager.exe;; pc) name=FluxScope-PC.exe;; *) exit 2;; esac
+[[ "$GITHUB_REF" == refs/heads/main ]]
+[[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" == "$GITHUB_SHA" ]]
+v=$(cat "desktop/versions/$c")
+tag="hub-$c-$v"
+branch="$c-stable"
+oldref=$(git ls-remote --refs origin "refs/heads/$branch")
+parents=()
+prior=1.2.2
+if [[ -n "$oldref" ]]; then
+  git fetch --no-tags origin "refs/heads/$branch"
+  predecessor=$(git rev-parse FETCH_HEAD)
+  previous=$(git show "$predecessor:release.txt")
+  [[ "$previous" == hub-"$c"-* ]]
+  prior=${previous#hub-$c-}
+  parents=(-p "$predecessor")
+fi
+python tools/version_policy.py "$c" "$prior" "$v"
+[[ -z "$(git ls-remote --refs origin "refs/tags/$tag")" ]]
+old=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '{id,assets:[.assets[]|{id,name,digest}]}')
+export COMPONENT="$c" EXE="$name" VERSION="$v" TAG="$tag"
+python - <<'PY'
+import os,json,hashlib,pathlib,sys
+sys.path.insert(0,'desktop')
+import releases as R
+p=pathlib.Path('dist')/os.environ['EXE']
+data=p.read_bytes()
+assert data[:2]==b'MZ'
+m={'schema':1,'component':os.environ['COMPONENT'],'version':os.environ['VERSION'],'tag':os.environ['TAG'],'commit':os.environ['GITHUB_SHA'],'files':{p.name:{'size':len(data),'sha256':hashlib.sha256(data).hexdigest()}}}
+R.validate_manifest(m,m['tag'])
+(p.parent/'component-manifest.json').write_text(json.dumps(m,indent=2)+'\n')
+PY
+git tag "$tag" "$GITHUB_SHA"
+git push origin "refs/tags/$tag"
+gh release create "$tag" "dist/$name" dist/component-manifest.json --verify-tag --title "FluxScope $c V$v" --notes "独立软件更新；首次从 V1.2.2 迁移请手动下载 EXE，关闭旧程序后替换。固件及其他软件不随本组件更新。" --latest=false
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+gh release download "$tag" --pattern '*' --dir "$d"
+cmp "dist/$name" "$d/$name"
+cmp dist/component-manifest.json "$d/component-manifest.json"
+[[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '{id,assets:[.assets[]|{id,name,digest}]}')" == "$old" ]]
+[[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" == "$GITHUB_SHA" ]]
+blob=$(printf '%s' "$tag" | git hash-object -w --stdin)
+tree=$(printf '100644 blob %s\trelease.txt\n' "$blob" | git mktree)
+export GIT_AUTHOR_NAME='FluxScope release bot' GIT_AUTHOR_EMAIL='actions@users.noreply.github.com'
+export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+new=$(printf '%s stable %s\n' "$c" "$v" | git commit-tree "$tree" "${parents[@]}")
+git push origin "$new:refs/heads/$branch"
+echo "PASS: $c $v independent publication"

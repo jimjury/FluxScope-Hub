@@ -83,14 +83,14 @@ def main():
         release=None
         def done(v):
             nonlocal release
-            release=v;status.set('已是最新版本' if v['commit']==R.COMMIT else '有可用更新')
-        work('检测更新',R.latest_pc_release,done)
+            release=v;status.set(R.dated('本机 '+R.version_label()+' / 发布 '+R.version_label(v)+(' · 有可用更新' if R.update_available(v) else ' · 已是最新版本')))
+        work('检测更新',lambda:R.component_release('pc'),done)
     def update():
         if not release:status.set('请先检测更新');return
-        if release['commit']==R.COMMIT:status.set('已是最新版本');return
+        if not R.update_available(release):status.set('已是最新版本');return
         if messagebox.askyesno('更新软件','下载并校验最新完整版本，保留旧版备份？'):
             work('更新软件',lambda:R.start_update(release,APP),lambda _:w.destroy())
-    checkbtn=button(row,'检测更新',check);button(row,'更新本软件',update)
+    checkbtn=button(row,'检测更新',check);button(row,'更新软件',update)
     ttk.Label(p,text='版本：'+R.version_label()).pack(anchor='w',pady=5)
     def tick():
         nonlocal busy
@@ -110,7 +110,7 @@ def main():
         from unittest.mock import patch
         origin='https://example.test';address.set(origin);calls=[];phase=0
         def fake_open(*a):calls.append(a)
-        mocks=[patch(__name__+'.probe',return_value={'status':'ok'}),patch(__name__+'.remember'),patch(__name__+'.open_workspace',side_effect=fake_open),patch.object(R,'latest_pc_release',return_value={'commit':'other'})]
+        mocks=[patch(__name__+'.probe',return_value={'status':'ok'}),patch(__name__+'.remember'),patch(__name__+'.open_workspace',side_effect=fake_open),patch.object(R,'component_release',return_value={'commit':'other','version':'99.0.0'})]
         for m in mocks:m.start()
         openbtn.invoke()
         def finish():
@@ -118,7 +118,7 @@ def main():
             if busy:w.after(100,finish);return
             if phase==0 and status.get()=='服务器连接成功' and calls==[(origin,'/pc.html',True)]:
                 phase=1;checkbtn.invoke();w.after(100,finish);return
-            ok=phase==1 and status.get()=='有可用更新' and release is not None
+            ok=phase==1 and '有可用更新' in status.get() and release is not None
             Path(sys.argv[sys.argv.index('--smoke-pc')+1]).write_text('PASS' if ok else 'FAIL',encoding='ascii')
             w.destroy()
         w.after(100,finish)
