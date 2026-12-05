@@ -1,7 +1,7 @@
 name: ESP32 signed component
 on:
   push:
-    branches: [main, ota-firmware-v1.3.0]
+    branches: [main, ota-firmware-v1.2.3]
     paths: ['firmware/VERSION', '.github/workflows/esp32-release.yml']
   workflow_dispatch:
 permissions:

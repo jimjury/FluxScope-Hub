@@ -30,6 +30,15 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Enforce consecutive full-release patch version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          prior=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.name')
+          [[ "$prior" == "FluxScope Hub V"* ]]
+          python tools/version_policy.py full "${prior#FluxScope Hub V}" "$(cat VERSION)"
       - name: Prepare verified release manifest
         shell: bash
         run: |
