@@ -2,6 +2,7 @@ name: Publish tested Hub release
 on:
   push:
     branches: [main]
+    paths: ['VERSION']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -52,6 +53,7 @@ jobs:
               if not 0<len(data)<=3*1024*1024: raise SystemExit('OTA image must fit the 3 MiB app slot: '+n)
               ota_files[n]={'size':len(data),'sha256':hashlib.sha256(data).hexdigest()}
           version=pathlib.Path('VERSION').read_text(encoding='utf-8').strip()
+          if pathlib.Path('firmware/VERSION').exists() and pathlib.Path('firmware/VERSION').read_text().strip()!=version: raise SystemExit('Full release requires aligned firmware version')
           if not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)',version):
               raise SystemExit('VERSION must follow SemVer MAJOR.MINOR.PATCH')
           # The legacy asset tag remains unchanged for existing desktop updaters.

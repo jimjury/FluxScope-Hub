@@ -94,7 +94,7 @@ def asset_info(dist, key):
 def validate_identity(version, commit, tag):
     require(re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version) is not None, "invalid SemVer")
     require(len(version) < 24 and re.fullmatch(r"[0-9a-f]{40}", commit) is not None, "invalid commit/version")
-    require(re.fullmatch(r"hub-[0-9]+-[0-9]+", tag) is not None, "invalid release tag")
+    require(re.fullmatch(r"hub-(?:[0-9]+-[0-9]+|fw-"+re.escape(version)+r")", tag) is not None, "invalid release tag")
 
 def manifest(dist, version, commit, tag):
     validate_identity(version, commit, tag)

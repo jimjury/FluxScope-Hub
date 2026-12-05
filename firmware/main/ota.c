@@ -25,7 +25,8 @@ extern const unsigned char ota_trust_pem_end[] asm("_binary_ota_trust_pem_end");
 #ifndef HUB_VERSION
 #define HUB_VERSION "0.0.0"
 #endif
-#define OTA_MANIFEST_URL "https://github.com/jimjury/FluxScope-Hub/releases/latest/download/ota-manifest.json"
+#define OTA_INDEX_URL "https://raw.githubusercontent.com/jimjury/FluxScope-Hub/esp32-ota-stable/firmware-release.txt"
+#define OTA_RELEASE_BASE "https://github.com/jimjury/FluxScope-Hub/releases/download/"
 #define OTA_LAYOUT_ID "fluxscope-s3-16m-ota3m-web9m-v1"
 #define OTA_MANIFEST_MAX 8192
 #define OTA_TASK_STACK 16384
@@ -100,11 +101,23 @@ static esp_err_t fetch_release(release_info_t *release){
  if(!ota_layout_ready(NULL)){return ESP_ERR_NOT_SUPPORTED;}
  uint8_t *buffer=calloc(1,OTA_MANIFEST_MAX+1);if(!buffer)return ESP_ERR_NO_MEM;
  http_context_t ctx={.buffer=buffer,.capacity=OTA_MANIFEST_MAX+1,.expected=OTA_MANIFEST_MAX,.error=ESP_OK};int status=0;int64_t length=-1;
- esp_err_t err=perform_https(OTA_MANIFEST_URL,&ctx,&status,&length);
+ /* The discovery pointer is not trusted: both manifest and payload must pass
+  * signature, version and hash verification. Fetch the pair from one immutable tag. */
+ char tag[64]={0},url[256];
+ http_context_t index={.buffer=(uint8_t*)tag,.capacity=sizeof(tag),.expected=sizeof(tag)-1,.error=ESP_OK};
+ esp_err_t err=perform_https(OTA_INDEX_URL,&index,&status,&length);
+ if(err!=ESP_OK||status!=200||!index.received||strlen(tag)!=index.received||strncmp(tag,"hub-fw-",7)||!valid_tag(tag)){
+  free(buffer);return status==404?ESP_ERR_NOT_FOUND:ESP_ERR_INVALID_RESPONSE;
+ }
+ snprintf(url,sizeof(url),OTA_RELEASE_BASE "%s/ota-manifest.json",tag);
+ status=0;length=-1;
+ err=perform_https(url,&ctx,&status,&length);
  if(err==ESP_OK&&status==200&&ctx.received>0&&(length<=0||(size_t)length==ctx.received)){
   uint8_t sig[129]={0};http_context_t sc={.buffer=sig,.capacity=sizeof(sig),.expected=128,.error=ESP_OK};int st=0;int64_t sl=-1;
-  err=perform_https("https://github.com/jimjury/FluxScope-Hub/releases/latest/download/ota-manifest.sig",&sc,&st,&sl);
+  snprintf(url,sizeof(url),OTA_RELEASE_BASE "%s/ota-manifest.sig",tag);
+  err=perform_https(url,&sc,&st,&sl);
   if(err==ESP_OK&&st==200&&sc.received&&signature_ok(buffer,ctx.received,sig,sc.received))err=parse_release(buffer,ctx.received,release);else err=ESP_ERR_INVALID_CRC;
+  if(err==ESP_OK&&strcmp(release->tag,tag))err=ESP_ERR_INVALID_RESPONSE;
  }else if(status==404)err=ESP_ERR_NOT_FOUND;else if(err==ESP_OK)err=ESP_FAIL;
  free(buffer);return err;
 }

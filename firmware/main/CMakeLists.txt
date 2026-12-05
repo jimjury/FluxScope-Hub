@@ -6,6 +6,6 @@ else()
     target_compile_definitions(${COMPONENT_LIB} PRIVATE HUB_BUILD_SHA=\"local-build\")
 endif()
 
-file(READ "${CMAKE_CURRENT_LIST_DIR}/../../VERSION" HUB_VERSION)
+file(READ "${CMAKE_CURRENT_LIST_DIR}/../VERSION" HUB_VERSION)
 string(STRIP "${HUB_VERSION}" HUB_VERSION)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE HUB_VERSION=\"${HUB_VERSION}\")
