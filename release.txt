@@ -1,1 +1,1 @@
-hub-manager-1.2.3
+hub-manager-1.2.4
