@@ -1,6 +1,6 @@
-# 华为云 V1.2.0
+# 华为云 V1.2.1
 
-同步主分支 V1.2.0（基线 65476191f07ac00a0d45e4d5b138aaa2d8cb7e9c）；独立 Huawei 发布通道、SSH/SFTP、专属 CA 和 systemd。新增可选独立 CPU 推理服务，默认关闭。详见 [华为云部署及更新验收](docs/HUAWEI_DEPLOY.md)。以下为共享功能及 VM 基线说明。
+在 V1.2.0 兼容基线上同步最新界面设计与验收规范（基线 65476191f07ac00a0d45e4d5b138aaa2d8cb7e9c）；独立 Huawei 发布通道、SSH/SFTP、专属 CA 和 systemd。新增可选独立 CPU 推理服务，默认关闭。详见 [华为云部署及更新验收](docs/HUAWEI_DEPLOY.md)。以下为共享功能及 VM 基线说明。
 
 # FluxScope Hub · 虚拟机快速部署
 

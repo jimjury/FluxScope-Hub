@@ -43,7 +43,7 @@ class Huawei(unittest.TestCase):
                 self.assertEqual(call('/api/blobs/'+sha),content)
                 self.assertIn(b'<html',call('/workspace.html').lower())
                 self.assertIn(b'<html',call('/pc.html').lower())
-                self.assertEqual(json.loads(call('/fluxscope/catalog.json'))['version'],'1.2.0')
+                self.assertEqual(json.loads(call('/fluxscope/catalog.json'))['version'],(ROOT/'VERSION').read_text().strip())
                 with self.assertRaises(urllib.error.HTTPError) as e:call('/api/resources',False)
                 self.assertEqual(e.exception.code,401)
                 with self.assertRaises(urllib.error.HTTPError) as e:call('/api/jobs',True,b'{}')

@@ -37,7 +37,7 @@ sys.path.insert(0,'/opt/fluxscope-huawei/current/huawei')
 import deploy
 assert deploy.health()['counts']=={'models':1,'weights':1,'datasets':1}
 assert not deploy.health()['compute_enabled']
-assert (deploy.APP/'current/VERSION').read_text().strip()=='1.2.0'
+assert (deploy.APP/'current/VERSION').read_text().strip()==__import__('pathlib').Path('VERSION').read_text().strip()
 assert deploy.config()['bind']=='127.0.0.1'
 PY
 sudo /usr/bin/python3 -B huawei/deploy.py install "$src" "$hash" "$b" 192.0.2.10

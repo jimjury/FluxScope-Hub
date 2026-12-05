@@ -6,7 +6,7 @@ try:from build_info import COMMIT,VERSION
 except ImportError:
     try:from build_info import COMMIT
     except ImportError:COMMIT='development'
-    VERSION='1.2.0'
+    VERSION='1.2.1'
 try:from build_info import CHANNEL
 except ImportError:CHANNEL='hub'
 def version_label(m=None):

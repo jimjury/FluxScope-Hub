@@ -7,7 +7,7 @@ from pathlib import Path
 
 CODE_ROOT = Path(__file__).resolve().parents[1]
 ROOT = Path(os.environ.get('FLUXSCOPE_DATA_ROOT',str(CODE_ROOT))).resolve()
-VERSION = '1.2.0'
+VERSION = '1.2.1'
 
 
 def uid():
