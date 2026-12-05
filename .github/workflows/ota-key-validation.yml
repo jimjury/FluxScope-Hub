@@ -1,0 +1,31 @@
+name: Verify OTA signing configuration
+on:
+  push:
+    branches: [ota-key-validation]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify key pair using a test message
+        shell: bash
+        env:
+          OTA_PRIVATE: ${{ secrets.FLUXSCOPE_OTA_SIGNING_KEY_PEM }}
+          OTA_PUBLIC: ${{ vars.FLUXSCOPE_OTA_PUBLIC_KEY_PEM }}
+        run: |
+          set -euo pipefail
+          test -n "$OTA_PRIVATE" && test -n "$OTA_PUBLIC" || { echo "::error::Missing OTA signing configuration"; exit 1; }
+          umask 077
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$OTA_PRIVATE" > "$d/private.pem"
+          printf '%s\n' "$OTA_PUBLIC" > "$d/public.pem"
+          unset OTA_PRIVATE OTA_PUBLIC
+          openssl pkey -in "$d/private.pem" -check -noout > /dev/null
+          openssl pkey -pubin -in "$d/public.pem" -pubcheck -noout > /dev/null
+          openssl ec -pubin -in "$d/public.pem" -text -noout 2>/dev/null | grep -q 'ASN1 OID: prime256v1'
+          printf 'FluxScope OTA configuration validation\n' > "$d/challenge"
+          openssl dgst -sha256 -sign "$d/private.pem" -out "$d/signature" "$d/challenge"
+          openssl dgst -sha256 -verify "$d/public.pem" -signature "$d/signature" "$d/challenge"
+          echo 'PASS: OTA signing keys match and support P-256.'
