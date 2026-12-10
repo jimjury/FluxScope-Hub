@@ -1,6 +1,6 @@
-# 华为云 V1.2.2 同步候选
+# 华为云 V1.2.2
 
-同步主分支 9e4d03c77c7683dd23586e8db13dfb2f0bbc7ab9 的设备健康、签名 OTA、多节点、任务恢复及独立组件更新。保留 SSH/SFTP、私有 CA、systemd 和独立实验数据目录。验收与迁移说明见 [华为云检查点](docs/HUAWEI_V1.2.2_CHECKPOINT.md)。以下为保留的部署及共享功能说明；旧版历史限制以当前检查点为准。
+同步主分支 9e4d03c77c7683dd23586e8db13dfb2f0bbc7ab9 的设备健康、签名 OTA、多节点、任务恢复及独立组件更新。保留 SSH/SFTP、私有 CA、systemd 和独立实验数据目录。正式构建、发布后 Windows 更新入口验收均通过；下载 [完整更新包](https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-48457434071-1)。验收与迁移说明见 [华为云检查点](docs/HUAWEI_V1.2.2_CHECKPOINT.md)。以下为保留的部署及共享功能说明；旧版历史限制以当前检查点为准。
 
 # FluxScope Hub · 虚拟机快速部署
 

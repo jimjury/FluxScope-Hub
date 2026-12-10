@@ -1,0 +1,316 @@
+{
+  "version": "1.2.2",
+  "date": "2026-12-10",
+  "shared_main": "9e4d03c77c7683dd23586e8db13dfb2f0bbc7ab9",
+  "previous_huawei": "1120b083907e2062a0241079d46caff7eabe7ad1",
+  "product_commit": "a686ad19abce897c29d414879c1e1b72c5598c54",
+  "candidate_commit": "4e9571081f74c6a5f7ae0342c4f9a0bb5ef21b54",
+  "candidate_ci": {
+    "run_id": 48455977395,
+    "passed_jobs": 10,
+    "skipped_jobs": 1
+  },
+  "formal_ci": {
+    "run_id": 48457434071,
+    "passed_jobs": 11,
+    "failed_jobs": 0
+  },
+  "published_windows_ci": {
+    "run_id": 48458442222,
+    "passed_jobs": 1,
+    "failed_jobs": 0
+  },
+  "unit_suites": {
+    "windows_desktop": 75,
+    "huawei_tls": 3,
+    "huawei_sync": 11
+  },
+  "published_indexes": {
+    "manager": "huawei-manager-1.2.2",
+    "flasher": "huawei-flasher-1.2.2",
+    "pc": "huawei-pc-1.2.2",
+    "source": "huawei-source-1.2.2",
+    "esp32": "huawei-fw-1.2.2"
+  },
+  "hub_main_latest_and_indexes_unchanged": true,
+  "hub_baseline": {
+    "https://api.github.com/repos/jimjury/FluxScope-Hub/releases/latest": {
+      "id": 469106126,
+      "tag": "hub-47330179719-1",
+      "assets": [
+        {
+          "id": 831984952,
+          "name": "FluxScope-ESP32-Flasher.exe",
+          "size": 19345806,
+          "digest": "sha256:416ca4276baade9b167f0b343f5dbed2824b589a4b3e0a9fffc61c4bc9ee70ad",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/hub-47330179719-1/FluxScope-ESP32-Flasher.exe"
+        },
+        {
+          "id": 831985046,
+          "name": "FluxScope-Hub-ncm.bin",
+          "size": 15859712,
+          "digest": "sha256:d3b777ac907d699e0fade9fdecdb507b42c62d10caee850259fcc73a32aa3868",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/hub-47330179719-1/FluxScope-Hub-ncm.bin"
+        },
+        {
+          "id": 831984996,
+          "name": "FluxScope-Hub-rndis.bin",
+          "size": 15859712,
+          "digest": "sha256:f98b7b5ecad5656c515a1d902aaedad05729aa8655bc6cfb05b3fcc5e652b42c",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/hub-47330179719-1/FluxScope-Hub-rndis.bin"
+        },
+        {
+          "id": 831984967,
+          "name": "FluxScope-Manager.exe",
+          "size": 11030776,
+          "digest": "sha256:64499fbeff92c376809c5999ccf77e64ff80324f955bfde5093e589880fbb438",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/hub-47330179719-1/FluxScope-Manager.exe"
+        },
+        {
+          "id": 831984963,
+          "name": "FluxScope-PC.exe",
+          "size": 12925869,
+          "digest": "sha256:ed0f5bcac208fa76a62ff15948a047dbb3b2262d335956db6194e26169ac5e69",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/hub-47330179719-1/FluxScope-PC.exe"
+        },
+        {
+          "id": 831984953,
+          "name": "manifest.json",
+          "size": 730,
+          "digest": "sha256:67b3c674338b1013c7810d266a142e76611c3820c75512fb1267618ecec3685c",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/hub-47330179719-1/manifest.json"
+        },
+        {
+          "id": 831984961,
+          "name": "pc-manifest.json",
+          "size": 282,
+          "digest": "sha256:effaaa82ea7f9411a6f8205e2e25a5155f547ca94b1248e63946de4a6a568cdb",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/hub-47330179719-1/pc-manifest.json"
+        }
+      ]
+    },
+    "https://api.github.com/repos/jimjury/FluxScope-Hub/releases/tags/huawei-stable": {
+      "id": 465777646,
+      "tag": "huawei-stable",
+      "assets": [
+        {
+          "id": 835570652,
+          "name": "manifest.json",
+          "size": 889,
+          "digest": "sha256:7b838d81f39daee8b19fe9031b4b80857d90a3d1bebb4bd3ddd9010ce0d8119c",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-stable/manifest.json"
+        },
+        {
+          "id": 835570665,
+          "name": "pc-manifest.json",
+          "size": 285,
+          "digest": "sha256:a7856941028641801e2fe4a79428cb4d3f7d01684e3eaec2126905681040a7c0",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-stable/pc-manifest.json"
+        }
+      ]
+    },
+    "https://api.github.com/repos/jimjury/FluxScope-Hub/git/ref/heads/main": {
+      "sha": "9e4d03c77c7683dd23586e8db13dfb2f0bbc7ab9"
+    },
+    "https://api.github.com/repos/jimjury/FluxScope-Hub/git/ref/heads/manager-stable": {
+      "sha": "69ab8b3bc8d1191a9673a8d9c73b18c2068e5e0d"
+    },
+    "https://api.github.com/repos/jimjury/FluxScope-Hub/git/ref/heads/flasher-stable": {
+      "sha": "263e7ed89f7e116859857c8e07f17b614468c466"
+    },
+    "https://api.github.com/repos/jimjury/FluxScope-Hub/git/ref/heads/pc-stable": {
+      "sha": "817be8f584ae21edecb5d08c7fc76b93929db3f2"
+    },
+    "https://api.github.com/repos/jimjury/FluxScope-Hub/git/ref/heads/esp32-ota-stable": {
+      "sha": "1b4513be135482535245b8ca9d0ab126f3cdc3a7"
+    }
+  },
+  "releases": {
+    "huawei-manager-1.2.2": {
+      "id": 476094995,
+      "url": "https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-manager-1.2.2",
+      "assets": [
+        {
+          "name": "component-manifest.json",
+          "size": 347,
+          "sha256": "6116d06759033ac94db8df0bfed36502e62ead6c93e158723a971efe4f209035",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-manager-1.2.2/component-manifest.json"
+        },
+        {
+          "name": "FluxScope-Huawei-Manager.exe",
+          "size": 18562165,
+          "sha256": "ccd9bd1b85d0a6d3a627469ce566e78c2d04d62c753d12d18d8fc2bd59bca367",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-manager-1.2.2/FluxScope-Huawei-Manager.exe"
+        }
+      ]
+    },
+    "huawei-flasher-1.2.2": {
+      "id": 476095067,
+      "url": "https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-flasher-1.2.2",
+      "assets": [
+        {
+          "name": "component-manifest.json",
+          "size": 346,
+          "sha256": "6b01f00e07fd937ef4ac14bbb0efa252c33918e367127fb1292e78e5ba994816",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-flasher-1.2.2/component-manifest.json"
+        },
+        {
+          "name": "FluxScope-ESP32-Flasher.exe",
+          "size": 19489364,
+          "sha256": "c53a36da8b8d0b38d15a7728528bf59c01ef6e023683656d98236928505d74a9",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-flasher-1.2.2/FluxScope-ESP32-Flasher.exe"
+        }
+      ]
+    },
+    "huawei-pc-1.2.2": {
+      "id": 476095135,
+      "url": "https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-pc-1.2.2",
+      "assets": [
+        {
+          "name": "component-manifest.json",
+          "size": 325,
+          "sha256": "f41144613c85a7ab7bff7fce3bb02830c1fabdf8a1f48fe5b4fcb85daac2f07f",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-pc-1.2.2/component-manifest.json"
+        },
+        {
+          "name": "FluxScope-PC.exe",
+          "size": 12928403,
+          "sha256": "5a928ddbc1c35aa2648d74c70273c05ee758cf5a280936d5592d70b57606f821",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-pc-1.2.2/FluxScope-PC.exe"
+        }
+      ]
+    },
+    "huawei-source-1.2.2": {
+      "id": 476095293,
+      "url": "https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-source-1.2.2",
+      "assets": [
+        {
+          "name": "component-manifest.json",
+          "size": 342,
+          "sha256": "ba63a1b5b0de1490ca9b35dfd19f6049466c211afecafea6bdaa8f8c9e6ea372",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-source-1.2.2/component-manifest.json"
+        },
+        {
+          "name": "FluxScope-Huawei-Source.zip",
+          "size": 762991,
+          "sha256": "3edd110b3684a7ad97fe421fff2b048e723163ae20c0956421587e67cba2d499",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-source-1.2.2/FluxScope-Huawei-Source.zip"
+        }
+      ]
+    },
+    "huawei-fw-1.2.2": {
+      "id": 476095197,
+      "url": "https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-fw-1.2.2",
+      "assets": [
+        {
+          "name": "firmware-usb-manifest.json",
+          "size": 480,
+          "sha256": "88539af4d3b920641d8f2bf0480f648d4406c5d09eaeb5f62e1d14f59438ac15",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.2/firmware-usb-manifest.json"
+        },
+        {
+          "name": "FluxScope-Hub-ncm-ota.bin",
+          "size": 1166896,
+          "sha256": "aa06b9bb96dbdaed395fff172c7c44eb44e15d698c61d6f96d896b1ffce7db36",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.2/FluxScope-Hub-ncm-ota.bin"
+        },
+        {
+          "name": "FluxScope-Hub-ncm.bin",
+          "size": 15859712,
+          "sha256": "1415f9c1382f6a59f38f41d1097a59afc2c24f624a474c3881df3c10c68210ad",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.2/FluxScope-Hub-ncm.bin"
+        },
+        {
+          "name": "FluxScope-Hub-rndis-ota.bin",
+          "size": 1150592,
+          "sha256": "a78532bae4f5cb208123bc404e323b7e55c76ff90b322e8fd3e81772cd032db6",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.2/FluxScope-Hub-rndis-ota.bin"
+        },
+        {
+          "name": "FluxScope-Hub-rndis.bin",
+          "size": 15859712,
+          "sha256": "fa158ffc768ed158a3ca7254dd28a9ccff019aac99813af6c73c46d2b920d286",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.2/FluxScope-Hub-rndis.bin"
+        },
+        {
+          "name": "FluxScope-Hub-web.bin",
+          "size": 719375,
+          "sha256": "78c03d527aaf2bb4510bdecc90be0cf1742ff5078e629e3cec62abb839e7af30",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.2/FluxScope-Hub-web.bin"
+        },
+        {
+          "name": "ota-manifest.json",
+          "size": 690,
+          "sha256": "533e4b86e50a82ae63e7eb0e7dd3f472d181d7f322853e5419717230a878489d",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.2/ota-manifest.json"
+        },
+        {
+          "name": "ota-manifest.sig",
+          "size": 71,
+          "sha256": "81cd479f76e68668fee9c65ba026b15fbec552029539985422306aa157c206cd",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.2/ota-manifest.sig"
+        }
+      ]
+    },
+    "huawei-48457434071-1": {
+      "id": 476095378,
+      "url": "https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-48457434071-1",
+      "assets": [
+        {
+          "name": "FluxScope-ESP32-Flasher.exe",
+          "size": 19489364,
+          "sha256": "c53a36da8b8d0b38d15a7728528bf59c01ef6e023683656d98236928505d74a9",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-48457434071-1/FluxScope-ESP32-Flasher.exe"
+        },
+        {
+          "name": "FluxScope-Huawei-Manager.exe",
+          "size": 18562165,
+          "sha256": "ccd9bd1b85d0a6d3a627469ce566e78c2d04d62c753d12d18d8fc2bd59bca367",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-48457434071-1/FluxScope-Huawei-Manager.exe"
+        },
+        {
+          "name": "FluxScope-Huawei-Source.zip",
+          "size": 762991,
+          "sha256": "3edd110b3684a7ad97fe421fff2b048e723163ae20c0956421587e67cba2d499",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-48457434071-1/FluxScope-Huawei-Source.zip"
+        },
+        {
+          "name": "FluxScope-Hub-ncm.bin",
+          "size": 15859712,
+          "sha256": "1415f9c1382f6a59f38f41d1097a59afc2c24f624a474c3881df3c10c68210ad",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-48457434071-1/FluxScope-Hub-ncm.bin"
+        },
+        {
+          "name": "FluxScope-Hub-rndis.bin",
+          "size": 15859712,
+          "sha256": "fa158ffc768ed158a3ca7254dd28a9ccff019aac99813af6c73c46d2b920d286",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-48457434071-1/FluxScope-Hub-rndis.bin"
+        },
+        {
+          "name": "FluxScope-PC.exe",
+          "size": 12928403,
+          "sha256": "5a928ddbc1c35aa2648d74c70273c05ee758cf5a280936d5592d70b57606f821",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-48457434071-1/FluxScope-PC.exe"
+        },
+        {
+          "name": "manifest.json",
+          "size": 889,
+          "sha256": "558fe747aeb56f9baf4d541dfb6c76a2aa33ba61a45f6c788248bdcf3fded4e0",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-48457434071-1/manifest.json"
+        },
+        {
+          "name": "pc-manifest.json",
+          "size": 285,
+          "sha256": "2d11e368566e6318309a7fa9a858adfd133379b6f91aacef63a94d88e216f141",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-48457434071-1/pc-manifest.json"
+        }
+      ]
+    }
+  },
+  "boundaries": [
+    "No login or deployment to user's ECS",
+    "No physical ESP32 USB/Wi-Fi/RGB/OTA/power-loss/rollback validation",
+    "No customer Windows installation or self-replacement test",
+    "Real CPU GRU execution used synthetic fixtures; private experiment assets were not migrated or re-evaluated"
+  ]
+}
