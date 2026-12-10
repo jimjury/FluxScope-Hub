@@ -10,7 +10,7 @@ import huawei_client as H
 NAME='FluxScope-Huawei-Manager.exe'
 class Manager:
     def __init__(self,w):
-        self.w=w;self.q=queue.Queue();self.busy=False;self.manifest=None;self.buttons=[];self.profile=None
+        self.w=w;self.q=queue.Queue();self.busy=False;self.manifest=None;self.buttons=[];self.callback_buttons={};self.profile=None
         self.settings=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope-Huawei'
         cfg=C.read_json(self.settings/'manager.json',{})
         self.host=tk.StringVar(value=cfg.get('host',''));self.port=tk.StringVar(value=str(cfg.get('port',22)));self.fp=tk.StringVar(value=cfg.get('fingerprints',''));self.password=tk.StringVar();self.key=tk.StringVar(value=cfg.get('key',''))
@@ -56,11 +56,12 @@ class Manager:
         self.row(logs,[('清空显示',self.clear_log),('打开日志目录',lambda:R.open_folder(self.settings))])
         w.protocol('WM_DELETE_WINDOW',self.close);w.after(150,self.tick)
         if '--smoke' in sys.argv:w.after(800,w.destroy)
+        elif '--smoke-huawei' in sys.argv:w.after(100,lambda:self.smoke_callbacks(Path(sys.argv[sys.argv.index('--smoke-huawei')+1])))
         else:w.after(1800,lambda:self.check_release() if not self.busy else None)
     def row(self,parent,items,accent=False):
         row=ttk.Frame(parent);row.pack(fill='x',pady=5)
         for i,(label,fn) in enumerate(items):
-            b=ttk.Button(row,text=label,command=fn,style='Accent.TButton' if accent and i==0 else 'TButton');b.pack(side='left',padx=(0,6));self.buttons.append(b)
+            b=ttk.Button(row,text=label,command=fn,style='Accent.TButton' if accent and i==0 else 'TButton');b.pack(side='left',padx=(0,6));self.buttons.append(b);self.callback_buttons[label]=b
     def select(self,var,directory=False):
         value=filedialog.askdirectory() if directory else filedialog.askopenfilename()
         if value:var.set(value)
@@ -168,7 +169,7 @@ class Manager:
             self.q.put(('release','\n'.join(rows)))
         self.task('版本检查',op)
     def self_update(self):
-        if not messagebox.askyesno('更新','下载正式版并校验，保留旧 EXE 后重启管理器？'):return
+        if not messagebox.askyesno('更新软件','下载并校验最新完整版本后更新软件？'):return
         keep=self.software_backup.get()
         def op(s):
             m=self.release()
@@ -265,6 +266,60 @@ class Manager:
                     try:self.logline(ssh.controller('ota-import',remote,digest))
                     finally:ssh.run(['rm','-f','--',remote])
         self.task('同步固件镜像',op)
+    def smoke_callbacks(self,marker):
+        """CI-only synthetic transports exercise actual packaged Tk callbacks."""
+        from unittest.mock import patch
+        import ota_mirror as mirror
+        work=tempfile.TemporaryDirectory();self.settings=Path(work.name)/'settings'
+        calls=[];uploads=[];commands=[];folders=[];stage=0
+        def component(name):
+            calls.append(name)
+            if name=='pc':raise RuntimeError('synthetic PC channel unavailable')
+            return {'version':R.VERSION,'commit':R.COMMIT,'tag':'huawei-'+name+'-'+R.VERSION,'files':{}}
+        def sync(root,reader=None,channel=None):
+            assert channel=='huawei'
+            root=Path(root);tag='huawei-fw-1.2.2';(root/tag).mkdir(parents=True)
+            for name in mirror.FILES:(root/tag/name).write_bytes(b'fixture')
+            return tag
+        class SSH:
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def upload(self,path,progress=None):
+                with zipfile.ZipFile(path) as archive:uploads.append(set(archive.namelist()))
+                return '/root/.fluxscope-huawei-staging/'+'a'*32+'.zip','b'*64
+            def controller(self,*args):
+                commands.append(args);return '固件镜像已同步'
+            def run(self,*args):return ''
+        mocks=[patch.object(R,'component_release',side_effect=component),patch.object(mirror,'sync',side_effect=sync),patch.object(self,'ssh',return_value=SSH()),patch.object(messagebox,'askyesno',return_value=True),patch.object(R,'start_update'),patch.object(R,'open_folder',side_effect=folders.append)]
+        for item in mocks:item.start()
+        update_mock=mocks[4]
+        def finish(error=None):
+            for item in reversed(mocks):item.stop()
+            marker.write_text('PASS' if error is None else 'FAIL: '+str(error),encoding='utf-8')
+            work.cleanup();self.w.destroy()
+        def tick():
+            nonlocal stage
+            if self.busy:self.w.after(100,tick);return
+            try:
+                if stage==0:
+                    assert calls==['manager','flasher','pc','esp32','source'],calls
+                    assert '检测失败' in self.release_text.get() and '服务器源码' in self.release_text.get()
+                    stage=1;self.callback_buttons['同步固件镜像'].invoke()
+                elif stage==1:
+                    assert uploads==[set(mirror.FILES)|{'firmware-release.txt'}],uploads
+                    assert commands and commands[0][0]=='ota-import',commands
+                    log=self.settings/'manager.log';saved=log.read_bytes()
+                    assert '固件镜像已同步' in saved.decode()
+                    self.callback_buttons['清空显示'].invoke()
+                    assert not self.log.get('1.0','end').strip() and log.read_bytes()==saved
+                    self.callback_buttons['打开日志目录'].invoke();assert folders==[self.settings]
+                    stage=2;self.callback_buttons['更新软件'].invoke()
+                else:
+                    assert '已经是最新版本' in self.log.get('1.0','end')
+                    finish();return
+            except Exception as exc:finish(exc);return
+            self.w.after(100,tick)
+        self.callback_buttons['检测更新'].invoke();self.w.after(100,tick)
     def clear_log(self):
         self.log.configure(state='normal');self.log.delete('1.0','end');self.log.configure(state='disabled')
     def tick(self):

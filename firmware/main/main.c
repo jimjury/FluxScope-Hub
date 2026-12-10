@@ -294,6 +294,27 @@ static bool valid_ca(const char *ca){
  int rc=mbedtls_x509_crt_parse(&crt,(const unsigned char*)ca,strlen(ca)+1);
  mbedtls_x509_crt_free(&crt);return rc==0;
 }
+static void load_legacy_cloud_profile(void){
+    size_t size=0;esp_err_t err=nvs_get_str(settings,"cloud_profile",NULL,&size);
+    if(err==ESP_ERR_NVS_NOT_FOUND)return;
+    bool loaded=false;char *raw=NULL;
+    if(err==ESP_OK&&size>0&&size<=8193){
+        raw=malloc(size);
+        if(raw&&nvs_get_str(settings,"cloud_profile",raw,&size)==ESP_OK){
+            cJSON *j=cJSON_Parse(raw);
+            if(j){
+                const char *url=jstr(j,"url"),*token=jstr(j,"token"),*ca=jstr(j,"ca_pem");
+                if(!ca)ca="";
+                if(valid_url(url)&&token&&strlen(token)<sizeof(cloud_token)&&(!token[0]||strlen(token)>=24)&&!strpbrk(token,"\r\n")&&valid_ca(ca)){
+                    strlcpy(cloud_url,url,sizeof(cloud_url));strlcpy(cloud_token,token,sizeof(cloud_token));strlcpy(cloud_ca,ca,sizeof(cloud_ca));loaded=true;
+                }
+                cJSON_Delete(j);
+            }
+        }
+    }
+    free(raw);
+    if(!loaded){cloud_url[0]=0;cloud_token[0]=0;cloud_ca[0]=0;}
+}
 static bool persist_server_profiles(void){
     if(nvs_set_u8(settings,"svcount",(uint8_t)server_count)!=ESP_OK||nvs_set_u8(settings,"svactive",(uint8_t)(active_server<0?0:active_server))!=ESP_OK)return false;
     for(int i=0;i<MAX_SERVER_PROFILES;i++){
@@ -339,7 +360,8 @@ static esp_err_t cloud_handler(httpd_req_t *r){
  int id=-1;for(int i=0;i<server_count;i++)if(!strcmp(server_profiles[i].url,normalized)){id=i;break;}
  if(id<0){if(server_count>=MAX_SERVER_PROFILES){cJSON_Delete(j);return error(r,"409 Conflict","Server profile limit reached");}id=server_count++;memset(&server_profiles[id],0,sizeof(server_profiles[id]));strlcpy(server_profiles[id].name,"默认服务器",sizeof(server_profiles[id].name));}
  strlcpy(server_profiles[id].url,normalized,sizeof(server_profiles[id].url));strlcpy(server_profiles[id].token,token,sizeof(server_profiles[id].token));strlcpy(server_profiles[id].ca,ca,sizeof(server_profiles[id].ca));cJSON_Delete(j);
- if(!activate_server(id))return error(r,"500 Internal Server Error","NVS write failed");fault=false;return ok(r);
+ if(!activate_server(id)){return error(r,"500 Internal Server Error","NVS write failed");}
+ fault=false;return ok(r);
 }
 static esp_err_t servers_handler(httpd_req_t *r){
     REQUIRE_USB(r);
@@ -543,8 +565,7 @@ static void start_http(void){httpd_config_t config=HTTPD_DEFAULT_CONFIG();config
 void app_main(void){
     uint8_t mac[6]={0};if(esp_read_mac(mac,ESP_MAC_WIFI_STA)==ESP_OK)snprintf(device_id,sizeof(device_id),"%02X%02X%02X%02X%02X%02X",mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);
     flux_ota_init();
-    esp_err_t e=nvs_flash_init();if(e==ESP_ERR_NVS_NO_FREE_PAGES||e==ESP_ERR_NVS_NEW_VERSION_FOUND){ESP_LOGE(TAG,"NVS incompatible; backup/erase explicitly");return;}ESP_ERROR_CHECK(e);ESP_ERROR_CHECK(nvs_open("fluxhub",NVS_READWRITE,&settings));size_t n=sizeof(cloud_url);nvs_get_str(settings,"cloud_url",cloud_url,&n);n=sizeof(cloud_token);nvs_get_str(settings,"cloud_token",cloud_token,&n);/* Migrate the old single-origin CA only before loading node profiles. */
-    size_t pn=0;if(nvs_get_str(settings,"cloud_profile",NULL,&pn)==ESP_OK&&pn>0&&pn<=8193){char *p=malloc(pn);if(p&&nvs_get_str(settings,"cloud_profile",p,&pn)==ESP_OK){cJSON *j=cJSON_Parse(p);const char *u=j?jstr(j,"url"):NULL,*t=j?jstr(j,"token"):NULL,*ca=j?jstr(j,"ca_pem"):NULL;if(valid_url(u)&&t&&strlen(t)<sizeof(cloud_token)&&valid_ca(ca)){strlcpy(cloud_url,u,sizeof(cloud_url));strlcpy(cloud_token,t,sizeof(cloud_token));strlcpy(cloud_ca,ca,sizeof(cloud_ca));}else{cloud_url[0]=0;cloud_token[0]=0;cloud_ca[0]=0;}if(j)cJSON_Delete(j);}free(p);}
+    esp_err_t e=nvs_flash_init();if(e==ESP_ERR_NVS_NO_FREE_PAGES||e==ESP_ERR_NVS_NEW_VERSION_FOUND){ESP_LOGE(TAG,"NVS incompatible; backup/erase explicitly");return;}ESP_ERROR_CHECK(e);ESP_ERROR_CHECK(nvs_open("fluxhub",NVS_READWRITE,&settings));size_t n=sizeof(cloud_url);nvs_get_str(settings,"cloud_url",cloud_url,&n);n=sizeof(cloud_token);nvs_get_str(settings,"cloud_token",cloud_token,&n);load_legacy_cloud_profile();
     load_server_profiles();uint8_t b=25;nvs_get_u8(settings,"brightness",&b);brightness=b<=100?b:25;uint8_t net=10;nvs_get_u8(settings,"usb_subnet",&net);usb_subnet=(net>=2&&net<=254)?net:10;
     led_strip_config_t lc={.strip_gpio_num=48,.max_leds=1,.led_model=LED_MODEL_WS2812};led_strip_rmt_config_t rc={.resolution_hz=10000000,.flags.with_dma=false};if(led_strip_new_rmt_device(&lc,&rc,&strip)!=ESP_OK)strip=NULL;
     ESP_ERROR_CHECK(esp_netif_init());ESP_ERROR_CHECK(esp_event_loop_create_default());init_wifi();init_usb();

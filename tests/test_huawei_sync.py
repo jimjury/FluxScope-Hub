@@ -50,6 +50,20 @@ class HuaweiSync(unittest.TestCase):
                 self.assertEqual(point.call_args.args[1],'manager')
                 self.assertEqual(point.call_count,1)
                 self.assertEqual(release.call_args.args[1],'huawei-manager-1.2.2')
+    def test_all_components_migration_keeps_legacy_bridge(self):
+        with tempfile.TemporaryDirectory() as work:
+            dist=Path(work)
+            for names in publication.FILES.values():
+                for name in names:(dist/name).write_bytes(b'MZfixture' if name.endswith('.exe') else b'fixture')
+            (dist/'ota-enabled.txt').write_text('false')
+            with patch.dict(os.environ,{'GITHUB_REF':'refs/heads/huawei-cloud','GITHUB_RUN_ID':'123','GITHUB_RUN_ATTEMPT':'1'}),patch.object(publication,'assert_current'),patch.object(publication,'snapshot',return_value={'unchanged':True}),patch.object(publication,'prior_version',return_value='1.2.1'),patch.object(publication,'release') as release,patch.object(publication,'point') as point,patch.object(publication,'api',return_value=None),patch.object(publication,'gh') as gh:
+                publication.publish(publication.selected('all'),dist,'jimjury/FluxScope-Hub','a'*40)
+                self.assertEqual(release.call_count,6)
+                self.assertEqual(point.call_count,5)
+                legacy=json.loads((dist/'manifest.json').read_text())
+                self.assertEqual(legacy['tag'],'huawei-123-1')
+                self.assertEqual(set(legacy['files']),set().union(*(publication.FILES[c] for c in publication.FILES if c!='pc')))
+                self.assertIn('huawei-stable',gh.call_args.args[0])
     def test_stale_and_wrong_branch_rejected_before_mutation(self):
         with patch.dict(os.environ,{'GITHUB_REF':'refs/heads/main'}),patch.object(publication,'release') as release:
             with self.assertRaises(ValueError):publication.publish(['manager'],Path('dist'),'jimjury/FluxScope-Hub','a'*40)

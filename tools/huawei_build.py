@@ -21,6 +21,10 @@ def main():
         marker=ROOT/(name+'.version')
         subprocess.run([str(exe),'--update-probe',str(marker)],check=True,timeout=60)
         if marker.read_text('ascii')!=a.commit:raise ValueError('EXE build identity mismatch')
+        if component=='manager':
+            log=ROOT/'huawei-manager-callbacks.log'
+            subprocess.run([str(exe),'--smoke-huawei',str(log)],check=True,timeout=90)
+            if log.read_text('utf-8')!='PASS':raise ValueError('Huawei actual callbacks failed: '+log.read_text('utf-8'))
         if component=='flasher':
             log=ROOT/'huawei-engine.log'
             subprocess.run([str(exe),'--engine',str(log),'version'],check=True,timeout=60)
