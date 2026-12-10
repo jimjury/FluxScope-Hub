@@ -1,0 +1,48 @@
+{
+  "status": "REPRODUCED",
+  "data": "explicit UI fixtures; no private assets or inference",
+  "results": [
+    {
+      "edition": "web",
+      "initial_range": "600",
+      "paused_after_display_refresh": "正在评分",
+      "cleared": {
+        "warmup": 2,
+        "cursor": null,
+        "pinned": false,
+        "total": 3,
+        "index": "#3",
+        "progress": "3 / 3"
+      },
+      "new_local_run": {
+        "runLink": "RUN_remote_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "keep": "1",
+        "remote": {
+          "id": "old-remote"
+        },
+        "range": "120"
+      }
+    },
+    {
+      "edition": "site",
+      "initial_range": "600",
+      "paused_after_display_refresh": "正在评分",
+      "cleared": {
+        "warmup": 2,
+        "cursor": null,
+        "pinned": false,
+        "total": 3,
+        "index": "#3",
+        "progress": "3 / 3"
+      },
+      "new_local_run": {
+        "runLink": "RUN_remote_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "keep": "1",
+        "remote": {
+          "id": "old-remote"
+        },
+        "range": "120"
+      }
+    }
+  ]
+}

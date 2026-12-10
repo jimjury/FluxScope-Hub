@@ -42,6 +42,14 @@ jobs:
       - run: python tests/multi_node_browser.py
       - run: python tests/portal_hub5_browser.py
       - run: python tests/curve_controls_browser.py
+      - run: python tests/workspace_state_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: workspace-state-evidence
+          path: |
+            reports/workspace_state*.json
+            reports/workspace_state*.png
       - run: node --check web/portal/pc.js
       - run: python tests/pc_workspace_browser.py
       - run: python tests/full_cloud_studio_browser.py

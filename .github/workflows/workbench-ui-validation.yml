@@ -1,0 +1,49 @@
+name: Huawei workbench UI validation
+on:
+  pull_request:
+    branches: [huawei-cloud]
+    paths:
+      - 'runtime/web/**'
+      - 'runtime/site/**'
+      - 'runtime/tests/browser_smoke.py'
+      - 'tests/workspace_state_browser.py'
+      - '.github/workflows/workbench-ui-validation.yml'
+      - '.github/workflows/hub3-tests.yml'
+  push:
+    branches: [huawei-cloud]
+    paths:
+      - 'runtime/web/**'
+      - 'runtime/site/**'
+      - 'runtime/tests/browser_smoke.py'
+      - 'tests/workspace_state_browser.py'
+      - '.github/workflows/workbench-ui-validation.yml'
+      - '.github/workflows/hub3-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: workbench-ui-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    uses: ./.github/workflows/hub3-tests.yml
+  pc-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r desktop/requirements-build.txt "paramiko>=3.5,<5"
+      - run: python -m unittest discover -s desktop/tests -v
+      - name: Build and exercise packaged Huawei PC
+        env:
+          DESKTOPS: '["pc"]'
+        run: python tools/huawei_build.py "$env:DESKTOPS" "$env:GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Huawei-PC-workbench-compatibility
+          path: |
+            huawei-pc.log
+            FluxScope-PC.version

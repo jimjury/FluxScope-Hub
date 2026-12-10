@@ -1,0 +1,265 @@
+{
+  "kind": "source-sync-plan",
+  "main_baseline": "f6fec02a903f59cfb986b7243da8e70fd32e2c09",
+  "huawei_base": "6df83ff55858aa2cd9028f422a08cbe8f3f080f2",
+  "shared_files": [
+    {
+      "path": "runtime/site/app.js",
+      "sha": "eb387e208b91c30c945dd6ebd39ca58de9512792"
+    },
+    {
+      "path": "runtime/site/index.html",
+      "sha": "5deec288eb06e3d8ad508071cb96653c240ab384"
+    },
+    {
+      "path": "runtime/site/style.css",
+      "sha": "8db2d76c5c57c7acea504c4a97d8a619dfecd4cf"
+    },
+    {
+      "path": "runtime/tests/browser_smoke.py",
+      "sha": "091bef2b779e50a932566266ca61bc4960a58c5b"
+    },
+    {
+      "path": "runtime/web/app.js",
+      "sha": "21163fa0adb78ba4e253262755239a322b10c04a"
+    },
+    {
+      "path": "runtime/web/index.html",
+      "sha": "5d6088a87207934c4cb67c38499b4527d891ee51"
+    },
+    {
+      "path": "runtime/web/style.css",
+      "sha": "8db2d76c5c57c7acea504c4a97d8a619dfecd4cf"
+    },
+    {
+      "path": "tests/full_cloud_studio_browser.py",
+      "sha": "0992e312c2d7df18dcedc1b08eb0d638c202b09f"
+    },
+    {
+      "path": "tests/full_cloud_studio_version_browser.py",
+      "sha": "25a00af9aa392226da580c37124a3d851d414aee"
+    },
+    {
+      "path": "tests/workspace_state_browser.py",
+      "sha": "a4bfc122d137300c229699a6d3b99160039338e5"
+    }
+  ],
+  "protected_huawei_files": [
+    {
+      "path": ".github/workflows/huawei-published-verification.yml",
+      "sha": "32316e10d9bc5c81e53abeb69b238187d3741d3e"
+    },
+    {
+      "path": "AGENTS.md",
+      "sha": "b0264240c5e951379607f0fc951490aa5b27c81a"
+    },
+    {
+      "path": "desktop/common.py",
+      "sha": "ab8fc00f665bbfaf40e7ab304491a868c8a81210"
+    },
+    {
+      "path": "desktop/flasher.py",
+      "sha": "72c9333520dd07e08b73f36cc4276d0c749103e3"
+    },
+    {
+      "path": "desktop/huawei_client.py",
+      "sha": "e8c0ff0a344e5f5da71211298e1ec1258b16f876"
+    },
+    {
+      "path": "desktop/huawei_manager.py",
+      "sha": "3404f6c6c202888bd5e941fde1dc3d2a2fa39bb1"
+    },
+    {
+      "path": "desktop/pc.py",
+      "sha": "341f6d0bf97fafcf8911645d9f5a24c19de5ac20"
+    },
+    {
+      "path": "desktop/releases.py",
+      "sha": "fb3dccf2013415f1492c38d3ddd313ae02b23f4c"
+    },
+    {
+      "path": "desktop/versions/flasher",
+      "sha": "23aa8390630cc1ae7f102ddd472e4ba48b689844"
+    },
+    {
+      "path": "desktop/versions/manager",
+      "sha": "23aa8390630cc1ae7f102ddd472e4ba48b689844"
+    },
+    {
+      "path": "desktop/versions/pc",
+      "sha": "23aa8390630cc1ae7f102ddd472e4ba48b689844"
+    },
+    {
+      "path": "desktop/versions/source",
+      "sha": "23aa8390630cc1ae7f102ddd472e4ba48b689844"
+    },
+    {
+      "path": "docs/HUAWEI_DEPLOY.md",
+      "sha": "12ff59f2466aaa559a58214c849807b7bf55257f"
+    },
+    {
+      "path": "docs/HUAWEI_DESIGN_SYNC.md",
+      "sha": "d0ea7bf18304c900fb50511b2ef4991a9be709b6"
+    },
+    {
+      "path": "firmware/VERSION",
+      "sha": "23aa8390630cc1ae7f102ddd472e4ba48b689844"
+    },
+    {
+      "path": "firmware/main/health.html",
+      "sha": "e2cd9c997af2ae0117d0cf8e938515f1a7e0ba78"
+    },
+    {
+      "path": "firmware/main/main.c",
+      "sha": "8382b219a30aafb83902c11d8fc3b3eb1fc997b4"
+    },
+    {
+      "path": "firmware/main/ota.c",
+      "sha": "8cac8c6d231a836990d64f9589ba5b6f692747bb"
+    },
+    {
+      "path": "firmware/main/ota.h",
+      "sha": "dbc86073d2f1a3c47c3bb6e29e474471b7cd8808"
+    },
+    {
+      "path": "huawei/deploy.py",
+      "sha": "a45a53a485876ea13ff9e906705faf9e6e5677ee"
+    },
+    {
+      "path": "huawei/gateway.py",
+      "sha": "3d30ae88e7ddf29eb234852e1f802b978ff906c1"
+    },
+    {
+      "path": "huawei/launch.py",
+      "sha": "6e7b5f45593787112fadfd94df2e1134ffb8e9ef"
+    },
+    {
+      "path": "reports/huawei-v1.2.2-release.json",
+      "sha": "5c40153a1da48d871bc830475325e5f3228f15a9"
+    },
+    {
+      "path": "runtime/app/hub.py",
+      "sha": "c09d0dca6b72851319de29d9b424bebcf0a0082b"
+    },
+    {
+      "path": "runtime/app/server.py",
+      "sha": "60fbe52da23848110832a716e62889d3453c6f7f"
+    },
+    {
+      "path": "runtime/app/storage.py",
+      "sha": "037467c68a83199245ac8d85bd9941de39c414df"
+    },
+    {
+      "path": "runtime/app/worker.py",
+      "sha": "2e17ad8ea130d4ee1faf9d785e372ea9407d6b87"
+    },
+    {
+      "path": "tests/device_health_browser.py",
+      "sha": "aed7190fc755fb7701ebdd7c0be739e6748813d4"
+    },
+    {
+      "path": "tests/huawei_published_windows.py",
+      "sha": "0529267e5d8b621c4aca9c0777ab30d7cd537291"
+    },
+    {
+      "path": "tests/huawei_systemd_ci.sh",
+      "sha": "3f35fa70dc6235e08dc090b671a7fa75428de4d6"
+    },
+    {
+      "path": "tests/remote_gru_e2e.py",
+      "sha": "87d1b7142be5d63e09cd75dd8e5f8be2fb7eed84"
+    },
+    {
+      "path": "tests/test_huawei.py",
+      "sha": "816b7f6d3fb5d3c4daf27754c515fa9119647aad"
+    },
+    {
+      "path": "tests/test_huawei_sync.py",
+      "sha": "55fad0018ba72d0af7405cfb8e3af4996ac96e90"
+    },
+    {
+      "path": "tools/firmware_release.py",
+      "sha": "4a97b0ac49bb610ab82979716740b28c596bae0b"
+    },
+    {
+      "path": "tools/huawei_build.py",
+      "sha": "5276d0381cf1a15605b29f39e180132cedf1d416"
+    },
+    {
+      "path": "tools/huawei_release.py",
+      "sha": "240395774ae6d372a837f69cdb0978cf73c8f155"
+    },
+    {
+      "path": "tools/ota_mirror.py",
+      "sha": "7e562ca2056dc6e571b242ef5f630572abcec97f"
+    },
+    {
+      "path": "tools/ota_package.py",
+      "sha": "ef106e5bd21c5b97f59c7119440d259251b90882"
+    },
+    {
+      "path": "tools/remote_compute.py",
+      "sha": "4149c033723616df0505142b20e06374afe81c6a"
+    },
+    {
+      "path": "tools/share_vm.py",
+      "sha": "9b1a3985be244eabf52aeee72290f7e792825ea1"
+    },
+    {
+      "path": "web/portal/cloud-client.js",
+      "sha": "621e301f49d7fd69793fba8044b2cb852acee5ae"
+    },
+    {
+      "path": "web/portal/compute.js",
+      "sha": "8c2345d95b47e174a6fc3f4721454021616ad6cf"
+    },
+    {
+      "path": "web/portal/network.html",
+      "sha": "7d4c9643a2bb39a1185e075298c02ab0ead7e533"
+    },
+    {
+      "path": "web/portal/portal.js",
+      "sha": "0e825d3d26fd38dc40eb8b7d7733eb8975cc74d6"
+    }
+  ],
+  "protected_update_refs": [
+    {
+      "branch": "huawei-esp32-ota-stable",
+      "sha": "707223491a144692cbe4e7dd2ddd9d2d415f04fe"
+    },
+    {
+      "branch": "huawei-flasher-stable",
+      "sha": "8e7e65d5c1b31ca65e73545f212d464957f29c80"
+    },
+    {
+      "branch": "huawei-manager-stable",
+      "sha": "c2acbec0a303a726e7b130e360bdc8565787cc38"
+    },
+    {
+      "branch": "huawei-pc-stable",
+      "sha": "bc409d3c632b68fc1419fbd5329e983243db1a67"
+    },
+    {
+      "branch": "huawei-source-stable",
+      "sha": "acc6c8595c273f02fa394fc887284e9701b685d0"
+    },
+    {
+      "branch": "main",
+      "sha": "f6fec02a903f59cfb986b7243da8e70fd32e2c09"
+    }
+  ],
+  "intentional_adaptations": [
+    "Huawei CHANGELOG and README retained",
+    "Huawei checkpoint appended",
+    "workbench CI uses Huawei build helper and Paramiko",
+    "Huawei release requires component version change or explicit publish request"
+  ],
+  "versions_changed": false,
+  "release_requested": false,
+  "ci": "Required before merging; actual results recorded on PR and Actions",
+  "not_verified": [
+    "user ECS deployment",
+    "physical ESP32/USB",
+    "customer-machine deployment"
+  ]
+}
