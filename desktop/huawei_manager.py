@@ -239,6 +239,10 @@ class Manager:
                 raise RuntimeError('8879 occupied by another project')
             env=dict(os.environ)
             env.pop('FLUXSCOPE_HUAWEI_PROFILE',None)
+            env.pop('FLUXSCOPE_HUB_URL',None)
+            if s['route']=='usb':
+                try:env['FLUXSCOPE_HUB_URL']=H.device_base()
+                except (OSError,ValueError):self.logline('未发现 USB 设备；本地资源推理仍可使用。')
             if s['route']=='direct':
                 self.read_profile(s);env['FLUXSCOPE_HUAWEI_PROFILE']=str(self.profile_path(s))
             log=C.service_log(root,'推理');log.parent.mkdir(parents=True,exist_ok=True)
@@ -278,7 +282,8 @@ class Manager:
         from unittest.mock import patch
         import ota_mirror as mirror
         work=tempfile.TemporaryDirectory();self.settings=Path(work.name)/'settings'
-        calls=[];uploads=[];commands=[];folders=[];stage=0
+        calls=[];uploads=[];commands=[];folders=[];spawned=[];stage=0
+        pc_root=Path(work.name)/'pc';pc_root.mkdir();self.route.set('usb')
         def component(name):
             calls.append(name)
             if name=='pc':raise RuntimeError('synthetic PC channel unavailable')
@@ -297,7 +302,7 @@ class Manager:
             def controller(self,*args):
                 commands.append(args);return '固件镜像已同步'
             def run(self,*args):return ''
-        mocks=[patch.object(R,'component_release',side_effect=component),patch.object(mirror,'sync',side_effect=sync),patch.object(self,'ssh',return_value=SSH()),patch.object(messagebox,'askyesno',return_value=True),patch.object(R,'start_update'),patch.object(R,'open_folder',side_effect=folders.append)]
+        mocks=[patch.object(R,'component_release',side_effect=component),patch.object(mirror,'sync',side_effect=sync),patch.object(self,'ssh',return_value=SSH()),patch.object(messagebox,'askyesno',return_value=True),patch.object(R,'start_update'),patch.object(R,'open_folder',side_effect=folders.append),patch.object(H,'device_base',return_value='http://192.168.11.1'),patch.object(self,'pc',return_value=(pc_root,Path(sys.executable))),patch.object(C,'port_open',return_value=False),patch.object(C,'external_call',side_effect=lambda *args,**kwargs:spawned.append(kwargs))]
         for item in mocks:item.start()
         update_mock=mocks[4]
         def finish(error=None):
@@ -321,8 +326,11 @@ class Manager:
                     assert not self.log.get('1.0','end').strip() and log.read_bytes()==saved
                     self.callback_buttons['打开日志目录'].invoke();assert folders==[self.settings]
                     stage=2;self.callback_buttons['更新软件'].invoke()
-                else:
+                elif stage==2:
                     assert '已经是最新版本' in self.log.get('1.0','end')
+                    stage=3;self.callback_buttons['启动本地推理'].invoke()
+                else:
+                    assert len(spawned)==1 and spawned[0]['env']['FLUXSCOPE_HUB_URL']=='http://192.168.11.1',spawned
                     finish();return
             except Exception as exc:finish(exc);return
             self.w.after(100,tick)
