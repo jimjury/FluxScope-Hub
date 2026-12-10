@@ -25,8 +25,27 @@ jobs:
       firmware: ${{ steps.plan.outputs.firmware }}
       source: ${{ steps.plan.outputs.source }}
       components: ${{ steps.plan.outputs.components }}
+      release_requested: ${{ steps.intent.outputs.release_requested }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: intent
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          EXPLICIT_PUBLISH: ${{ inputs.publish || false }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          requested=false
+          if [[ "$EVENT" == "workflow_dispatch" && "$EXPLICIT_PUBLISH" == "true" ]]; then
+            requested=true
+          elif [[ "$EVENT" == "push" && "$GITHUB_REF" == "refs/heads/huawei-cloud" && "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != "0000000000000000000000000000000000000000" ]]; then
+            changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- VERSION firmware/VERSION desktop/versions)
+            if [[ -n "$changed" ]]; then requested=true; fi
+          fi
+          echo "release_requested=$requested" >> "$GITHUB_OUTPUT"
       - id: plan
         env:
           COMPONENTS: ${{ inputs.components || 'all' }}
@@ -152,7 +171,7 @@ jobs:
     needs: [scope, protocol, linux-install, huawei-compute, regression, firmware, windows, ota-package, source]
     if: >-
       always() && github.ref == 'refs/heads/huawei-cloud' &&
-      (github.event_name == 'push' || inputs.publish) &&
+      needs.scope.outputs.release_requested == 'true' &&
       needs.scope.result == 'success' &&
       needs.protocol.result == 'success' &&
       needs.linux-install.result == 'success' &&

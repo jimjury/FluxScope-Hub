@@ -75,7 +75,7 @@ let measureReadout,readoutFitKey='';
 function fitReadout(){
   const value=$('lcdValue'),unit=$('lcdUnit'),box=value.parentElement,width=box.clientWidth;
   if(!width)return;
-  const style=getComputedStyle(value),max=width<170?33:38;
+  const style=getComputedStyle(value),max=width<170?40:52;
   const key=JSON.stringify([width,value.textContent,unit.textContent,style.fontFamily,style.fontWeight]);
   if(key===readoutFitKey)return;
   readoutFitKey=key;
@@ -87,8 +87,9 @@ function fitReadout(){
   const unitWidth=unit.textContent?measureReadout.measureText(unit.textContent).width+6:0;
   const stacked=unitWidth>width*.36||width-unitWidth<natural*16/max;
   box.classList.toggle('stacked',stacked);
-  const available=width-(stacked?0:unitWidth)-4;
-  value.style.setProperty('--lcd-fit',Math.max(8,Math.min(max,available*max/natural))+'px');
+  const available=width-(stacked?0:unitWidth)-4,limit=stacked?Math.min(max,26):max;
+  unit.title=unit.textContent;
+  value.style.setProperty('--lcd-fit',Math.max(8,Math.min(limit,available*max/natural))+'px');
 }
 const INDEX_AXIS=Object.freeze({id:'sample',name:'Index Number',value:p=>p.row+1});
 const dataAxis=()=>INDEX_AXIS;
@@ -359,10 +360,15 @@ function restoreWorkspace(snapshot){
     if(wanted==='raw')showTab('raw');
   }finally{S.restoring=false;}
 }
+function clearRunLink(){
+  const url=new URL(location.href);
+  if(url.searchParams.has('run')){url.searchParams.delete('run');history.replaceState(null,'',url)}
+}
 function clearPrediction(){
   resetChartView();clearTimeout(S.timer);
   S.points=[];S.run=null;S.summary=null;S.runtime={};S.runOutputs=null;S.runModel=null;S.runTargets=null;S.seenTruth=null;
-  S.selectionKey=null;S.predictionDataId=null;
+  S.selectionKey=null;S.predictionDataId=null;S.requestWarmup=null;S.offset=0;S.total=0;S.paused=false;S.ending=false;
+  S.remoteSource=null;S.remoteData=null;S.replay=null;clearRunLink();
   $('resultActions').classList.add('hidden');$('chartEmpty').classList.remove('hidden');
   $('chartEmpty').querySelector('b').textContent='导入数据和模型后开始';
   $('chartEmpty').querySelector('span').textContent=S.browserEdition?'可用上方示例，或从左侧导入自己的文件':'请先登记自己的数据和模型';
@@ -571,7 +577,8 @@ function renderSignalBrowser() {
   $('signalPage').setAttribute('aria-label','第 '+(view.page+1)+' 页，共 '+pages+' 页');
   $('signalCount').textContent=inCompare?'对照 '+shown.length+' / '+total+' 个输入':large?
     '匹配 '+filtered.length+' / '+total+' · 当前 '+(shown.length?from+1:0)+'–'+(from+shown.length):
-    total?total+' 个模型输入':'';
+    '';
+  $('signalCount').classList.toggle('hidden',!large);
   $('signalEmpty').textContent=shown.length?'':!total?'导入模型后查看输入信号。':inCompare?
     '还没有固定信号。在浏览中点「固定」，可聚焦一个信号或对照最多 4 个。':'没有匹配的信号。试试模型特征名或映射列名。';
   $('signalEmpty').classList.toggle('hidden',!!shown.length);
@@ -696,6 +703,7 @@ function renderTargets(specs, known=!!(S.runOutputs||selectedModel())){
   $('mainTruthLegend').querySelector('span').textContent='真实值';
   $('chartHeading').textContent='预测轨迹';
   $('readoutTitle').textContent=known?'当前预测 · '+main.label:'当前预测';
+  $('readoutTitle').title=$('readoutTitle').textContent;
   $('lcdUnit').textContent=unit();renderDisplayOptions(main,known);
   $('mainChart').setAttribute('aria-label',main.label+' 的预测轨迹');
   document.querySelectorAll('.metric-unit').forEach(el=>el.textContent=metricUnit());
@@ -805,8 +813,9 @@ function renderFocusReadout(point){
   $('rmseCaption').textContent='已评分 '+(m?.scored??p.scored??0)+' 点';
   $('maeCaption').textContent=hasTruth(o)?'按当前目标评分点计算':'未绑定真值，仅执行推理';
   if(point){
-    $('lcdState').textContent=S.summary?.status==='completed'?'已完成':S.summary?.status==='stopped'?'已停止':
-      p.is_scored?'正在评分':Number.isFinite(p.truth)?'初始化 · 不评分':'仅预测 · 不评分';
+    const terminal={completed:'已完成',stopped:'已结束',failed:'运行失败',interrupted:'运行中断'};
+    $('lcdState').textContent=S.paused?'已暂停':S.ending?'正在结束':terminal[S.summary?.status]||
+      (p.is_scored?'正在评分':Number.isFinite(p.truth)?'初始化 · 不评分':'仅预测 · 不评分');
     $('flowOutput').textContent=o.label+' · '+formatTargetValue(p.prediction,o)+' · 第'+(point.row+1)+'点';
   }
 }
@@ -814,7 +823,7 @@ function setStatus(status) {
   const labels={ready:'准备就绪',queued:'等待计算节点',loading:'载入环境与模型',running:'正在逐点推理',finalizing:'正在保存结果',paused:'已暂停',stopping:'正在结束',completed:'推理完成',stopped:'已结束 · 部分结果',failed:'运行失败',interrupted:'运行中断'};
   const title=labels[status]||labels.ready;
   if($('runBadge'))$('runBadge').querySelector('b').textContent=title;
-  $('transportTitle').textContent=title;
+  $('transportTitle').textContent=title;$('lcdState').textContent=title;
   document.body.classList.toggle('running',['running','loading','paused','stopping','finalizing'].includes(status));
   document.body.classList.toggle('paused',status==='paused');
 }
@@ -831,6 +840,7 @@ async function start() {
   if(S.remoteSource?.id===S.run&&S.remoteData)return startReplay();
   const body=requestBody();
   if((selectedWeight().imported||selectedModel().imported)&&!body.trusted_model)throw new Error('请在模型说明中确认你信任此导入模型。');
+  S.remoteSource=null;S.remoteData=null;S.replay=null;clearRunLink();$('chartWindow').value='all';
   resetChartView();S.cursorRow=null;S.cursorPinned=false;S.points=[];S.offset=0;S.summary=null;S.runtime={};S.total=body.max_points?Math.min(body.max_points,selectedData().rows):selectedData().rows;
   S.latencyTotal=0;S.min=Infinity;S.max=0;S.peak=null;S.runModel=structuredClone(selectedModel());S.runOutputs=schema(S.runModel);S.requestWarmup=body.warmup;S.runTargets=body.targets;S.seenTruth=new Set();S.started=Date.now();
   $('resultActions').classList.add('hidden');$('chartEmpty').classList.remove('hidden');$('chartEmpty').querySelector('b').textContent='正在载入推理环境';
@@ -920,6 +930,8 @@ function resetReadout() {
   ['lcdValue','truthValue','errorValue','pointLatency','rmseValue','maeValue','meanLatency','memoryValue','totalCompute','wallTime','minMaxTime','p95Time','peakMemory'].forEach(id=>$(id).textContent='—');
   $('pointCounter').textContent='0';$('progressBar').value=0;$('progressPercent').textContent='0%';
   $('lcdBar').style.width='0';$('lcdUnit').textContent=unit();
+  $('lcdIndex').textContent='—';$('lcdTime').textContent='';$('lcdState').textContent='等待输入';
+  $('progressText').textContent='0 / '+(S.total?S.total.toLocaleString():'—');fitReadout();
   document.querySelectorAll('.metric-unit').forEach(el=>el.textContent=metricUnit());
 }
 async function poll(runId) {
@@ -1621,7 +1633,6 @@ function draw(){
   if(S.tab==='raw')for(const {i,points} of S.raw?.visible||[]){
     drawCanvas($('rawCanvas'+i),points,[{value:p=>p.features[0],color:accent}],true,'',false,axis,{axes:true,key:'raw:'+i});
   }
-  $('inputSignalNote').textContent=S.signalValueNote||'';
   const trace=(o,canvas)=>{
     const {unit:u,factor}=presentation(o),colors=seriesColors(css,o);
     const scaled=v=>Number.isFinite(v)?v*factor:null;

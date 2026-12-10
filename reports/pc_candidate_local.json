@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "build": "local-workspace-review",
+  "formal_release": false,
+  "checks": [
+    "--smoke",
+    "--update-probe",
+    "--smoke-pc"
+  ]
+}

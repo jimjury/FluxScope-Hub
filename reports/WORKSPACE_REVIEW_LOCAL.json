@@ -1,0 +1,102 @@
+{
+  "status": "PASS_LOCAL_VALIDATION",
+  "github_status": "EXPLICITLY_AUTHORIZED_AWAITING_CI",
+  "base_commit": "9e4d03c77c7683dd23586e8db13dfb2f0bbc7ab9",
+  "scope": [
+    "runtime/web",
+    "runtime/site",
+    "associated tests and CI"
+  ],
+  "environment": {
+    "os": "Windows 10 build 19043",
+    "python": "3.11.4, isolated browser/build environment",
+    "browser": "installed Microsoft Edge Chromium",
+    "pc_build": "local-workspace-review, validation candidate only"
+  },
+  "checks": [
+    {
+      "test": "tests/workspace_state_browser.py",
+      "status": "PASS",
+      "editions": [
+        "web",
+        "site"
+      ],
+      "evidence": "reports/workspace_state.json"
+    },
+    {
+      "test": "tests/curve_controls_browser.py",
+      "status": "PASS"
+    },
+    {
+      "test": "tests/pc_workspace_browser.py",
+      "status": "PASS"
+    },
+    {
+      "test": "tests/full_cloud_studio_browser.py",
+      "status": "PASS",
+      "points": 13788,
+      "transports": [
+        "PC HTTPS",
+        "simulated device proxy"
+      ]
+    },
+    {
+      "test": "tests/full_cloud_studio_version_browser.py",
+      "status": "PASS",
+      "points": 13788
+    },
+    {
+      "test": "tests/compute_only_sample_browser.py",
+      "status": "PASS"
+    },
+    {
+      "test": "runtime/tests/browser_smoke.py",
+      "status": "PASS",
+      "coverage": [
+        "file_import",
+        "model_import",
+        "missing_and_zero_values",
+        "multi_target",
+        "unlabelled_prediction",
+        "raw_columns",
+        "parquet",
+        "demo",
+        "chart_cursor_zoom_export",
+        "adaptive_10_30_inputs",
+        "history_persistence",
+        "responsive_layout"
+      ]
+    },
+    {
+      "test": "tests/ui_copy_contract.py",
+      "status": "PASS"
+    },
+    {
+      "test": "tests/version_consistency.py",
+      "status": "PASS"
+    },
+    {
+      "test": "node --check runtime/{web,site}/app.js",
+      "status": "PASS"
+    },
+    {
+      "test": "desktop/tests/test_pc.py",
+      "status": "PASS",
+      "tests": 3
+    },
+    {
+      "test": "actual PC validation EXE",
+      "status": "PASS",
+      "evidence": "reports/pc_candidate_local.json"
+    }
+  ],
+  "not_executed": [
+    "GitHub CI: pending PR execution",
+    "physical ESP32/USB and customer-machine deployment"
+  ],
+  "release": {
+    "components_unchanged": true,
+    "formal_release": false,
+    "private_assets_uploaded": false
+  }
+}

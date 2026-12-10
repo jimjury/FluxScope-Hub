@@ -41,7 +41,7 @@ with sync_playwright() as pw:
      return r.fulfill(json=result)
    if path.startswith('/fluxscope/'):
     file=ROOT/'runtime/site'/(path[len('/fluxscope/'):] or 'index.html')
-   else:file=ROOT/'web/portal'/path.lstrip('/')
+   else:file=ROOT/'web/portal'/(path.lstrip('/') or 'index.html')
    if not file.is_file():return r.fulfill(status=404)
    mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml'}.get(file.suffix,'text/plain')
    return r.fulfill(body=file.read_bytes(),content_type=mime)

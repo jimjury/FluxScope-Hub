@@ -1,5 +1,7 @@
 # 华为云 V1.2.2
 
+当前分支工作台源码追加同步主支 `f6fec02a903f59cfb986b7243da8e70fd32e2c09`：修复运行状态残留、暂停显示、历史链接和预测卡布局，默认显示全部已接收。保留 Huawei 专用配置；本次只更新源码，不替换既有 V1.2.2 安装包或固件。范围与验收见 [工作台同步记录](docs/HUAWEI_WORKSPACE_SYNC.md)。
+
 同步主分支 9e4d03c77c7683dd23586e8db13dfb2f0bbc7ab9 的设备健康、签名 OTA、多节点、任务恢复及独立组件更新。保留 SSH/SFTP、私有 CA、systemd 和独立实验数据目录。正式构建、发布后 Windows 更新入口验收均通过；下载 [完整更新包](https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-48457434071-1)。验收与迁移说明见 [华为云检查点](docs/HUAWEI_V1.2.2_CHECKPOINT.md)。以下为保留的部署及共享功能说明；旧版历史限制以当前检查点为准。
 
 # FluxScope Hub · 虚拟机快速部署
