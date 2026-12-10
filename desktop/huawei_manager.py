@@ -26,6 +26,7 @@ class Manager:
         for i,(label,var) in enumerate([('服务器公网 IPv4',self.host),('SSH 端口',self.port),('SSH SHA256 指纹（空格分隔）',self.fp),('root 密码（仅内存）',self.password),('私钥路径（可选）',self.key)]):
             ttk.Label(grid,text=label).grid(row=i,column=0,sticky='w',pady=4);ttk.Entry(grid,textvariable=var,show='*' if var is self.password else '',width=8 if var is self.port else 30).grid(row=i,column=1,sticky='w' if var is self.port else 'ew',padx=8)
         ttk.Button(grid,text='选择私钥',command=lambda:self.select(self.key)).grid(row=4,column=2)
+        ttk.Button(grid,text='所在目录',command=lambda:self.open_directory(Path(self.key.get()).expanduser().resolve().parent)).grid(row=4,column=3,padx=6)
         ttk.Label(remote,text='通过已登录的华为云 CloudShell 获取 SSH 指纹，不自动信任陌生主机。不会保存密码。',wraplength=850).pack(anchor='w',pady=8)
         self.row(remote,[('测试 SSH / 保存配置',lambda:self.task('SSH 验证',self.ssh_test)),('查看状态',lambda:self.task('状态',lambda s:self.remote_status(s))),('部署 / 更新服务器',self.deploy)],True)
         self.row(remote,[('导入实验 ZIP',self.import_zip),('启动',lambda:self.remote('start')),('停止',lambda:self.remote('stop')),('重启',lambda:self.remote('restart')),('回退上一版',lambda:self.remote('rollback',True))])
@@ -37,8 +38,9 @@ class Manager:
         loc=ttk.Frame(local);loc.pack(fill='x');loc.columnconfigure(1,weight=1)
         for i,(label,var,fn) in enumerate([('独立电脑端目录',self.root,lambda:self.select(self.root,True)),('已有 Python / Conda',self.py,lambda:self.select(self.py))]):
             ttk.Label(loc,text=label).grid(row=i,column=0,sticky='w',pady=6);ttk.Entry(loc,textvariable=var).grid(row=i,column=1,sticky='ew',padx=8);ttk.Button(loc,text='选择',command=fn).grid(row=i,column=2)
+            ttk.Button(loc,text='打开目录',command=lambda v=var:self.open_directory(Path(v.get()).expanduser().resolve() if v is self.root else Path(v.get()).expanduser().resolve().parent)).grid(row=i,column=3,padx=6)
         self.row(local,[('下载 / 更新本地源码',self.update_pc),('导入本地 ZIP',self.local_import),('获取连接配置',lambda:self.task('连接配置',self.get_profile)),('配置 USB 设备',self.device)])
-        self.row(local,[('导出连接 JSON',self.export),('导出 CA 证书',self.export_ca),('测试公网 TLS',self.test_public),('打开 ESP32 网页',lambda:webbrowser.open('http://192.168.10.1/'))])
+        self.row(local,[('导出连接 JSON',self.export),('导出 CA 证书',self.export_ca),('测试公网 TLS',self.test_public),('打开 ESP32 网页',self.open_device)])
         ttk.Radiobutton(local,text='USB 转发：电脑可离线，ESP32 必须联网',variable=self.route,value='usb').pack(anchor='w',pady=5)
         ttk.Radiobutton(local,text='电脑 HTTPS 直连：使用专属 CA，不经过 USB',variable=self.route,value='direct').pack(anchor='w',pady=5)
         self.row(local,[('启动本地推理',self.start_local),('打开观测台',lambda:webbrowser.open('http://127.0.0.1:8879/')),('停止本地服务',self.stop_local)],True)
@@ -142,6 +144,11 @@ class Manager:
     def device(self):
         if not messagebox.askyesno('设备配置','将当前私有 CA、服务器地址和读取令牌写入通过 USB 连接的 Huawei 固件？'):return
         self.task('写入 ESP32',lambda s:self.logline('设备连接配置已确认：'+H.provision(self.read_profile(s))['cloud_url']))
+    def open_device(self):
+        self.task('设备入口',lambda s:self.q.put(('open-url',H.device_base()+'/')))
+    def open_directory(self,path):
+        try:R.open_folder(path)
+        except Exception as exc:messagebox.showerror('打开目录',str(exc),parent=self.w)
     def test_public(self):
         self.task('公网 HTTPS 测试',lambda s:self.logline(H.probe(self.read_profile(s))))
     def network_settings(self):
@@ -333,6 +340,8 @@ class Manager:
                 elif kind=='summary':self.summary.set(v)
                 elif kind=='clipboard':self.w.clipboard_clear();self.w.clipboard_append(v)
                 elif kind=='status':self.status.set(v)
+                elif kind=='open-url':
+                    if not webbrowser.open(v):self.logline('请手动打开设备地址：'+v)
                 elif kind=='release':self.release_text.set(v)
                 elif kind=='local':self.local_status.set(v)
                 else:

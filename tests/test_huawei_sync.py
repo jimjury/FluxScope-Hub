@@ -97,6 +97,19 @@ class HuaweiSync(unittest.TestCase):
             with self.assertRaises(Exception):mirror.sync(target,reader,pub.read_bytes(),channel='huawei')
             self.assertEqual((target/'firmware-release.txt').read_bytes(),old)
             with self.assertRaises(ValueError):mirror.sync(work/'wrong',reader,pub.read_bytes(),channel='hub')
+    def test_usb_fallback_discovery_preserves_channel_checks(self):
+        import huawei_client as client,device_entry
+        class Reply(io.BytesIO):
+            def __enter__(self):return self
+            def __exit__(self,*args):self.close()
+        good=json.dumps({'protocol':'hub-5-huawei'}).encode()
+        with patch.object(client.urllib.request,'build_opener') as build,patch.object(device_entry,'probe',return_value='http://192.168.11.1/'):
+            build.return_value.open.side_effect=[OSError('fixed address missing'),Reply(good)]
+            self.assertEqual(client.device_base(),'http://192.168.11.1')
+            self.assertEqual(build.return_value.open.call_args.args[0],'http://192.168.11.1/api/device/status')
+        with patch.object(client.urllib.request,'build_opener') as build,patch.object(device_entry,'probe',return_value='http://192.168.11.1/'):
+            build.return_value.open.side_effect=[OSError('fixed address missing'),Reply(b'{"protocol":"hub-4"}')]
+            with self.assertRaises(ValueError):client.device_base()
     def test_firmware_origin_trust_is_separate(self):
         code=(ROOT/'firmware/main/main.c').read_text()
         self.assertIn('strlcpy(request_ca,server_profiles[idx].ca',code)
