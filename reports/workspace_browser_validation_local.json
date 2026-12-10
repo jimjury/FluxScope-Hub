@@ -1,0 +1,1 @@
+{"status": "PASS", "page_errors": [], "coverage": ["file_import", "model_import", "missing_and_zero_values", "multi_target", "unlabelled_prediction", "raw_columns", "parquet", "demo", "chart_cursor_zoom_export", "adaptive_10_30_inputs", "history_persistence", "responsive_layout"]}

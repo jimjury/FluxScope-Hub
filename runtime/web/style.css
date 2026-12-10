@@ -76,7 +76,6 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
  .compact-studio .metric-card{padding:7px 12px}
  .compact-studio .metric-card strong{font-size:23px}
  .compact-studio .lcd-value>span{font-size:34px}
- .compact-studio 
  .compact-studio .brand{padding:11px 18px}
  .compact-studio .nav{padding:5px 10px}
  .compact-studio .section-label{margin:8px 0 3px}
@@ -584,4 +583,30 @@ body[data-page=raw] .prediction-config,body[data-page=raw] #openAdvanced{display
 #assetsPage .dropzone .native-file-input{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);margin:0;padding:0}
 
 /* Compact display-only trajectory toggles, aligned with the existing legend. */
-.chart-card .series-key{flex-wrap:wrap;gap:3px 5px}.chart-card .series-key .curve-toggle{border:1px solid var(--line);border-radius:5px;background:transparent;color:var(--text);padding:3px 5px;min-height:24px;cursor:pointer;box-shadow:none;font-size:11px;line-height:1.2;white-space:nowrap}.chart-card .series-key .curve-toggle[aria-pressed=true]{background:var(--accent-soft);border-color:var(--line)}.chart-card .series-key .curve-toggle[aria-pressed=false],.curve-muted{opacity:.5;text-decoration:line-through}.chart-card .series-key .curve-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.chart-card .series-key .curve-toggle:disabled{opacity:.35;cursor:default}.chart-card .series-key .warmup-toggle{font-size:10px}.chart-card .series-key .hidden{display:none!important}@media(max-width:650px){.chart-card .series-key{flex-basis:100%;order:3}.chart-card .card-head{flex-wrap:wrap}.chart-card .series-key .curve-toggle{padding:3px 5px}}
+.chart-card .series-key{flex-wrap:wrap;gap:8px}.chart-card .series-key .curve-toggle{border:1px solid var(--line);border-radius:5px;background:transparent;color:var(--text);padding:3px 5px;min-height:24px;cursor:pointer;box-shadow:none;font-size:11px;line-height:1.2;white-space:nowrap}.chart-card .series-key .curve-toggle[aria-pressed=true]{background:var(--accent-soft);border-color:var(--line)}.chart-card .series-key .curve-toggle[aria-pressed=false],.curve-muted{opacity:.5;text-decoration:line-through}.chart-card .series-key .curve-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.chart-card .series-key .curve-toggle:disabled{opacity:.35;cursor:default}.chart-card .series-key .warmup-toggle{font-size:10px}.chart-card .series-key .hidden{display:none!important}@media(max-width:650px){.chart-card .series-key{flex-basis:100%;order:3}.chart-card .card-head{flex-wrap:wrap}.chart-card .series-key .curve-toggle{padding:3px 5px}}
+
+/* Keep values, sample identity and runtime state legible in the compact workbench. */
+.readout-card .card-head>div{min-width:0}.readout-card h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.readout-card .display-control{display:flex;align-items:center;gap:8px;margin-top:0}.readout-card .display-control select{flex:1;min-width:0;width:auto}
+.readout-card .crystal{box-shadow:none;border-color:var(--line)}
+.readout-card .lcd-caption,.readout-card .lcd-bottom{display:flex;justify-content:center;gap:8px;font-size:11px;color:var(--muted)}
+.readout-card .lcd-bottom #lcdTime{display:none}
+.readout-card .residual-chart{display:flex;flex-direction:column;min-height:36px;overflow:hidden}
+.readout-card .residual-chart canvas{width:100%;height:0;min-height:24px;flex:1}
+@media(min-width:951px){
+ .compact-studio .readout-card .crystal{flex:0 0 108px;min-height:108px;max-height:108px;margin:4px 12px;padding:8px 10px;justify-content:space-between}
+ .compact-studio .readout-card .lcd-caption,.compact-studio .readout-card .lcd-bottom{display:flex}
+ .compact-studio .readout-card .lcd-value{margin:3px 0;min-height:46px}
+ .compact-studio .readout-card .readout-stats{margin:0 12px 12px}
+ .compact-studio .readout-card .readout-stats>div{padding:4px 0}
+ .compact-studio .readout-card .residual-chart{display:flex;margin:5px 12px;flex:1;min-height:36px}
+}
+@media(min-width:951px) and (max-height:780px){
+ .compact-studio .readout-card .crystal{flex-basis:90px;min-height:90px;max-height:90px;padding:5px 8px}
+ .compact-studio .readout-card .lcd-value{min-height:38px}
+ .compact-studio .readout-card .readout-stats>div{padding:3px 0}
+}
+@media(max-width:950px){.readout-card .crystal{min-height:100px}.readout-card .residual-chart{min-height:80px}.readout-card .display-control{grid-column:1/-1}}
+
+.readout-card .lcd-value.stacked{margin:1px 0!important;min-height:0}
+.readout-card .lcd-value.stacked #lcdUnit{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

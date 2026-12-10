@@ -1,0 +1,65 @@
+name: Workbench UI validation
+on:
+  pull_request:
+    paths:
+      - 'runtime/web/**'
+      - 'runtime/site/**'
+      - 'runtime/tests/browser_smoke.py'
+      - 'tests/workspace_state_browser.py'
+      - '.github/workflows/workbench-ui-validation.yml'
+      - '.github/workflows/hub3-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'runtime/web/**'
+      - 'runtime/site/**'
+      - 'runtime/tests/browser_smoke.py'
+      - 'tests/workspace_state_browser.py'
+      - '.github/workflows/workbench-ui-validation.yml'
+      - '.github/workflows/hub3-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: workbench-ui-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    uses: ./.github/workflows/hub3-tests.yml
+  pc-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r desktop/requirements-build.txt
+      - run: python -m unittest discover -s desktop/tests -v
+      - name: Build unchanged PC launcher for compatibility validation
+        shell: pwsh
+        run: |
+          $v=(Get-Content desktop/versions/pc -Raw).Trim()
+          Set-Content desktop/build_info.py -Encoding ascii -Value @(('COMMIT = "'+$env:GITHUB_SHA+'"'),('VERSION = "'+$v+'"'))
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-PC desktop/pc.py
+          if ($LASTEXITCODE -ne 0) { throw 'PC build failed' }
+      - name: Exercise packaged PC callbacks
+        shell: pwsh
+        run: |
+          $exe=(Resolve-Path dist/FluxScope-PC.exe).Path
+          function Run-Checked($arg) {
+            $p=Start-Process -FilePath $exe -ArgumentList $arg -PassThru -WindowStyle Hidden
+            if (-not $p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; throw "timeout: $arg" }
+            if ($p.ExitCode -ne 0) { throw "failed: $arg" }
+          }
+          Run-Checked '--smoke'
+          Run-Checked '--update-probe probe.txt'
+          if ((Get-Content probe.txt -Raw) -ne $env:GITHUB_SHA) { throw 'Wrong PC build' }
+          Run-Checked '--smoke-pc callback.txt'
+          if ((Get-Content callback.txt -Raw) -ne 'PASS') { throw 'PC callback failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pc-workbench-compatibility
+          path: |
+            callback.txt
+            probe.txt
