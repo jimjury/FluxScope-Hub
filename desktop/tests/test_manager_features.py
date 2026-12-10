@@ -16,6 +16,18 @@ def config():
 
 
 class Features(unittest.TestCase):
+    def test_sync_ota_mirror_callback(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);(root/'tools').mkdir()
+            m=M.Manager.__new__(M.Manager);m.note=Mock()
+            m.action=lambda name,fn,*args:fn(root,'unused')
+            with self.assertRaisesRegex(RuntimeError,'服务源码'):m.sync_ota_mirror()
+            (root/'tools'/'ota_mirror.py').touch()
+            with patch.object(M.ota_mirror,'sync',return_value='hub-fw-1.2.4') as sync:
+                m.sync_ota_mirror()
+                self.assertEqual(sync.call_args.args[0],root/'private'/'ota-mirror')
+            self.assertIn('hub-fw-1.2.4',[c.args[0] for c in m.note.call_args_list])
+
     def test_funnel_existing_own_configuration_can_be_enabled_and_disabled(self):
         with tempfile.TemporaryDirectory() as d,patch.object(C,'tailscale',return_value=('fixture','https://fixture')),patch.object(C,'probe',return_value={'status':200,'body':{'service':'FluxScope resource gateway'}}):
             state=config();calls=[]

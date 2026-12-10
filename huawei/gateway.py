@@ -8,6 +8,7 @@ class TLSReadServer(ReadServer):
     allow_reuse_address=True
     def __init__(self,addr,token,resources,context,metrics,state=None):
         self.context=context
+        self.ota_root=state/'ota-mirror' if state is not None else ROOT/'private'/'ota-mirror'
         self.slots=threading.BoundedSemaphore(4)
         super().__init__(addr,token,resources,metrics,runtime=None)
         if state is not None:

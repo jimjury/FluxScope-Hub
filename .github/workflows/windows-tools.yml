@@ -43,12 +43,13 @@ jobs:
             $v = Start-Process -FilePath (Resolve-Path "dist/$name.exe") -ArgumentList "--update-probe $name.version" -PassThru -Wait
             if ($v.ExitCode -ne 0 -or (Get-Content "$name.version" -Raw) -ne $env:GITHUB_SHA) { throw "$name version probe failed" }
           }
-      - name: Bundled device reminder window smoke
+      - name: Bundled device reminder button regression
         shell: pwsh
         run: |
           $p = Start-Process -FilePath (Resolve-Path dist/FluxScope-ESP32-Flasher.exe) -ArgumentList '--watch-smoke' -PassThru
           if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force; throw 'Device reminder window timeout' }
-          if ($p.ExitCode -ne 0) { throw 'Device reminder window startup failed' }
+          if ($p.ExitCode -ne 0) { throw 'Device reminder button regression failed' }
+          Write-Output 'PASS: device reminder open/copy/minimize/autostart callbacks'
       - name: Live update button regression against the published release
         shell: pwsh
         run: |

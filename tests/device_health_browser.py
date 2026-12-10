@@ -1,0 +1,156 @@
+"""Browser simulation of the embedded device health page; not ESP32 hardware."""
+from pathlib import Path
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright, expect
+import json
+ROOT=Path(__file__).resolve().parents[1]
+origin='http://hub.test'
+commit='a'*40
+state={'version':'1.2.1','sha':'b'*40,'phase':'idle','reads':0,'starts':0,'saved':[],'addresses':[],'active':0,'fail_update':True,'trust_ready':True}
+nodes=[{'id':0,'name':'PC','url':'https://pc.test','active':True,'has_token':True}]
+with sync_playwright() as pw:
+ browser=pw.chromium.launch()
+ page=browser.new_page(accept_downloads=True)
+ errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+ dialogs={'accept':False}
+ page.on('dialog',lambda d:d.accept() if dialogs['accept'] else d.dismiss())
+ def route(r):
+  path=urlsplit(r.request.url).path
+  if path=='/health.html':
+   return r.fulfill(body=(ROOT/'firmware/main/health.html').read_bytes(),content_type='text/html')
+  if path=='/api/device/status':
+   return r.fulfill(json={'version':state['version'],'build_sha':state['sha'],'usb_profile':'rndis','device_id':'CC68C7820BD8-1234567890ABCDEF','wifi':True,'cloud':False})
+  if path=='/api/device/diagnostics':
+   return r.fulfill(json={'heap_free':123456,'heap_min':80000,'psram_free':7000000,'flash_bytes':16777216,'spiffs_total':9000000,'spiffs_used':800000,'ota_supported':True,'ota_slot_bytes':3145728,'clock_ready':True,'wifi':True,'reset_reason':1,'password':'must-not-export'})
+  if path=='/api/device/servers':
+   if r.request.method=='POST':
+    body=r.request.post_data_json;state['saved'].append(body)
+    if body['action']=='save':
+     i=len(nodes) if body['id'] is None else body['id']
+     item={'id':i,'name':body['name'],'url':body['url'],'has_token':False}
+     if i==len(nodes):nodes.append(item)
+     else:nodes[i]=item
+     state['active']=i
+    elif body['action']=='select':state['active']=body['id']
+    elif body['action']=='delete':
+     nodes.pop(body['id'])
+     for i,n in enumerate(nodes):n['id']=i
+     state['active']=0 if nodes else -1
+    else:raise AssertionError(body)
+    return r.fulfill(json={'ok':True})
+   return r.fulfill(json={'items':[dict(n,active=n['id']==state['active']) for n in nodes],'active':state['active'],'count':len(nodes)})
+  if path=='/api/device/ota/check':
+   state['phase']='available';return r.fulfill(json={'state':'checking'})
+  if path=='/api/device/ota/start':
+   assert r.request.post_data_json=={'version':'1.2.2','commit':commit}
+   state['starts']+=1;state['reads']=0;state['phase']='failed' if state['fail_update'] else 'staging-web'
+   return r.fulfill(json={'state':'staging-web'},status=202)
+  if path=='/api/device/ota/status':
+   phase=state['phase']
+   if phase=='staging-web':
+    state['reads']+=1
+    # The two status requests can straddle a reboot. Return a confirmed OTA state
+    # before device status has caught up; the browser must keep verifying.
+    if state['reads']>=2:
+     state.update(version='1.2.2',sha=commit,phase='confirmed');phase='confirmed'
+   return r.fulfill(json={'state':phase,'current_version':state['version'],'latest_version':'1.2.2','source':'云端镜像','commit':commit,'size':2000000,'web_size':720000,'progress':100 if phase=='confirmed' else 30 if phase=='staging-web' else 0,'busy':phase=='staging-web','pending_verify':False,'ota_supported':True,'ota_trust_ready':state['trust_ready'],'error':'模拟网页哈希不匹配' if phase=='failed' else ''})
+  if path=='/api/device/address':
+   state['addresses'].append(r.request.post_data_json);return r.fulfill(json={'ok':True})
+  raise AssertionError('Unexpected route '+path)
+ page.route(origin+'/**',route)
+
+ def assert_health_layout(width):
+     page.set_viewport_size({'width':width,'height':1000})
+     page.wait_for_timeout(40)
+     m=page.evaluate("""() => {
+       const version=document.querySelector('#device-version');
+       const card=version.closest('.card');
+       const backup=document.querySelector('#backup-usb');
+       const group=backup.querySelector('.health-actions');
+       const buttons=[...group.querySelectorAll('button')].map(x=>x.getBoundingClientRect());
+       const a=buttons[0],b=buttons[1];
+       const separated=(b.left-a.right>=8)||(a.left-b.right>=8)||(b.top-a.bottom>=8)||(a.top-b.bottom>=8);
+       const cs=getComputedStyle(group),vr=version.getBoundingClientRect(),cr=card.getBoundingClientRect();
+       const br=backup.getBoundingClientRect();
+       return {
+         pageOverflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
+         cardOverflow:card.scrollWidth-card.clientWidth,
+         versionInside:vr.left>=cr.left&&vr.right<=cr.right,
+        deviceIdInside:(()=>{const x=document.querySelector('#device-id').getBoundingClientRect(),m=document.querySelector('main').getBoundingClientRect();return x.left>=m.left&&x.right<=m.right})(),
+         versionEllipsis:getComputedStyle(version).overflow==='hidden'&&getComputedStyle(version).textOverflow==='ellipsis',
+         versionTitle:version.title,
+         actionGap:parseFloat(cs.gap)||0,
+         actionMargin:parseFloat(cs.marginTop)||0,
+         bottomPadding:parseFloat(getComputedStyle(backup).paddingBottom)||0,
+         bottomGap:br.bottom-Math.max(a.bottom,b.bottom),
+         buttonsSeparated:separated,
+         subnetLabel:document.querySelector('label[for="subnet"]')?.textContent||''
+       };
+     }""")
+     assert m['pageOverflow']<=1, f"{width}px page horizontal overflow: {m}"
+     assert m['cardOverflow']<=1, f"{width}px device card overflow: {m}"
+     assert m['deviceIdInside'], f"{width}px device ID bounds: {m}"
+     assert m['versionInside'] and m['versionEllipsis'], f"{width}px version label bounds: {m}"
+     assert m['versionTitle']=='完整提交：'+state['sha'], f"{width}px full SHA not accessible: {m}"
+     assert m['actionGap']>=8 and m['actionMargin']>=12, f"{width}px action spacing: {m}"
+     assert m['bottomPadding']>=16 and m['bottomGap']>=16, f"{width}px card bottom spacing: {m}"
+     assert m['buttonsSeparated'], f"{width}px action buttons overlap: {m}"
+     assert '备用网段号' in m['subnetLabel'], f"{width}px subnet input label missing: {m}"
+
+ page.goto(origin+'/health.html')
+ expect(page.locator('#device-version')).to_have_text('固件 V1.2.1 · bbbbbbbb…')
+ expect(page.locator('#device-version')).to_have_attribute('aria-label','固件版本 1.2.1，完整提交 '+state['sha'])
+ for width in (320,375,680,768,1024,1440):
+  assert_health_layout(width)
+ page.set_viewport_size({'width':1280,'height':1000})
+ expect(page.locator('#psram-free')).to_contain_text('6.68 MiB')
+ expect(page.locator('#ota-install')).to_be_disabled()
+ page.locator('#diagnose').click();expect(page.locator('#diagnostics')).to_contain_text('PSRAM')
+ page.locator('#server-new').click()
+ page.locator('#server-name').fill('VM');page.locator('#server-url').fill('https://vm.test');page.locator('#server-ca').fill('test-private-ca');page.locator('#server-save').click()
+ expect(page.locator('#server-count')).to_contain_text('2 / 8')
+ assert state['saved'][0]['id'] is None
+ assert state['saved'][0]['ca_pem']=='test-private-ca'
+ expect(page.locator('#server-ca')).to_have_value('')
+ expect(page.locator('#server-name')).to_have_value('VM')
+ page.locator('#server-public').check()
+ page.locator('#server-name').fill('VM revised');page.locator('#server-save').evaluate("b=>{b.click();b.click()}")
+ expect(page.locator('#server-list')).to_contain_text('VM revised')
+ assert len([x for x in state['saved'] if x['action']=='save'])==2
+ assert state['saved'][1]['ca_pem']==''
+ page.locator('#server-list').select_option('0');expect(page.locator('#server-name')).to_have_value('PC')
+ page.locator('#server-select').click();expect(page.locator('#server-message')).to_contain_text('已切换服务器')
+ page.locator('#server-list').select_option('1')
+ page.locator('#server-delete').click();assert len(nodes)==2
+ dialogs['accept']=True;page.locator('#server-delete').click()
+ expect(page.locator('#server-count')).to_contain_text('1 / 8')
+ assert len(nodes)==1 and nodes[0]['name']=='PC' and state['saved'][-1]=={'action':'delete','id':1}
+ dialogs['accept']=False
+ with page.expect_download() as d:page.locator('#export-diag').click()
+ report=json.loads(d.value.path().read_text());assert 'password' not in report and report['flash_bytes']==16777216
+ page.locator('#ota-check').click();expect(page.locator('#ota-install')).to_be_enabled(timeout=10000)
+ expect(page.locator('#ota-message')).to_contain_text('来源：云端镜像')
+ assert 'V1.2.1 首次启用 OTA' not in page.locator('body').inner_text()
+ page.locator('#ota-install').click();assert state['starts']==0
+ dialogs['accept']=True;page.locator('#ota-install').click()
+ expect(page.locator('#ota-message')).to_contain_text('模拟网页哈希不匹配',timeout=15000)
+ assert state['starts']==1 and state['version']=='1.2.1'
+ assert page.evaluate("sessionStorage.getItem('fluxscope-ota-target')") is None
+ state['fail_update']=False
+ page.locator('#ota-check').click();expect(page.locator('#ota-install')).to_be_enabled(timeout=10000)
+ page.locator('#ota-install').click()
+ expect(page.locator('#ota-message')).to_contain_text('备用网页槽',timeout=10000)
+ expect(page.locator('#ota-message')).to_contain_text('更新成功：V1.2.2',timeout=15000)
+ assert state['starts']==2
+ expect(page.locator('#device-version')).to_contain_text('V1.2.2')
+ page.locator('#subnet').fill('11');dialogs['accept']=False;page.locator('#change-subnet').click();assert not state['addresses']
+ dialogs['accept']=True;page.locator('#change-subnet').click()
+ expect(page.locator('#ota-message')).to_contain_text('192.168.11.1')
+ assert state['addresses']==[{'subnet':11,'confirm':'change-address'}]
+ state['trust_ready']=False;state['phase']='idle'
+ page.reload();expect(page.locator('#ota-message')).to_contain_text('未启用无线 OTA')
+ expect(page.locator('#ota-check')).to_be_disabled();expect(page.locator('#ota-install')).to_be_disabled()
+ assert state['starts']==2
+ assert not errors,errors
+ browser.close()
+ print('PASS: device health browser, responsive layout 320/375/680/768/1024/1440px, long build SHA, spaced actions, real-field diagnostics, node create/edit/select/delete, redacted export, OTA cancel/failure/retry/confirmation/progress/commit, alternate address (mock device)')

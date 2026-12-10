@@ -1,5 +1,5 @@
 """Huawei-specific two-EXE workflow. The controller lives on Windows, the service on Ubuntu."""
-import json,os,sys,threading,queue,subprocess,time,webbrowser
+import json,os,sys,threading,queue,subprocess,time,webbrowser,tempfile,zipfile
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk,messagebox,filedialog
@@ -10,7 +10,7 @@ import huawei_client as H
 NAME='FluxScope-Huawei-Manager.exe'
 class Manager:
     def __init__(self,w):
-        self.w=w;self.q=queue.Queue();self.busy=False;self.manifest=None;self.buttons=[];self.profile=None
+        self.w=w;self.q=queue.Queue();self.busy=False;self.manifest=None;self.buttons=[];self.callback_buttons={};self.profile=None
         self.settings=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope-Huawei'
         cfg=C.read_json(self.settings/'manager.json',{})
         self.host=tk.StringVar(value=cfg.get('host',''));self.port=tk.StringVar(value=str(cfg.get('port',22)));self.fp=tk.StringVar(value=cfg.get('fingerprints',''));self.password=tk.StringVar();self.key=tk.StringVar(value=cfg.get('key',''))
@@ -26,19 +26,21 @@ class Manager:
         for i,(label,var) in enumerate([('服务器公网 IPv4',self.host),('SSH 端口',self.port),('SSH SHA256 指纹（空格分隔）',self.fp),('root 密码（仅内存）',self.password),('私钥路径（可选）',self.key)]):
             ttk.Label(grid,text=label).grid(row=i,column=0,sticky='w',pady=4);ttk.Entry(grid,textvariable=var,show='*' if var is self.password else '',width=8 if var is self.port else 30).grid(row=i,column=1,sticky='w' if var is self.port else 'ew',padx=8)
         ttk.Button(grid,text='选择私钥',command=lambda:self.select(self.key)).grid(row=4,column=2)
+        ttk.Button(grid,text='所在目录',command=lambda:self.open_directory(Path(self.key.get()).expanduser().resolve().parent)).grid(row=4,column=3,padx=6)
         ttk.Label(remote,text='通过已登录的华为云 CloudShell 获取 SSH 指纹，不自动信任陌生主机。不会保存密码。',wraplength=850).pack(anchor='w',pady=8)
         self.row(remote,[('测试 SSH / 保存配置',lambda:self.task('SSH 验证',self.ssh_test)),('查看状态',lambda:self.task('状态',lambda s:self.remote_status(s))),('部署 / 更新服务器',self.deploy)],True)
         self.row(remote,[('导入实验 ZIP',self.import_zip),('启动',lambda:self.remote('start')),('停止',lambda:self.remote('stop')),('重启',lambda:self.remote('restart')),('回退上一版',lambda:self.remote('rollback',True))])
         self.row(remote,[('开启公网 8766',lambda:self.remote('publish',True)),('关闭公网',lambda:self.remote('private',True)),('更新令牌',lambda:self.remote('rotate',True)),('刷新证书',lambda:self.remote('renew')),('远程日志',lambda:self.remote('logs'))])
-        self.row(remote,[('准备无损 Parquet 缓存',lambda:self.remote('cache',True)),('同步服务器与本地源码',self.sync_all)])
+        self.row(remote,[('准备无损 Parquet 缓存',lambda:self.remote('cache',True)),('同步服务器与本地源码',self.sync_all),('同步固件镜像',self.sync_ota_mirror)])
         self.row(remote,[('启用云端 CPU 推理',lambda:self.remote('compute-enable',True)),('禁用云端推理',lambda:self.remote('compute-disable',True)),('复制推理令牌',self.copy_compute)])
         ttk.Label(remote,textvariable=self.summary,wraplength=850,justify='left').pack(anchor='w',pady=12)
         ttk.Label(remote,text='公网默认为关闭。需先确认备案/接入规则，并由你在华为云控制台允许 TCP 8766；不自动改防火墙、22/443/5678。默认只读；远程 CPU 推理需单独启用，内存受限。',wraplength=850).pack(anchor='w')
         loc=ttk.Frame(local);loc.pack(fill='x');loc.columnconfigure(1,weight=1)
         for i,(label,var,fn) in enumerate([('独立电脑端目录',self.root,lambda:self.select(self.root,True)),('已有 Python / Conda',self.py,lambda:self.select(self.py))]):
             ttk.Label(loc,text=label).grid(row=i,column=0,sticky='w',pady=6);ttk.Entry(loc,textvariable=var).grid(row=i,column=1,sticky='ew',padx=8);ttk.Button(loc,text='选择',command=fn).grid(row=i,column=2)
+            ttk.Button(loc,text='打开目录',command=lambda v=var:self.open_directory(Path(v.get()).expanduser().resolve() if v is self.root else Path(v.get()).expanduser().resolve().parent)).grid(row=i,column=3,padx=6)
         self.row(local,[('下载 / 更新本地源码',self.update_pc),('导入本地 ZIP',self.local_import),('获取连接配置',lambda:self.task('连接配置',self.get_profile)),('配置 USB 设备',self.device)])
-        self.row(local,[('导出连接 JSON',self.export),('导出 CA 证书',self.export_ca),('测试公网 TLS',self.test_public),('打开 ESP32 网页',lambda:webbrowser.open('http://192.168.10.1/'))])
+        self.row(local,[('导出连接 JSON',self.export),('导出 CA 证书',self.export_ca),('测试公网 TLS',self.test_public),('打开 ESP32 网页',self.open_device)])
         ttk.Radiobutton(local,text='USB 转发：电脑可离线，ESP32 必须联网',variable=self.route,value='usb').pack(anchor='w',pady=5)
         ttk.Radiobutton(local,text='电脑 HTTPS 直连：使用专属 CA，不经过 USB',variable=self.route,value='direct').pack(anchor='w',pady=5)
         self.row(local,[('启动本地推理',self.start_local),('打开观测台',lambda:webbrowser.open('http://127.0.0.1:8879/')),('停止本地服务',self.stop_local)],True)
@@ -48,16 +50,20 @@ class Manager:
         self.release_text=tk.StringVar(value='尚未检查华为云正式版')
         ttk.Label(release,textvariable=self.release_text,wraplength=850).pack(anchor='w',pady=12)
         self.row(release,[('检测更新',self.check_release),('更新软件',self.self_update),('获取对应烧录器 EXE',self.get_flasher),('获取电脑工作台 EXE',self.get_pc)],True)
-        ttk.Label(release,text='独立更新通道：软件、源码、固件同一版本，下载长度和 SHA256 校验，不影响虚拟机版。更新前本人确认；旧 EXE 与服务器版本保留。',wraplength=850).pack(anchor='w',pady=8)
+        ttk.Label(release,text='独立更新通道：软件、源码与固件分别检测更新，下载长度和 SHA256 校验。更新前本人确认；旧 EXE 与服务器版本保留。',wraplength=850).pack(anchor='w',pady=8)
+        self.software_backup=tk.BooleanVar(value=True)
+        ttk.Checkbutton(release,text='更新软件后保留旧版 EXE 备份',variable=self.software_backup).pack(anchor='w',pady=6)
         self.row(release,[('下载连接设置',self.network_settings)])
         self.log=tk.Text(logs,bg='#172820',fg='#d9eadf',wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
+        self.row(logs,[('清空显示',self.clear_log),('打开日志目录',lambda:R.open_folder(self.settings))])
         w.protocol('WM_DELETE_WINDOW',self.close);w.after(150,self.tick)
         if '--smoke' in sys.argv:w.after(800,w.destroy)
+        elif '--smoke-huawei' in sys.argv:w.after(100,lambda:self.smoke_callbacks(Path(sys.argv[sys.argv.index('--smoke-huawei')+1])))
         else:w.after(1800,lambda:self.check_release() if not self.busy else None)
     def row(self,parent,items,accent=False):
         row=ttk.Frame(parent);row.pack(fill='x',pady=5)
         for i,(label,fn) in enumerate(items):
-            b=ttk.Button(row,text=label,command=fn,style='Accent.TButton' if accent and i==0 else 'TButton');b.pack(side='left',padx=(0,6));self.buttons.append(b)
+            b=ttk.Button(row,text=label,command=fn,style='Accent.TButton' if accent and i==0 else 'TButton');b.pack(side='left',padx=(0,6));self.buttons.append(b);self.callback_buttons[label]=b
     def select(self,var,directory=False):
         value=filedialog.askdirectory() if directory else filedialog.askopenfilename()
         if value:var.set(value)
@@ -89,9 +95,9 @@ class Manager:
         m=r.get('metrics',{});self.q.put(('summary',f"版本 V{r.get('version','legacy')} · {r['commit'][:12]} · 服务 {'运行' if r['active'] else '停止'} · 公网 {'开启' if r['public'] else '关闭'} · 云端推理 {'启用' if r.get('compute') else '关闭'}\n{r['url']}\n资源 {m.get('counts',{})} · 请求 {m.get('requests',0)} · 已传输 {m.get('bytes_sent',0)} bytes"))
     def release(self):
         if R.CHANNEL!='huawei':raise RuntimeError('Use the Huawei-channel built EXE')
-        self.manifest=R.latest_release();self.q.put(('release','正式版 '+R.version_label(self.manifest)+' · '+self.manifest['commit'][:12]));return self.manifest
+        self.manifest=R.component_release('manager');self.q.put(('release','正式版 '+R.version_label(self.manifest)+' · '+self.manifest['commit'][:12]));return self.manifest
     def source(self):
-        m=self.release();return m,R.download(m,'FluxScope-Huawei-Source.zip',R.cache(m))
+        m=R.component_release('source');return m,R.download(m,'FluxScope-Huawei-Source.zip',R.cache(m))
     def deploy(self):
         if not messagebox.askyesno('部署','通过已验证 SSH 安装/更新独立 FluxScope 服务（8766），保留实验资源及其他服务？'):return
         def op(s):
@@ -138,6 +144,11 @@ class Manager:
     def device(self):
         if not messagebox.askyesno('设备配置','将当前私有 CA、服务器地址和读取令牌写入通过 USB 连接的 Huawei 固件？'):return
         self.task('写入 ESP32',lambda s:self.logline('设备连接配置已确认：'+H.provision(self.read_profile(s))['cloud_url']))
+    def open_device(self):
+        self.task('设备入口',lambda s:self.q.put(('open-url',H.device_base()+'/')))
+    def open_directory(self,path):
+        try:R.open_folder(path)
+        except Exception as exc:messagebox.showerror('打开目录',str(exc),parent=self.w)
     def test_public(self):
         self.task('公网 HTTPS 测试',lambda s:self.logline(H.probe(self.read_profile(s))))
     def network_settings(self):
@@ -153,25 +164,36 @@ class Manager:
             try:NET.save({'mode':next(k for k,v in NET.LABELS.items() if v==mode.get()),'proxy':proxy.get(),'transfer_timeout':int(seconds.get())});dlg.destroy()
             except Exception as e:messagebox.showerror('配置',str(e),parent=dlg)
         ttk.Button(dlg,text='保存',command=save).pack(pady=12)
-    def check_release(self):self.task('版本检查',lambda s:self.release())
+    def check_release(self):
+        def op(s):
+            rows=[]
+            for component,label in [('manager','管理器'),('flasher','烧录器'),('pc','电脑工作台'),('esp32','设备固件'),('source','服务器源码')]:
+                try:
+                    manifest=R.component_release(component)
+                    if component=='manager':self.manifest=manifest
+                    rows.append(label+'：'+R.version_label(manifest))
+                except Exception as exc:rows.append(label+'：检测失败 '+R.display_message(exc))
+            self.q.put(('release','\n'.join(rows)))
+        self.task('版本检查',op)
     def self_update(self):
-        if not messagebox.askyesno('更新','下载正式版并校验，保留旧 EXE 后重启管理器？'):return
+        if not messagebox.askyesno('更新软件','下载并校验最新完整版本后更新软件？'):return
+        keep=self.software_backup.get()
         def op(s):
             m=self.release()
-            if m['commit']==R.COMMIT:self.logline('已经是最新版本');return
-            R.start_update(m,NAME);self.q.put(('exit',''))
+            if not R.update_available(m):self.logline('已经是最新版本');return
+            R.start_update(m,NAME,keep_backup=keep);self.q.put(('exit',''))
         self.task('自更新',op)
     def get_flasher(self):
         folder=filedialog.askdirectory()
         if folder:
             def op(s):
-                m=self.release();self.logline(R.download(m,'FluxScope-ESP32-Flasher.exe',Path(folder)/m['tag']))
+                m=R.component_release('flasher');self.logline(R.download(m,'FluxScope-ESP32-Flasher.exe',Path(folder)/m['tag']))
             self.task('获取烧录器',op)
     def get_pc(self):
         folder=filedialog.askdirectory()
         if folder:
             def op(s):
-                m=R.latest_pc_release();self.logline(R.download(m,R.PC_NAME,Path(folder)/m['tag']))
+                m=R.component_release('pc');self.logline(R.download(m,R.PC_NAME,Path(folder)/m['tag']))
             self.task('获取电脑工作台',op)
     def pc(self,s):
         root=Path(s['pc_root']).resolve()
@@ -217,6 +239,10 @@ class Manager:
                 raise RuntimeError('8879 occupied by another project')
             env=dict(os.environ)
             env.pop('FLUXSCOPE_HUAWEI_PROFILE',None)
+            env.pop('FLUXSCOPE_HUB_URL',None)
+            if s['route']=='usb':
+                try:env['FLUXSCOPE_HUB_URL']=H.device_base()
+                except (OSError,ValueError):self.logline('未发现 USB 设备；本地资源推理仍可使用。')
             if s['route']=='direct':
                 self.read_profile(s);env['FLUXSCOPE_HUAWEI_PROFILE']=str(self.profile_path(s))
             log=C.service_log(root,'推理');log.parent.mkdir(parents=True,exist_ok=True)
@@ -230,6 +256,87 @@ class Manager:
             if C.project_service_running(root,'runtime/main.py'):C.stop_project_listeners(root)
             self.q.put(('local','已停止本项目本地服务'))
         self.task('停止本地服务',op)
+    def sync_ota_mirror(self):
+        def op(s):
+            from pathlib import Path
+            sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+            import ota_mirror as mirror
+            def reader(url,limit):
+                with R.request(url,timeout=60) as response:data=response.read(limit+1)
+                if not 0<len(data)<=limit:raise ValueError('OTA_MIRROR_SIZE')
+                return data
+            with tempfile.TemporaryDirectory() as work:
+                root=Path(work)/'mirror'
+                tag=mirror.sync(root,reader=reader,channel='huawei')
+                package=Path(work)/'ota.zip'
+                with zipfile.ZipFile(package,'w',compression=zipfile.ZIP_STORED) as archive:
+                    archive.writestr('firmware-release.txt',tag)
+                    for name in mirror.FILES:archive.write(root/tag/name,name)
+                with self.ssh(s) as ssh:
+                    remote,digest=ssh.upload(package,self.progress)
+                    try:self.logline(ssh.controller('ota-import',remote,digest))
+                    finally:ssh.run(['rm','-f','--',remote])
+        self.task('同步固件镜像',op)
+    def smoke_callbacks(self,marker):
+        """CI-only synthetic transports exercise actual packaged Tk callbacks."""
+        from unittest.mock import patch
+        import ota_mirror as mirror
+        work=tempfile.TemporaryDirectory();self.settings=Path(work.name)/'settings'
+        calls=[];uploads=[];commands=[];folders=[];spawned=[];stage=0
+        pc_root=Path(work.name)/'pc';pc_root.mkdir();self.route.set('usb')
+        def component(name):
+            calls.append(name)
+            if name=='pc':raise RuntimeError('synthetic PC channel unavailable')
+            return {'version':R.VERSION,'commit':R.COMMIT,'tag':'huawei-'+name+'-'+R.VERSION,'files':{}}
+        def sync(root,reader=None,channel=None):
+            assert channel=='huawei'
+            root=Path(root);tag='huawei-fw-1.2.2';(root/tag).mkdir(parents=True)
+            for name in mirror.FILES:(root/tag/name).write_bytes(b'fixture')
+            return tag
+        class SSH:
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def upload(self,path,progress=None):
+                with zipfile.ZipFile(path) as archive:uploads.append(set(archive.namelist()))
+                return '/root/.fluxscope-huawei-staging/'+'a'*32+'.zip','b'*64
+            def controller(self,*args):
+                commands.append(args);return '固件镜像已同步'
+            def run(self,*args):return ''
+        mocks=[patch.object(R,'component_release',side_effect=component),patch.object(mirror,'sync',side_effect=sync),patch.object(self,'ssh',return_value=SSH()),patch.object(messagebox,'askyesno',return_value=True),patch.object(R,'start_update'),patch.object(R,'open_folder',side_effect=folders.append),patch.object(H,'device_base',return_value='http://192.168.11.1'),patch.object(self,'pc',return_value=(pc_root,Path(sys.executable))),patch.object(C,'port_open',return_value=False),patch.object(C,'external_call',side_effect=lambda *args,**kwargs:spawned.append(kwargs))]
+        for item in mocks:item.start()
+        update_mock=mocks[4]
+        def finish(error=None):
+            for item in reversed(mocks):item.stop()
+            marker.write_text('PASS' if error is None else 'FAIL: '+str(error),encoding='utf-8')
+            work.cleanup();self.w.destroy()
+        def tick():
+            nonlocal stage
+            if self.busy:self.w.after(100,tick);return
+            try:
+                if stage==0:
+                    assert calls==['manager','flasher','pc','esp32','source'],calls
+                    assert '检测失败' in self.release_text.get() and '服务器源码' in self.release_text.get()
+                    stage=1;self.callback_buttons['同步固件镜像'].invoke()
+                elif stage==1:
+                    assert uploads==[set(mirror.FILES)|{'firmware-release.txt'}],uploads
+                    assert commands and commands[0][0]=='ota-import',commands
+                    log=self.settings/'manager.log';saved=log.read_bytes()
+                    assert '固件镜像已同步' in saved.decode()
+                    self.callback_buttons['清空显示'].invoke()
+                    assert not self.log.get('1.0','end').strip() and log.read_bytes()==saved
+                    self.callback_buttons['打开日志目录'].invoke();assert folders==[self.settings]
+                    stage=2;self.callback_buttons['更新软件'].invoke()
+                elif stage==2:
+                    assert '已经是最新版本' in self.log.get('1.0','end')
+                    stage=3;self.callback_buttons['启动本地推理'].invoke()
+                else:
+                    assert len(spawned)==1 and spawned[0]['env']['FLUXSCOPE_HUB_URL']=='http://192.168.11.1',spawned
+                    finish();return
+            except Exception as exc:finish(exc);return
+            self.w.after(100,tick)
+        self.callback_buttons['检测更新'].invoke();self.w.after(100,tick)
+    def clear_log(self):
+        self.log.configure(state='normal');self.log.delete('1.0','end');self.log.configure(state='disabled')
     def tick(self):
         try:
             while True:
@@ -241,10 +348,17 @@ class Manager:
                 elif kind=='summary':self.summary.set(v)
                 elif kind=='clipboard':self.w.clipboard_clear();self.w.clipboard_append(v)
                 elif kind=='status':self.status.set(v)
+                elif kind=='open-url':
+                    if not webbrowser.open(v):self.logline('请手动打开设备地址：'+v)
                 elif kind=='release':self.release_text.set(v)
                 elif kind=='local':self.local_status.set(v)
                 else:
-                    self.log.configure(state='normal');self.log.insert('end',str(v)+'\n');self.log.see('end');self.log.configure(state='disabled')
+                    self.settings.mkdir(parents=True,exist_ok=True)
+                    line=R.dated(v)
+                    with (self.settings/'manager.log').open('a',encoding='utf-8') as stream:stream.write(line+'\n')
+                    self.log.configure(state='normal');self.log.insert('end',line+'\n');self.log.see('end')
+                    if int(self.log.index('end-1c').split('.')[0])>2000:self.log.delete('1.0','500.0')
+                    self.log.configure(state='disabled')
         except queue.Empty:pass
         self.w.after(150,self.tick)
 def main():

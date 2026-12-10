@@ -30,10 +30,25 @@ def probe(p):
         data=json.loads(r.read(65536))
         if not isinstance(data.get('counts'),dict):raise ValueError('Unexpected response')
         return data
+def device_base():
+    """Prefer the fixed USB entry, then use the shared local gateway discovery."""
+    import device_entry
+    op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+    def valid(base):
+        with op.open(base+'api/device/status',timeout=3) as response:
+            status=json.loads(response.read(8192))
+        if status.get('protocol')!='hub-5-huawei':raise ValueError('Use Huawei-compatible firmware')
+        return base.rstrip('/')
+    try:return valid(device_entry.URL)
+    except (OSError,ValueError):
+        found=device_entry.probe()
+        if not isinstance(found,str):raise ValueError('未发现华为云设备网页，请检查 USB 连接及固件')
+        return valid(found)
+
 def provision(p):
     profile_check(p)
     op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
-    base='http://192.168.10.1'
+    base=device_base()
     with op.open(base+'/api/device/status',timeout=5) as r:s=json.loads(r.read(8192))
     if s.get('protocol')!='hub-5-huawei':raise ValueError('Update ESP32 to Huawei-compatible firmware before provisioning')
     with op.open(urllib.request.Request(base+'/api/cloud/connect',data=json.dumps(p).encode(),headers={'Content-Type':'application/json'},method='POST'),timeout=15) as r:
@@ -75,7 +90,7 @@ class SSH:
             return data.decode('utf-8','replace')
         finally:channel.close()
     def controller(self,action,*args,timeout=180):
-        if action not in ('status','profile','import','start','stop','restart','publish','private','rollback','renew','rotate','logs','cache','compute-enable','compute-disable','compute-token'):raise ValueError('Unknown operation')
+        if action not in ('status','profile','import','start','stop','restart','publish','private','rollback','renew','rotate','logs','cache','compute-enable','compute-disable','compute-token','ota-import'):raise ValueError('Unknown operation')
         return self.run(['/usr/bin/python3','-B',CONTROLLER,action,*args],timeout)
     def upload(self,path,progress=None):
         import hashlib

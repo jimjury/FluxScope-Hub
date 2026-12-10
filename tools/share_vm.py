@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from remote_compute import RemoteCompute, JobError
 from browser_assets import lookup as browser_lookup
+import ota_mirror
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'cloud'))
 from catalog_store import ROLES,FIELDS,signature,digest,sanitized,canonical,MAX_FILE
@@ -190,6 +191,9 @@ class ReadHandler(BaseHTTPRequestHandler):
                 m['recent']=(m['recent']+[{'time':time.time(),'route':route,'status':self.metric_status,'ms':m['last_ms'],'bytes':self.metric_bytes}])[-30:]
                 self.server.publish_metrics()
     def handle_get(self):
+        if urlsplit(self.path).path.startswith('/api/ota/'):
+            data=ota_mirror.response(getattr(self.server,'ota_root',ROOT/'private'/'ota-mirror'),urlsplit(self.path).path)
+            return self.reply(200,data,'application/octet-stream') if data is not None else self.reply(404,b'OTA mirror unavailable','text/plain')
         if self.path=='/health' or (self.path=='/' and 'text/html' not in self.headers.get('Accept','')):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True,'pc_workspace':True}))
         public={'/':'pc.html','/pc.html':'pc.html','/pc.js':'pc.js','/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js'}
         if urlsplit(self.path).path in public:
@@ -204,7 +208,7 @@ class ReadHandler(BaseHTTPRequestHandler):
             rel=studio_path[len('/fluxscope/'):] or 'index.html'
             if rel not in studio_files:return self.reply(404,b'Not found','text/plain')
             # Do not publish a modified local catalog; browser resources are intentionally empty.
-            if rel=='catalog.json':return self.reply(200,canonical({'version':'1.2.1','models':[],'weights':[],'datasets':[]}))
+            if rel=='catalog.json':return self.reply(200,canonical({'version':'1.2.2','models':[],'weights':[],'datasets':[]}))
             p=ROOT/'runtime'/'site'/rel
             types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.csv':'text/csv; charset=utf-8','.json':'application/json'}
             return self.reply(200,p.read_bytes(),types[p.suffix])

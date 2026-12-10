@@ -1,0 +1,109 @@
+name: Independent desktop components
+on:
+  push:
+    branches: [main, desktop-v1.2.3]
+    paths: ['desktop/versions/**']
+permissions:
+  contents: read
+concurrency:
+  group: desktop-components-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: matrix
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python - <<'PY'
+          import os,subprocess,json
+          before=os.environ['BEFORE']
+          if not before.strip('0'):
+              before='origin/main'
+          diff=subprocess.check_output(['git','diff','--name-only',before,'HEAD'],text=True).splitlines()
+          components=[c for c in ('flasher','manager','pc') if 'desktop/versions/'+c in diff]
+          assert components, 'No selected component'
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('matrix='+json.dumps(components)+'\n')
+          PY
+  regression:
+    uses: ./.github/workflows/hub3-tests.yml
+  build:
+    needs: select
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        component: ${{ fromJSON(needs.select.outputs.matrix) }}
+    env:
+      COMPONENT: ${{ matrix.component }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r desktop/requirements-build.txt
+      - run: python -m unittest discover -s desktop/tests -v
+      - run: python tests/setup_download_smoke.py
+      - shell: pwsh
+        run: |
+          $v=(Get-Content "desktop/versions/$env:COMPONENT" -Raw).Trim()
+          Set-Content desktop/build_info.py -Encoding ascii -Value @(('COMMIT = "'+$env:GITHUB_SHA+'"'),('VERSION = "'+$v+'"'))
+          switch ($env:COMPONENT) {
+            manager { python tools/build_manager.py --output-dir dist }
+            flasher { python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-ESP32-Flasher --collect-all esptool --collect-all espsecure --collect-all espefuse --collect-all serial desktop/flasher.py }
+            pc { python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-PC desktop/pc.py }
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+      - name: Run actual packaged callbacks
+        shell: pwsh
+        run: |
+          $exe=(Get-ChildItem dist/*.exe | Select-Object -First 1).FullName
+          function Run-Checked($arg,$seconds) {
+            $p=Start-Process -FilePath $exe -ArgumentList $arg -PassThru
+            if (-not $p.WaitForExit($seconds*1000)) { Stop-Process -Id $p.Id -Force; throw "timeout: $arg" }
+            if ($p.ExitCode -ne 0) { throw "failed: $arg" }
+          }
+          Run-Checked '--smoke' 60
+          Run-Checked '--update-probe probe.txt' 60
+          if ((Get-Content probe.txt -Raw) -ne $env:GITHUB_SHA) { throw 'Wrong build' }
+          if ($env:COMPONENT -eq 'flasher') {
+            Run-Checked '--watch-smoke' 60
+            Run-Checked '--smoke-online callback.txt' 210
+          } elseif ($env:COMPONENT -eq 'manager') {
+            Run-Checked '--smoke-online callback.txt' 210
+          } else {
+            Run-Checked '--smoke-pc callback.txt' 60
+          }
+          if (-not (Select-String -Path callback.txt -Pattern '^PASS')) { throw "callback failure: $(Get-Content callback.txt)" }
+          Get-Content callback.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.component }}
+          path: dist/*.exe
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [select, build, regression]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    strategy:
+      max-parallel: 1
+      matrix:
+        component: ${{ fromJSON(needs.select.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-${{ matrix.component }}
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          COMPONENT: ${{ matrix.component }}
+        run: bash tools/publish_desktop.sh "$COMPONENT"
