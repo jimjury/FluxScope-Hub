@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ "${GITHUB_REF:-}" == refs/heads/main ]]
+[[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" == "$GITHUB_SHA" ]]
+v=$(cat firmware/VERSION)
+tag="hub-fw-$v"
+[[ "$v" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+old_latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.id')
+old_assets=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '[.assets[]|{id,name,digest}]|sort_by(.id)')
+# Never overwrite a version; the only correction exception is the explicitly authorized 1.3.0 -> 1.2.3.
+oldref=$(git ls-remote --refs origin refs/heads/esp32-ota-stable)
+if [[ -n "$oldref" ]]; then
+  git fetch --no-tags origin refs/heads/esp32-ota-stable
+  predecessor=$(git rev-parse FETCH_HEAD)
+  previous=$(git show "$predecessor:firmware-release.txt")
+  [[ "$previous" == hub-fw-* ]]
+  python tools/version_policy.py esp32 "${previous#hub-fw-}" "$v"
+fi
+[[ -z "$(git ls-remote --refs origin "refs/tags/$tag")" ]]
+test -n "$OTA_PUBLIC"
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+printf '%s\n' "$OTA_PUBLIC" > "$d/public.pem"
+python tools/firmware_release.py dist "$v" "$GITHUB_SHA" "$d/public.pem"
+# Only these eight files may be released; no EXEs or legacy manifests.
+assets=(FluxScope-Hub-rndis.bin FluxScope-Hub-ncm.bin FluxScope-Hub-rndis-ota.bin FluxScope-Hub-ncm-ota.bin FluxScope-Hub-web.bin ota-manifest.json ota-manifest.sig firmware-usb-manifest.json)
+git tag "$tag" "$GITHUB_SHA"
+git push origin "refs/tags/$tag"
+notes="首次使用现有 Windows 烧录工具手动选择完整 BIN（RNDIS 或 NCM），地址 0x0。后续在设备健康中心检测固件更新。固件及网页签名验证；其他 EXE 不更新。实机烧录、断电与回滚由用户验收。"
+if [[ "${previous:-}" == hub-fw-1.3.0 && "$v" == 1.2.3 ]]; then
+  notes="$notes 版本编号纠正：V1.2.3 替代 V1.3.0，已烧录 V1.3.0 也必须通过 USB 重刷 V1.2.3；设备 OTA 防降级仍启用。"
+fi
+gh release create "$tag" "${assets[@]/#/dist/}" --verify-tag --repo "$GITHUB_REPOSITORY" --title "FluxScope ESP32 V$v" --notes "$notes" --latest=false
+mkdir "$d/download"
+gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*' --dir "$d/download"
+for asset in "${assets[@]}"; do cmp "dist/$asset" "$d/download/$asset"; done
+python tools/firmware_release.py "$d/download" "$v" "$GITHUB_SHA" "$d/public.pem"
+[[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.id')" == "$old_latest" ]]
+[[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '[.assets[]|{id,name,digest}]|sort_by(.id)')" == "$old_assets" ]]
+[[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" == "$GITHUB_SHA" ]]
+# Atomic index update, after released bytes and the old stable release are verified.
+blob=$(printf '%s' "$tag" | git hash-object -w --stdin)
+tree=$(printf '100644 blob %s\tfirmware-release.txt\n' "$blob" | git mktree)
+export GIT_AUTHOR_NAME='FluxScope release bot' GIT_AUTHOR_EMAIL='actions@users.noreply.github.com'
+export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+parents=()
+if [[ -n "${predecessor:-}" ]]; then parents=(-p "$predecessor"); fi
+new=$(printf 'ESP32 stable %s\n' "$v" | git commit-tree "$tree" "${parents[@]}")
+git push origin "$new:refs/heads/esp32-ota-stable"
+# Preserve the erroneous version's assets and tag while clearly marking it superseded.
+if [[ "${previous:-}" == hub-fw-1.3.0 && "$v" == 1.2.3 ]]; then
+  gh release view hub-fw-1.3.0 --repo "$GITHUB_REPOSITORY" --json body --jq '.body' > "$d/superseded-notes.md"
+  printf '\n\n## 版本编号已纠正\nV1.3.0 已由 V1.2.3 替代。请使用 V1.2.3 完整 USB 镜像；已安装 V1.3.0 的设备也须通过 USB 重新安装，OTA 不允许降级。历史资产保留。\n' >> "$d/superseded-notes.md"
+  gh release edit hub-fw-1.3.0 --repo "$GITHUB_REPOSITORY" --title "FluxScope ESP32 V1.3.0（已由 V1.2.3 替代）" --notes-file "$d/superseded-notes.md" --latest=false
+fi
+echo "PASS: ESP32 $v independently published; unchanged legacy release $old_latest"

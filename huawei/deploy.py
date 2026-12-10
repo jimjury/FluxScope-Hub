@@ -13,7 +13,7 @@ COMPUTE_PORT=18879
 COMPUTE_ENV=APP/'compute-venv'
 PREFIX='FluxScope-Hub/'
 REQUIRED={'huawei/gateway.py','huawei/deploy.py','tools/share_vm.py','tools/remote_compute.py','tools/import_local_archive.py','tools/prepare_cache.py','cloud/catalog_store.py','web/portal/resources.html','web/portal/resources.js','web/portal/portal.css','web/portal/cloud-client.js'}
-REQUIRED |= {'huawei/launch.py','VERSION','tools/browser_assets.py','web/portal/pc.html','web/portal/pc.js','runtime/site/index.html','runtime/site/app.js','runtime/site/bridge.js','runtime/site/gru-worker.js','runtime/site/style.css','runtime/site/parquet-worker.js','runtime/main.py','runtime/app/server.py','runtime/app/storage.py','runtime/models/network.py'}
+REQUIRED |= {'huawei/launch.py','VERSION','tools/browser_assets.py','tools/ota_mirror.py','tools/ota_package.py','web/portal/pc.html','web/portal/pc.js','runtime/site/index.html','runtime/site/app.js','runtime/site/bridge.js','runtime/site/gru-worker.js','runtime/site/style.css','runtime/site/parquet-worker.js','runtime/main.py','runtime/app/server.py','runtime/app/storage.py','runtime/models/network.py'}
 ALLOWED=set(REQUIRED)|{'web/portal/compute.html','web/portal/compute.js'}
 def allowed(rel):
     p=PurePosixPath(rel)
@@ -329,10 +329,33 @@ def disable_compute():
 def compute_token():
     if not compute_enabled():raise RuntimeError('Remote compute disabled')
     print((STATE/'compute-token.txt').read_text().strip())
+def import_ota(archive,expected):
+    source=stage_file(archive,expected)
+    sys.path.insert(0,str(APP/'current/tools'))
+    import ota_mirror as mirror
+    names=set(mirror.FILES)|{'firmware-release.txt'}
+    with zipfile.ZipFile(source) as z:
+        if set(z.namelist())!=names or len(z.infolist())!=len(names):raise ValueError('OTA_MIRROR_ARCHIVE')
+        for entry in z.infolist():
+            limit=63 if entry.filename=='firmware-release.txt' else mirror.FILES[entry.filename]
+            if not 0<entry.file_size<=limit or (entry.external_attr>>16)&0o170000==0o120000:raise ValueError('OTA_MIRROR_SIZE')
+        def reader(url,limit):
+            name=url.rsplit('/',1)[-1]
+            if name not in names:raise ValueError('OTA_MIRROR_PATH')
+            data=z.read(name)
+            if len(data)>limit:raise ValueError('OTA_MIRROR_SIZE')
+            return data
+        mirror_root=STATE/'ota-mirror'
+        tag=mirror.sync(mirror_root,reader=reader,channel='huawei')
+        group=pwd.getpwnam(USER).pw_gid
+        for path in [mirror_root,*mirror_root.rglob('*')]:
+            os.chown(path,0,group);path.chmod(0o750 if path.is_dir() else 0o640)
+        print('固件镜像已同步：'+tag)
+
 def main():
     if os.geteuid()!=0:raise SystemExit('Run through authorized root SSH')
     os.umask(0o077)
-    p=argparse.ArgumentParser();p.add_argument('action',choices=['install','import','status','profile','start','stop','restart','publish','private','rollback','renew','rotate','logs','cache','compute-enable','compute-disable','compute-token']);p.add_argument('args',nargs='*');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('action',choices=['install','import','status','profile','start','stop','restart','publish','private','rollback','renew','rotate','logs','cache','compute-enable','compute-disable','compute-token','ota-import']);p.add_argument('args',nargs='*');a=p.parse_args()
     STAGE.mkdir(mode=0o700,exist_ok=True)
     with (STAGE/'deploy.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -355,6 +378,7 @@ def main():
         elif a.action=='compute-enable':enable_compute()
         elif a.action=='compute-disable':disable_compute()
         elif a.action=='compute-token':compute_token()
+        elif a.action=='ota-import':import_ota(*a.args)
         elif a.action=='logs':run('journalctl','-u',UNIT,'-n','50','--no-pager',timeout=20)
         elif a.action in ('start','stop','restart'):
             if a.action=='stop':

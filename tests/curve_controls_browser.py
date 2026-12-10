@@ -24,6 +24,13 @@ with sync_playwright() as pw:
   try:
    page.goto(f'http://127.0.0.1:{server.server_port}/')
    page.wait_for_function("typeof S!=='undefined' && !!S.overviewZoom && !!document.getElementById('warmupCurve').onclick")
+   assert page.locator(".eyebrow,.overline,.kicker").count()==0
+   for status in ("ready","running","paused","completed","failed","interrupted"):
+    page.evaluate("(status)=>setStatus(status)",status)
+    assert page.locator("#transportTitle").inner_text().strip()
+    assert page.locator("#runBadge small").count()==0
+   page.evaluate("setStatus('ready')")
+   assert "READY TO OBSERVE" not in page.locator("body").inner_text()
    page.evaluate("""() => {
      S.runOutputs=[{id:'prediction',label:'SOC',unit:'%',factor:1}];
      S.runTargets={prediction:{column:'SOC',factor:1}};S.requestWarmup=2;

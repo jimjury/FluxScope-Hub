@@ -12,10 +12,12 @@ with sync_playwright() as pw:
  browser=pw.chromium.launch();page=browser.new_page(viewport={'width':1440,'height':1000},accept_downloads=True);page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
  def route(r):
   path=urlsplit(r.request.url).path
-  if path=='/api/device/status':return r.fulfill(json={'cloud_url':'https://pc.test','cloud':False,'busy':False})
+  if path=='/api/device/status':return r.fulfill(json={'cloud_url':'https://pc.test','cloud':False,'busy':False,'server_count':2})
+  if path=='/api/device/servers':return r.fulfill(json={'count':2,'items':[{'name':'PC','url':'https://pc.test','active':True},{'name':'Backup','url':'https://backup.test','active':False}]})
   if path=='/api/session/heartbeat':return r.fulfill(json={})
   if path=='/api/hub/jobs':
    body=r.request.post_data_json;a=body['action'];j=body['job'];actions.append(a)
+   assert r.request.headers.get('x-flux-server')=='https://pc.test', 'job must stay bound to original node'
    assert body['compute_only'] is True and body['compute_token']=='compute-token'
    if a=='catalog':return r.fulfill(json={'bulk':True,'items':groups[body['group']]})
    if a=='start':return r.fulfill(json={'status':'accepted','job':j})
@@ -36,6 +38,8 @@ with sync_playwright() as pw:
   return r.fulfill(body=file.read_bytes(),content_type={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml'}.get(file.suffix,'text/plain'))
  page.route(origin+'/**',route);page.goto(origin+'/compute.html');page.locator('#compute-token').fill('compute-token');page.locator('#connect-compute').click()
  expect(page.locator('#start')).to_be_enabled()
+ expect(page.locator('#node-select option')).to_have_count(2)
+ expect(page.locator('#node-select')).to_have_value('https://pc.test')
  page.reload();expect(page.locator('#compute-token')).to_have_value('compute-token');expect(page.locator('#start')).to_be_enabled()
  page.locator('#start').click();expect(page.locator('#open-sample')).to_be_enabled(timeout=20000)
  page.locator('#display-stride').select_option('20');page.locator('#open-sample').click()

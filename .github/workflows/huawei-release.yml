@@ -1,14 +1,36 @@
 name: Huawei independent release
 on:
   push:
-    branches: [huawei-cloud]
+    branches: [huawei-cloud, 'huawei-sync-*']
   workflow_dispatch:
+    inputs:
+      components:
+        description: 'Components: all or comma-separated manager,flasher,pc,esp32,source'
+        type: string
+        default: all
+      publish:
+        description: Publish selected components after all validation passes
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: hub-huawei-publication
-  cancel-in-progress: true
+  group: huawei-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      desktops: ${{ steps.plan.outputs.desktops }}
+      firmware: ${{ steps.plan.outputs.firmware }}
+      source: ${{ steps.plan.outputs.source }}
+      components: ${{ steps.plan.outputs.components }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          COMPONENTS: ${{ inputs.components || 'all' }}
+        run: python tools/huawei_release.py plan --components "$COMPONENTS"
   protocol:
     runs-on: ubuntu-latest
     steps:
@@ -16,22 +38,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: python -m pip install cryptography
       - run: python -m unittest discover -s tests -p test_huawei.py -v
-      - run: python -m compileall -q huawei desktop runtime/app
+      - run: python -m unittest discover -s tests -p test_huawei_sync.py -v
+      - run: python -m compileall -q huawei desktop runtime/app tools tests
       - run: python tests/version_consistency.py
       - run: python tests/release_workflow_smoke.py
       - run: node --check web/portal/portal.js
       - run: node --check web/portal/cloud-client.js
   linux-install:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Install, import, verify, update and rollback on systemd runner
         run: bash tests/huawei_systemd_ci.sh
   huawei-compute:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -43,9 +67,14 @@ jobs:
   regression:
     uses: ./.github/workflows/hub3-tests.yml
   firmware:
+    needs: scope
+    if: needs.scope.outputs.firmware == 'true'
     uses: ./.github/workflows/firmware.yml
+    secrets: inherit
   windows:
+    needs: scope
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -53,92 +82,100 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -r desktop/requirements-build.txt "paramiko>=3.5,<5"
       - run: python -m unittest discover -s desktop/tests -v
-      - shell: pwsh
-        run: |
-          $commitLine = 'COMMIT = "' + $env:GITHUB_SHA + '"'
-          Set-Content desktop/build_info.py -Encoding ascii -Value @($commitLine, 'CHANNEL = "huawei"', ('VERSION = "' + (Get-Content VERSION -Raw).Trim() + '"'))
-          python -c "import sys; sys.path.insert(0,'desktop'); import releases; assert releases.CHANNEL == 'huawei' and len(releases.COMMIT)==40"
-      - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-Huawei-Manager --collect-all paramiko --collect-all cryptography desktop/huawei_manager.py
-      - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-ESP32-Flasher --collect-all esptool --collect-all espsecure --collect-all espefuse --collect-all serial desktop/flasher.py
-      - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-PC desktop/pc.py
-      - shell: pwsh
-        run: |
-          foreach ($name in @("FluxScope-Huawei-Manager","FluxScope-ESP32-Flasher","FluxScope-PC")) {
-            $p = Start-Process -FilePath (Resolve-Path "dist/$name.exe") -ArgumentList "--smoke" -PassThru
-            if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force; throw "$name UI timeout" }
-            if ($p.ExitCode -ne 0) { throw "$name UI failed" }
-            $v = Start-Process -FilePath (Resolve-Path "dist/$name.exe") -ArgumentList "--update-probe $name.version" -PassThru -Wait
-            if ($v.ExitCode -ne 0 -or (Get-Content "$name.version" -Raw) -ne $env:GITHUB_SHA) { throw "$name version mismatch" }
-          }
-          $p = Start-Process -FilePath (Resolve-Path dist/FluxScope-ESP32-Flasher.exe) -ArgumentList "--engine huawei-engine.log version" -PassThru -Wait
-          if ($p.ExitCode -ne 0 -or -not (Select-String -Path huawei-engine.log -Pattern "4.14.0")) { throw "Bundled engine failed" }
-      - shell: pwsh
-        run: |
-          $p = Start-Process -FilePath (Resolve-Path dist/FluxScope-PC.exe) -ArgumentList "--smoke-pc huawei-pc.log" -PassThru
-          if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force; throw "PC callback timeout" }
-          if ($p.ExitCode -ne 0 -or (Get-Content huawei-pc.log -Raw) -ne 'PASS') { throw "PC callback failed" }
+      - name: Build selected tools and run packaged entry points
+        env:
+          DESKTOPS: ${{ needs.scope.outputs.desktops }}
+        run: python tools/huawei_build.py "$env:DESKTOPS" "$env:GITHUB_SHA"
       - uses: actions/upload-artifact@v4
+        if: needs.scope.outputs.desktops != '[]'
         with:
           name: Huawei-Windows-tools
           path: dist/*.exe
           if-no-files-found: error
+  ota-package:
+    needs: [scope, firmware]
+    if: needs.scope.outputs.firmware == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Verify USB images and sign OTA only with complete production configuration
+        env:
+          OTA_PRIVATE: ${{ secrets.FLUXSCOPE_OTA_SIGNING_KEY_PEM }}
+          OTA_PUBLIC: ${{ vars.FLUXSCOPE_OTA_PUBLIC_KEY_PEM }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python tools/huawei_release.py usb
+          if [[ -z "$OTA_PRIVATE" && -z "$OTA_PUBLIC" ]]; then
+            echo false > dist/ota-enabled.txt
+            rm -f dist/*-ota.bin dist/FluxScope-Hub-web.bin
+            exit 0
+          fi
+          test -n "$OTA_PRIVATE" && test -n "$OTA_PUBLIC"
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          umask 077
+          printf '%s\n' "$OTA_PRIVATE" > "$d/private.pem"
+          printf '%s\n' "$OTA_PUBLIC" > "$d/public.pem"
+          version=$(tr -d '\r\n' < firmware/VERSION)
+          python tools/ota_package.py manifest dist "$version" "$GITHUB_SHA" "huawei-fw-$version"
+          python tools/ota_package.py sign dist "$d/private.pem"
+          python tools/firmware_release.py dist "$version" "$GITHUB_SHA" "$d/public.pem" --channel huawei
+          echo true > dist/ota-enabled.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Huawei-firmware-verified
+          path: dist/*
+          if-no-files-found: error
+  source:
+    needs: scope
+    if: needs.scope.outputs.source == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p dist
+          git archive --format=zip --prefix=FluxScope-Hub/ HEAD > dist/FluxScope-Huawei-Source.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Huawei-source
+          path: dist/FluxScope-Huawei-Source.zip
+          if-no-files-found: error
   publish:
-    needs: [protocol, linux-install, huawei-compute, regression, firmware, windows]
-    if: github.ref == 'refs/heads/huawei-cloud' && !contains(github.event.head_commit.message, '[candidate]')
+    needs: [scope, protocol, linux-install, huawei-compute, regression, firmware, windows, ota-package, source]
+    if: >-
+      always() && github.ref == 'refs/heads/huawei-cloud' &&
+      (github.event_name == 'push' || inputs.publish) &&
+      needs.scope.result == 'success' &&
+      needs.protocol.result == 'success' &&
+      needs.linux-install.result == 'success' &&
+      needs.huawei-compute.result == 'success' &&
+      needs.regression.result == 'success' &&
+      needs.windows.result == 'success' &&
+      (needs.firmware.result == 'success' || needs.firmware.result == 'skipped') &&
+      (needs.ota-package.result == 'success' || needs.ota-package.result == 'skipped') &&
+      (needs.source.result == 'success' || needs.source.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    concurrency:
+      group: hub-huawei-publication
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
-      - name: Create source and verified manifest
-        shell: bash
-        run: |
-          git archive --format=zip --prefix=FluxScope-Hub/ HEAD > dist/FluxScope-Huawei-Source.zip
-          python - <<'PY'
-          import os,json,hashlib,pathlib
-          root=pathlib.Path('dist')
-          names=['FluxScope-Huawei-Manager.exe','FluxScope-ESP32-Flasher.exe','FluxScope-Hub-rndis.bin','FluxScope-Hub-ncm.bin','FluxScope-Huawei-Source.zip']
-          files={}
-          for n in names:
-              data=(root/n).read_bytes()
-              assert 0<len(data)<=100*1024**2
-              files[n]={'size':len(data),'sha256':hashlib.sha256(data).hexdigest()}
-          tag='huawei-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
-          version=pathlib.Path('VERSION').read_text().strip()
-          meta={'schema':1,'tag':tag,'version':version,'commit':os.environ['GITHUB_SHA']}
-          (root/'manifest.json').write_text(json.dumps({**meta,'files':files},indent=2))
-          pc=(root/'FluxScope-PC.exe').read_bytes();assert 0<len(pc)<=100*1024**2
-          (root/'pc-manifest.json').write_text(json.dumps({**meta,'files':{'FluxScope-PC.exe':{'size':len(pc),'sha256':hashlib.sha256(pc).hexdigest()}}},indent=2))
-          PY
-      - name: Publish Huawei channel only
+      - name: Publish selected Huawei components after verifying immutable downloaded bytes
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          test "$(gh api repos/$GITHUB_REPOSITORY/branches/huawei-cloud --jq .commit.sha)" = "$GITHUB_SHA"
-          tag="huawei-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          version=$(tr -d '\r\n' < VERSION)
-          semtag="huawei-v$version"
-          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json name > /tmp/huawei-release-names.json
-          python -c 'import json,sys; assert not any(r["name"]=="FluxScope Huawei V"+sys.argv[1] for r in json.load(open("/tmp/huawei-release-names.json"))), "Huawei semantic release already published"' "$version"
-          existing="$(git ls-remote --refs origin "refs/tags/$semtag")"
-          if [[ -n "$existing" ]]; then
-            test "$(echo "$existing" | cut -f1)" = "$GITHUB_SHA" || { echo 'Huawei version already reserved by a different commit'; exit 1; }
-          else
-            git tag "$semtag" "$GITHUB_SHA"
-            git push origin "refs/tags/$semtag"
-          fi
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo 'Huawei immutable asset tag already exists'; exit 1
-          fi
-          gh release create "$tag" dist/manifest.json dist/pc-manifest.json dist/FluxScope-PC.exe dist/FluxScope-Huawei-Manager.exe dist/FluxScope-ESP32-Flasher.exe dist/FluxScope-Hub-rndis.bin dist/FluxScope-Hub-ncm.bin dist/FluxScope-Huawei-Source.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FluxScope Huawei V$version" --notes "CI verified $GITHUB_SHA; physical USB, real cloud deployment and actual certificate interoperability remain to be validated." --latest=false
-          if gh release view huawei-stable --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload huawei-stable dist/manifest.json dist/pc-manifest.json --clobber --repo "$GITHUB_REPOSITORY"
-          else
-            gh release create huawei-stable dist/manifest.json dist/pc-manifest.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FluxScope Huawei update channel" --notes "Manifest points to immutable CI-gated Huawei release; not the VM latest channel." --latest=false
-          fi
+          COMPONENTS: ${{ needs.scope.outputs.components }}
+        run: python tools/huawei_release.py publish --components "$COMPONENTS"

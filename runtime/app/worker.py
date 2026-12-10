@@ -2,6 +2,8 @@
 import csv
 import json
 import os
+import math
+import hashlib
 from pathlib import Path
 import sys
 import time
@@ -9,7 +11,8 @@ import traceback
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from app.storage import local, read_json, sha, write_json
+from app.storage import ROOT, local, read_json, sha, write_json
+from app.run_lock import RunLock
 
 
 def process_memory():
@@ -36,11 +39,65 @@ def process_memory():
             return None
 
 
+def _truncate_incomplete_jsonl(path):
+    """Discard only a torn final record; retain every complete checkpoint."""
+    if not path.is_file():
+        return
+    with path.open('r+b') as stream:
+        stream.seek(0, os.SEEK_END)
+        size = stream.tell()
+        if not size:
+            return
+        stream.seek(size - 1)
+        if stream.read(1) == b'\n':
+            return
+        pos = size
+        while pos:
+            start = max(0, pos - 65536)
+            stream.seek(start)
+            block = stream.read(pos - start)
+            found = block.rfind(b'\n')
+            if found >= 0:
+                stream.truncate(start + found + 1)
+                return
+            pos = start
+        stream.truncate(0)
+
+
+def _same_value(actual, expected):
+    if actual is None or expected is None:
+        return actual is None and expected is None
+    if isinstance(actual, bool) or isinstance(expected, bool):
+        return actual is expected
+    try:
+        return math.isclose(float(actual), float(expected), rel_tol=2e-5, abs_tol=1e-6)
+    except (TypeError, ValueError):
+        return actual == expected
+
+
+def _rebuild_predictions_csv(events_path, csv_path, headers):
+    temp = csv_path.with_suffix('.csv.rebuild')
+    with temp.open('w', newline='', encoding='utf-8-sig') as stream:
+        writer = csv.DictWriter(stream, fieldnames=headers)
+        writer.writeheader()
+        with events_path.open('r', encoding='utf-8') as events:
+            for line in events:
+                event = json.loads(line)
+                writer.writerow({key: event.get(key) for key in headers})
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temp, csv_path)
+
+
 def run(request_path):
     started = time.perf_counter()
     request_path = Path(request_path)
     out = request_path.parent
+    heartbeat_path = out / 'worker.heartbeat'
+    heartbeat_path.touch()
     request = read_json(request_path)
+    previous_runtime = read_json(out / 'runtime.json', {}) or {}
+    started_at = previous_runtime.get('started_at') or time.time()
     import numpy as np
     try:
         import torch
@@ -89,12 +146,26 @@ def run(request_path):
             'python': sys.executable, 'torch': torch.__version__ if torch is not None else None, 'numpy': np.__version__,
             'device': device, 'pid': os.getpid(), 'warmup': warmup, 'features': model['features'],
             'weight_sha256': digest, 'baseline_memory_MiB': baseline_memory,
-            'output_unit': specs[0]['unit'], 'outputs': specs}
-    write_json(out / 'runtime.json', info)
-    input_hashes = {'data': sha(local(request['data_path'])), 'weight': digest}
+            'output_unit': specs[0]['unit'], 'outputs': specs, 'started_at': started_at}
+    input_hashes = {
+        'request': hashlib.sha256(json.dumps(request, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest(),
+        'model': hashlib.sha256(json.dumps(model, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest(),
+        'data': sha(local(request['data_path'])), 'weight': digest,
+    }
     if request.get('scaler_path'):
         input_hashes['scaler'] = sha(local(request['scaler_path']))
+    if model.get('plugin_path'):
+        input_hashes['plugin'] = sha(local(model['plugin_path']))
+    events_path = out / 'events.jsonl'
+    csv_path = out / 'predictions.csv'
+    resuming = events_path.is_file() and events_path.stat().st_size > 0 and not (out / 'summary.json').exists()
+    if resuming:
+        saved_hashes = read_json(out / 'INPUT_SHA256.json', {}) or {}
+        if saved_hashes != input_hashes:
+            raise ValueError('RESUME_INPUT_CHANGED: data, weight, scaler, adapter or request changed')
+        _truncate_incomplete_jsonl(events_path)
     write_json(out / 'INPUT_SHA256.json', input_hashes)
+    write_json(out / 'runtime.json', info)
     headers = ['row', 'time', 'prediction', 'truth', 'error', 'is_scored', 'inference_ms', 'memory_MiB']
     fields = ('prediction', 'truth', 'error', 'is_scored')
     target_headers = [f"output.{spec['id']}.{field}" for spec in specs for field in fields] if explicit else []
@@ -108,16 +179,78 @@ def run(request_path):
     totals = {spec['id']: [0., 0., 0] for spec in specs}
     count = 0
     control_path = out / 'control.json'
-    replay_start = time.perf_counter()
     stop = False
     current_memory = baseline_memory
-    with (out / 'predictions.csv').open('w', newline='', encoding='utf-8-sig') as cf, (out / 'events.jsonl').open('w', encoding='utf-8') as ef:
+    if resuming:
+        with events_path.open('r', encoding='utf-8') as saved:
+            for line in saved:
+                if not line.endswith('\n'):
+                    raise ValueError('RESUME_EVENT_TORN')
+                event = json.loads(line)
+                if event.get('row') != count or count >= len(x):
+                    raise ValueError('RESUME_EVENT_SEQUENCE')
+                if not _same_value(event.get('time'), times[count]):
+                    raise ValueError('RESUME_TIME_MISMATCH')
+                recorded=event.get('features')
+                if not isinstance(recorded,list) or len(recorded)!=len(feature_headers) or any(not _same_value(a,b) for a,b in zip(recorded,physical[count])):
+                    raise ValueError('RESUME_FEATURE_MISMATCH')
+                if axis is not None and not _same_value(event.get('axis_x'),axis[count]):
+                    raise ValueError('RESUME_AXIS_MISMATCH')
+                if any(not _same_value(event.get(key),physical[count,j]) for j,key in enumerate(feature_headers)):
+                    raise ValueError('RESUME_CSV_FEATURE_MISMATCH')
+                values = output_values(predictor.predict_one(x[count]), specs)
+                outcomes = {}
+                for j, spec in enumerate(specs):
+                    key = spec['id']
+                    value = float(values[j]) * spec['factor']
+                    y = float(targets[key][count]) if key in targets else None
+                    error = None if y is None else value - y
+                    is_scored = error is not None and count >= warmup
+                    tally = totals[key]
+                    if is_scored:
+                        tally[0] += error * error
+                        tally[1] += abs(error)
+                        tally[2] += 1
+                    squared, absolute, scored = tally
+                    outcomes[key] = dict(prediction=value, truth=y, error=error, is_scored=is_scored,
+                                         rmse=(squared / scored) ** .5 if scored else None,
+                                         mae=absolute / scored if scored else None, scored=scored)
+                    saved_output = (event.get('outputs') or {}).get(key, event if key == first else {})
+                    for field in ('prediction', 'truth', 'error', 'is_scored'):
+                        if not _same_value(saved_output.get(field), outcomes[key][field]):
+                            raise ValueError('RESUME_OUTPUT_MISMATCH: replayed model output differs from saved row')
+                primary = outcomes[first]
+                for field in ('prediction', 'truth', 'error', 'is_scored'):
+                    if not _same_value(event.get(field), primary[field]):
+                        raise ValueError('RESUME_PRIMARY_MISMATCH')
+                elapsed_times.append(float(event.get('inference_ms') or 0))
+                current_memory = event.get('memory_MiB', current_memory)
+                saved_peak = event.get('memory_peak_MiB')
+                if saved_peak is not None:
+                    peak_memory = max(peak_memory or 0, float(saved_peak))
+                count += 1
+        _rebuild_predictions_csv(events_path, csv_path, headers)
+    info['resumed_from_points'] = count
+    write_json(out / 'runtime.json', info)
+    last_heartbeat = [0.0]
+    def heartbeat(force=False):
+        now = time.monotonic()
+        if force or now - last_heartbeat[0] >= 2:
+            heartbeat_path.touch()
+            last_heartbeat[0] = now
+    heartbeat(True)
+    csv_mode = 'a' if resuming else 'w'
+    with csv_path.open(csv_mode, newline='', encoding=('utf-8' if resuming else 'utf-8-sig')) as cf, events_path.open('a' if resuming else 'w', encoding='utf-8') as ef:
         writer = csv.DictWriter(cf, fieldnames=headers)
-        writer.writeheader()
-        for i, vector in enumerate(x):
+        if not resuming:
+            writer.writeheader()
+        replay_start = time.perf_counter()
+        for i in range(count, len(x)):
+            vector = x[i]
             control = read_json(control_path, {})
             while control.get('paused') and not control.get('stop'):
                 time.sleep(.05)
+                heartbeat()
                 control = read_json(control_path, {})
             if control.get('stop'):
                 stop = True
@@ -171,6 +304,9 @@ def run(request_path):
             point.update(features=[float(v) for v in physical[i]], memory_peak_MiB=peak_memory)
             ef.write(json.dumps(point, ensure_ascii=True, allow_nan=False) + '\n')
             ef.flush()
+            heartbeat()
+            if (i + 1) % 32 == 0:
+                os.fsync(ef.fileno())
             if i % 128 == 0:
                 cf.flush()
             count += 1
@@ -187,6 +323,8 @@ def run(request_path):
                     changed = read_json(control_path, {})
                     if changed.get('paused') or changed.get('stop') or changed.get('speed') != control.get('speed'):
                         break
+        cf.flush();os.fsync(cf.fileno())
+        ef.flush();os.fsync(ef.fileno())
     arr = np.asarray(elapsed_times)
     def metrics(tally):
         squared, absolute, scored = tally
@@ -194,7 +332,7 @@ def run(request_path):
                     MAE=absolute / scored if scored else None)
     summary = dict(info, status='stopped' if stop else 'completed', processed=count, **metrics(totals[first]),
         target_metrics={key: metrics(tally) for key, tally in totals.items()},
-        replay_wall_seconds=time.perf_counter() - replay_start, total_wall_seconds=time.perf_counter() - started,
+        replay_wall_seconds=time.perf_counter() - replay_start, total_wall_seconds=max(0., time.time() - started_at),
         inference_total_seconds=float(arr.sum() / 1000) if len(arr) else 0,
         inference_mean_ms=float(arr.mean()) if len(arr) else None,
         inference_min_ms=float(arr.min()) if len(arr) else None,
@@ -231,8 +369,11 @@ if __name__ == '__main__':
             inspect = chart_preview if req.get('chart_preview') is True else preview
             write_json(request_path.parent / 'preview.json', inspect(local(req['data_path']), req.get('format')))
         else:
-            run(request_path)
+            with RunLock(ROOT / 'runs' / '.compute.lock'), RunLock(request_path.parent / '.worker.lock'):
+                run(request_path)
     except Exception as exc:
+        if str(exc)=='WORKER_LOCK_BUSY':
+            sys.exit(75)
         write_json(request_path.parent / 'failure.json', {'status': 'failed', 'error': str(exc), 'traceback': traceback.format_exc()})
         traceback.print_exc()
         sys.exit(1)

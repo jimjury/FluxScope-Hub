@@ -1,0 +1,25 @@
+name: OTA package regression
+on:
+  push:
+    branches: [v1.2.1-stability]
+    paths:
+      - 'tools/ota_package.py'
+      - 'tests/test_ota_package.py'
+      - 'tools/stage_web.py'
+      - 'web/portal/**'
+      - 'runtime/site/**'
+      - '.github/workflows/ota-package-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p test_ota_package.py -v
+      - run: python tools/stage_web.py
+      - run: python tools/ota_package.py bundle firmware/web_image /tmp/FluxScope-Hub-web.bin

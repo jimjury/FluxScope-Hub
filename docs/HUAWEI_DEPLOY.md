@@ -1,3 +1,7 @@
+# 当前同步：华为云 V1.2.2
+
+当前功能、独立更新入口和验收以 [V1.2.2 检查点](HUAWEI_V1.2.2_CHECKPOINT.md) 为准。以下 V1.2.1 及早期章节保留部署背景，其中“尚未迁移”不再代表当前代码状态。
+
 # 华为云 V1.2.1 同步更新
 
 共享基线：main 65476191f07ac00a0d45e4d5b138aaa2d8cb7e9c，V1.2.0。独立 huawei-cloud 分支和 huawei-stable 更新通道，不修改 VM main/latest。
