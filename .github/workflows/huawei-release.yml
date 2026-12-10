@@ -16,7 +16,7 @@ permissions:
   contents: read
 concurrency:
   group: huawei-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref != 'refs/heads/huawei-cloud' }}
 jobs:
   scope:
     runs-on: ubuntu-latest
