@@ -206,7 +206,7 @@ def axis_and_display(browser, port, errors):
     page.locator('[data-tab=studio]').click()
     expect(page.locator('#chartTime')).to_have_text('采样点序号')
     expect(page.locator('#chartAxis, #axisColumn')).to_have_count(0)
-    expect(page.locator('#inputSignalNote')).not_to_contain_text('横轴')
+    expect(page.locator('#inputSignalNote')).to_have_count(0)
     page.locator('#plotMore').click()
     expect(page.locator('#chartWindow')).to_be_visible()
     page.locator('#chartWindow').select_option('all')
@@ -725,7 +725,8 @@ def refinement_design(browser, port, errors):
     page.locator('#targetDisplay').select_option('ratioPercent')
     expect(page.locator('#lcdValue')).to_have_text('4128.925')
     expect(page.locator('#lcdUnit')).to_have_text('%')
-    expect(page.locator('#inputSignalNote')).to_have_text('显示文件中的处理数值')
+    expect(page.locator('#inputSignalNote')).to_have_count(0)
+    assert page.evaluate('S.signalValueNote')=='显示文件中的处理数值'
     assert page.locator('#featureCanvas1').evaluate("c=>c._chart.yScale.ticks.some(t=>t.label==='0'&&t.value===0)")
     assert page.evaluate("""()=>{
       const s=scaleLabels(1e-10,7e-9,4), n=scaleLabels(1e12,1e12+.005,4), p=scaleLabels(0,100,4);
