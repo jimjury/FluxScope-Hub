@@ -1,0 +1,18 @@
+name: Huawei published entry verification
+on:
+  push:
+    branches: [huawei-validation-20261210]
+permissions:
+  contents: read
+jobs:
+  published-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r desktop/requirements-build.txt "paramiko>=3.5,<5"
+      - name: Download published components and exercise live updater buttons
+        run: python tests/huawei_published_windows.py
