@@ -51,4 +51,59 @@ sys.path.insert(0,'/opt/fluxscope-huawei/current/huawei')
 import deploy
 assert deploy.health()['counts']=={'models':1,'weights':1,'datasets':1}
 PY
-echo 'PASS: isolated Linux systemd installation, authenticated TLS, import, upgrade, rollback and start/stop'
+# Exercise actual root-controlled mirror import and read-only TLS serving with a
+# generated test signing key. Only this disposable CI process overrides trust.
+sudo /usr/bin/python3 -B - <<'PY'
+import sys,tempfile,zipfile,json,subprocess,urllib.request,urllib.error,ssl,hashlib,os,stat
+from pathlib import Path
+sys.path[:0]=['/opt/fluxscope-huawei/current/huawei','/opt/fluxscope-huawei/current/tools']
+import deploy,ota_package as ota,ota_mirror as mirror
+with tempfile.TemporaryDirectory() as work:
+    work=Path(work);stage=work/'stage';stage.mkdir();web=work/'web'
+    for name in ota.REQUIRED:
+        path=web/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(name.encode())
+    ota.build_bundle(web,stage/ota.ASSETS['web'])
+    for profile in ('rndis','ncm'):(stage/ota.ASSETS[profile]).write_bytes(b'\xe9'+profile.encode())
+    key=work/'key.pem';pub=work/'public.pem'
+    subprocess.run(['openssl','ecparam','-name','prime256v1','-genkey','-noout','-out',str(key)],check=True)
+    subprocess.run(['openssl','pkey','-in',str(key),'-pubout','-out',str(pub)],check=True)
+    tag='huawei-fw-1.2.2'
+    (stage/'ota-manifest.json').write_text(json.dumps(ota.manifest(stage,'1.2.2','a'*40,tag)))
+    ota.sign(stage,key)
+    package=deploy.STAGE/('3'*32+'.zip')
+    def archive():
+        with zipfile.ZipFile(package,'w') as z:
+            z.writestr('firmware-release.txt',tag)
+            for name in mirror.FILES:z.write(stage/name,name)
+    archive()
+    original=mirror.sync
+    mirror.sync=lambda root,reader,channel:original(root,reader,pub.read_bytes(),channel=channel)
+    deploy.import_ota(str(package),hashlib.sha256(package.read_bytes()).hexdigest())
+    pointer=deploy.STATE/'ota-mirror/firmware-release.txt';old=pointer.read_bytes()
+    # The running resource gateway must see the new mirror without restart.
+    ctx=ssl.create_default_context(cafile=str(deploy.STATE/'tls/ca.pem'))
+    op=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPSHandler(context=ctx))
+    def get(path):return op.open('https://127.0.0.1:8766'+path,timeout=10)
+    # Test certificate is for the registered public IP; connect to loopback while
+    # still validating that hostname using the same raw TLS method as deploy.health.
+    import socket,http.client
+    def local(path):
+        with socket.create_connection(('127.0.0.1',8766),timeout=10) as raw:
+            with ctx.wrap_socket(raw,server_hostname='192.0.2.10') as tls:
+                tls.sendall(('GET '+path+' HTTP/1.1\r\nHost: 192.0.2.10\r\nConnection: close\r\n\r\n').encode())
+                response=http.client.HTTPResponse(tls);response.begin()
+                return response.status,response.read()
+    assert local('/api/ota/firmware-release.txt')==(200,tag.encode())
+    for name in mirror.FILES:assert local('/api/ota/'+tag+'/'+name)==(200,(stage/name).read_bytes())
+    assert local('/api/resources')[0]==401
+    assert local('/api/ota/'+tag+'/private.pem')[0]==404
+    assert pointer.stat().st_uid==0 and stat.S_IMODE(pointer.stat().st_mode)==0o640
+    (stage/'ota-manifest.sig').write_bytes(b'bad-signature')
+    archive()
+    try:deploy.import_ota(str(package),hashlib.sha256(package.read_bytes()).hexdigest());raise AssertionError('bad signature accepted')
+    except ValueError:pass
+    assert pointer.read_bytes()==old
+    package.unlink()
+PY
+echo 'PASS: isolated systemd install/update/rollback, read-only TLS mirror, signature failure retains cache, resource auth preserved'
+
