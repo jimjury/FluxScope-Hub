@@ -26,7 +26,8 @@ def main():
         try:
             page.goto(URL);page.wait_for_function('S.catalog.weights.length===756')
             expect(page.locator('#startBtn')).to_be_enabled()
-            expect(page.locator('#readoutTitle')).to_contain_text('SOC')
+            expect(page.locator('#readoutTitle')).to_have_text('当前预测')
+            assert 'SOC' in page.locator('#readoutTitle').get_attribute('title')
             counts=page.evaluate('({models:S.catalog.models.length,weights:S.catalog.weights.length,datasets:S.catalog.datasets.length})')
             record('preinstalled_catalog_ready',**counts)
             matches=page.evaluate('''()=>{
