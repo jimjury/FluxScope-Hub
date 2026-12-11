@@ -63,6 +63,15 @@ with sync_playwright() as pw:
        page.locator('#themeToggle').click();expect(d).to_be_visible();page.locator('#themeToggle').click()
       if w==375:page.screenshot(path=str(OUT/f'mobile-{name}.png'),full_page=True)
       d.get_by_role('button',name='关闭',exact=True).click();expect(d).not_to_be_visible()
+     if w==375:
+      page.get_by_role('button',name='参数',exact=True).click();page.locator('#openAdvanced').click()
+      expect(page.locator('#advancedDialog')).to_be_visible();geometry(page,'advanced');controls(page,'advanced')
+      assert page.locator('#pythonPath').count()==0 and page.locator('#envSelect').count()==0
+      page.locator('#closeAdvanced').click();page.get_by_role('dialog',name='参数与连接',exact=True).get_by_role('button',name='关闭',exact=True).click()
+      page.get_by_role('button',name='更多',exact=True).click();page.locator('#openResults').click();expect(page.locator('#resultsDialog')).to_be_visible();geometry(page,'results');controls(page,'results');page.locator('#closeResults').click()
+      page.locator('#openOtherTargets').click();expect(page.locator('#otherTargetsDialog')).to_be_visible();geometry(page,'other targets');controls(page,'other targets');page.locator('#closeOtherTargets').click()
+      page.get_by_role('button',name='输入',exact=True).click();page.locator('.signal-detail:visible').first.click();expect(page.locator('#signalDialog')).to_be_visible();geometry(page,'signal detail');controls(page,'signal detail');page.locator('#closeSignalDialog').click()
+      page.get_by_role('button',name='轨迹',exact=True).click()
      assert page.evaluate('S.points.length')==30
     page.set_viewport_size({'width':1440,'height':900});page.evaluate("document.documentElement.style.zoom='2'");page.wait_for_timeout(160);geometry(page,'200%');page.evaluate("document.documentElement.style.zoom='1'")
    assert not errors,errors;results.append({'edition':ed,'status':'PASS','physical_device':False})

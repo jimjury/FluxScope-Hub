@@ -1692,7 +1692,7 @@ function bind(){
   $('modelSelect').parentElement.before($('collectionSelect').parentElement);
   document.querySelectorAll('.section-label>span:first-child').forEach(el=>{el.textContent=el.textContent.replace('01 /','01 ·').replace('02 /','02 ·');});
   const advanced=document.createElement('dialog');advanced.id='advancedDialog';
-  advanced.innerHTML='<div class="modal-head"><h2>数据映射与运行环境</h2><button class="icon-btn" id="closeAdvanced">×</button></div><div id="advancedBody"></div>';
+  advanced.innerHTML='<div class="modal-head"><h2>数据映射与运行环境</h2><button class="icon-btn" id="closeAdvanced" aria-label="关闭">×</button></div><div id="advancedBody"></div>';
   document.body.append(advanced);
   const button=document.createElement('button');button.className='secondary full';button.id='openAdvanced';button.textContent='数据映射 / Python环境 ⚙';
   document.querySelector('.config-panel').append(button);
@@ -1705,7 +1705,7 @@ function bind(){
   $('mappingStatus').before(mappingIntro);
   button.onclick=()=>$('advancedDialog').showModal();$('closeAdvanced').onclick=()=>$('advancedDialog').close();
   const results=document.createElement('dialog');results.id='resultsDialog';
-  results.innerHTML='<div class="modal-head"><h2>结果导出与运行诊断</h2><button class="icon-btn" id="closeResults">×</button></div>';
+  results.innerHTML='<div class="modal-head"><h2>结果导出与运行诊断</h2><button class="icon-btn" id="closeResults" aria-label="关闭">×</button></div>';
   document.body.append(results);results.append($('resultActions'),document.querySelector('.event-card'));
   const resultButton=document.createElement('button');resultButton.className='secondary';resultButton.id='openResults';resultButton.textContent='结果 / 日志';
   $('themeToggle').before(resultButton);resultButton.onclick=()=>$('resultsDialog').showModal();$('closeResults').onclick=()=>results.close();

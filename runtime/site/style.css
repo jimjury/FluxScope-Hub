@@ -699,7 +699,6 @@ body.mobile-layout{overflow:auto}
 .mobile-sheet-head{position:sticky;top:-16px;z-index:2;background:var(--panel);padding:8px 0;margin-top:-8px}
 .mobile-sheet .top-actions{grid-template-columns:minmax(0,1fr);justify-content:stretch;justify-items:stretch;align-items:stretch}
 .mobile-sheet .top-actions button{width:100%;min-height:48px}
-.mobile-sheet #themeToggle:after{content:' 切换主题';font:14px var(--font)}
 .mobile-sheet .flowbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px}
 .mobile-sheet .flowbar .flow-step{min-width:0;margin:0}.mobile-sheet .flow-step small{font-size:11px;letter-spacing:0}
 .mobile-sheet .flow-step b{font-size:12px;white-space:normal;overflow-wrap:anywhere;max-width:none}
@@ -742,7 +741,6 @@ body.mobile-layout{overflow:auto}
 .mobile-layout .readout-card .readout-stats b{font-size:14px}
 .mobile-layout .readout-card .crystal{min-height:110px;box-sizing:border-box}
 .mobile-layout .top-actions button,.mobile-sheet-head button,.mobile-head-actions button{font:600 16px/1.4 var(--font);min-height:48px}
-.mobile-sheet #themeToggle:after{content:none}
 .mobile-layout .transport-buttons button{font-size:14px}
 .mobile-layout .result-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
 .mobile-layout .library-filters{gap:12px}

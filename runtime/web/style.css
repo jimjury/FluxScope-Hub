@@ -625,7 +625,6 @@ body[data-page=raw] .prediction-config,body[data-page=raw] #openAdvanced{display
 .mobile-layout .readout-card .readout-stats b{font-size:14px}
 .mobile-layout .readout-card .crystal{min-height:110px;box-sizing:border-box}
 .mobile-layout .top-actions button,.mobile-sheet-head button,.mobile-head-actions button{font:600 16px/1.4 var(--font);min-height:48px}
-.mobile-sheet #themeToggle:after{content:none}
 .mobile-layout .transport-buttons button{font-size:14px}
 .mobile-layout .result-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
 .mobile-layout .library-filters{gap:12px}
