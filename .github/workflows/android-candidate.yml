@@ -17,4 +17,5 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p test_mobile_history.py -v
+      - run: python tests/mobile_access_host.py
       - run: node --check web/portal/mobile.js && node --check web/portal/mobile-history.js
