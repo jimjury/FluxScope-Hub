@@ -825,7 +825,7 @@ def persisted_workspace(pw, port, errors):
         page.locator('[data-tab=studio]').click()
         ensure_mobile_control(page,'#openAdvanced')
         page.locator('#openAdvanced').click()
-        expect(page.locator('#environmentInfo')).to_contain_text('不读取系统中的 Python')
+        expect(page.locator('#environmentInfo')).to_contain_text('计算在当前浏览器运行')
         ensure_mobile_control(page,'select[data-feature=sensor]')
         page.locator('select[data-feature=sensor]').select_option('probe')
         ensure_mobile_control(page,'#closeAdvanced')

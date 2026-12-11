@@ -88,7 +88,7 @@ async function openSample(){
   const id=r.record.id+'_sample_'+r.stride;
   await storeFull({...r.record,id,points:r.points,result_version:r.result_version,server_key:serverKey,display_sample:{stride:r.stride,total:r.total}});
   openRecord(id);
- }catch(e){$('full-progress').textContent=String(e)+' · 可使用电脑直连或稍后重试。'}finally{lock(false)}
+ }catch(e){$('full-progress').textContent=String(e)+' · 可直接连接服务器或稍后重试。'}finally{lock(false)}
 }
 $('open-sample').onclick=openSample;
 async function storeFull(record){

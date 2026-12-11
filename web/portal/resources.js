@@ -20,7 +20,7 @@ function render(){
        if(Cloud.direct){e.preventDefault();lock(true);const t=performance.now();$('message').textContent='直连下载并校验 '+file.name;
          try{await Cloud.download(file);$('message').textContent='下载校验通过 · '+fmt(file.size)+' · '+((performance.now()-t)/1000).toFixed(2)+' 秒'}
          catch(err){$('message').textContent=String(err)}finally{lock(false)}
-       }else{if(!confirm('通过 ESP32 下载 '+label+'（'+fmt(file.size)+'）？')){e.preventDefault();return}lock(true);$('message').textContent='USB 转发下载中';watch()}
+       }else{if(!confirm('通过 ESP32 下载 '+label+'（'+fmt(file.size)+'）？')){e.preventDefault();return}lock(true);$('message').textContent='设备转发下载中';watch()}
      };actions.append(a)
    }
    if(!actions.children.length){const n=document.createElement('small');n.textContent='内置模型定义';actions.append(n)}
@@ -28,7 +28,7 @@ function render(){
  }
  $('page').textContent=page+' / '+pages+' · '+current.total+' 项';if(!list.children.length)list.textContent='没有匹配资源';
 }
-async function watch(){let seen=false;for(let i=0;i<300;i++){await new Promise(r=>setTimeout(r,1000));try{const s=await (await fetch('/api/device/status',{cache:'no-store'})).json();seen=seen||s.busy;if(!s.busy&&(seen||i>=3))break}catch(e){}}$('message').textContent='查看浏览器下载记录；如未完成请重试或使用电脑直连。';lock(false)}
+async function watch(){let seen=false;for(let i=0;i<300;i++){await new Promise(r=>setTimeout(r,1000));try{const s=await (await fetch('/api/device/status',{cache:'no-store'})).json();seen=seen||s.busy;if(!s.busy&&(seen||i>=3))break}catch(e){}}$('message').textContent='查看浏览器下载记录；如未完成请重试或直接连接服务器。';lock(false)}
 async function load(target=1,force=false,term=query){
  if(busy)return;lock(true);const t=performance.now(),name=$('group').value;
  $('message').textContent='读取'+({datasets:'数据',models:'模型',weights:'权重'}[name])+'目录…';
@@ -39,7 +39,7 @@ async function load(target=1,force=false,term=query){
  }catch(e){
    // Do not erase a usable page on a failed navigation or refresh.
    if(!current||current.group!==name){current=null;page=pages=1;$('list').replaceChildren();$('page').textContent='—'}
-   $('message').textContent=String(e)+' · 可刷新重试，或在电脑有网时使用直连';
+   $('message').textContent=String(e)+' · 可刷新重试，或在联网后直接连接服务器';
  }finally{lock(false)}
 }
 $('group').onchange=()=>load(1,false,$('search').value.trim().toLowerCase());
@@ -48,5 +48,5 @@ $('find').onclick=()=>load(1,false,$('search').value.trim().toLowerCase());
 $('search').onkeydown=e=>{if(e.key==='Enter')$('find').click()};
 $('prev').onclick=()=>{if(!busy&&current&&page>1)load(page-1)};
 $('next').onclick=()=>{if(!busy&&current&&page<pages)load(page+1)};
-if(Cloud.direct){$('mode').textContent='电脑 HTTPS 直连 · 不经过 ESP32';$('home').href='/pc.html';$('home').textContent='工作台'}
+if(Cloud.direct){$('mode').textContent='HTTPS 直连 · 不经过 ESP32';$('home').href='/pc.html';$('home').textContent='工作台'}
 lock(false);Cloud.setup(()=>load(1,true,''));

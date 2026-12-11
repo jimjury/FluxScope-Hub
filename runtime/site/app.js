@@ -8,7 +8,7 @@ const S = {view:'normalized',views:{raw:{},normalized:{}},token:'',catalog:{mode
 const selectedModel = () => S.catalog.models.find(x=>x.id === $('modelSelect').value);
 const selectedWeight = () => S.catalog.weights.find(x=>x.id === $('weightSelect').value);
 const selectedData = () => S.catalog.datasets.find(x=>x.id === $('dataSelect').value);
-const python = () => $('pythonPath').value.trim() || $('envSelect').value;
+const python = () => $('pythonPath')?.value.trim() || $('envSelect')?.value || 'browser';
 const speed = () => speedValues[Number($('speedRange').value)];
 const schema = m => Array.isArray(m?.outputs)&&m.outputs.length?
   m.outputs.map(x=>({...x,label:x.label||x.id,unit:x.unit||'',factor:x.factor??1})):
@@ -649,7 +649,7 @@ function requestBody() {
   return {python:python(),model_id:m.id,weight_id:w.id,dataset_id:d.id,mapping,targets,
     input_kind:'normalized',scaler_path:'',
     time_column:$('timeColumn').value,warmup,max_points:$('maxPoints').value?Number($('maxPoints').value):null,
-    sample_interval:Number($('sampleInterval').value),threads:Number($('threads').value),device:$('deviceSelect').value,
+    sample_interval:Number($('sampleInterval').value),threads:Number($('threads')?.value||1),device:$('deviceSelect')?.value||'cpu',
     speed:speed(),format:d.format||{},trusted_model:$('trustedModel')?.checked||false};
 }
 const targetTitle = (o, known=true) => known ? o.label+' 预测轨迹' : '预测轨迹';
@@ -928,7 +928,7 @@ function pauseReplay(){
 async function deleteRemoteRun(id){
   if(S.active||S.starting||S.loadingRun)throw Error('请先结束当前运行或回放。');
   if(!id)return;
-  if(!confirm('永久删除当前电脑浏览器中的这条云端结果？虚拟机原始运行档案与已下载的文件不受影响。'))return;
+  if(!confirm('永久删除当前浏览器中的这条云端结果？虚拟机原始运行档案与已下载的文件不受影响。'))return;
   S.deletingRemote=true;syncReplayButton();
   try{await api('/api/delete-run',{id});}finally{S.deletingRemote=false;syncReplayButton();}
   if(S.run===id){clearRemoteView();if(new URLSearchParams(location.search).get('run')===id){const u=new URL(location.href);u.searchParams.delete('run');history.replaceState(null,'',u)}}
@@ -1635,7 +1635,7 @@ function bindDetailInspector(){
   };
 }
 function draw(){
-  if(S.browserEdition){const remote=S.remoteSource?.id===S.run?S.remoteSource:null;let banner=$('remoteRunSource');if(!banner){banner=document.createElement('p');banner.id='remoteRunSource';banner.className='hint';document.querySelector('.config-panel').prepend(banner)}banner.hidden=!remote;banner.textContent=remote?'当前轨迹：云端推理 · '+remote.model+' / '+remote.weight+' / '+remote.dataset+(remote.sample?' · 每 '+remote.sample.stride+' 点展示 / 原始 '+remote.sample.total+' 点，导出仅含展示样本':' · 全量结果')+'（点击回放云端结果；新任务请选择新建本地推理）':'';const connection=$('connection');if(connection){connection.innerHTML=remote?'<i></i> 云端推理结果':'<i></i> 浏览器推理';connection.title=remote?'计算和统计来自服务器；当前电脑展示已接收结果':'GRU 在当前浏览器计算'}}
+  if(S.browserEdition){const remote=S.remoteSource?.id===S.run?S.remoteSource:null;let banner=$('remoteRunSource');if(!banner){banner=document.createElement('p');banner.id='remoteRunSource';banner.className='hint';document.querySelector('.config-panel').prepend(banner)}banner.hidden=!remote;banner.textContent=remote?'当前轨迹：云端推理 · '+remote.model+' / '+remote.weight+' / '+remote.dataset+(remote.sample?' · 每 '+remote.sample.stride+' 点展示 / 原始 '+remote.sample.total+' 点，导出仅含展示样本':' · 全量结果')+'（点击回放云端结果；新任务请选择新建本地推理）':'';const connection=$('connection');if(connection){connection.innerHTML=remote?'<i></i> 云端推理结果':'<i></i> 浏览器推理';connection.title=remote?'计算和统计来自服务器；当前浏览器展示已接收结果':'GRU 在当前浏览器计算'}}
   const css=getComputedStyle(document.documentElement),accent=css.getPropertyValue('--accent').trim(),orange=css.getPropertyValue('--orange').trim(),pts=visiblePoints();
   const axis=dataAxis();
   if(S.tab==='raw')for(const {i,points} of S.raw?.visible||[]){
@@ -1692,7 +1692,7 @@ function bind(){
   $('modelSelect').parentElement.before($('collectionSelect').parentElement);
   document.querySelectorAll('.section-label>span:first-child').forEach(el=>{el.textContent=el.textContent.replace('01 /','01 ·').replace('02 /','02 ·');});
   const advanced=document.createElement('dialog');advanced.id='advancedDialog';
-  advanced.innerHTML='<div class="modal-head"><h2>数据映射与运行环境</h2><button class="icon-btn" id="closeAdvanced">×</button></div><div id="advancedBody"></div>';
+  advanced.innerHTML='<div class="modal-head"><h2>数据映射与运行环境</h2><button class="icon-btn" id="closeAdvanced" aria-label="关闭">×</button></div><div id="advancedBody"></div>';
   document.body.append(advanced);
   const button=document.createElement('button');button.className='secondary full';button.id='openAdvanced';button.textContent='数据映射 / Python环境 ⚙';
   document.querySelector('.config-panel').append(button);
@@ -1705,7 +1705,7 @@ function bind(){
   $('mappingStatus').before(mappingIntro);
   button.onclick=()=>$('advancedDialog').showModal();$('closeAdvanced').onclick=()=>$('advancedDialog').close();
   const results=document.createElement('dialog');results.id='resultsDialog';
-  results.innerHTML='<div class="modal-head"><h2>结果导出与运行诊断</h2><button class="icon-btn" id="closeResults">×</button></div>';
+  results.innerHTML='<div class="modal-head"><h2>结果导出与运行诊断</h2><button class="icon-btn" id="closeResults" aria-label="关闭">×</button></div>';
   document.body.append(results);results.append($('resultActions'),document.querySelector('.event-card'));
   const resultButton=document.createElement('button');resultButton.className='secondary';resultButton.id='openResults';resultButton.textContent='结果 / 日志';
   $('themeToggle').before(resultButton);resultButton.onclick=()=>$('resultsDialog').showModal();$('closeResults').onclick=()=>results.close();
@@ -1871,8 +1871,8 @@ async function boot(){
   $('pythonPath').value=$('envSelect').value;
   if(S.browserEdition){
     $('openAdvanced').textContent='数据映射与运行环境';
-    $('envSelect').disabled=true;
-    $('environmentInfo').textContent='在线版在当前浏览器运行，不读取系统中的 Python 或 Conda。需要选择本机环境时，请启动右上角下载的本地版。';
+    $('envSelect').parentElement.remove();$('scanEnvs').remove();$('pythonPath').closest('details').remove();$('openAdvanced').textContent='列映射与评分';$('advancedDialog').querySelector('h2').textContent='列映射与评分';
+    $('environmentInfo').textContent='计算在当前浏览器运行，导入资源保存在当前设备。';
     $('clearBrowserResources').classList.remove('hidden');
     if(r.storage_warning){$('browserStorageNote').classList.remove('hidden');$('browserStorageNote').textContent='⚠ '+r.storage_warning;}
   }else $('environmentInfo').textContent='选择已检测到的本机 Python / Conda，或手动填写解释器的完整路径，再检测依赖。';
@@ -1898,6 +1898,7 @@ guard(boot)();
  const root=document.documentElement,rail=document.querySelector('.rail'),brand=rail.querySelector('.brand'),panel=rail.querySelector('.config-panel'),actions=document.querySelector('.top-actions'),studio=$('studioPage'),bar=$('transport');
  const home=document.createComment('configuration position'),brandHome=document.createComment('brand position'),actionHome=document.createComment('tools position');panel.before(home);brand.before(brandHome);actions.before(actionHome);
  function sheet(title){const d=document.createElement('dialog');d.className='mobile-sheet';d.setAttribute('aria-label',title);const h=document.createElement('div');h.className='mobile-sheet-head';const t=document.createElement('h2');t.textContent=title;const close=document.createElement('button');close.className='secondary';close.type='button';close.textContent='关闭';close.onclick=()=>d.close();h.append(t,close);d.append(h);document.body.append(d);d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});return d;}
+ const downloadHome=document.createComment('desktop download'),downloadButton=$('exportPackage');downloadButton.before(downloadHome);
  const config=sheet('参数与连接'),tools=sheet('更多操作'),head=document.createElement('div');head.className='mobile-head';
  const command=document.createElement('div');command.className='mobile-head-actions';
  for(const [label,dialog] of [['参数',config],['更多',tools]]){const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=label;button.onclick=()=>dialog.showModal();command.append(button);}head.append(command);
@@ -1928,7 +1929,7 @@ guard(boot)();
   lower.hidden=mobile&&selected==='chart';studio.querySelector('.observatory').hidden=mobile&&selected==='inputs';
   for(const [key,button] of buttons){button.setAttribute('aria-pressed',String(key===selected));button.tabIndex=0;}
   document.body.dataset.mobileView=selected;
-  if(S.browserEdition)$('exportPackage').textContent=mobile?'下载电脑版':'下载本地版';
+  if(S.browserEdition){downloadButton.textContent='下载本地版';if(mobile)downloadButton.remove();else if(!downloadButton.isConnected)downloadHome.after(downloadButton);$('themeToggle').textContent=mobile?'切换主题':'◐';}
   if(S.remoteSource){$('demoCard').classList.add('hidden');$('flowData').textContent=S.remoteSource.dataset||'服务器数据';$('flowModel').textContent=S.remoteSource.model||'服务器模型';}
   if(mobile&&selected==='chart'&&chart.offsetParent){const wrap=chart.querySelector('.chart-wrap'),r=chart.getBoundingClientRect(),w=wrap.getBoundingClientRect(),footer=bar.getBoundingClientRect().height/zoom;const size=Math.max(landscape?120:160,Math.min(300,Math.floor(height-footer-12-Math.max(0,r.top/zoom)-(r.height-w.height)/zoom)));const value=size+'px';if(root.style.getPropertyValue('--mobile-chart-space')!==value)root.style.setProperty('--mobile-chart-space',value);}
   if(!capacityFrame){capacityFrame=true;requestAnimationFrame(()=>{capacityFrame=false;if(S.signalView&&S.tab==='studio'&&!inputs.hidden&&S.signalView.pageSize!==signalPageCapacity())renderSignalBrowser();});}

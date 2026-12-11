@@ -41,7 +41,7 @@ def main():
             if DECORATIVE_COPY.search(match.group(2)):errors.append(f'{path.relative_to(ROOT)} decorative label: {match.group(2)}')
     assert not errors,'\n'.join(errors)
     # Explicit user-requested removals: reject recurrence in static and dynamic copy.
-    removed=('专业模式首次需运行电脑端 START.cmd。','不必上传文件。用模拟数据查看原始曲线，或运行示例模型对照真值。')
+    removed=('电脑直连云端（电脑有网时更快）','当前电脑浏览器中的','专业模式首次需运行电脑端 START.cmd。','不必上传文件。用模拟数据查看原始曲线，或运行示例模型对照真值。')
     for path in pages:
         source=path.read_text(encoding='utf-8')
         assert not any(copy in source for copy in removed),str(path)
