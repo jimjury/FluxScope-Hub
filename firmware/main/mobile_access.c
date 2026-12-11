@@ -74,7 +74,7 @@ static esp_err_t login(httpd_req_t *r){
  if(!password[0]){
   if(!via_ap){cJSON_Delete(j);return httpd_resp_send_err(r,HTTPD_403_FORBIDDEN,"DEVICE_SETUP_AP: 首次设置请连接 ESP32 自身热点，再打开 http://192.168.4.1/mobile.html");}
   if(!valid){cJSON_Delete(j);return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"DEVICE_PASSWORD: 使用 6–63 位英文、数字或符号密码，不含空格");}
-  if(nvs_set_str(store,"mobile_password",p)!=ESP_OK||nvs_commit(store)!=ESP_OK){cJSON_Delete(j);return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"保存失败");}
+  if(nvs_set_str(store,"mobile_password_v2",p)!=ESP_OK||nvs_commit(store)!=ESP_OK){cJSON_Delete(j);return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"保存失败");}
   snprintf(password,sizeof(password),"%s",p);
  }else if(!valid||!equal(password,p)){cJSON_Delete(j);return httpd_resp_send_err(r,HTTPD_403_FORBIDDEN,"密码不正确");}
  cJSON_Delete(j);unsigned char bytes[32];esp_fill_random(bytes,sizeof(bytes));for(int i=0;i<32;i++)snprintf(session+i*2,3,"%02x",bytes[i]);
@@ -83,9 +83,14 @@ static esp_err_t login(httpd_req_t *r){
 }
 void mobile_routes(httpd_handle_t h){httpd_uri_t route={.uri="/api/mobile/login",.method=HTTP_POST,.handler=login};ESP_ERROR_CHECK(httpd_register_uri_handler(h,&route));route.uri="/api/mobile/state";route.method=HTTP_GET;route.handler=state_handler;ESP_ERROR_CHECK(httpd_register_uri_handler(h,&route));}
 /* Caller must check the physical USB interface, never the general mobile session. */
-esp_err_t mobile_reset_password(httpd_req_t *r){esp_err_t e=nvs_erase_key(store,"mobile_password");if((e!=ESP_OK&&e!=ESP_ERR_NVS_NOT_FOUND)||nvs_commit(store)!=ESP_OK)return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"保存失败");password[0]=session[0]=0;expires=0;httpd_resp_set_type(r,"application/json");return httpd_resp_sendstr(r,"{\"ok\":true}");}
+esp_err_t mobile_reset_password(httpd_req_t *r){
+ const char *keys[]={"mobile_password_v2","mobile_password"};
+ for(unsigned i=0;i<2;i++){esp_err_t e=nvs_erase_key(store,keys[i]);if(e!=ESP_OK&&e!=ESP_ERR_NVS_NOT_FOUND)return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"保存失败");}
+ if(nvs_commit(store)!=ESP_OK)return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"保存失败");
+ password[0]=session[0]=0;expires=0;httpd_resp_set_type(r,"application/json");return httpd_resp_sendstr(r,"{\"ok\":true}");
+}
 void mobile_init(nvs_handle_t s,esp_netif_t *station,const char *id){
- store=s;sta=station;size_t size=sizeof(password);if(nvs_get_str(s,"mobile_password",password,&size)!=ESP_OK)password[0]=0;
+ store=s;sta=station;size_t size=sizeof(password);if(nvs_get_str(s,"mobile_password_v2",password,&size)!=ESP_OK){size=sizeof(password);if(nvs_get_str(s,"mobile_password",password,&size)!=ESP_OK)password[0]=0;}
  snprintf(hostname,sizeof(hostname),"fluxscope-%.6s",id+6);for(char *p=hostname;*p;p++)*p=tolower((unsigned char)*p);esp_netif_set_hostname(sta,hostname);
  ap=esp_netif_create_default_wifi_ap();if(!ap)abort();
  wifi_config_t cfg={0};snprintf((char*)cfg.ap.ssid,sizeof(cfg.ap.ssid),"FluxScope-%.6s",id+6);cfg.ap.ssid_len=strlen((char*)cfg.ap.ssid);cfg.ap.channel=1;cfg.ap.max_connection=2;cfg.ap.authmode=WIFI_AUTH_WPA2_PSK;
