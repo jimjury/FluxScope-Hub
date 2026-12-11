@@ -14,6 +14,15 @@ jobs:
     uses: ./.github/workflows/firmware.yml
   tests:
     uses: ./.github/workflows/hub3-tests.yml
+  mobile-auth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python tests/mobile_access_host.py
+      - run: python -m unittest discover -s tests -p test_mobile_history.py -v
   legacy-flasher:
     runs-on: windows-latest
     steps:
@@ -41,7 +50,7 @@ jobs:
           if ($p.ExitCode -ne 0 -or -not (Select-String -Path legacy-online.txt -Pattern '^PASS:')) { throw 'Online callback failed' }
           Get-Content legacy-online.txt
   sign:
-    needs: [firmware, tests, legacy-flasher]
+    needs: [firmware, tests, legacy-flasher, mobile-auth]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
