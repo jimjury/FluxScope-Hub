@@ -1,0 +1,278 @@
+{
+  "date": "2026-12-11",
+  "version": "1.2.9",
+  "component": "ESP32 firmware and necessary shared UI",
+  "status": "official release; hardware acceptance pending",
+  "commit": "d3a3653c6909c984fa4b8e6b0bab1f06530b7307",
+  "candidate": "7e034b774466678c6e156164f57ee907fdc39c57",
+  "pr": 10,
+  "earlier_pr": 9,
+  "unchanged_components": {
+    "Manager": "1.2.5",
+    "PC": "1.2.3",
+    "Flasher": "1.2.3",
+    "shared_VERSION": "1.2.2"
+  },
+  "requirements": [
+    {
+      "id": "S01",
+      "requirement": "首次设密、登录及首页跳转",
+      "steps_expected_actual": "5/6位边界、密码眼睛、AP首次限制、登录replace首页、已有会话免重复登录、错误密码/来源/状态失败重试",
+      "status": "PASS",
+      "evidence": "android_mobile_browser；实际C处理函数"
+    },
+    {
+      "id": "S02",
+      "requirement": "会话与网络恢复",
+      "steps_expected_actual": "明确设备认证错误才跳转重登，不重放POST；网络/云端授权错误保留本页重试，已提交服务器任务继续",
+      "status": "PASS",
+      "evidence": "android_mobile_browser；原云端任务恢复/回放回归；device-session.js"
+    },
+    {
+      "id": "S03",
+      "requirement": "网络管理操作",
+      "steps_expected_actual": "首页和网络页不再把HTTP可达冒充USB连接；扫描失败/恢复、选择SSID、空SSID、密码眼睛和清空、连接、资源地址保存/检测、亮度、诊断、断开和重启取消不提交",
+      "status": "PASS",
+      "evidence": "android_mobile_browser；合成设备API"
+    },
+    {
+      "id": "S04",
+      "requirement": "云资源页面",
+      "steps_expected_actual": "分页、搜索空结果、刷新失败保留旧结果、重试；静态和动态文案中性；资源操作协议不变",
+      "status": "PASS",
+      "evidence": "android_mobile_browser；资源接口与完整结果CI"
+    },
+    {
+      "id": "S05",
+      "requirement": "观测台四页面与三视图",
+      "steps_expected_actual": "观测台/资源与扩展/运行档案/使用指南及轨迹/指标/输入，多个宽度横竖屏，记录可见控件清单",
+      "status": "PASS",
+      "evidence": "mobile_usability_browser；实际DOM/合成数据"
+    },
+    {
+      "id": "S06",
+      "requirement": "菜单与次级弹窗",
+      "steps_expected_actual": "更多菜单字号/字重/行高统一；参数、列映射、结果日志、图表工具、其他目标、信号放大打开关闭；移除手机无效桌面入口，浏览器指南不再含桌面安装命令和装饰编号",
+      "status": "PASS",
+      "evidence": "mobile_usability_browser；Android完整工作区；截图人工复核"
+    },
+    {
+      "id": "S07",
+      "requirement": "触控与几何",
+      "steps_expected_actual": "48px触控设计（断言至少44px），选择框输入16px，标签和操作间距；320/375/680/768/1024/1440、短屏、横屏及200% CSS缩放",
+      "status": "PASS",
+      "evidence": "mobile_usability_browser；health；generic；原smoke"
+    },
+    {
+      "id": "S08",
+      "requirement": "当前预测卡片",
+      "steps_expected_actual": "旧V1.2.8真实页面复现越界；新卡完整保留显示格式、数值、逐点误差、真实值/当前误差/本点推理，逐块边界和高度断言，短屏滚动",
+      "status": "PASS",
+      "evidence": "v128-readout-reproduced.log；mobile_usability_browser；桌面卡片截图"
+    },
+    {
+      "id": "S09",
+      "requirement": "科研及完整工作流回归",
+      "steps_expected_actual": "数据/模型导入、Parquet、多目标/单位、动态10/30输入、全量指标、完整/抽样结果、回放暂停继续/速度/结束、任务切换恢复及导出",
+      "status": "PASS",
+      "evidence": "原browser_smoke；Android13788点双路径；workspace_state；resource CI；无私有科研执行"
+    },
+    {
+      "id": "S10",
+      "requirement": "认证与兼容安全",
+      "steps_expected_actual": "Host/Origin、IPv4映射IPv6、6位密码独立NVS、旧初始化兼容、会话到期/限速、authenticated状态，无OTA签名/回滚放宽",
+      "status": "PASS",
+      "evidence": "mobile_access_host实际C；原历史移动认证测试"
+    },
+    {
+      "id": "S11",
+      "requirement": "约束与文案",
+      "steps_expected_actual": "原AGENTS条款内补流程/移动尺度/双向边界；UI_SYSTEM合并过期横轴/工具/导入说明；指定电脑措辞反例继续拦截，保留USB恢复/风险说明",
+      "status": "PASS",
+      "evidence": "ui_copy_contract；文档差异复核；没有新建重复全局政策"
+    },
+    {
+      "id": "S12",
+      "requirement": "正式发布及既有更新器",
+      "steps_expected_actual": "两种USB/OTA构建、签名、8项实际资产摘要和包内网页、现有Flasher1.2.3真实检测下载；未变桌面入口/本地摘要",
+      "status": "PASS",
+      "evidence": "formal-ci.json；formal-release-validation.json；published-flasher-probe.json；component-indices-after.json"
+    },
+    {
+      "id": "H01",
+      "requirement": "真实手机与Wi-Fi",
+      "steps_expected_actual": "一加/Android Chrome、iPhone Safari真实热点、触屏、键盘弹出、mDNS/IP及锁屏恢复",
+      "status": "未验证",
+      "evidence": "未操作用户手机；浏览器模拟不替代"
+    },
+    {
+      "id": "H02",
+      "requirement": "ESP32硬件与更新",
+      "steps_expected_actual": "真实USB枚举、写入、射频、OTA、断电和回滚/NVS持久化",
+      "status": "未验证",
+      "evidence": "本轮未烧录或重启板卡"
+    },
+    {
+      "id": "H03",
+      "requirement": "用户真实规模与长期使用",
+      "steps_expected_actual": "用户数据规模、长任务、系统回收网页和热点长时间中断后恢复",
+      "status": "未验证",
+      "evidence": "软件测试为明确合成数据，不能推断真实长期性能"
+    }
+  ],
+  "counts": {
+    "passed": 12,
+    "failed": 0,
+    "unverified": 3,
+    "not_applicable": 0
+  },
+  "local_browser_groups": [
+    "tests/android_mobile_browser.py",
+    "tests/mobile_usability_browser.py",
+    "tests/android_mobile_workspace_browser.py",
+    "tests/device_health_browser.py",
+    "tests/generic_trajectory_browser.py",
+    "tests/workspace_state_browser.py",
+    "tests/mobile_first_render_browser.py",
+    "runtime/tests/browser_smoke.py"
+  ],
+  "source_protected_files": 46,
+  "formal_ci": {
+    "commit": "d3a3653c6909c984fa4b8e6b0bab1f06530b7307",
+    "candidate": "7e034b774466678c6e156164f57ee907fdc39c57",
+    "tree": "1e4c234f229820cdef3c5b057f0a184993f751c1",
+    "runs": [
+      {
+        "id": 48808185726,
+        "name": "Workbench UI validation",
+        "head_sha": "d3a3653c6909c984fa4b8e6b0bab1f06530b7307",
+        "conclusion": "success",
+        "jobs": [
+          {
+            "id": 150064195679,
+            "name": "pc-windows",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150064196113,
+            "name": "regression / resource-tests",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "id": 48808185759,
+        "name": "ESP32 signed component",
+        "head_sha": "d3a3653c6909c984fa4b8e6b0bab1f06530b7307",
+        "conclusion": "success",
+        "jobs": [
+          {
+            "id": 150064195721,
+            "name": "legacy-flasher",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150064196142,
+            "name": "tests / resource-tests",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150064196211,
+            "name": "firmware / firmware (rndis)",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150064196297,
+            "name": "mobile-auth",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150064196461,
+            "name": "firmware / firmware (ncm)",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150067495409,
+            "name": "sign",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150067715624,
+            "name": "publish",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ]
+  },
+  "assets": {
+    "status": "PASS",
+    "version": "1.2.9",
+    "commit": "d3a3653c6909c984fa4b8e6b0bab1f06530b7307",
+    "tag": "hub-fw-1.2.9",
+    "signature": "ECDSA P-256 SHA256, existing published production public key",
+    "files": {
+      "firmware-usb-manifest.json": {
+        "size": 454,
+        "sha256": "da343dbabaa6c398deb774b1ff5da90a04241391d40aa67b58cf2a25c7912193",
+        "official_release_digest": true
+      },
+      "FluxScope-Hub-ncm-ota.bin": {
+        "size": 1203376,
+        "sha256": "8577a2883d5b724947b7a19d94241d6beb6ee7f0626f99b8d10c80ece401a132",
+        "official_release_digest": true
+      },
+      "FluxScope-Hub-ncm.bin": {
+        "size": 15859712,
+        "sha256": "2b0d269d266403af93c5991bf7ca73a04ef99380957c6887dd1eaba08c5bcb55",
+        "official_release_digest": true
+      },
+      "FluxScope-Hub-rndis-ota.bin": {
+        "size": 1187056,
+        "sha256": "8b581573a951c60afc1d4f819cbed8471b7162398986e7ca9e3617bdc1836215",
+        "official_release_digest": true
+      },
+      "FluxScope-Hub-rndis.bin": {
+        "size": 15859712,
+        "sha256": "1ada54541b75ed16edf796f17cf4e6cef1184c89b64ce4b9c9a9b50351b136be",
+        "official_release_digest": true
+      },
+      "FluxScope-Hub-web.bin": {
+        "size": 767255,
+        "sha256": "abcf9468dbebb7712ea36a2b9510291057692b632f4b7541ffacfa585dba5818",
+        "official_release_digest": true
+      },
+      "ota-manifest.json": {
+        "size": 687,
+        "sha256": "ff90d5e4600c2d8d64388a5bcb3c4d8a7ccc1930d3226288d9c08b891c4e7994",
+        "official_release_digest": true
+      },
+      "ota-manifest.sig": {
+        "size": 71,
+        "sha256": "717f91eb00fd0005048688df266aa99e6e2ccbcded2aa5de3dc5839f2130b173",
+        "official_release_digest": true
+      }
+    },
+    "bundled_web_files_verified": 57,
+    "web_source_match": "Exact raw content, with Linux HTML fingerprinting and gzip decompression; signed asset hashes verified separately",
+    "hardware_flashing": false
+  },
+  "existing_flasher": {
+    "status": "PASS",
+    "exe_version": "1.2.3",
+    "exe_sha256": "12448e63cd74959c6d180edadbc8be47f989e380661e8417ef2c07b5b9647715",
+    "firmware_sha256": "1ada54541b75ed16edf796f17cf4e6cef1184c89b64ce4b9c9a9b50351b136be"
+  },
+  "hardware_flashing": false,
+  "production_B_redeployment": false,
+  "scientific_assets_uploaded": false
+}
