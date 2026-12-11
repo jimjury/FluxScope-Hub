@@ -1884,9 +1884,9 @@ guard(boot)();
 
 // Adapt to actual space and keep mobile result controls near the chart.
 (()=>{const root=document.documentElement,bar=document.querySelector('.transport'),panel=document.querySelector('.config-panel');let holder,lastRemote=null,lastMobile=false;
- if(panel){holder=document.createElement('details');holder.className='mobile-configuration';const summary=document.createElement('summary');summary.textContent='参数与连接';panel.before(holder);holder.append(summary,panel);holder.open=true;}
+ if(panel){holder=document.createElement('details');holder.className='mobile-configuration';const summary=document.createElement('summary');summary.textContent='参数与连接';holder.append(summary);holder.open=true;}
  function fit(){const zoom=parseFloat(getComputedStyle(root).zoom)||1,mobile=innerWidth/zoom<=950;document.body.classList.toggle('mobile-layout',mobile);
-  if(holder){const remote=S.remoteSource?.id||null;if(!mobile)holder.open=true;else if(remote&&(remote!==lastRemote||!lastMobile))holder.open=false;lastRemote=remote;lastMobile=mobile;}
+  if(holder){if(mobile&&!holder.contains(panel)){panel.before(holder);holder.append(panel);}else if(!mobile&&holder.contains(panel)){holder.before(panel);holder.remove();}const remote=S.remoteSource?.id||null;if(!mobile)holder.open=true;else if(remote&&(remote!==lastRemote||!lastMobile))holder.open=false;lastRemote=remote;lastMobile=mobile;}
   if(bar){const value=Math.ceil(bar.getBoundingClientRect().height/zoom+24)+'px';if(root.style.getPropertyValue('--mobile-transport-space')!==value)root.style.setProperty('--mobile-transport-space',value);}}
  addEventListener('resize',fit);document.addEventListener('fluxscope-run-change',fit);new MutationObserver(fit).observe(root,{attributes:true,attributeFilter:['style']});
  if(typeof ResizeObserver!=='undefined'&&bar)new ResizeObserver(fit).observe(bar);fit();
