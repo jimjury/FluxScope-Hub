@@ -40,6 +40,17 @@ def main():
         for match in re.finditer(r'\btext\s*=\s*([\'"])(.*?)\1',path.read_text(encoding='utf-8')):
             if DECORATIVE_COPY.search(match.group(2)):errors.append(f'{path.relative_to(ROOT)} decorative label: {match.group(2)}')
     assert not errors,'\n'.join(errors)
+    # Explicit user-requested removals: reject recurrence in static and dynamic copy.
+    removed=('专业模式首次需运行电脑端 START.cmd。','不必上传文件。用模拟数据查看原始曲线，或运行示例模型对照真值。')
+    for path in pages:
+        source=path.read_text(encoding='utf-8')
+        assert not any(copy in source for copy in removed),str(path)
+    for edition in ('site','web'):
+        source=(ROOT/'runtime'/edition/'app.js').read_text(encoding='utf-8')
+        assert "'当前预测 · '" not in source and "total+' 个模型输入'" not in source,edition
+        # Keep actual input mapping and prediction identity available.
+        assert 'mainChart' in source and "main.label+' 的预测轨迹'" in source
+        assert 'featureMapping' in source and 'featureCharts' in source
     required={'web/portal/index.html','web/portal/network.html','web/portal/resources.html','web/portal/compute.html','web/portal/pc.html',
               'runtime/site/index.html','runtime/web/index.html','firmware/main/health.html','cloud/index.html'}
     actual={p.relative_to(ROOT).as_posix() for p in pages}

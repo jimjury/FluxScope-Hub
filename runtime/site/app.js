@@ -583,7 +583,7 @@ function renderSignalBrowser() {
   $('signalPage').setAttribute('aria-label','第 '+(view.page+1)+' 页，共 '+pages+' 页');
   $('signalCount').textContent=inCompare?'对照 '+shown.length+' / '+total+' 个输入':large?
     '匹配 '+filtered.length+' / '+total+' · 当前 '+(shown.length?from+1:0)+'–'+(from+shown.length):
-    total?total+' 个模型输入':'';
+    '';
   $('signalEmpty').textContent=shown.length?'':!total?'导入模型后查看输入信号。':inCompare?
     '还没有固定信号。在浏览中点「固定」，可聚焦一个信号或对照最多 4 个。':'没有匹配的信号。试试模型特征名或映射列名。';
   $('signalEmpty').classList.toggle('hidden',!!shown.length);
@@ -708,8 +708,8 @@ function renderTargets(specs, known=!!(S.runOutputs||selectedModel())){
   $('mainPredLegend').querySelector('span').textContent='预测值';
   $('mainTruthLegend').querySelector('span').textContent='真实值';
   $('chartHeading').textContent='预测轨迹';
-  $('readoutTitle').textContent=known?'当前预测 · '+main.label:'当前预测';
-  $('readoutTitle').title=$('readoutTitle').textContent;
+  $('readoutTitle').textContent='当前预测';
+  $('readoutTitle').title=known?targetDisplayName(main):'当前预测';
   $('lcdUnit').textContent=unit();renderDisplayOptions(main,known);
   $('mainChart').setAttribute('aria-label',main.label+' 的预测轨迹');
   document.querySelectorAll('.metric-unit').forEach(el=>el.textContent=metricUnit());
@@ -1863,6 +1863,7 @@ function bind(){
   initWorkspaceLayout();
 }
 async function boot(){
+ try{
   bind();
   const r=await api('/api/bootstrap');S.token=r.token;S.catalog=r.catalog;S.browserEdition=r.root?.startsWith('GitHub Pages');
   $('version').textContent='v'+r.version;$('footerPath').textContent=r.root;
@@ -1885,7 +1886,9 @@ async function boot(){
   log('本地观测台就绪。当前资源：'+S.catalog.models.length+'种模型 / '+S.catalog.weights.length+'项权重配置 / '+S.catalog.datasets.length+'份数据。');
   if(S.browserEdition)await refreshRemoteRuns();
   const remoteRun=new URLSearchParams(location.search).get('run');if(S.browserEdition&&/^RUN_remote_[a-f0-9]{32}(_sample_[0-9]+)?$/.test(remoteRun||''))await loadRun(remoteRun);
+ }finally{document.documentElement.classList.remove('workbench-loading');document.body.removeAttribute('aria-busy');document.getElementById('workbenchLoading')?.remove();}
 }
+
 guard(boot)();
 
 
