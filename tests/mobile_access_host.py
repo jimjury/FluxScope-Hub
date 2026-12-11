@@ -100,7 +100,7 @@ int main(void){
  httpd_req_t r={.host="192.168.4.1",.type="application/json",.body="test-password-123",.content_len=17};
  assert(login(&r)==0&&r.status==200&&saved[0]);assert(strstr(r.issued,"HttpOnly")&&strstr(r.issued,"SameSite=Strict"));
  char cookie[160];snprintf(cookie,sizeof(cookie),"other=value; hub_session=%s",session);r.cookie=cookie;
- assert(mobile_authorized(&r));r.origin="https://evil.test";assert(!mobile_authorized(&r));r.origin=NULL;
+ assert(mobile_authorized(&r));state.host=r.host;state.origin=r.origin;state.cookie=cookie;state.status=0;assert(state_handler(&state)==0&&strstr(state.response,"\"authenticated\":true"));r.origin="https://evil.test";assert(!mobile_authorized(&r));r.origin=NULL;
  r.host="evil.test";assert(!mobile_authorized(&r));r.host="192.168.4.1";
  char wrong[160];snprintf(wrong,sizeof(wrong),"bad_hub_session=%s",session);r.cookie=wrong;assert(!mobile_authorized(&r));r.cookie=cookie;
  clock_us=expires;assert(!mobile_authorized(&r));clock_us+=3000000;

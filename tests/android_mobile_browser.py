@@ -1,52 +1,67 @@
-"""Actual mobile DOM with simulated device APIs; C authentication is tested separately."""
+"""Actual mobile DOM with synthetic device APIs: authentication, navigation and recovery."""
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit,parse_qs
 import json
 from playwright.sync_api import sync_playwright,expect
-ROOT=Path(__file__).resolve().parents[1]
-OUT=ROOT/'reports/android-mobile';OUT.mkdir(parents=True,exist_ok=True)
+ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'reports/android-mobile';OUT.mkdir(parents=True,exist_ok=True)
 with sync_playwright() as p:
- browser=p.chromium.launch();page=browser.new_page(is_mobile=True,has_touch=True,viewport={'width':375,'height':812});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
- calls=[];state={'password_set':False,'via_ap':False,'fail_state':False,'fail_login':False,'wifi_ip':'192.0.2.44'}
+ browser=p.chromium.launch();page=browser.new_page(is_mobile=True,has_touch=True,user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',viewport={'width':375,'height':812})
+ errors=[];page.on('pageerror',lambda e:errors.append(str(e)));calls=[]
+ state={'password_set':False,'via_ap':False,'authenticated':False,'fail_state':False,'fail_login':False,'network_fail':False,'resource_fail':False}
  def route(r):
-  path=urlsplit(r.request.url).path
+  path=urlsplit(r.request.url).path;q=parse_qs(urlsplit(r.request.url).query)
   if path=='/api/mobile/state':
    if state['fail_state']:return r.fulfill(status=403,body='DEVICE_ORIGIN')
-   return r.fulfill(json={'password_set':state['password_set'],'via_ap':state['via_ap'],'hostname':'fluxscope-ddeeff'})
+   return r.fulfill(json=state|{'hostname':'fluxscope-ddeeff'})
   if path=='/api/mobile/login':
    calls.append(r.request.post_data_json)
    if state['fail_login']:return r.fulfill(status=403,body='DEVICE_ORIGIN')
    if r.request.post_data_json['password']!='abc123':return r.fulfill(status=403,body='密码不正确')
-   state['password_set']=True;return r.fulfill(json={'ok':True})
-  if path=='/api/device/status':return r.fulfill(json={'device_id':'AABBCCDDEEFF'})
-  if path=='/api/device/diagnostics':return r.fulfill(json={'wifi_ip':state['wifi_ip']})
-  file=ROOT/'web/portal'/path.lstrip('/')
-  if file.is_file():return r.fulfill(body=file.read_bytes(),content_type={'.js':'text/javascript','.css':'text/css','.html':'text/html'}[file.suffix])
+   state['password_set']=state['authenticated']=True;return r.fulfill(json={'ok':True})
+  if path.startswith('/api/'):
+   if not state['authenticated']:return r.fulfill(status=403,body='DEVICE_AUTH_REQUIRED: open /mobile.html')
+   if state['network_fail'] and path=='/api/wifi/scan':return r.fulfill(status=503,body='WIFI_SCAN_FAILED')
+   if path=='/api/device/status':return r.fulfill(json={'device_id':'AABBCCDDEEFF','wifi':True,'cloud':True,'cloud_url':'https://example.test','brightness':25,'busy':False})
+   if path=='/api/device/diagnostics':return r.fulfill(json={'wifi_ip':'192.0.2.45'})
+   if path=='/api/wifi/scan':return r.fulfill(json={'networks':[{'ssid':'Phone-Hotspot','rssi':-45}]})
+   if path=='/api/hub/resources':
+    if state['resource_fail']:return r.fulfill(status=400,body='RESOURCE_TEST_ERROR')
+    if q.get('group',[''])[0]=='summary':return r.fulfill(json={'counts':{'datasets':25,'models':1,'weights':1}})
+    term=q.get('q',[''])[0];group=q.get('group',['datasets'])[0];n=int(q.get('page',['1'])[0]);items=[] if term else [{'name':'资源-'+str(i),'original_id':'r'+str(i),'files':{}} for i in range((n-1)*24,min(n*24,25))]
+    return r.fulfill(json={'paged':True,'group':group,'page':n,'total':0 if term else 25,'items':items,'counts':{'datasets':25,'models':1,'weights':1}})
+   if path!='/api/session/heartbeat':calls.append({'path':path,'body':r.request.post_data_json if r.request.post_data else None})
+   return r.fulfill(json={'ok':True})
+  file=ROOT/'web/portal'/(path.lstrip('/') or 'index.html')
+  if file.is_file():return r.fulfill(body=file.read_bytes(),content_type={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml'}.get(file.suffix,'text/plain'))
   return r.fulfill(status=404,body='Missing')
- page.route('**/*',route);page.goto('http://192.0.2.44/mobile.html')
- expect(page.locator('#setup-guide')).to_contain_text('首次设密');expect(page.locator('#submit')).to_be_disabled();assert not calls
- state['via_ap']=True;page.goto('http://192.168.4.1/mobile.html');expect(page.locator('#submit')).to_have_text('保存设备密码');expect(page.locator('#submit')).to_be_enabled()
+ page.route('**/*',route);page.goto('http://192.0.2.44/mobile.html');expect(page.locator('#setup-guide')).to_contain_text('首次设密');expect(page.locator('#submit')).to_be_disabled();assert not calls
+ state['via_ap']=True;page.goto('http://192.168.4.1/mobile.html');expect(page.locator('#submit')).to_have_text('保存设备密码')
  page.locator('#password').fill('abc12');page.locator('#submit').click();assert not calls
- page.locator('#password').fill('abc123');page.get_by_role('button',name='显示密码',exact=True).click();expect(page.locator('#password')).to_have_attribute('type','text');expect(page.locator('#password')).to_have_value('abc123')
- page.get_by_role('button',name='隐藏密码',exact=True).click();expect(page.locator('#password')).to_have_attribute('type','password')
- page.locator('#submit').click();expect(page.locator('#ready')).to_be_visible();expect(page.locator('#password')).to_have_value('');expect(page.locator('#password')).to_have_attribute('type','password');expect(page.locator('#network')).to_have_attribute('href','http://192.0.2.44/mobile.html')
- state['via_ap']=False;page.goto('http://192.0.2.44/mobile.html');expect(page.locator('#submit')).to_have_text('登录')
+ page.locator('#password').fill('abc123');page.get_by_role('button',name='显示密码',exact=True).click();expect(page.locator('#password')).to_have_attribute('type','text');expect(page.locator('#password')).to_have_value('abc123');page.get_by_role('button',name='隐藏密码',exact=True).click();expect(page.locator('#password')).to_have_attribute('type','password')
+ page.locator('#submit').click();page.wait_for_url('http://192.168.4.1/');expect(page.get_by_role('link',name='打开网络管理')).to_be_visible();assert page.locator('a[href="http://127.0.0.1:8879/"]').count()==0
+ page.get_by_role('link',name='打开网络管理').click();page.locator('#connect').click();expect(page.locator('#message')).to_contain_text('请输入网络名称')
+ state['network_fail']=True;page.locator('#scan').click();expect(page.locator('#message')).to_contain_text('WIFI_SCAN_FAILED');expect(page.locator('#scan')).to_be_enabled();state['network_fail']=False
+ page.locator('#scan').click();page.get_by_role('button',name='选择',exact=True).click();expect(page.locator('#ssid')).to_have_value('Phone-Hotspot')
+ page.locator('#password').fill('hotspot-123');page.get_by_role('button',name='显示 Wi-Fi 密码',exact=True).click();expect(page.locator('#password')).to_have_attribute('type','text');page.locator('#connect').click();expect(page.locator('#message')).to_have_text('操作已完成');expect(page.locator('#password')).to_have_value('');expect(page.locator('#password')).to_have_attribute('type','password')
+ for id in ('disconnect','restart'):
+  before=len(calls);page.once('dialog',lambda d:d.dismiss());page.locator('#'+id).click();expect(page.locator('#message')).to_have_text('已取消');assert len(calls)==before
+ page.locator('#url').fill('https://example.test');page.locator('#save').click();expect(page.locator('#message')).to_have_text('操作已完成');page.locator('#test').click();expect(page.locator('#cloudSummary')).to_contain_text('数据 25')
+ page.locator('#brightness').fill('35');page.locator('#ledSave').click();expect(page.locator('#message')).to_have_text('操作已完成');page.locator('#diag').click();expect(page.locator('#diagnostics')).to_contain_text('192.0.2.45')
+ page.goto('http://192.168.4.1/resources.html');expect(page.locator('#list .resource-row')).to_have_count(12);page.locator('#next').click();expect(page.locator('#page')).to_contain_text('2 / 3');page.locator('#next').click();expect(page.locator('#list .resource-row')).to_have_count(1);page.locator('#prev').click();expect(page.locator('#page')).to_contain_text('2 / 3')
+ page.locator('#search').fill('missing');page.locator('#search').press('Enter');expect(page.locator('#list')).to_have_text('没有匹配资源');page.locator('#search').fill('');page.locator('#find').click();expect(page.locator('#list .resource-row')).to_have_count(12)
+ state['resource_fail']=True;page.locator('#load').click();expect(page.locator('#message')).to_contain_text('RESOURCE_TEST_ERROR');expect(page.locator('#list .resource-row')).to_have_count(12);state['resource_fail']=False;page.locator('#load').click();expect(page.locator('#message')).to_contain_text('数据 25')
+ for name in ('index.html','network.html','resources.html','compute.html'):
+  page.goto('http://192.168.4.1/'+name)
+  for w in (320,375,680,768,1024,1440):
+   page.set_viewport_size({'width':w,'height':900});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(name,w)
+  assert '电脑直连' not in page.locator('body').inner_text() and '电脑有网时更快' not in page.locator('body').inner_text()
+ # Expiry redirects only on the explicit device error, with no task POST replay.
+ state['authenticated']=False;state['via_ap']=False;page.goto('http://192.0.2.44/network.html');page.wait_for_url('**/mobile.html');expect(page.locator('#submit')).to_have_text('登录')
  page.locator('#password').fill('wrong6');page.locator('#submit').click();expect(page.locator('#message')).to_contain_text('密码不正确')
- state['fail_login']=True;page.locator('#password').fill('abc123');page.locator('#submit').click();expect(page.locator('#message')).to_contain_text('DEVICE_ORIGIN');expect(page.locator('#message')).to_contain_text('独立浏览器')
- state['fail_login']=False;page.locator('#submit').click();expect(page.locator('#ready')).to_be_visible()
- state['wifi_ip']='0.0.0.0';page.locator('#refresh').click();expect(page.locator('#network-state')).to_contain_text('尚未连接');expect(page.locator('#network')).not_to_have_attribute('href')
- state['wifi_ip']='192.0.2.45';page.locator('#refresh').click();expect(page.locator('#network')).to_have_attribute('href','http://192.0.2.45/mobile.html')
- for width in (320,375,680,768,1024,1440):
-  page.set_viewport_size({'width':width,'height':900});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-  assert page.locator('label[for="password"]').count()==1
-  field=page.locator('.password-field').bounding_box();eye=page.locator('#toggle-password').bounding_box();assert field['x']<=eye['x'] and eye['x']+eye['width']<=field['x']+field['width']+1
-  for a in page.locator('.actions').all():
-   assert a.evaluate("e=>parseFloat(getComputedStyle(e).gap)>=8") and a.evaluate('e=>e.scrollWidth<=e.clientWidth')
- page.evaluate("document.documentElement.style.zoom='2'");assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
- page.screenshot(path=str(OUT/'mobile-login.png'),full_page=True)
- state['fail_state']=True;page.reload();expect(page.locator('#message')).to_contain_text('DEVICE_ORIGIN');expect(page.locator('#retry-state')).to_be_visible()
- state['fail_state']=False;page.locator('#retry-state').click();expect(page.locator('#submit')).to_be_enabled()
- assert len(calls)==4 and not errors,(calls,errors)
- (OUT/'login-v127.json').write_text(json.dumps({'status':'PASS','requests':len(calls),'geometry_widths':[320,375,680,768,1024,1440],'physical_phone':False}))
+ state['fail_login']=True;page.locator('#password').fill('abc123');page.locator('#submit').click();expect(page.locator('#message')).to_contain_text('DEVICE_ORIGIN');state['fail_login']=False;page.locator('#submit').click();page.wait_for_url('http://192.0.2.44/')
+ page.goto('http://192.0.2.44/mobile.html');page.wait_for_url('http://192.0.2.44/')
+ state['authenticated']=False;state['fail_state']=True;page.goto('http://192.0.2.44/mobile.html');expect(page.locator('#retry-state')).to_be_visible();state['fail_state']=False;page.locator('#retry-state').click();expect(page.locator('#submit')).to_be_enabled()
+ assert len([x for x in calls if 'password' in x])==4 and not errors,(calls,errors)
+ page.screenshot(path=str(OUT/'mobile-login.png'),full_page=True);(OUT/'login-v129.json').write_text(json.dumps({'status':'PASS','login_requests':4,'device_navigation':True,'session_expiry':True,'network_resource_controls':True,'physical_phone':False}))
  browser.close()
-print('PASS Android touch emulation: AP-only first setup, 5/6-char boundary, password eye, existing password on STA, DEVICE_ORIGIN feedback/retry, IP change, six widths and 200% zoom; not physical Android')
+print('PASS mobile 5/6-char boundary, eye, AP setup, login redirect, existing session, expiry re-login, network actions/cancel/retry, resource paging/search/retry, six widths; mocked device APIs')

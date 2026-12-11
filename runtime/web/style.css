@@ -591,3 +591,50 @@ body[data-page=raw] .prediction-config,body[data-page=raw] #openAdvanced{display
 .readout-card .card-head>div{min-width:0}.readout-card h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .readout-card .lcd-value.stacked{margin:1px 0!important;min-height:0}
 .readout-card .lcd-value.stacked #lcdUnit{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Readouts grow with their content; short viewports scroll the page rather than clip measurements. */
+.readout-card{min-width:0;box-sizing:border-box}
+.readout-stats>div{gap:10px;min-width:0;flex-wrap:wrap}
+.readout-stats b{min-width:0;max-width:100%;overflow-wrap:anywhere;text-align:right}
+@media(min-width:951px){
+ .compact-studio main{overflow-y:auto}
+ .compact-studio #studioPage{height:max(820px,calc(100dvh - 119px));min-height:820px;overflow:visible;grid-template-rows:minmax(360px,1.25fr) 68px minmax(165px,.8fr)}
+ .compact-studio #studioPage:has(>#targetNavigation:not(.hidden)),.compact-studio #studioPage:has(>#demoCard:not(.hidden)){grid-template-rows:auto minmax(360px,1.25fr) 68px minmax(165px,.8fr)}
+ .compact-studio #studioPage:has(>#demoCard:not(.hidden)):has(>#targetNavigation:not(.hidden)){grid-template-rows:auto auto minmax(360px,1.25fr) 68px minmax(165px,.8fr)}
+ .compact-studio .readout-card{min-height:360px;padding-bottom:16px;gap:4px}
+ .compact-studio .readout-card>*{flex-shrink:0}
+ .compact-studio .readout-card .crystal{flex:0 0 auto;min-height:70px;max-height:none;box-sizing:border-box;margin:3px 12px;padding:8px 10px}
+ .compact-studio .readout-card .residual-chart{display:flex;flex:1 0 60px;min-height:60px;flex-direction:column;margin:4px 12px}
+ .compact-studio .readout-card .residual-chart canvas{height:36px;min-height:36px;max-height:60px}
+ .compact-studio .readout-card .readout-stats{margin:0 12px}
+ .compact-studio .readout-card .readout-stats>div{min-height:28px;padding:4px 0;box-sizing:border-box}
+}
+/* Touch controls use a common scale, including menus, assets, archives and secondary dialogs. */
+.mobile-layout button,.mobile-layout select,.mobile-layout input:not([type=checkbox]):not([type=radio]),.mobile-layout summary,.mobile-layout a.secondary{min-height:48px;box-sizing:border-box}
+.mobile-layout button,.mobile-layout summary,.mobile-layout a.secondary{font-size:14px;line-height:1.4}
+.mobile-layout input,.mobile-layout select,.mobile-layout textarea{font:16px/1.4 var(--font);max-width:100%;min-width:0}
+.mobile-layout input[type=checkbox],.mobile-layout input[type=radio]{width:24px;height:24px;flex:0 0 24px}
+.mobile-layout label:has(input[type=checkbox]),.mobile-layout label:has(input[type=radio]){min-height:48px;display:flex;align-items:center;gap:10px}
+.mobile-layout dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box}
+.mobile-layout .modal-head,.mobile-sheet-head{gap:12px;align-items:center}
+.mobile-layout .modal-head button,.mobile-sheet-head button{min-width:48px;min-height:48px}
+.mobile-layout .rail nav .nav span{font-size:14px}
+.mobile-layout .readout-card .display-control{font-size:13px}
+.mobile-layout .readout-card .display-control select{min-height:48px;font-size:16px;padding:6px}
+.mobile-layout .readout-card .readout-stats>div{font-size:13px;gap:8px;flex-wrap:wrap}
+.mobile-layout .readout-card .readout-stats b{font-size:14px}
+.mobile-layout .readout-card .crystal{min-height:110px;box-sizing:border-box}
+.mobile-layout .top-actions button,.mobile-sheet-head button,.mobile-head-actions button{font:600 16px/1.4 var(--font);min-height:48px}
+.mobile-sheet #themeToggle:after{content:none}
+.mobile-layout .transport-buttons button{font-size:14px}
+.mobile-layout .result-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+.mobile-layout .library-filters{gap:12px}
+.mobile-layout .table-wrap{max-width:100%;overflow:auto}
+
+.mobile-layout .feature-chart header .plot-icon{min-height:48px;min-width:48px;width:48px;height:48px}.mobile-layout .feature-chart header{gap:8px;flex-wrap:wrap}
+
+body.mobile-layout .config-panel :is(input,select),body.mobile-layout dialog :is(input,select){font-size:16px;min-height:48px}
+
+body.mobile-layout button{min-height:48px!important;min-width:48px}
+
+body.mobile-layout :is(select,input,textarea){font-size:16px!important}body.mobile-layout select{min-height:48px!important}

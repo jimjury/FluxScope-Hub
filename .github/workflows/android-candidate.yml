@@ -1,7 +1,7 @@
 name: Android mobile candidate validation
 on:
   push:
-    branches: [android/mobile-20261211, restore/v1.2.6, fix/mobile-v1.2.7, fix/mobile-v1.2.8]
+    branches: [android/mobile-20261211, restore/v1.2.6, fix/mobile-v1.2.7, fix/mobile-v1.2.8, fix/mobile-v1.2.9]
 permissions:
   contents: read
 jobs:
@@ -28,6 +28,7 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: mkdir -p evidence
       - run: python tests/android_mobile_browser.py
+      - run: python tests/mobile_usability_browser.py
       - run: python tests/mobile_first_render_browser.py
       - run: python tests/android_history_browser.py
       - run: python tests/android_studio_layout.py
@@ -40,4 +41,5 @@ jobs:
           path: |
             reports/android-mobile/*.png
             reports/v126-generic/*
+            reports/v129-usability/*
           if-no-files-found: warn

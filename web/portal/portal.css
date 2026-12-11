@@ -7,3 +7,16 @@
 .trace-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.trace-head h2{margin:0}.trace-toggles{display:flex;gap:5px;flex-wrap:wrap}.trace-toggles button{padding:5px 10px;font-size:12px;min-height:28px;border-radius:5px}.trace-toggles button[aria-pressed=true]{background:#e5efe8;color:#165e43;border-color:#bad2c2}.trace-toggles button[aria-pressed=false]{opacity:.6;text-decoration:line-through}.trace-toggles button:disabled{opacity:.35}
 
 .password-field{position:relative;display:flex;align-items:center;min-width:0}.password-field input{width:100%;min-width:0;padding-right:46px;box-sizing:border-box}.password-toggle{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:grid;place-items:center;padding:6px;border:0;background:transparent;color:var(--accent);border-radius:4px;min-width:36px;min-height:32px}.password-toggle:hover,.password-toggle:active{transform:translateY(-50%);background:#e5efe8}.password-toggle svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.password-toggle[aria-pressed=false] .eye-slash{display:none}
+
+header nav,.cards article .btn{gap:12px}header nav{display:flex;flex-wrap:wrap}
+.panel,.cards article,.line>*{min-width:0}button,a,input,select{box-sizing:border-box}
+@media(max-width:950px){
+ body{font-size:16px}button,.btn,.resource-download,summary,header a,.resource-nav button{min-height:48px;line-height:1.4;font-size:16px}
+ input,select,textarea{font-size:16px;min-height:48px;max-width:100%;min-width:0}
+ input[type=checkbox],input[type=radio]{min-height:24px;width:24px;height:24px;flex:0 0 24px}
+ label:has(input[type=checkbox]){display:flex;align-items:center;gap:10px;min-height:48px}
+ header a,.resource-download{display:inline-flex;align-items:center}.password-toggle{min-height:48px;min-width:48px}
+ .line{gap:12px;margin-top:12px}.line>select{width:100%}.trace-toggles{gap:8px}.trace-toggles button{min-height:48px;font-size:14px}
+ .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.metrics strong{overflow-wrap:anywhere}
+ .panel{padding-bottom:16px}.resource-files{gap:10px}.resource-nav{gap:12px;flex-wrap:wrap}
+}
