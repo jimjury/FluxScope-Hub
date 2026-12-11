@@ -4,6 +4,7 @@ set -Eeuo pipefail
 [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" == "$GITHUB_SHA" ]]
 v=$(cat firmware/VERSION)
 tag="hub-fw-$v"
+source_tag="v$v"
 [[ "$v" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
 old_latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.id')
 old_assets=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '[.assets[]|{id,name,digest}]|sort_by(.id)')
@@ -17,6 +18,7 @@ if [[ -n "$oldref" ]]; then
   python tools/version_policy.py esp32 "${previous#hub-fw-}" "$v"
 fi
 [[ -z "$(git ls-remote --refs origin "refs/tags/$tag")" ]]
+[[ -z "$(git ls-remote --refs origin "refs/tags/$source_tag")" ]]
 test -n "$OTA_PUBLIC"
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
@@ -25,8 +27,10 @@ python tools/firmware_release.py dist "$v" "$GITHUB_SHA" "$d/public.pem"
 # Only these eight files may be released; no EXEs or legacy manifests.
 assets=(FluxScope-Hub-rndis.bin FluxScope-Hub-ncm.bin FluxScope-Hub-rndis-ota.bin FluxScope-Hub-ncm-ota.bin FluxScope-Hub-web.bin ota-manifest.json ota-manifest.sig firmware-usb-manifest.json)
 git tag "$tag" "$GITHUB_SHA"
-git push origin "refs/tags/$tag"
+git tag "$source_tag" "$GITHUB_SHA"
+git push --atomic origin "refs/tags/$tag" "refs/tags/$source_tag"
 notes="首次使用现有 Windows 烧录工具手动选择完整 BIN（RNDIS 或 NCM），地址 0x0。后续在设备健康中心检测固件更新。固件及网页签名验证；其他 EXE 不更新。实机烧录、断电与回滚由用户验收。"
+notes="$notes Android 手机配网、设备登录与观测台工作区已加入；真实热点与 ESP32 验收尚待用户完成。烧录平台检测更新后下载最新固件即可获取完整 USB 镜像。配套共享服务源码需更新以使用服务器历史列表。实机清单：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/ANDROID_V1.2.5_DEVICE_TEST_CN.md"
 if [[ "${previous:-}" == hub-fw-1.3.0 && "$v" == 1.2.3 ]]; then
   notes="$notes 版本编号纠正：V1.2.3 替代 V1.3.0，已烧录 V1.3.0 也必须通过 USB 重刷 V1.2.3；设备 OTA 防降级仍启用。"
 fi

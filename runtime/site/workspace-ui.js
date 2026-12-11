@@ -1,6 +1,8 @@
 'use strict';
 function signalPageCapacity(){
-  if(innerWidth<=950)return SIGNAL_PAGE_SIZE;
+  const available=innerWidth/(parseFloat(getComputedStyle(document.documentElement).zoom)||1);
+  if(available<600)return 1;
+  if(available<=950)return Math.min(2,SIGNAL_PAGE_SIZE);
   const width=$('featureCharts')?.clientWidth||600;
   return Math.max(1,Math.min(SIGNAL_PAGE_SIZE,Math.floor(width/210)));
 }

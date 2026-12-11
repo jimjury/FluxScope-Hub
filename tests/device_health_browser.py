@@ -54,6 +54,9 @@ with sync_playwright() as pw:
     if state['reads']>=2:
      state.update(version='1.2.2',sha=commit,phase='confirmed');phase='confirmed'
    return r.fulfill(json={'state':phase,'current_version':state['version'],'latest_version':'1.2.2','source':'云端镜像','commit':commit,'size':2000000,'web_size':720000,'progress':100 if phase=='confirmed' else 30 if phase=='staging-web' else 0,'busy':phase=='staging-web','pending_verify':False,'ota_supported':True,'ota_trust_ready':state['trust_ready'],'error':'模拟网页哈希不匹配' if phase=='failed' else ''})
+  if path=='/api/mobile/reset':
+   state['mobile_reset_calls']=state.get('mobile_reset_calls',0)+1
+   return r.fulfill(json={'ok':True}) if state.get('usb_reset') else r.fulfill(status=403,body='USB interface only')
   if path=='/api/device/address':
    state['addresses'].append(r.request.post_data_json);return r.fulfill(json={'ok':True})
   raise AssertionError('Unexpected route '+path)
@@ -147,6 +150,10 @@ with sync_playwright() as pw:
  page.reload();expect(page.locator('#ota-message')).to_contain_text('未启用无线 OTA')
  expect(page.locator('#ota-check')).to_be_disabled();expect(page.locator('#ota-install')).to_be_disabled()
  assert state['starts']==2
+ dialogs['accept']=False;page.locator('#reset-mobile').click();assert state.get('mobile_reset_calls',0)==0
+ dialogs['accept']=True;page.locator('#reset-mobile').click();expect(page.locator('#reset-mobile-status')).to_contain_text('USB interface only')
+ state['usb_reset']=True;page.locator('#reset-mobile').click();expect(page.locator('#reset-mobile-status')).to_contain_text('密码已重置')
+ assert state['mobile_reset_calls']==2
  assert not errors,errors
  browser.close()
  print('PASS: device health browser, responsive layout 320/375/680/768/1024/1440px, long build SHA, spaced actions, real-field diagnostics, node create/edit/select/delete, redacted export, OTA cancel/failure/retry/confirmation/progress/commit, alternate address (mock device)')

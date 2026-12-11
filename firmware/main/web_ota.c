@@ -18,7 +18,7 @@
 static const char *TAG="web_ota";
 static char root[16]="/www";
 static bool ready;
-static const char *required[]={"/index.html","/portal.js","/portal.css","/network.html","/resources.html","/resources.js","/compute.html","/compute.js","/cloud-client.js","/fluxscope/index.html","/fluxscope/app.js","/fluxscope/style.css","/fluxscope/bridge.js","/fluxscope/gru-worker.js","/fluxscope/parquet-worker.js"};
+static const char *required[]={"/mobile.html","/mobile.js","/mobile.css","/mobile-history.js","/index.html","/portal.js","/portal.css","/network.html","/resources.html","/resources.js","/compute.html","/compute.js","/cloud-client.js","/fluxscope/index.html","/fluxscope/app.js","/fluxscope/style.css","/fluxscope/bridge.js","/fluxscope/gru-worker.js","/fluxscope/parquet-worker.js"};
 static char slot(const esp_partition_t *p){return p&&p->subtype==ESP_PARTITION_SUBTYPE_APP_OTA_0?'a':p&&p->subtype==ESP_PARTITION_SUBTYPE_APP_OTA_1?'b':0;}
 static bool files_ok(const char *base){char path[128];for(size_t i=0;i<sizeof(required)/sizeof(*required);i++){snprintf(path,sizeof(path),"%s%s",base,required[i]);FILE *f=fopen(path,"rb");if(!f)return false;int ch=fgetc(f);fclose(f);if(ch==EOF)return false;}return true;}
 static bool name_ok(const char *name,size_t n){if(!n||n>60||name[0]=='/'||name[n-1]=='/'||strstr(name,"..")||strstr(name,"//"))return false;for(size_t i=0;i<n;i++)if(!(isalnum((unsigned char)name[i])||strchr("_-./",name[i])))return false;return true;}
