@@ -486,6 +486,7 @@ def chart_detail(browser, port, errors):
     page.wait_for_function("document.getElementById('mainChart')._chart.points.length === 1200")
     expect(page.locator('#chartZoomBack')).to_be_disabled()
     page.set_viewport_size({'width':1440,'height':900})
+    page.wait_for_function("!document.body.classList.contains('mobile-layout') && document.getElementById('featureCharts').clientWidth>0 && S.signalView.pageSize===signalPageCapacity()")
     expect(page.locator('#featureCharts .signal-detail')).to_have_count(min(5,page.evaluate('signalPageCapacity()')))
     if page.get_by_role('button',name='放大 raw_5',exact=True).count()==0:
         ensure_mobile_control(page,'#signalSearch')
