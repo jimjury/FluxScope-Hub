@@ -577,9 +577,9 @@ body[data-page=raw] .prediction-config,body[data-page=raw] #openAdvanced{display
 .resource-actions{justify-content:flex-end}
 #assetsPage .dropzone{position:relative}
 #assetsPage .dropzone strong{display:block;text-align:center;font-size:13px}
-#assetsPage .picker-row{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin:8px auto 3px}
-#assetsPage .picker-row .secondary{padding:5px 10px}
-#assetsPage .picker-row span{font-size:12px;color:var(--muted)}
+#assetsPage .picker-row{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:fit-content;max-width:100%;margin:8px auto 3px}
+#assetsPage .picker-row .secondary{padding:5px 10px;flex:0 0 auto}
+#assetsPage .picker-row span{font-size:12px;color:var(--muted);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #assetsPage .dropzone .native-file-input{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);margin:0;padding:0}
 
 /* Compact display-only trajectory toggles, aligned with the existing legend. */
