@@ -4,7 +4,7 @@ from html.parser import HTMLParser
 import re
 
 ROOT=Path(__file__).resolve().parents[1]
-DECORATIVE_CLASS=re.compile(r'(^|[\s_-])(eyebrow|overline|kicker|decorative[-_]text)([\s_-]|$)',re.I)
+DECORATIVE_CLASS=re.compile(r'(^|[\s_-])(eyebrow|overline|kicker|guide[-_]number|decorative[-_]text)([\s_-]|$)',re.I)
 DECORATIVE_COPY=re.compile(r'\b(?:INFERENCE OBSERVATORY|WORKSPACE\s*/\s*01|FROM OBSERVATION TO PREDICTION|READY TO OBSERVE|LIVE SIGNAL|CRYSTAL READOUT|INCOMING OBSERVATIONS|EXECUTION PROFILE|INPUT STREAM|INFERENCE ENGINE|LIVE OUTPUT|MODEL OUTPUT|WORKER RSS|PRIVATE SERVER|RESOURCE CENTER|BROWSER EDITION|CLOUD EDITION|Observe the process\. Understand the prediction\.)\b',re.I)
 class CopyParser(HTMLParser):
     def __init__(self,path):

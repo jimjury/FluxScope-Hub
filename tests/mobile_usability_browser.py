@@ -48,6 +48,9 @@ with sync_playwright() as pw:
       # Landscape puts page navigation in More; portrait keeps it in the header.
       if not page.locator('[data-tab='+tab+']').is_visible():page.get_by_role('button',name='更多',exact=True).click()
       page.locator('[data-tab='+tab+']').click();geometry(page,(w,h,tab));controls(page,(w,h,tab))
+      if tab=='guide':
+       text=page.locator('#guidePage').inner_text();assert not any(x in text for x in ['Python','START.cmd','pip install','源码快照']);assert page.locator('#guidePage .guide-number').count()==0
+      assert 'Python' not in page.locator('#memoryCaption').text_content()
       inventory.extend(page.locator('button:visible,select:visible,input:visible,summary:visible,a:visible').evaluate_all('es=>es.map(e=>({page:document.body.dataset.page,id:e.id,tag:e.tagName,text:(e.textContent||e.getAttribute("aria-label")||"").trim().slice(0,100)}))'))
       if w==375:page.screenshot(path=str(OUT/f'mobile-{tab}.png'),full_page=True)
      if not page.locator('[data-tab=studio]').is_visible():page.get_by_role('button',name='更多',exact=True).click()

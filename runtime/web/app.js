@@ -1320,7 +1320,7 @@ async function importModel(){
   const declaredOutputs=[...$('outputRows').querySelectorAll('input')].map(el=>el.value);
   await runImportBatch('model',async item=>{
     const f=item.file, isManifest=manifestFile(f)||online;
-    if(online&&!/\.json$/i.test(f.name))throw Error('在线版请选择 .flux.json；其他格式请用本地版。');
+    if(online&&!/\.json$/i.test(f.name))throw Error('浏览器请选择 .flux.json；其他模型请使用云端推理。');
     const outputs=isManifest||shared?[]:modelOutputs();
     if(!isManifest&&adapter==='python'&&!declared?.plugin_path&&!pluginFile)throw Error('请选择与本批权重匹配的 Python 适配器。');
     if(!isManifest&&adapter==='python'&&!declared?.plugin_path&&pluginFile)plugin??=await upload(pluginFile);
