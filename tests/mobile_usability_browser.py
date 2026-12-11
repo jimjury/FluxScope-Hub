@@ -49,10 +49,10 @@ with sync_playwright() as pw:
       if not page.locator('[data-tab='+tab+']').is_visible():page.get_by_role('button',name='更多',exact=True).click()
       page.locator('[data-tab='+tab+']').click();geometry(page,(w,h,tab));controls(page,(w,h,tab))
       if tab=='guide':
-       text=page.locator('#guidePage').inner_text();assert not any(x in text for x in ['Python','START.cmd','pip install','源码快照']);assert page.locator('#guidePage .guide-number').count()==0
+       text=page.locator('#guidePage').inner_text();assert not any(x in text for x in ['Python','START.cmd','pip install','源码快照']);assert page.locator('#guidePage .guide-number').count()==0;assert page.locator('#guidePage p').evaluate_all('es=>es.every(e=>parseFloat(getComputedStyle(e).fontSize)>=14)')
       assert 'Python' not in page.locator('#memoryCaption').text_content()
       inventory.extend(page.locator('button:visible,select:visible,input:visible,summary:visible,a:visible').evaluate_all('es=>es.map(e=>({page:document.body.dataset.page,id:e.id,tag:e.tagName,text:(e.textContent||e.getAttribute("aria-label")||"").trim().slice(0,100)}))'))
-      if w==375:page.screenshot(path=str(OUT/f'mobile-{tab}.png'),full_page=True)
+      if w==375:page.screenshot(path=str(OUT/f'mobile-{tab}.png'),full_page=True,animations="disabled")
      if not page.locator('[data-tab=studio]').is_visible():page.get_by_role('button',name='更多',exact=True).click()
      page.locator('[data-tab=studio]').click()
      for name in ('轨迹','指标','输入'):
@@ -64,7 +64,7 @@ with sync_playwright() as pw:
        sizes=d.locator('.top-actions button:visible').evaluate_all('es=>es.map(e=>getComputedStyle(e).fontSize)');assert len(set(sizes))==1,sizes
        assert '下载电脑版' not in d.inner_text() and '下载本地版' not in d.inner_text()
        page.locator('#themeToggle').click();expect(d).to_be_visible();page.locator('#themeToggle').click()
-      if w==375:page.screenshot(path=str(OUT/f'mobile-{name}.png'),full_page=True)
+      if w==375:page.screenshot(path=str(OUT/f'mobile-{name}.png'),full_page=True,animations="disabled")
       d.get_by_role('button',name='关闭',exact=True).click();expect(d).not_to_be_visible()
      if w==375:
       page.get_by_role('button',name='参数',exact=True).click();page.locator('#openAdvanced').click()

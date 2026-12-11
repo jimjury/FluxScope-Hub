@@ -637,3 +637,5 @@ body.mobile-layout .config-panel :is(input,select),body.mobile-layout dialog :is
 body.mobile-layout button{min-height:48px!important;min-width:48px}
 
 body.mobile-layout :is(select,input,textarea){font-size:16px!important}body.mobile-layout select{min-height:48px!important}
+
+.mobile-layout #guidePage p,.mobile-layout #historyPage p{font-size:14px;line-height:1.65;color:var(--text)}
