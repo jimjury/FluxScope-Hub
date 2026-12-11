@@ -138,7 +138,7 @@ with tempfile.TemporaryDirectory() as d:
   source=Path(sys.argv[1]).resolve()
   test='int main(void){sta=(void*)1;ap=(void*)2;strcpy(hostname,"fluxscope-aabbcc");ipv6_mode=1;httpd_req_t r={.host="192.168.4.1",.origin="http://192.168.4.1"};bool via_ap;assert(!endpoint(&r,&via_ap));puts("REPRODUCED V1.2.6: valid IPv4-mapped IPv6 HTTP connection rejected by endpoint");}'
  if len(sys.argv)>2 and sys.argv[2]=='legacy-password-rollback':
-  test='int main(void){strcpy(saved,"abc123");legacy_saved[0]=0;mobile_init(0,(void*)1,"AABBCCDDEEFF");assert(!password[0]);assert(strlen((char*)configured_ap.ap.password)>=8);puts("PASS actual V1.2.6 initialization ignores new short-password key and retains a valid WPA2 hotspot");}'
+  test='int main(void){strcpy(legacy_saved,"abc123");saved[0]=0;mobile_init(0,(void*)1,"AABBCCDDEEFF");assert(strlen((char*)configured_ap.ap.password)==6);puts("REPRODUCED old initialization: short legacy value becomes invalid WPA2 password");strcpy(saved,"abc123");legacy_saved[0]=0;mobile_init(0,(void*)1,"AABBCCDDEEFF");assert(!password[0]);assert(strlen((char*)configured_ap.ap.password)>=8);puts("PASS actual V1.2.6 initialization ignores new short-password key and retains a valid WPA2 hotspot");}'
  src=w/'test.c';src.write_text('#include "'+source.as_posix()+'"\n'+test)
  subprocess.run([cc,'-std=gnu11','-I'+str(w),'-I'+str(ROOT/'firmware/main'),str(src),'-o',str(w/'test')],check=True)
  subprocess.run([str(w/'test')],check=True)
