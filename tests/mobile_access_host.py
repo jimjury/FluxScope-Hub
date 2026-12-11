@@ -21,6 +21,7 @@ typedef int esp_err_t;typedef int nvs_handle_t;typedef void *esp_netif_t;typedef
 #define ESP_FAIL -1
 #define ESP_ERR_NOT_FOUND 2
 #define ESP_ERR_NVS_NOT_FOUND 3
+#define ESP_ERR_NVS_KEY_TOO_LONG 4
 #define ESP_ERROR_CHECK(e) assert((e)==0)
 #define HTTPD_403_FORBIDDEN 403
 #define HTTPD_400_BAD_REQUEST 400
@@ -39,7 +40,7 @@ typedef struct {const char *host,*origin,*cookie,*type,*body;int content_len,rea
 typedef struct {const char *uri;int method;esp_err_t(*handler)(httpd_req_t*);} httpd_uri_t;
 typedef struct {struct {unsigned char ssid[32],password[64];int ssid_len,channel,max_connection,authmode;}ap;}wifi_config_t;
 typedef struct {char *valuestring;}cJSON;
-static char saved[64];static int64_t clock_us=1;static const char *destination="192.168.4.1";
+static char saved[64],legacy_saved[64];static int64_t clock_us=1;static const char *destination="192.168.4.1";
 static int ipv6_mode=0,native_ipv6=0,socket_fail=0;
 static int fake_getsockname(int fd,struct sockaddr *s,socklen_t *n){
  if(socket_fail)return -1;
@@ -60,10 +61,10 @@ static cJSON *cJSON_Parse(const char*s){cJSON*j=calloc(1,sizeof(*j));j->valuestr
 static cJSON *cJSON_GetObjectItemCaseSensitive(cJSON*j,const char*k){return j;}
 static int cJSON_IsString(cJSON*j){return j!=NULL;}
 static void cJSON_Delete(cJSON*j){if(j){free(j->valuestring);free(j);}}
-static int nvs_set_str(int s,const char*k,const char*v){strcpy(saved,v);return 0;}
+static int nvs_set_str(int s,const char*k,const char*v){if(strlen(k)>15)return ESP_ERR_NVS_KEY_TOO_LONG;strcpy(!strcmp(k,"mobile_pwd_v2")?saved:legacy_saved,v);return 0;}
 static int nvs_commit(int s){return 0;}
-static int nvs_get_str(int s,const char*k,char*v,size_t*n){if(!saved[0])return ESP_ERR_NOT_FOUND;strcpy(v,saved);return 0;}
-static int nvs_erase_key(int s,const char*k){saved[0]=0;return 0;}
+static int nvs_get_str(int s,const char*k,char*v,size_t*n){if(strlen(k)>15)return ESP_ERR_NVS_KEY_TOO_LONG;const char *value=!strcmp(k,"mobile_pwd_v2")?saved:legacy_saved;if(!value[0])return ESP_ERR_NOT_FOUND;strcpy(v,value);return 0;}
+static int nvs_erase_key(int s,const char*k){if(strlen(k)>15)return ESP_ERR_NVS_KEY_TOO_LONG;if(!strcmp(k,"mobile_pwd_v2"))saved[0]=0;else legacy_saved[0]=0;return 0;}
 static void esp_fill_random(void*b,size_t n){memset(b,0x45,n);}
 static int httpd_resp_set_hdr(httpd_req_t*r,const char*k,const char*v){if(!strcmp(k,"Set-Cookie"))snprintf(r->issued,sizeof(r->issued),"%s",v);return 0;}
 static int httpd_resp_set_type(httpd_req_t*r,const char*t){return 0;}
@@ -114,6 +115,7 @@ int main(void){
  assert(login(&r)==0&&r.status==200&&!strcmp(saved,"abc123"));
  password[0]=session[0]=0;mobile_init(0,(void*)1,"AABBCCDDEEFF");
  assert(!strcmp(password,"abc123")&&!strcmp((char*)configured_ap.ap.password,"FluxScope-Setup"));
+ assert(!legacy_saved[0]); /* Old firmware must never read a new six-character hotspot key. */
  destination="192.168.43.5";r.host=destination;r.origin="http://192.168.43.5";clock_us+=3000000;r.read=0;r.status=0;
  assert(login(&r)==0&&r.status==200);
  state.host=destination;state.origin=NULL;state.status=0;assert(state_handler(&state)==0&&strstr(state.response,"\"password_set\":true"));
@@ -121,6 +123,10 @@ int main(void){
  r.origin="http://192.168.43.5";mobile_reset_password(&r);r.status=0;r.read=0;clock_us+=3000000;
  assert(login(&r)!=0&&r.status==403&&strstr(r.response,"DEVICE_SETUP_AP"));
 
+ mobile_reset_password(&r);strcpy(legacy_saved,"legacy-password-123");password[0]=session[0]=0;
+ mobile_init(0,(void*)1,"AABBCCDDEEFF");assert(!strcmp(password,"legacy-password-123")&&!saved[0]);
+ assert(mobile_reset_password(&r)==0&&!saved[0]&&!legacy_saved[0]);
+ puts("PASS password persistence: new short password uses isolated key; legacy password fallback and USB reset preserve rollback compatibility");
  puts("PASS actual C mobile handlers: AP-only registration, Host/Origin, cookie boundary, expiry, rate limit, wrong password, public asset allowlist and reset; simulated platform");
 }
 '''
@@ -132,6 +138,8 @@ with tempfile.TemporaryDirectory() as d:
  if len(sys.argv)>1:
   source=Path(sys.argv[1]).resolve()
   test='int main(void){sta=(void*)1;ap=(void*)2;strcpy(hostname,"fluxscope-aabbcc");ipv6_mode=1;httpd_req_t r={.host="192.168.4.1",.origin="http://192.168.4.1"};bool via_ap;assert(!endpoint(&r,&via_ap));puts("REPRODUCED V1.2.6: valid IPv4-mapped IPv6 HTTP connection rejected by endpoint");}'
+ if len(sys.argv)>2 and sys.argv[2]=='legacy-password-rollback':
+  test='int main(void){strcpy(legacy_saved,"abc123");saved[0]=0;mobile_init(0,(void*)1,"AABBCCDDEEFF");assert(strlen((char*)configured_ap.ap.password)==6);puts("REPRODUCED old initialization: short legacy value becomes invalid WPA2 password");strcpy(saved,"abc123");legacy_saved[0]=0;mobile_init(0,(void*)1,"AABBCCDDEEFF");assert(!password[0]);assert(strlen((char*)configured_ap.ap.password)>=8);puts("PASS actual V1.2.6 initialization ignores new short-password key and retains a valid WPA2 hotspot");}'
  src=w/'test.c';src.write_text('#include "'+source.as_posix()+'"\n'+test)
  subprocess.run([cc,'-std=gnu11','-I'+str(w),'-I'+str(ROOT/'firmware/main'),str(src),'-o',str(w/'test')],check=True)
  subprocess.run([str(w/'test')],check=True)
