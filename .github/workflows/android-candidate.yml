@@ -25,3 +25,10 @@ jobs:
       - run: python tests/android_mobile_browser.py
       - run: python tests/android_history_browser.py
       - run: python tests/android_studio_layout.py
+      - run: python tests/android_mobile_workspace_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-mobile-visual
+          path: reports/android-mobile/*.png
+          if-no-files-found: warn
