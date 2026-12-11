@@ -5,7 +5,7 @@ import json,time
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'reports/android-mobile';OUT.mkdir(parents=True,exist_ok=True)
-rows=[]
+rows=[];mode={'fail':False}
 with sync_playwright() as pw:
  browser=pw.chromium.launch()
  for width in (375,1440):
@@ -16,7 +16,9 @@ with sync_playwright() as pw:
    if path=='/api/session/heartbeat':return r.fulfill(json={})
    if not path.startswith('/fluxscope/'):return r.fulfill(status=404,body='Unknown')
    name=path[len('/fluxscope/'):] or 'index.html'
-   if name=='app.js':pending.append(r);return
+   if name=='app.js':
+    if mode['fail']:return r.fulfill(status=503,body='Synthetic unavailable script')
+    pending.append(r);return
    f=ROOT/'runtime/site'/name
    if not f.is_file():return r.fulfill(status=404,body='Unknown')
    return r.fulfill(body=f.read_bytes(),content_type={'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.svg':'image/svg+xml'}.get(f.suffix,'text/plain'))
@@ -38,6 +40,12 @@ with sync_playwright() as pw:
   page.screenshot(path=str(OUT/('ready-'+str(width)+'.png')))
   rows.append({'width':width,'held_app_ms':200,'loading_and_ready':'PASS','seconds_to_ready_with_fixture':round(time.monotonic()-start,3)})
   page.close()
- browser.close()
+ mode['fail']=True
+ page=browser.new_page(viewport={'width':375,'height':812});page.route('**/*',route)
+ page.goto('http://device.test/fluxscope/',wait_until='domcontentloaded')
+ expect(page.locator('#workbenchLoading')).to_contain_text('加载失败')
+ page.screenshot(path=str(OUT/'first-load-failure.png'))
+ rows.append({'width':375,'synthetic_script_503':'explicit failure, never false ready'})
+ page.close();browser.close()
 (OUT/'first-render-v127.json').write_text(json.dumps({'status':'PASS','scope':'Actual bundled DOM and JS with artificial delayed JS; not measured ESP32 Wi-Fi throughput','cases':rows},indent=2))
 print('PASS first-frame loading coverage and complete mobile/desktop initialization under delayed app JS')

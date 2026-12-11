@@ -133,5 +133,5 @@ with tempfile.TemporaryDirectory() as d:
   source=Path(sys.argv[1]).resolve()
   test='int main(void){sta=(void*)1;ap=(void*)2;strcpy(hostname,"fluxscope-aabbcc");ipv6_mode=1;httpd_req_t r={.host="192.168.4.1",.origin="http://192.168.4.1"};bool via_ap;assert(!endpoint(&r,&via_ap));puts("REPRODUCED V1.2.6: valid IPv4-mapped IPv6 HTTP connection rejected by endpoint");}'
  src=w/'test.c';src.write_text('#include "'+source.as_posix()+'"\n'+test)
- subprocess.run([cc,'-std=gnu11','-I'+str(w),str(src),'-o',str(w/'test')],check=True)
+ subprocess.run([cc,'-std=gnu11','-I'+str(w),'-I'+str(ROOT/'firmware/main'),str(src),'-o',str(w/'test')],check=True)
  subprocess.run([str(w/'test')],check=True)
