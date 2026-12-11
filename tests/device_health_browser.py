@@ -102,6 +102,7 @@ with sync_playwright() as pw:
 
  page.goto(origin+'/health.html')
  expect(page.locator('#wifi-address')).to_have_attribute('href','http://192.0.2.44/mobile.html')
+ assert page.locator('#wifi-address').evaluate("e=>getComputedStyle(e).overflowWrap==='anywhere'")
  expect(page.locator('#device-version')).to_have_text('固件 V1.2.1 · bbbbbbbb…')
  expect(page.locator('#device-version')).to_have_attribute('aria-label','固件版本 1.2.1，完整提交 '+state['sha'])
  for width in (320,375,680,768,1024,1440):
