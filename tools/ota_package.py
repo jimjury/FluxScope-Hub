@@ -13,7 +13,7 @@ MAX_APP = 3 * 1024 * 1024
 MAX_FILES = 512
 MAX_PATH = 60  # SPIFFS object name is 64 bytes including /a/ and NUL
 MAX_FILE = 2 * 1024 * 1024
-REQUIRED = {"index.html", "portal.js", "portal.css", "network.html",
+REQUIRED = {"mobile.html", "mobile.js", "mobile.css", "mobile-history.js", "index.html", "portal.js", "portal.css", "network.html",
             "resources.html", "resources.js", "compute.html", "compute.js",
             "cloud-client.js", "fluxscope/index.html", "fluxscope/app.js",
             "fluxscope/style.css", "fluxscope/bridge.js", "fluxscope/gru-worker.js",

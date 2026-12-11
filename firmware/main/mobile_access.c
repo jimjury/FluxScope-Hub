@@ -58,6 +58,8 @@ static esp_err_t login(httpd_req_t *r){
  httpd_resp_set_hdr(r,"Set-Cookie",cookie);httpd_resp_set_hdr(r,"Cache-Control","no-store");httpd_resp_set_type(r,"application/json");return httpd_resp_sendstr(r,"{\"ok\":true}");
 }
 void mobile_routes(httpd_handle_t h){httpd_uri_t route={.uri="/api/mobile/login",.method=HTTP_POST,.handler=login};ESP_ERROR_CHECK(httpd_register_uri_handler(h,&route));}
+/* Caller must check the physical USB interface, never the general mobile session. */
+esp_err_t mobile_reset_password(httpd_req_t *r){esp_err_t e=nvs_erase_key(store,"mobile_password");if((e!=ESP_OK&&e!=ESP_ERR_NVS_NOT_FOUND)||nvs_commit(store)!=ESP_OK)return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"保存失败");password[0]=session[0]=0;expires=0;httpd_resp_set_type(r,"application/json");return httpd_resp_sendstr(r,"{\"ok\":true}");}
 void mobile_init(nvs_handle_t s,esp_netif_t *station,const char *id){
  store=s;sta=station;size_t size=sizeof(password);if(nvs_get_str(s,"mobile_password",password,&size)!=ESP_OK)password[0]=0;
  snprintf(hostname,sizeof(hostname),"fluxscope-%.6s",id+6);for(char *p=hostname;*p;p++)*p=tolower((unsigned char)*p);esp_netif_set_hostname(sta,hostname);
