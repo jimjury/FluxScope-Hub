@@ -21,6 +21,7 @@ typedef int esp_err_t;typedef int nvs_handle_t;typedef void *esp_netif_t;typedef
 #define ESP_FAIL -1
 #define ESP_ERR_NOT_FOUND 2
 #define ESP_ERR_NVS_NOT_FOUND 3
+#define ESP_ERR_NVS_KEY_TOO_LONG 4
 #define ESP_ERROR_CHECK(e) assert((e)==0)
 #define HTTPD_403_FORBIDDEN 403
 #define HTTPD_400_BAD_REQUEST 400
@@ -60,10 +61,10 @@ static cJSON *cJSON_Parse(const char*s){cJSON*j=calloc(1,sizeof(*j));j->valuestr
 static cJSON *cJSON_GetObjectItemCaseSensitive(cJSON*j,const char*k){return j;}
 static int cJSON_IsString(cJSON*j){return j!=NULL;}
 static void cJSON_Delete(cJSON*j){if(j){free(j->valuestring);free(j);}}
-static int nvs_set_str(int s,const char*k,const char*v){strcpy(!strcmp(k,"mobile_password_v2")?saved:legacy_saved,v);return 0;}
+static int nvs_set_str(int s,const char*k,const char*v){if(strlen(k)>15)return ESP_ERR_NVS_KEY_TOO_LONG;strcpy(!strcmp(k,"mobile_pwd_v2")?saved:legacy_saved,v);return 0;}
 static int nvs_commit(int s){return 0;}
-static int nvs_get_str(int s,const char*k,char*v,size_t*n){const char *value=!strcmp(k,"mobile_password_v2")?saved:legacy_saved;if(!value[0])return ESP_ERR_NOT_FOUND;strcpy(v,value);return 0;}
-static int nvs_erase_key(int s,const char*k){if(!strcmp(k,"mobile_password_v2"))saved[0]=0;else legacy_saved[0]=0;return 0;}
+static int nvs_get_str(int s,const char*k,char*v,size_t*n){if(strlen(k)>15)return ESP_ERR_NVS_KEY_TOO_LONG;const char *value=!strcmp(k,"mobile_pwd_v2")?saved:legacy_saved;if(!value[0])return ESP_ERR_NOT_FOUND;strcpy(v,value);return 0;}
+static int nvs_erase_key(int s,const char*k){if(strlen(k)>15)return ESP_ERR_NVS_KEY_TOO_LONG;if(!strcmp(k,"mobile_pwd_v2"))saved[0]=0;else legacy_saved[0]=0;return 0;}
 static void esp_fill_random(void*b,size_t n){memset(b,0x45,n);}
 static int httpd_resp_set_hdr(httpd_req_t*r,const char*k,const char*v){if(!strcmp(k,"Set-Cookie"))snprintf(r->issued,sizeof(r->issued),"%s",v);return 0;}
 static int httpd_resp_set_type(httpd_req_t*r,const char*t){return 0;}
