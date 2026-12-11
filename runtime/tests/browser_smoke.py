@@ -969,11 +969,11 @@ def parquet_import(browser,port,errors):
     page.locator('[data-tab=assets]').click()
     for width in (1440,390):
         page.set_viewport_size({'width':width,'height':900})
+        # Resize switches the real mobile workspace in a resize/RAF callback.
+        # Measure all four boxes in one frame, after fonts/layout settle; do not mix modes.
+        page.evaluate('async()=>{await document.fonts.ready;await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame)}')
         for container, caption in (('#importDataCard .dropzone','#dataFileCaption'),('#importModelCard .dropzone','#modelFileCaption')):
-            box=page.locator(container).bounding_box()
-            lbl=page.locator(caption).bounding_box()
-            btn=page.locator(container+' .picker-row button').bounding_box()
-            txt=page.locator(container+' .picker-row span').bounding_box()
+            box,lbl,btn,txt=page.locator(container).evaluate('(e,caption)=>[e,e.querySelector(caption),e.querySelector(".picker-row button"),e.querySelector(".picker-row span")].map(n=>{const r=n.getBoundingClientRect();return {x:r.x,width:r.width}})',caption)
             assert abs((btn['x']+txt['x']+txt['width'])/2-(box['x']+box['width']/2))<1.5
             assert abs(lbl['x']+lbl['width']/2-(box['x']+box['width']/2))<1.5
     assert not any(x.endswith('/parquet-worker.js') for x in requested)
