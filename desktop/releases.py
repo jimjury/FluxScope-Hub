@@ -89,6 +89,18 @@ def latest_pc_release():
 # Separate stable indexes; only the migration baseline may use legacy manifests.
 COMPONENT_FILES={'esp32':set(NAMES[2:]),'manager':{NAMES[0]},'flasher':{NAMES[1]},'pc':{PC_NAME}}
 PREFIX={'esp32':'fw','manager':'manager','flasher':'flasher','pc':'pc'}
+SOURCE_INDEX='https://raw.githubusercontent.com/'+REPO+'/source-stable/release.txt'
+
+def source_release():
+    # The tested source channel is independent of every EXE version/commit.
+    with request(SOURCE_INDEX+'?check='+str(int(time.time()//60))) as response:
+        raw=response.read(129)
+    if len(raw)>128:raise ValueError('UPDATE_SOURCE_INDEX: invalid source index')
+    try:commit=raw.decode('ascii').strip()
+    except UnicodeDecodeError:raise ValueError('UPDATE_SOURCE_INDEX: invalid source index') from None
+    if not re.fullmatch(r'[0-9a-f]{40}',commit):raise ValueError('UPDATE_SOURCE_INDEX: invalid source commit')
+    return commit
+
 def component_release(component):
     prefix=PREFIX[component]
     branch='esp32-ota-stable' if component=='esp32' else component+'-stable'

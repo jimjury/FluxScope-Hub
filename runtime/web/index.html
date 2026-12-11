@@ -48,7 +48,7 @@
   </div>
   <section id="extraTargets" class="target-grid" aria-label="其他预测目标"></section>
   <section class="metric-grid"><div class="metric-card"><span>均方根误差 (RMSE)</span><div><strong id="rmseValue">—</strong><small class="metric-unit"></small></div><p id="rmseCaption">仅统计评分区间</p></div><div class="metric-card"><span>平均绝对误差 (MAE)</span><div><strong id="maeValue">—</strong><small class="metric-unit"></small></div><p id="maeCaption">真实值可选，无标签仅预测</p></div><div class="metric-card"><span>平均单点耗时</span><div><strong id="meanLatency">—</strong><small>ms</small></div><p>模型调用 · 不含播放等待</p></div><div class="metric-card"><span>进程内存</span><div><strong id="memoryValue">—</strong><small>MiB</small></div><p id="memoryCaption">Python、模型与载入数据</p></div></section>
-  <div class="lower-grid"><section class="card inputs-card"><div class="card-head"><div><h2>输入信号</h2></div></div><div class="signal-browser">
+  <div class="lower-grid"><section class="card inputs-card"><div class="card-head"><div><h2>输入信号</h2></div><span class="muted" id="inputSignalNote">原始输入单位</span></div><div class="signal-browser">
       <p id="signalCount" class="signal-count" role="status"></p>
       <div id="signalControls" class="signal-controls hidden">
         <div class="signal-toolbar">

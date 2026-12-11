@@ -67,8 +67,9 @@ def main():
                     assert paused=='已暂停',result
                     assert cleared=={'warmup':None,'cursor':None,'pinned':False,'total':0,'index':'—','progress':'0 / —'},result
                     assert local=={'runLink':None,'keep':'1','remote':None,'range':'all'},result
-                    assert page.locator('#inputSignalNote').count()==0
-                    assert page.locator('#signalCount').inner_text()==''
+                    assert page.locator('#inputSignalNote').count()==1
+                    assert page.locator('#inputSignalNote').inner_text()==page.evaluate('S.signalValueNote||""')
+                    assert page.locator('#signalCount').inner_text()=='1 个模型输入'
                     page.evaluate('''() => {
                       S.runOutputs=schema(selectedModel());S.runOutputs[0].label='目标'+('LongTarget'.repeat(30));
                       renderTargets(S.runOutputs);$('lcdValue').textContent=displayNum(1e30);
@@ -80,7 +81,7 @@ def main():
                         page.set_viewport_size({'width':width,'height':900})
                         page.wait_for_function('document.documentElement.scrollWidth<=innerWidth+1')
                         assert page.locator('.readout-card').evaluate('(el)=>el.scrollWidth<=el.clientWidth+1')
-                        page.wait_for_function("$('lcdUnit').getBoundingClientRect().bottom <= $('lcdState').getBoundingClientRect().top+1")
+                        page.wait_for_function("$('lcdUnit').getBoundingClientRect().bottom <= $('lcdUnit').closest('.crystal').getBoundingClientRect().bottom+1")
                     page.set_viewport_size({'width':1440,'height':900})
                     page.screenshot(path=str(ROOT/'reports'/f'workspace_state_{edition}.png'))
                     page.locator('#themeToggle').click()

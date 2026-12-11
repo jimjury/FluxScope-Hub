@@ -1,7 +1,7 @@
 name: Android mobile candidate validation
 on:
   push:
-    branches: [android/mobile-20261211]
+    branches: [android/mobile-20261211, restore/v1.2.6]
 permissions:
   contents: read
 jobs:
@@ -26,9 +26,12 @@ jobs:
       - run: python tests/android_history_browser.py
       - run: python tests/android_studio_layout.py
       - run: python tests/android_mobile_workspace_browser.py
+      - run: python tests/generic_trajectory_browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: android-mobile-visual
-          path: reports/android-mobile/*.png
+          path: |
+            reports/android-mobile/*.png
+            reports/v126-generic/*
           if-no-files-found: warn
