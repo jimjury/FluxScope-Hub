@@ -21,7 +21,8 @@ static bool endpoint(httpd_req_t *r,bool *via_ap){
  esp_netif_ip_info_t si={0},ai={0};esp_netif_get_ip_info(sta,&si);esp_netif_get_ip_info(ap,&ai);
  *via_ap=sa.sin_addr.s_addr==ai.ip.addr;
  if(!*via_ap&&(!si.ip.addr||sa.sin_addr.s_addr!=si.ip.addr))return false;
- char ip[24],host[100],expected[64],origin[128],allowed[128];snprintf(ip,sizeof(ip),IPSTR,IP2STR(&sa.sin_addr.s_addr));
+ esp_ip4_addr_t address={.addr=sa.sin_addr.s_addr};
+ char ip[24],host[100],expected[64],origin[128],allowed[128];snprintf(ip,sizeof(ip),IPSTR,IP2STR(&address));
  if(httpd_req_get_hdr_value_str(r,"Host",host,sizeof(host))!=ESP_OK)return false;
  snprintf(expected,sizeof(expected),"%s.local",hostname);
  char bare[100];snprintf(bare,sizeof(bare),"%s",host);size_t len=strlen(bare);if(len>3&&!strcmp(bare+len-3,":80"))bare[len-3]=0;
@@ -35,7 +36,8 @@ bool mobile_authorized(httpd_req_t *r){
  char cookies[512];if(httpd_req_get_hdr_value_str(r,"Cookie",cookies,sizeof(cookies))!=ESP_OK)return false;
  char *p=cookies;while(*p){while(*p==' '||*p==';')p++;char *end=strchr(p,';');if(end)*end=0;
  if(!strncmp(p,"hub_session=",12)&&equal(p+12,session))return true;
- if(!end)break;p=end+1;}return false;
+ if(!end){break;}
+ p=end+1;}return false;
 }
 bool mobile_public(const char *uri){size_t n=strcspn(uri,"?");const char *paths[]={"/mobile.html","/mobile.js","/mobile.css"};for(int i=0;i<3;i++)if(n==strlen(paths[i])&&!strncmp(uri,paths[i],n))return true;return false;}
 static esp_err_t login(httpd_req_t *r){
