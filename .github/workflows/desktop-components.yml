@@ -1,7 +1,7 @@
 name: Independent desktop components
 on:
   push:
-    branches: [main, desktop-v1.2.3]
+    branches: [main, desktop-v1.2.3, restore/v1.2.6]
     paths: ['desktop/versions/**']
 permissions:
   contents: read

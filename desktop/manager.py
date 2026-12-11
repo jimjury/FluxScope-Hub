@@ -247,7 +247,7 @@ class Manager:
                 self.release=R.component_release('manager');self.note('管理器：本机 '+R.version_label()+' / 发布 '+R.version_label(self.release)+(' · 有可用更新' if R.update_available(self.release) else ' · 无需更新'))
             except Exception as e:errors.append('软件：'+str(e))
             try:
-                self.latest_sha=self.release['commit'] if self.release else R.latest_release()['commit'];self.note('服务源码发布 '+self.latest_sha[:8]+' / 本地源码 '+((r/'private/installed-commit.txt').read_text().strip() if (r/'private/installed-commit.txt').is_file() else '未知'))
+                self.latest_sha=R.source_release();self.note('服务源码发布 '+self.latest_sha[:8]+' / 本地源码 '+((r/'private/installed-commit.txt').read_text().strip() if (r/'private/installed-commit.txt').is_file() else '未知'))
             except Exception as e:errors.append('源码：'+str(e))
             if errors:raise RuntimeError('；'.join(errors))
         self.action('检测更新',fn,False)

@@ -58,3 +58,4 @@ if [[ "${previous:-}" == hub-fw-1.3.0 && "$v" == 1.2.3 ]]; then
   gh release edit hub-fw-1.3.0 --repo "$GITHUB_REPOSITORY" --title "FluxScope ESP32 V1.3.0（已由 V1.2.3 替代）" --notes-file "$d/superseded-notes.md" --latest=false
 fi
 echo "PASS: ESP32 $v independently published; unchanged legacy release $old_latest"
+bash tools/publish_source_index.sh
