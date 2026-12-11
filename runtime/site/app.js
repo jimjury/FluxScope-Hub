@@ -911,6 +911,7 @@ function startReplay(){
   $('pauseBtn').textContent='Ⅱ 暂停';$('transportSubtitle').textContent='本地动态回放已保存的云端结果 · 统计来自服务器全量';
   replayTick(S.replay);
 }
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.replay&&!S.paused)pauseReplay();});
 function pauseReplay(){
   if(!S.replay)return;
   S.paused=!S.paused;clearTimeout(S.timer);$('pauseBtn').textContent=S.paused?'▶ 继续':'Ⅱ 暂停';

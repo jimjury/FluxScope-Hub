@@ -45,6 +45,7 @@
 #include "led_strip.h"
 #include "ota.h"
 #include "web_ota.h"
+#include "mobile_access.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
 
@@ -252,7 +253,7 @@ static void led_tick(void *arg){
     }
 }
 static esp_err_t error(httpd_req_t *r,const char *status,const char *message){httpd_resp_set_status(r,status);httpd_resp_set_type(r,"text/plain; charset=utf-8");return httpd_resp_sendstr(r,message);}
-static bool allowed(httpd_req_t *r){
+static bool usb_allowed(httpd_req_t *r){
     char host[80]={0};if(httpd_req_get_hdr_value_str(r,"Host",host,sizeof(host))!=ESP_OK)return false;
     char ip[24],hostport[32],origin0[40],origin80[40];snprintf(ip,sizeof(ip),"192.168.%u.1",usb_subnet);snprintf(hostport,sizeof(hostport),"%s:80",ip);snprintf(origin0,sizeof(origin0),"http://%s",ip);snprintf(origin80,sizeof(origin80),"http://%s",hostport);
     if(strcmp(host,ip)&&strcmp(host,hostport))return false;
@@ -265,7 +266,8 @@ static bool allowed(httpd_req_t *r){
     char origin[100];if(httpd_req_get_hdr_value_str(r,"Origin",origin,sizeof(origin))==ESP_OK&&strcmp(origin,origin0)&&strcmp(origin,origin80))return false;
     return true;
 }
-#define REQUIRE_USB(r) do{if(!allowed(r))return error(r,"403 Forbidden","USB interface only");}while(0)
+static bool allowed(httpd_req_t *r){return usb_allowed(r)||mobile_authorized(r);}
+#define REQUIRE_USB(r) do{if(!allowed(r))return error(r,"403 Forbidden","DEVICE_AUTH_REQUIRED: open /mobile.html");}while(0)
 static esp_err_t json_send(httpd_req_t *r,cJSON *j){char *s=cJSON_PrintUnformatted(j);cJSON_Delete(j);if(!s)return error(r,"500 Internal Server Error","Out of memory");httpd_resp_set_type(r,"application/json; charset=utf-8");httpd_resp_set_hdr(r,"Cache-Control","no-store");esp_err_t ret=httpd_resp_sendstr(r,s);free(s);return ret;}
 static cJSON *read_body(httpd_req_t *r){if(r->content_len>2048||r->content_len<1)return NULL;char b[2049];size_t pos=0;while(pos<r->content_len){int n=httpd_req_recv(r,b+pos,r->content_len-pos);if(n<=0)return NULL;pos+=n;}b[pos]=0;return cJSON_Parse(b);}
 static const char *jstr(cJSON *j,const char *key){cJSON *x=cJSON_GetObjectItemCaseSensitive(j,key);return cJSON_IsString(x)?x->valuestring:NULL;}
@@ -480,7 +482,7 @@ static esp_err_t ota_check_route(httpd_req_t *r){REQUIRE_USB(r);if(transferring|
 static esp_err_t ota_start_route(httpd_req_t *r){REQUIRE_USB(r);if(transferring||restarting)return error(r,"409 Conflict","HUB_BUSY");return flux_ota_start_handler(r);}
 static esp_err_t ota_status_route(httpd_req_t *r){REQUIRE_USB(r);return flux_ota_status_handler(r);}
 static esp_err_t static_handler(httpd_req_t *r){
-    REQUIRE_USB(r);bool home=!strcmp(r->uri,"/")||!strncmp(r->uri,"/?",2)||!strncmp(r->uri,"/index.html",11);char uri[96];size_t n=strcspn(r->uri,"?");if(n>=sizeof(uri)||strstr(r->uri,"..")||strstr(r->uri,"%"))return error(r,"404 Not Found","Not found");memcpy(uri,r->uri,n);uri[n]=0;
+    if(!allowed(r)&&!mobile_public(r->uri)){httpd_resp_set_status(r,"302 Found");httpd_resp_set_hdr(r,"Location","/mobile.html");return httpd_resp_sendstr(r,"");}bool home=!strcmp(r->uri,"/")||!strncmp(r->uri,"/?",2)||!strncmp(r->uri,"/index.html",11);char uri[96];size_t n=strcspn(r->uri,"?");if(n>=sizeof(uri)||strstr(r->uri,"..")||strstr(r->uri,"%"))return error(r,"404 Not Found","Not found");memcpy(uri,r->uri,n);uri[n]=0;
     if(!strcmp(uri,"/"))strcpy(uri,"/index.html");else if(!strcmp(uri,"/fluxscope/"))strcpy(uri,"/fluxscope/index.html");
     if(!strcmp(uri,"/fluxscope")){httpd_resp_set_status(r,"302 Found");httpd_resp_set_hdr(r,"Location","/fluxscope/");return httpd_resp_sendstr(r,"");}
     char path[112];if(!web_ota_path(uri,path,sizeof(path)))return error(r,"404 Not Found","Not found");FILE *f=NULL;bool gz=false;char enc[160],compressed[116];
@@ -492,7 +494,7 @@ static esp_err_t static_handler(httpd_req_t *r){
     const char *ext=strrchr(uri,'.');const char *mime="application/octet-stream";if(ext){if(!strcmp(ext,".html"))mime="text/html; charset=utf-8";else if(!strcmp(ext,".js"))mime="application/javascript";else if(!strcmp(ext,".css"))mime="text/css";else if(!strcmp(ext,".json"))mime="application/json";else if(!strcmp(ext,".svg"))mime="image/svg+xml";else if(!strcmp(ext,".csv"))mime="text/csv";else if(!strcmp(ext,".txt"))mime="text/plain";}
     httpd_resp_set_type(r,mime);httpd_resp_set_hdr(r,"X-Content-Type-Options","nosniff");if(gz)httpd_resp_set_hdr(r,"Content-Encoding","gzip");
     httpd_resp_set_hdr(r,"Vary","Accept-Encoding");
-    httpd_resp_set_hdr(r,"Cache-Control","no-cache");char buf[4096];size_t count;esp_err_t ret=ESP_OK;while((count=fread(buf,1,sizeof(buf),f))>0){if(httpd_resp_send_chunk(r,buf,count)!=ESP_OK){ret=ESP_FAIL;break;}}fclose(f);if(ret==ESP_OK&&home){const char *link="<script>(function(){if(document.getElementById('fluxscope-health-link'))return;var a=document.createElement('a');a.id='fluxscope-health-link';a.href='/health.html';a.textContent='设备健康中心 →';a.style.cssText='position:fixed;right:18px;bottom:18px;z-index:9999;background:#17694d;color:white;padding:11px 16px;border-radius:10px;text-decoration:none;font:14px Microsoft YaHei UI,sans-serif;box-shadow:0 4px 18px #1234';document.body.appendChild(a)})();</script>";ret=httpd_resp_send_chunk(r,link,strlen(link));}if(ret==ESP_OK){ret=httpd_resp_send_chunk(r,NULL,0);if(ret==ESP_OK&&home)flux_ota_confirm_pending();}return ret;
+    httpd_resp_set_hdr(r,"Cache-Control","no-cache");char buf[4096];size_t count;esp_err_t ret=ESP_OK;while((count=fread(buf,1,sizeof(buf),f))>0){if(httpd_resp_send_chunk(r,buf,count)!=ESP_OK){ret=ESP_FAIL;break;}}fclose(f);if(ret==ESP_OK&&home){const char *link="<script>(function(){if(document.getElementById('fluxscope-health-link'))return;var a=document.createElement('a');a.id='fluxscope-health-link';a.href='/health.html';a.textContent='设备健康中心 →';a.style.cssText='position:fixed;right:18px;bottom:18px;z-index:9999;background:#17694d;color:white;padding:11px 16px;border-radius:10px;text-decoration:none;font:14px Microsoft YaHei UI,sans-serif;box-shadow:0 4px 18px #1234';document.body.appendChild(a)})();</script>";ret=httpd_resp_send_chunk(r,link,strlen(link));}if(ret==ESP_OK){ret=httpd_resp_send_chunk(r,NULL,0);if(ret==ESP_OK&&allowed(r))flux_ota_confirm_pending();}return ret;
 }
 static void usb_address_reboot(void *arg){(void)arg;vTaskDelay(pdMS_TO_TICKS(1000));esp_restart();}
 static esp_err_t usb_address_handler(httpd_req_t *r){
@@ -507,8 +509,9 @@ static esp_err_t usb_address_handler(httpd_req_t *r){
  restarting=true;if(xTaskCreate(usb_address_reboot,"usb_addr",3072,NULL,4,NULL)!=pdPASS){restarting=false;nvs_set_u8(settings,"usb_subnet",usb_subnet);nvs_commit(settings);return error(r,"503 Service Unavailable","Cannot restart");}
  return ok(r);
 }
-static void start_http(void){httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.uri_match_fn=httpd_uri_match_wildcard;config.max_uri_handlers=32;config.stack_size=10240;config.recv_wait_timeout=15;config.send_wait_timeout=15;config.lru_purge_enable=true;config.max_open_sockets=7;httpd_handle_t h=NULL;ESP_ERROR_CHECK(httpd_start(&h,&config));
+static void start_http(void){httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.uri_match_fn=httpd_uri_match_wildcard;config.max_uri_handlers=36;config.stack_size=10240;config.recv_wait_timeout=15;config.send_wait_timeout=15;config.lru_purge_enable=true;config.max_open_sockets=7;httpd_handle_t h=NULL;ESP_ERROR_CHECK(httpd_start(&h,&config));
     const httpd_uri_t routes[]={ {.uri="/api/device/address",.method=HTTP_POST,.handler=usb_address_handler},{.uri="/api/device/status",.method=HTTP_GET,.handler=status_handler},{.uri="/api/device/diagnostics",.method=HTTP_GET,.handler=diagnostics_handler},{.uri="/api/device/servers",.method=HTTP_GET,.handler=servers_handler},{.uri="/api/device/servers",.method=HTTP_POST,.handler=servers_handler},{.uri="/health.html",.method=HTTP_GET,.handler=health_page_handler},{.uri="/api/device/ota/check",.method=HTTP_GET,.handler=ota_check_route},{.uri="/api/device/ota/start",.method=HTTP_POST,.handler=ota_start_route},{.uri="/api/device/ota/status",.method=HTTP_GET,.handler=ota_status_route},{.uri="/api/device/restart",.method=HTTP_POST,.handler=restart_handler},{.uri="/api/wifi/scan",.method=HTTP_GET,.handler=scan_handler},{.uri="/api/wifi/connect",.method=HTTP_POST,.handler=wifi_connect_handler},{.uri="/api/wifi/disconnect",.method=HTTP_POST,.handler=wifi_disconnect_handler},{.uri="/api/cloud/connect",.method=HTTP_POST,.handler=cloud_handler},{.uri="/api/session/heartbeat",.method=HTTP_POST,.handler=heartbeat_handler},{.uri="/api/led/config",.method=HTTP_POST,.handler=led_handler},{.uri="/api/hub/resources",.method=HTTP_GET,.handler=proxy_handler},{.uri="/api/hub/blob",.method=HTTP_GET,.handler=proxy_handler},{.uri="/api/hub/jobs",.method=HTTP_POST,.handler=proxy_handler},{.uri="/*",.method=HTTP_GET,.handler=static_handler}};
+    mobile_routes(h);
     for(size_t i=0;i<sizeof(routes)/sizeof(routes[0]);i++)ESP_ERROR_CHECK(httpd_register_uri_handler(h,&routes[i]));
 }
 void app_main(void){
@@ -517,5 +520,5 @@ void app_main(void){
     esp_err_t e=nvs_flash_init();if(e==ESP_ERR_NVS_NO_FREE_PAGES||e==ESP_ERR_NVS_NEW_VERSION_FOUND){ESP_LOGE(TAG,"NVS incompatible; backup/erase explicitly");return;}ESP_ERROR_CHECK(e);ESP_ERROR_CHECK(nvs_open("fluxhub",NVS_READWRITE,&settings));size_t n=sizeof(cloud_url);nvs_get_str(settings,"cloud_url",cloud_url,&n);n=sizeof(cloud_token);nvs_get_str(settings,"cloud_token",cloud_token,&n);load_server_profiles();uint8_t b=25;nvs_get_u8(settings,"brightness",&b);brightness=b<=100?b:25;uint8_t net=10;nvs_get_u8(settings,"usb_subnet",&net);usb_subnet=(net>=2&&net<=254)?net:10;
     led_strip_config_t lc={.strip_gpio_num=48,.max_leds=1,.led_model=LED_MODEL_WS2812};led_strip_rmt_config_t rc={.resolution_hz=10000000,.flags.with_dma=false};if(led_strip_new_rmt_device(&lc,&rc,&strip)!=ESP_OK)strip=NULL;
     ESP_ERROR_CHECK(esp_netif_init());ESP_ERROR_CHECK(esp_event_loop_create_default());init_wifi();init_usb();
-    esp_vfs_spiffs_conf_t fs={.base_path="/www",.partition_label="web",.max_files=8,.format_if_mount_failed=false};ESP_ERROR_CHECK(esp_vfs_spiffs_register(&fs));ESP_ERROR_CHECK(web_ota_boot());start_http();xTaskCreate(network_tick,"wifi_retry",4096,NULL,4,NULL);xTaskCreate(led_tick,"status_led",4096,NULL,3,NULL);
+    esp_vfs_spiffs_conf_t fs={.base_path="/www",.partition_label="web",.max_files=8,.format_if_mount_failed=false};ESP_ERROR_CHECK(esp_vfs_spiffs_register(&fs));ESP_ERROR_CHECK(web_ota_boot());mobile_init(settings,sta_netif,device_id);start_http();xTaskCreate(network_tick,"wifi_retry",4096,NULL,4,NULL);xTaskCreate(led_tick,"status_led",4096,NULL,3,NULL);
 }

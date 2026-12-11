@@ -150,6 +150,19 @@ class RemoteCompute:
         self.authenticate(body);action=body.get('action');jid=body.get('job')
         if not isinstance(jid,str) or not re.fullmatch('[a-f0-9]{32}',jid):raise JobError(400,'JOB_ID')
         with self.lock:
+            if action=='history':
+                offset=body.get('offset',0)
+                if type(offset) is not int or not 0<=offset<=100000:raise JobError(400,'JOB_HISTORY_OFFSET')
+                runs=self.local('/api/history') or []
+                items=[]
+                for row in runs:
+                    rid=row.get('id','') if isinstance(row,dict) else ''
+                    if not re.fullmatch(r'RUN_hub_[a-f0-9]{32}',rid):continue
+                    jid=rid[8:]
+                    if self.lookup_job(jid)!=rid:continue
+                    items.append({'job':jid,'status':row.get('status','unknown'),'model':str(row.get('model',''))[:120],'dataset':str(row.get('dataset_id',''))[:160]})
+                items.sort(key=lambda r:r['job'])
+                return {'items':items[offset:offset+24],'offset':offset,'total':len(items),'next_offset':min(offset+24,len(items))}
             if action=='node_info':
                 runs=self.local('/api/history') or []
                 states=[x.get('status') for x in runs if isinstance(x,dict)]
