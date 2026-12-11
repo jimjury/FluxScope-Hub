@@ -47,6 +47,12 @@ function displayNum(v,digits=3){
   }
   return num(v,precision);
 }
+function fitCanvasText(ctx,text,width){
+  if(ctx.measureText(text).width<=width)return text;
+  const chars=Array.from(text);let low=0,high=chars.length;
+  while(low<high){const mid=Math.ceil((low+high)/2);if(ctx.measureText(chars.slice(0,mid).join('')+'…').width<=width)low=mid;else high=mid-1;}
+  return chars.slice(0,low).join('')+'…';
+}
 function scaleLabels(low,high,divisions){
   const step=Math.abs(high/divisions-low/divisions);
   const values=Array.from({length:divisions+1},(_,i)=>{
@@ -75,7 +81,7 @@ let measureReadout,readoutFitKey='';
 function fitReadout(){
   const value=$('lcdValue'),unit=$('lcdUnit'),box=value.parentElement,width=box.clientWidth;
   if(!width)return;
-  const style=getComputedStyle(value),max=width<170?40:52;
+  const style=getComputedStyle(value),max=width<170?33:38;
   const key=JSON.stringify([width,value.textContent,unit.textContent,style.fontFamily,style.fontWeight]);
   if(key===readoutFitKey)return;
   readoutFitKey=key;
@@ -577,8 +583,7 @@ function renderSignalBrowser() {
   $('signalPage').setAttribute('aria-label','第 '+(view.page+1)+' 页，共 '+pages+' 页');
   $('signalCount').textContent=inCompare?'对照 '+shown.length+' / '+total+' 个输入':large?
     '匹配 '+filtered.length+' / '+total+' · 当前 '+(shown.length?from+1:0)+'–'+(from+shown.length):
-    '';
-  $('signalCount').classList.toggle('hidden',!large);
+    total?total+' 个模型输入':'';
   $('signalEmpty').textContent=shown.length?'':!total?'导入模型后查看输入信号。':inCompare?
     '还没有固定信号。在浏览中点「固定」，可聚焦一个信号或对照最多 4 个。':'没有匹配的信号。试试模型特征名或映射列名。';
   $('signalEmpty').classList.toggle('hidden',!!shown.length);
@@ -697,6 +702,7 @@ function renderTargets(specs, known=!!(S.runOutputs||selectedModel())){
   $('targetTotal').textContent=specs.length+' 个模型输出 · 切换仅影响显示';
   options($('targetFocus'),specs.map(o=>({id:o.id,name:targetDisplayName(o)})),S.targetFocus);
   const main=focusSpec();
+  $('targetFocus').title=targetDisplayName(main);
   setSeriesLegend($('mainPredLegend'),main,'forecast',known);
   setSeriesLegend($('mainTruthLegend'),main,'actual',known);
   $('mainPredLegend').querySelector('span').textContent='预测值';
@@ -1383,7 +1389,7 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
     if(!small){
       ctx.textAlign='left';ctx.fillStyle=css.getPropertyValue('--text').trim();
       const title=[axisTitle,yScale.base?'相对 '+displayNum(yScale.base):''].filter(Boolean).join(' · ');
-      if(title)ctx.fillText(title,pad.l,14,Math.max(20,pw));
+      if(title)ctx.fillText(fitCanvasText(ctx,title,Math.max(20,pw)),pad.l,14,Math.max(20,pw));
       ctx.fillStyle=muted;
       if(!config.noXCaption){ctx.textAlign='center';ctx.fillText(axis.name,pad.l+pw/2,h-5,pw);}
     }
@@ -1635,6 +1641,7 @@ function draw(){
   if(S.tab==='raw')for(const {i,points} of S.raw?.visible||[]){
     drawCanvas($('rawCanvas'+i),points,[{value:p=>p.features[0],color:accent}],true,'',false,axis,{axes:true,key:'raw:'+i});
   }
+  $('inputSignalNote').textContent=S.signalValueNote||'';
   const trace=(o,canvas)=>{
     const {unit:u,factor}=presentation(o),colors=seriesColors(css,o);
     const scaled=v=>Number.isFinite(v)?v*factor:null;

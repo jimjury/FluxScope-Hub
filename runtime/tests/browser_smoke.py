@@ -278,7 +278,7 @@ def axis_and_display(browser, port, errors):
     page.locator('[data-tab=studio]').click()
     expect(page.locator('#chartTime')).to_have_text('采样点序号')
     expect(page.locator('#chartAxis, #axisColumn')).to_have_count(0)
-    expect(page.locator('#inputSignalNote')).to_have_count(0)
+    expect(page.locator('#inputSignalNote')).not_to_contain_text('横轴')
     if page.locator('body').evaluate("e=>e.classList.contains('mobile-layout')"):
         page.get_by_role('button',name='图表工具',exact=True).click()
     else:
@@ -926,7 +926,7 @@ def refinement_design(browser, port, errors):
     page.locator('#targetDisplay').select_option('ratioPercent')
     expect(page.locator('#lcdValue')).to_have_text('4128.925')
     expect(page.locator('#lcdUnit')).to_have_text('%')
-    expect(page.locator('#inputSignalNote')).to_have_count(0)
+    expect(page.locator('#inputSignalNote')).to_have_text('显示文件中的处理数值')
     assert page.evaluate('S.signalValueNote')=='显示文件中的处理数值'
     assert page.locator('#featureCanvas1').evaluate("c=>c._chart.yScale.ticks.some(t=>t.label==='0'&&t.value===0)")
     assert page.evaluate("""()=>{

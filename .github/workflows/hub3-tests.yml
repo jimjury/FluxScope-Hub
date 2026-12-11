@@ -60,3 +60,4 @@ jobs:
       - run: node --check runtime/site/app.js && node --check runtime/web/app.js
       - run: python tests/ui_copy_contract.py
       - run: python tests/version_consistency.py
+      - run: python tests/generic_trajectory_browser.py
