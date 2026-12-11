@@ -1,4 +1,0 @@
-pyinstaller>=6.11,<7
-psutil>=5.9,<8
-pyserial==3.5
-esptool==4.14.0
