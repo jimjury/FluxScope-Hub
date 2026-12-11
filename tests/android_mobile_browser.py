@@ -39,7 +39,9 @@ with sync_playwright() as p:
  page.locator('#password').fill('abc12');page.locator('#submit').click();assert not calls
  page.locator('#password').fill('abc123');page.get_by_role('button',name='显示密码',exact=True).click();expect(page.locator('#password')).to_have_attribute('type','text');expect(page.locator('#password')).to_have_value('abc123');page.get_by_role('button',name='隐藏密码',exact=True).click();expect(page.locator('#password')).to_have_attribute('type','password')
  page.locator('#submit').click();page.wait_for_url('http://192.168.4.1/');expect(page.get_by_role('link',name='打开网络管理')).to_be_visible();assert page.locator('a[href="http://127.0.0.1:8879/"]').count()==0
+ assert page.locator('#usb').evaluate('e=>e.previousElementSibling.textContent')=='设备连接'
  page.get_by_role('link',name='打开网络管理').click();page.locator('#connect').click();expect(page.locator('#message')).to_contain_text('请输入网络名称')
+ assert page.locator('#usb').evaluate('e=>e.previousElementSibling.textContent')=='设备连接'
  state['network_fail']=True;page.locator('#scan').click();expect(page.locator('#message')).to_contain_text('WIFI_SCAN_FAILED');expect(page.locator('#scan')).to_be_enabled();state['network_fail']=False
  page.locator('#scan').click();page.get_by_role('button',name='选择',exact=True).click();expect(page.locator('#ssid')).to_have_value('Phone-Hotspot')
  page.locator('#password').fill('hotspot-123');page.get_by_role('button',name='显示 Wi-Fi 密码',exact=True).click();expect(page.locator('#password')).to_have_attribute('type','text');page.locator('#connect').click();expect(page.locator('#message')).to_have_text('操作已完成');expect(page.locator('#password')).to_have_value('');expect(page.locator('#password')).to_have_attribute('type','password')
