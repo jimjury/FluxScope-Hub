@@ -62,6 +62,17 @@ with sync_playwright() as pw:
   page.wait_for_function('S.points.length===13788 && S.summary?.scored===13757',timeout=90000)
   expect(page.locator('#transportTitle')).to_have_text('推理完成')
   expect(page.locator('#remoteRunSource')).to_contain_text('Cloud weight')
+  for width in (320,375,680,768,1024,1440):
+   page.set_viewport_size({'width':width,'height':900});page.wait_for_timeout(100)
+   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),('loaded',width)
+   assert page.locator('.card').evaluate_all('items=>items.every(e=>e.scrollWidth<=e.clientWidth+1)'),('card',width)
+  page.evaluate("document.documentElement.style.zoom='2'");page.wait_for_timeout(100)
+  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),('zoom',200)
+  page.evaluate("document.documentElement.style.zoom=''");page.set_viewport_size({'width':375,'height':812});page.wait_for_timeout(100)
+  out=ROOT/'reports/android-mobile';out.mkdir(parents=True,exist_ok=True)
+  page.screenshot(path=str(out/('studio-'+('direct' if direct else 'device')+'.png')),full_page=True)
+  page.set_viewport_size({'width':1440,'height':1000})
+
   expect(page.locator('#connection')).to_contain_text('云端推理结果')
   assert page.evaluate('S.points[2048].features[0]')==points[2048]['features'][0]
   if direct:assert offsets==[0,0,2048,2048,*range(2048,count,1024)],offsets

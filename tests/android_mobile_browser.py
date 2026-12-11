@@ -27,6 +27,7 @@ with sync_playwright() as p:
    assert a.evaluate('e=>e.scrollWidth<=e.clientWidth')
  page.evaluate("document.documentElement.style.zoom='2'");assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
  assert len(calls)==2 and not errors,errors
- page.screenshot(path=str(ROOT.parent/'evidence/mobile-login.png'),full_page=True)
+ out=ROOT/'reports/android-mobile';out.mkdir(parents=True,exist_ok=True)
+ page.screenshot(path=str(out/'mobile-login.png'),full_page=True)
  browser.close()
 print('PASS Android touch emulation: login failure/retry, address, password clearing, six widths, CSS zoom 200%; not physical Android or firmware authentication')

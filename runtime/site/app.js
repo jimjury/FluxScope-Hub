@@ -856,6 +856,7 @@ async function start() {
   }catch(e){lockControls(false);setStatus('failed');throw e;}finally{S.starting=false;syncReplayButton();updateDemoCard();}
 }
 function syncReplayButton(err){
+  document.dispatchEvent(new Event('fluxscope-run-change'));
   const remote=!!(S.remoteSource?.id===S.run&&S.remoteData);
   $('startBtn').textContent=remote?'▶ 回放云端结果':'▶ 开始本地推理';
   $('startBtn').disabled=!!(S.active||S.starting||S.loadingRun||(remote?!S.remoteData.length:(err??mappingError())));
@@ -1879,3 +1880,14 @@ async function boot(){
   const remoteRun=new URLSearchParams(location.search).get('run');if(S.browserEdition&&/^RUN_remote_[a-f0-9]{32}(_sample_[0-9]+)?$/.test(remoteRun||''))await loadRun(remoteRun);
 }
 guard(boot)();
+
+
+// Adapt to actual space and keep mobile result controls near the chart.
+(()=>{const root=document.documentElement,bar=document.querySelector('.transport'),panel=document.querySelector('.config-panel');let holder,lastRemote=null,lastMobile=false;
+ if(panel){holder=document.createElement('details');holder.className='mobile-configuration';const summary=document.createElement('summary');summary.textContent='参数与连接';panel.before(holder);holder.append(summary,panel);holder.open=true;}
+ function fit(){const zoom=parseFloat(getComputedStyle(root).zoom)||1,mobile=innerWidth/zoom<=950;document.body.classList.toggle('mobile-layout',mobile);
+  if(holder){const remote=S.remoteSource?.id||null;if(!mobile)holder.open=true;else if(remote&&(remote!==lastRemote||!lastMobile))holder.open=false;lastRemote=remote;lastMobile=mobile;}
+  if(bar){const value=Math.ceil(bar.getBoundingClientRect().height/zoom+24)+'px';if(root.style.getPropertyValue('--mobile-transport-space')!==value)root.style.setProperty('--mobile-transport-space',value);}}
+ addEventListener('resize',fit);document.addEventListener('fluxscope-run-change',fit);new MutationObserver(fit).observe(root,{attributes:true,attributeFilter:['style']});
+ if(typeof ResizeObserver!=='undefined'&&bar)new ResizeObserver(fit).observe(bar);fit();
+})();

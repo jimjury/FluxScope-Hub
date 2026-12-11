@@ -610,3 +610,27 @@ body[data-page=raw] .prediction-config,body[data-page=raw] #openAdvanced{display
 
 .readout-card .lcd-value.stacked{margin:1px 0!important;min-height:0}
 .readout-card .lcd-value.stacked #lcdUnit{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Fit action groups to their actual space, including browser magnification. */
+.top-actions{min-width:0;flex-wrap:wrap;justify-content:flex-end}
+.topbar,.compact-studio .topbar{height:auto;min-height:49px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
+.transport,.compact-studio .transport{height:auto;flex-wrap:wrap}
+.transport-buttons{min-width:0;max-width:100%;flex-wrap:wrap}
+.transport-buttons button{white-space:normal;overflow-wrap:anywhere}
+body.mobile-layout{overflow:auto}
+.mobile-layout .rail{position:relative;width:100%;height:auto;overflow:visible}
+.mobile-layout nav{display:flex;flex-wrap:wrap;gap:8px}
+.mobile-layout .config-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-height:none;overflow:visible;padding:16px}
+.mobile-layout main{margin-left:0;height:auto;min-height:0;padding-bottom:var(--mobile-transport-space,160px)}
+.mobile-layout #studioPage{height:auto;display:block;padding:16px}
+.mobile-layout .observatory,.mobile-layout .lower-grid{grid-template-columns:minmax(0,1fr)}
+.mobile-layout .readout-card{display:block}
+.mobile-layout .metric-grid{margin:16px 0}
+.mobile-layout .transport{left:0;height:auto}
+.mobile-layout .transport-buttons{width:100%}
+
+.mobile-configuration{display:contents}
+.mobile-configuration>summary{display:none}
+.mobile-layout .mobile-configuration{display:block;padding:0 16px 12px}
+.mobile-layout .mobile-configuration>summary{display:list-item;cursor:pointer;min-height:44px;padding:10px 0;color:var(--accent);font-weight:600}
+.mobile-layout nav .nav{width:auto;flex:1 1 40%;min-width:0;margin:0}
