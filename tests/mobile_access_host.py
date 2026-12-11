@@ -1,5 +1,5 @@
 """Run the actual C handlers against host HTTP/NVS/clock stubs; not radio/hardware QA."""
-import subprocess,tempfile,shutil
+import subprocess,tempfile,shutil,sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 cc=shutil.which('gcc') or shutil.which('cc')
@@ -26,6 +26,8 @@ typedef int esp_err_t;typedef int nvs_handle_t;typedef void *esp_netif_t;typedef
 #define HTTPD_400_BAD_REQUEST 400
 #define HTTPD_500_INTERNAL_SERVER_ERROR 500
 #define HTTP_POST 1
+#define HTTP_GET 0
+#define LWIP_IPV6 1
 #define WIFI_AUTH_WPA2_PSK 1
 #define WIFI_MODE_APSTA 3
 #define WIFI_IF_AP 1
@@ -33,18 +35,25 @@ typedef struct {uint32_t addr;} esp_ip4_addr_t;
 typedef struct {esp_ip4_addr_t ip;} esp_netif_ip_info_t;
 #define IPSTR "%u.%u.%u.%u"
 #define IP2STR(p) ((unsigned char*)&(p)->addr)[0],((unsigned char*)&(p)->addr)[1],((unsigned char*)&(p)->addr)[2],((unsigned char*)&(p)->addr)[3]
-typedef struct {const char *host,*origin,*cookie,*type,*body;int content_len,read,status;char issued[200];} httpd_req_t;
+typedef struct {const char *host,*origin,*cookie,*type,*body;int content_len,read,status;char issued[200],response[256];} httpd_req_t;
 typedef struct {const char *uri;int method;esp_err_t(*handler)(httpd_req_t*);} httpd_uri_t;
 typedef struct {struct {unsigned char ssid[32],password[64];int ssid_len,channel,max_connection,authmode;}ap;}wifi_config_t;
 typedef struct {char *valuestring;}cJSON;
 static char saved[64];static int64_t clock_us=1;static const char *destination="192.168.4.1";
-static int fake_getsockname(int fd,struct sockaddr *s,socklen_t *n){struct sockaddr_in *a=(void*)s;a->sin_family=AF_INET;inet_pton(AF_INET,destination,&a->sin_addr);return 0;}
+static int ipv6_mode=0,native_ipv6=0,socket_fail=0;
+static int fake_getsockname(int fd,struct sockaddr *s,socklen_t *n){
+ if(socket_fail)return -1;
+ struct sockaddr_storage out={0};socklen_t size;
+ if(ipv6_mode){struct sockaddr_in6 *a=(void*)&out;a->sin6_family=AF_INET6;char ip[80];snprintf(ip,sizeof(ip),"::ffff:%s",destination);inet_pton(AF_INET6,native_ipv6?"fe80::1234":ip,&a->sin6_addr);size=sizeof(*a);}
+ else{struct sockaddr_in *a=(void*)&out;a->sin_family=AF_INET;inet_pton(AF_INET,destination,&a->sin_addr);size=sizeof(*a);}
+ memcpy(s,&out,*n<size?*n:size);*n=size;return 0;
+}
 #define getsockname fake_getsockname
 static int httpd_req_to_sockfd(httpd_req_t *r){return 1;}
 static int esp_netif_get_ip_info(esp_netif_t *n,esp_netif_ip_info_t *ip){ip->ip.addr=inet_addr(n==(void*)1?"192.168.43.5":"192.168.4.1");return 0;}
 static int httpd_req_get_hdr_value_str(httpd_req_t *r,const char *key,char *out,size_t max){const char *v=!strcmp(key,"Host")?r->host:!strcmp(key,"Origin")?r->origin:!strcmp(key,"Cookie")?r->cookie:r->type;if(!v)return ESP_ERR_NOT_FOUND;if(strlen(v)>=max)return 9;strcpy(out,v);return 0;}
 static int64_t esp_timer_get_time(void){return clock_us;}
-static int httpd_resp_send_err(httpd_req_t *r,int status,const char *text){r->status=status;return -1;}
+static int httpd_resp_send_err(httpd_req_t *r,int status,const char *text){r->status=status;snprintf(r->response,sizeof(r->response),"%s",text);return -1;}
 static int httpd_resp_set_status(httpd_req_t*r,const char *s){r->status=atoi(s);return 0;}
 static int httpd_req_recv(httpd_req_t*r,char*b,int n){int left=r->content_len-r->read;if(n>left)n=left;memcpy(b,r->body+r->read,n);r->read+=n;return n;}
 static cJSON *cJSON_Parse(const char*s){cJSON*j=calloc(1,sizeof(*j));j->valuestring=strdup(s);return j;}
@@ -58,12 +67,13 @@ static int nvs_erase_key(int s,const char*k){saved[0]=0;return 0;}
 static void esp_fill_random(void*b,size_t n){memset(b,0x45,n);}
 static int httpd_resp_set_hdr(httpd_req_t*r,const char*k,const char*v){if(!strcmp(k,"Set-Cookie"))snprintf(r->issued,sizeof(r->issued),"%s",v);return 0;}
 static int httpd_resp_set_type(httpd_req_t*r,const char*t){return 0;}
-static int httpd_resp_sendstr(httpd_req_t*r,const char*t){if(!r->status)r->status=200;return 0;}
+static int httpd_resp_sendstr(httpd_req_t*r,const char*t){if(!r->status)r->status=200;snprintf(r->response,sizeof(r->response),"%s",t);return 0;}
 static int httpd_register_uri_handler(void*h,const httpd_uri_t*r){return 0;}
 static int esp_netif_set_hostname(void*n,const char*h){return 0;}
 static esp_netif_t* esp_netif_create_default_wifi_ap(void){return (void*)2;}
 static int esp_wifi_set_mode(int m){return 0;}
-static int esp_wifi_set_config(int m,wifi_config_t*c){return 0;}
+static wifi_config_t configured_ap;
+static int esp_wifi_set_config(int m,wifi_config_t*c){configured_ap=*c;return 0;}
 static int mdns_init(void){return 0;}
 static int mdns_hostname_set(const char*s){return 0;}
 static int mdns_service_add(const char*a,const char*b,const char*c,int d,void*e,int f){return 0;}
@@ -71,6 +81,20 @@ static int mdns_service_add(const char*a,const char*b,const char*c,int d,void*e,
 test=r'''
 int main(void){
  sta=(void*)1;ap=(void*)2;strcpy(hostname,"fluxscope-aabbcc");
+ bool via_ap=false;
+ httpd_req_t state={.host="192.168.4.1",.origin="http://192.168.4.1"};
+ assert(state_handler(&state)==0&&strstr(state.response,"\"password_set\":false"));
+ ipv6_mode=1;assert(endpoint(&state,&via_ap)&&via_ap);
+ state.host="192.168.4.1:80";assert(endpoint(&state,&via_ap));
+ state.origin="http://192.168.4.1:80";state.host="192.168.4.1";assert(endpoint(&state,&via_ap));
+ state.host="FLUXSCOPE-AABBCC.local:80";state.origin="http://fluxscope-aabbcc.local";assert(endpoint(&state,&via_ap));
+ state.origin="http://evil.test";assert(!endpoint(&state,&via_ap));
+ state.origin="null";assert(!endpoint(&state,&via_ap));state.origin=NULL;
+ native_ipv6=1;assert(!endpoint(&state,&via_ap));native_ipv6=0;
+ socket_fail=1;assert(!endpoint(&state,&via_ap));socket_fail=0;
+ state.host=NULL;assert(!endpoint(&state,&via_ap));
+ destination="192.168.43.5";state.host=destination;assert(endpoint(&state,&via_ap)&&!via_ap);
+ destination="192.168.4.1";ipv6_mode=0;
  assert(mobile_public("/mobile.js?v=123"));assert(!mobile_public("/mobile.js/evil"));
  httpd_req_t r={.host="192.168.4.1",.type="application/json",.body="test-password-123",.content_len=17};
  assert(login(&r)==0&&r.status==200&&saved[0]);assert(strstr(r.issued,"HttpOnly")&&strstr(r.issued,"SameSite=Strict"));
@@ -84,6 +108,19 @@ int main(void){
  password[0]=0;destination="192.168.43.5";r.host=destination;r.body="new-password-123";r.content_len=strlen(r.body);r.read=0;assert(login(&r)!=0&&r.status==403);
  destination="10.0.0.5";r.host=destination;assert(!mobile_authorized(&r));
  assert(mobile_reset_password(&r)==0&&!saved[0]&&!session[0]);
+ destination="192.168.4.1";r.host=destination;r.origin="http://192.168.4.1";clock_us+=3000000;
+ r.body="abc12";r.content_len=strlen(r.body);r.read=0;r.status=0;assert(login(&r)!=0&&r.status==400&&!saved[0]);
+ r.body="abc123";r.content_len=6;r.read=0;r.status=0;clock_us+=3000000;ipv6_mode=1;
+ assert(login(&r)==0&&r.status==200&&!strcmp(saved,"abc123"));
+ password[0]=session[0]=0;mobile_init(0,(void*)1,"AABBCCDDEEFF");
+ assert(!strcmp(password,"abc123")&&!strcmp((char*)configured_ap.ap.password,"FluxScope-Setup"));
+ destination="192.168.43.5";r.host=destination;r.origin="http://192.168.43.5";clock_us+=3000000;r.read=0;r.status=0;
+ assert(login(&r)==0&&r.status==200);
+ state.host=destination;state.origin=NULL;state.status=0;assert(state_handler(&state)==0&&strstr(state.response,"\"password_set\":true"));
+ r.origin="http://evil.test";r.read=0;r.status=0;assert(login(&r)!=0&&r.status==403&&strstr(r.response,"DEVICE_ORIGIN"));
+ r.origin="http://192.168.43.5";mobile_reset_password(&r);r.status=0;r.read=0;clock_us+=3000000;
+ assert(login(&r)!=0&&r.status==403&&strstr(r.response,"DEVICE_SETUP_AP"));
+
  puts("PASS actual C mobile handlers: AP-only registration, Host/Origin, cookie boundary, expiry, rate limit, wrong password, public asset allowlist and reset; simulated platform");
 }
 '''
@@ -91,6 +128,10 @@ with tempfile.TemporaryDirectory() as d:
  w=Path(d);(w/'stub.h').write_text(stub)
  for name in ['esp_http_server.h','esp_netif.h','nvs.h','esp_wifi.h','esp_timer.h','esp_random.h','mdns.h','cJSON.h','lwip/sockets.h','lwip/inet.h']:
   p=w/name;p.parent.mkdir(exist_ok=True);p.write_text('#include "stub.h"\n')
- src=w/'test.c';src.write_text('#include "'+(ROOT/'firmware/main/mobile_access.c').as_posix()+'"\n'+test)
+ source=ROOT/'firmware/main/mobile_access.c'
+ if len(sys.argv)>1:
+  source=Path(sys.argv[1]).resolve()
+  test='int main(void){sta=(void*)1;ap=(void*)2;strcpy(hostname,"fluxscope-aabbcc");ipv6_mode=1;httpd_req_t r={.host="192.168.4.1",.origin="http://192.168.4.1"};bool via_ap;assert(!endpoint(&r,&via_ap));puts("REPRODUCED V1.2.6: valid IPv4-mapped IPv6 HTTP connection rejected by endpoint");}'
+ src=w/'test.c';src.write_text('#include "'+source.as_posix()+'"\n'+test)
  subprocess.run([cc,'-std=gnu11','-I'+str(w),str(src),'-o',str(w/'test')],check=True)
  subprocess.run([str(w/'test')],check=True)

@@ -27,7 +27,7 @@ with sync_playwright() as pw:
    page.goto('http://127.0.0.1:'+str(server.server_port)+'/');page.wait_for_function("typeof S!=='undefined' && !!S.overviewZoom && !!$('warmupCurve').onclick")
    expect(page.locator('#chartHeading')).to_have_text('预测轨迹');assert 'SOC' not in page.locator('#studioPage').inner_text()
    page.evaluate(FIXTURE);page.evaluate("$('chartEmpty').classList.add('hidden');S.seenTruth=new Set(['power']);draw()")
-   expect(page.locator('#readoutTitle')).to_have_text('当前预测 · 输出功率');expect(page.locator('#lcdUnit')).to_have_text('W');expect(page.locator('#rmseValue')).to_have_text('1')
+   expect(page.locator('#readoutTitle')).to_have_text('当前预测');assert '输出功率' in page.locator('#readoutTitle').get_attribute('title');expect(page.locator('#lcdUnit')).to_have_text('W');expect(page.locator('#rmseValue')).to_have_text('1')
    assert page.locator('#targetDisplay option[value=asPercent]').count()==0
    assert page.locator('#targetFocus option').count()==2
    assert 'SOC' not in page.locator('#studioPage').inner_text()
@@ -35,13 +35,13 @@ with sync_playwright() as pw:
    assert page.locator('#lcdValue').evaluate('e=>parseFloat(getComputedStyle(e).fontSize)')<=38.1
    assert page.locator('#inputSignalNote').count()==1
    page.screenshot(path=str(OUT/(edition+'-desktop-power.png')))
-   page.locator('#targetFocus').select_option('temperature');expect(page.locator('#lcdUnit')).to_have_text('°C');expect(page.locator('#readoutTitle')).to_contain_text('温度');expect(page.locator('#truthValue')).to_have_text('未提供')
+   page.locator('#targetFocus').select_option('temperature');expect(page.locator('#lcdUnit')).to_have_text('°C');assert '温度' in page.locator('#readoutTitle').get_attribute('title');expect(page.locator('#truthValue')).to_have_text('未提供')
    expect(page.locator('#rmseValue')).to_have_text('—');expect(page.locator('#mainTruthLegend')).to_be_hidden()
    assert page.locator('#targetDisplay option[value=asPercent]').count()==0
    assert page.locator('#mainChart').get_attribute('aria-label')=='温度 的预测轨迹'
    page.evaluate("() => {window.axisTextCalls=[];window.originalFillText=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(text,x,y,width){if(String(text).startsWith('通用长目标'))axisTextCalls.push({text:String(text),measured:this.measureText(text).width,width});return originalFillText.apply(this,arguments)}}")
    page.evaluate("S.runOutputs[1].unit='W / (kg · m² · s)';S.runOutputs[1].label='通用长目标'+('LongTarget'.repeat(30));renderTargets(S.runOutputs);$('lcdValue').textContent=displayNum(1e30);fitReadout()")
-   assert page.locator('#readoutTitle').get_attribute('title')==page.locator('#readoutTitle').inner_text()
+   assert page.locator('#readoutTitle').get_attribute('title') and page.locator('#readoutTitle').inner_text()=='当前预测'
    page.wait_for_function('axisTextCalls.length>0')
    assert page.evaluate("axisTextCalls.every(x=>x.text.endsWith('…') && x.measured<=x.width+1)")
    page.evaluate("() => {CanvasRenderingContext2D.prototype.fillText=originalFillText}")

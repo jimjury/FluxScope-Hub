@@ -69,13 +69,13 @@ def main():
                     assert local=={'runLink':None,'keep':'1','remote':None,'range':'all'},result
                     assert page.locator('#inputSignalNote').count()==1
                     assert page.locator('#inputSignalNote').inner_text()==page.evaluate('S.signalValueNote||""')
-                    assert page.locator('#signalCount').inner_text()=='1 个模型输入'
+                    assert page.locator('#signalCount').inner_text()=='' and page.locator('#featureCharts .feature-chart').count()==1
                     page.evaluate('''() => {
                       S.runOutputs=schema(selectedModel());S.runOutputs[0].label='目标'+('LongTarget'.repeat(30));
                       renderTargets(S.runOutputs);$('lcdValue').textContent=displayNum(1e30);
                       $('lcdUnit').textContent='W / (kg · m² · s)';fitReadout();
                     }''')
-                    assert page.locator('#readoutTitle').get_attribute('title')==page.locator('#readoutTitle').inner_text()
+                    assert page.locator('#readoutTitle').get_attribute('title') and page.locator('#readoutTitle').inner_text()=='当前预测'
                     # Long values and actual geometry at required widths, including 200% viewport equivalent.
                     for width in (320,375,680,768,1024,1440,720):
                         page.set_viewport_size({'width':width,'height':900})

@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>FluxScope</title><link rel="icon" href="./favicon.svg"><link rel="stylesheet" href="./style.css"></head>
-<body>
+<html lang="zh-CN" data-theme="light" class="workbench-loading">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>FluxScope</title><link rel="icon" href="./favicon.svg"><link rel="stylesheet" href="./style.css"><script defer src="./bridge.js"></script><script defer src="./workspace-ui.js"></script><script defer src="./app.js"></script><script defer src="./device-ui.js"></script><script>addEventListener('error',function(e){if(e.target&&e.target.tagName==='SCRIPT'){var n=document.getElementById('workbenchLoading');if(n)n.textContent='观测台加载失败，请刷新页面重试。';}},true);</script></head>
+<body class="browser-edition" aria-busy="true"><div id="workbenchLoading" role="status" aria-live="polite">正在加载观测台…</div><noscript>请启用 JavaScript 后刷新页面。</noscript>
 <aside class="rail">
  <a class="brand" href="/" aria-label="FluxScope 首页"><svg viewBox="0 0 40 40"><path d="M5 23h7l5-14 7 23 5-13h6"/></svg><span>FluxScope</span></a>
  <div class="rail-title"><span class="local"><i></i> 本地运行</span></div>
@@ -25,7 +25,7 @@
  <header class="topbar"><div class="breadcrumb">实验工作空间 <span>/</span> <b id="pageTitle">推理观测台</b></div><div class="top-actions"><button id="exitDemo" class="secondary hidden" type="button">退出演示</button><span class="connection" id="connection"><i></i> 引擎已连接</span><button id="themeToggle" class="icon-btn" title="切换明亮 / 深色主题" aria-label="切换主题">◐</button><button id="exportPackage" class="secondary">打包分享 ↗</button></div></header>
  <section class="page" id="studioPage">
   <section id="demoCard" class="card demo-card hidden" aria-labelledby="demoHeading">
-   <div><h2 id="demoHeading">试用示例数据</h2><p>不必上传文件。用模拟数据查看原始曲线，或运行示例模型对照真值。</p></div>
+   <div><h2 id="demoHeading">试用示例数据</h2></div>
    <div class="demo-actions"><button type="button" id="demoRaw" class="secondary">原始曲线</button><button type="button" id="demoRun" class="primary">实例演示</button></div>
   </section>
   <div class="page-heading"><div><h1>推理观测台</h1></div><div class="run-badge" id="runBadge"><span></span><b>准备就绪</b></div></div>
@@ -103,5 +103,5 @@
   <span id="detailZoomNote" role="status"></span>
  </div>
   </div><p id="signalDetailValues"></p><div class="signal-detail-wrap"><canvas id="signalDetailCanvas" aria-label="单个输入信号放大图" tabindex="0"></canvas><div class="zoom-band" hidden></div></div>
- </dialog><dialog id="statsDialog"><div class="modal-head"><h2>完整运行统计</h2><button class="icon-btn" id="closeStats" aria-label="关闭">×</button></div><div id="statsContent"></div></dialog><div id="toast" role="status" aria-live="polite"></div><script src="./bridge.js"></script><script src="./workspace-ui.js"></script><script src="./app.js"></script>
-<script src="./device-ui.js"></script></body></html>
+ </dialog><dialog id="statsDialog"><div class="modal-head"><h2>完整运行统计</h2><button class="icon-btn" id="closeStats" aria-label="关闭">×</button></div><div id="statsContent"></div></dialog><div id="toast" role="status" aria-live="polite"></div>
+</body></html>
