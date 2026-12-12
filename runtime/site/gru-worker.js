@@ -208,6 +208,7 @@ async function replay(req){
 }
 onmessage=e=>{
  const msg=e.data;
+ if(msg.type==='validate'){try{init(msg.model);postMessage({type:'validated'});}catch(error){postMessage({type:'error',error:error.message});}return;}
  if(msg.type==='control')Object.assign(control,msg.control);
  if(msg.type==='start')replay(msg.request).catch(error=>postMessage({type:'error',error:error.message}));
 };

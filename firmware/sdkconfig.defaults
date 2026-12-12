@@ -16,3 +16,7 @@ CONFIG_LWIP_MAX_SOCKETS=16
 
 # Enable bootloader rollback for OTA applications; the app confirms only after a successful USB portal request.
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# 2GB SDSC cards: FAT16/FAT32, long resource names; never auto-format.
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=192

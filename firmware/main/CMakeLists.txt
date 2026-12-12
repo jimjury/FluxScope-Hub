@@ -1,4 +1,4 @@
-idf_component_register(SRCS "main.c" "ota.c" "web_ota.c" "mobile_access.c" INCLUDE_DIRS "." EMBED_TXTFILES "health.html" "ota_trust.pem" PRIV_REQUIRES esp_wifi esp_netif esp_event esp_http_server esp_http_client esp_timer esp_driver_gpio nvs_flash spiffs json mbedtls lwip app_update esp_partition spi_flash mdns)
+idf_component_register(SRCS "main.c" "ota.c" "web_ota.c" "mobile_access.c" "sd_resources.c" INCLUDE_DIRS "." EMBED_TXTFILES "health.html" "ota_trust.pem" PRIV_REQUIRES esp_wifi esp_netif esp_event esp_http_server esp_http_client esp_timer esp_driver_gpio nvs_flash spiffs json mbedtls lwip app_update esp_partition spi_flash mdns fatfs sdmmc esp_driver_sdspi esp_driver_spi)
 
 if(DEFINED ENV{GITHUB_SHA})
     target_compile_definitions(${COMPONENT_LIB} PRIVATE HUB_BUILD_SHA=\"$ENV{GITHUB_SHA}\")
