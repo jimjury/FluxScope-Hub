@@ -107,6 +107,10 @@ with sync_playwright() as pw:
     page.get_by_role('button',name='指标',exact=True).click();page.wait_for_timeout(150);page.go_back();expect(page.locator('body')).to_have_attribute('data-mobile-view','chart')
     assert page.evaluate('S.points.length')==30
     page.get_by_role('button',name='更多',exact=True).click();expect(more.get_by_role('link',name='网络管理',exact=True)).to_be_visible();more.get_by_role('button',name='关闭',exact=True).click();page.wait_for_timeout(150)
+    if ENGINE=='chromium':
+     current=page.url;page.evaluate('S.active=true')
+     page.once('dialog',lambda d:d.dismiss());page.locator('.brand').click()
+     expect(page).to_have_url(current);page.evaluate('S.active=false')
     page.evaluate("setStatus('running');S.active=true;S.paused=false")
     shot(page,'phone-replay');page.evaluate("S.active=false;setStatus('completed')")
    for w,h in ((320,740),(375,812),(680,900),(768,1024),(812,375),(1024,640),(1440,900)):

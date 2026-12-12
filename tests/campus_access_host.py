@@ -101,7 +101,7 @@ static int httpd_resp_sendstr(httpd_req_t*r,const char*s){strcpy(r->response,s);
 '''
 test=r'''
 static void tick(void){if(!setjmp(jump))worker(NULL);assert(!held);}
-static void probe(void){httpd_req_t r={0};assert(campus_action(&r,"check")==0);tick();assert(view.checking&&pending_probe);pending_probe(NULL);pending_probe=NULL;assert(!view.checking&&!held);}
+static void probe(void){httpd_req_t r={0};assert(campus_action(&r,"check")==0);assert(campus_busy());httpd_req_t duplicate={0};assert(campus_action(&duplicate,"check")==0&&duplicate.status==409);tick();assert(view.checking&&pending_probe);pending_probe(NULL);pending_probe=NULL;assert(!view.checking&&!held);}
 int main(void){
  hub_wifi_row_t rows[4]={0};uint8_t ssid[33]={0};strcpy((char*)ssid,"Campus");size_t n=hub_wifi_add(rows,0,4,ssid,-80,0);n=hub_wifi_add(rows,n,4,ssid,-40,0);assert(n==1&&rows[0].count==2&&rows[0].rssi==-40);n=hub_wifi_add(rows,n,4,ssid,-50,3);assert(n==2);memset(ssid,'X',32);n=hub_wifi_add(rows,n,4,ssid,-60,0);assert(n==3&&strlen(rows[2].ssid)==32);memset(ssid,0,33);assert(hub_wifi_add(rows,n,4,ssid,-60,0)==n);
  assert(hub_portal_url("http://10.0.0.1/login?a=1"));assert(hub_portal_url("https://login.school.edu.cn/"));

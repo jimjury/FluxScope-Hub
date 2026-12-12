@@ -44,7 +44,7 @@ int hub_ip4_canforward(struct pbuf *packet,uint32_t destination){
  return 0;
 }
 
-bool campus_busy(void){if(!lock)return false;xSemaphoreTake(lock,portMAX_DELAY);bool b=view.active||view.checking||view.starting;xSemaphoreGive(lock);return b;}
+bool campus_busy(void){if(!lock)return false;xSemaphoreTake(lock,portMAX_DELAY);bool b=view.active||view.checking||view.probe||view.starting;xSemaphoreGive(lock);return b;}
 void campus_network_changed(void){epoch++;}
 static esp_err_t header(esp_http_client_event_t *e){
  if(e->event_id==HTTP_EVENT_ON_HEADER&&e->header_key&&!strcasecmp(e->header_key,"Location")&&e->header_value){
@@ -108,7 +108,7 @@ void campus_init(esp_netif_t *sta,esp_netif_t *ap){
 }
 esp_err_t campus_status(httpd_req_t *r){
  cJSON *j=cJSON_CreateObject();xSemaphoreTake(lock,portMAX_DELAY);
- cJSON_AddBoolToObject(j,"active",view.active);cJSON_AddBoolToObject(j,"starting",view.starting);cJSON_AddBoolToObject(j,"checking",view.checking);
+ cJSON_AddBoolToObject(j,"active",view.active);cJSON_AddBoolToObject(j,"starting",view.starting);cJSON_AddBoolToObject(j,"checking",view.checking||view.probe);
  cJSON_AddStringToObject(j,"state",view.state);cJSON_AddStringToObject(j,"portal_url",view.url);cJSON_AddNumberToObject(j,"http_status",view.code);cJSON_AddNumberToObject(j,"error",view.error);cJSON_AddStringToObject(j,"error_hint",view.error==ESP_ERR_INVALID_STATE?"上游 Wi-Fi 与设备网段冲突。可在设备健康中心更改冲突的 USB 网段，或改用其他 Wi-Fi；设备热点地址不自动变化。":"");
  int64_t left=view.until-esp_timer_get_time();cJSON_AddNumberToObject(j,"seconds_left",left>0?(left+999999)/1000000:0);xSemaphoreGive(lock);
  wifi_config_t cfg={0};if(esp_wifi_get_config(WIFI_IF_AP,&cfg)==ESP_OK){char name[33]={0};memcpy(name,cfg.ap.ssid,32);cJSON_AddStringToObject(j,"hotspot",name);}
@@ -121,7 +121,7 @@ esp_err_t campus_action(httpd_req_t *r,const char *action){
  if(!strcmp(action,"stop")){close_channel();return campus_status(r);}
  wifi_ap_record_t ap={0};if(esp_wifi_sta_get_ap_info(&ap)!=ESP_OK)return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"请先连接校园 Wi-Fi");
  xSemaphoreTake(lock,portMAX_DELAY);
- if(view.checking||view.starting){xSemaphoreGive(lock);httpd_resp_set_status(r,"409 Conflict");return httpd_resp_sendstr(r,"正在处理，请稍后重试");}
+ if(view.checking||view.probe||view.starting){xSemaphoreGive(lock);httpd_resp_set_status(r,"409 Conflict");return httpd_resp_sendstr(r,"正在处理，请稍后重试");}
  view.error=0;
  if(!strcmp(action,"start")){
   /* Flush a pending interface change before opening, never enable against an old lease. */

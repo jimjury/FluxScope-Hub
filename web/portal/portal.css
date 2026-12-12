@@ -29,3 +29,5 @@ header{gap:12px;flex-wrap:wrap}header nav a{display:inline-flex;align-items:cent
 .password-field input{padding-right:58px}
 
 input[type=range]{display:block;margin-inline:0;max-width:100%}
+
+#campus-help{margin-top:12px}#campus-help summary{cursor:pointer;color:var(--accent);padding-block:10px}
