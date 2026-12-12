@@ -8,7 +8,7 @@ function state(v){return {...(history.state||{}),[key]:v,fluxscopeDepth:depth}}
 function url(v){const u=new URL(location.href);u.hash='tab='+v.tab;return u}
 function sync(){if(applying||initializing)return;const next=snapshot(),before=past[depth];if(equal(next,before))return;
  if(before&&next.tab===before.tab&&next.view===before.view&&before.dialogs.length&&next.dialogs.length&&!next.dialogs.includes(before.dialogs.at(-1))){past[depth]=next;history.replaceState(state(next),'',url(next));return}
- if(depth>0&&equal(next,past[depth-1])){history.back();return}
+ if(depth>0&&before?.dialogs.length>next.dialogs.length&&next.tab===before.tab&&next.view===before.view&&equal(next,past[depth-1])){history.back();return}
  depth++;past=past.slice(0,depth);past[depth]=next;history.pushState(state(next),'',url(next));
 }
 function queue(){clearTimeout(timer);if(!applying)timer=setTimeout(sync,0)}
