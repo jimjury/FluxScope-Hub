@@ -14,8 +14,27 @@ jobs:
       contents: write
     uses: ./.github/workflows/esp32-release.yml
     secrets: inherit
+  published-updater:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify actual published flasher buttons and firmware download
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./tools/verify_published_flasher.ps1 -OutDir published-updater-probe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: published-updater-baseline
+          path: |
+            published-updater-probe/result.json
+            published-updater-probe/online-*.txt
+          if-no-files-found: warn
   package:
-    needs: verified-release
+    needs: [verified-release, published-updater]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

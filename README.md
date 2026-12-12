@@ -78,8 +78,8 @@
 ## 当前正式版本 V1.2.2
 本次补丁修复设备健康中心长提交号溢出、备用 USB 入口按钮间距与卡片留白，并增加多视口浏览器几何回归。V1.2.1 的设备诊断、服务器节点、USB 备用入口及可选签名 OTA 能力保持不变。请查看 [OTA 与验收说明](docs/OTA_SETUP_CN.md) 及 [V1.2.2 开发检查点](docs/V1.2.2-CHECKPOINT.md)。
 
-## SD 卡资源与结果保存（V1.2.11 候选）
+## SD 卡资源与结果保存（ESP32 V1.2.11）
 
 支持用户的 2GB Micro SD 卡（FAT16/FAT32）及六线 SPI 模块。电脑准备资源并复制到卡后，在设备观测台点击「SD 卡资源」，选择并加载数据和兼容 `.flux.json` 权重，在原观测台推理。结果可明确点击「保存结果到 SD 卡」写入独立 ZIP 档案；取卡前点击「弹出 SD 卡」。首次需要更新固件，只有模块接线不会自动增加此功能。
 
-[接线、准备资源、使用与限制](docs/SD_CARD_GUIDE_CN.md) · [模块原图](docs/hardware/sd-module/README.md)。候选需软件构建与真实板卡分别验收；当前状态见 [V1.2.11 检查点](docs/V1.2.11-CHECKPOINT.md)。
+[接线、准备资源、使用与限制](docs/SD_CARD_GUIDE_CN.md) · [模块原图](docs/hardware/sd-module/README.md)。软件构建、自动回归和发布校验由流水线执行，真实板卡单独验收；当前状态见 [V1.2.11 检查点](docs/V1.2.11-CHECKPOINT.md)。

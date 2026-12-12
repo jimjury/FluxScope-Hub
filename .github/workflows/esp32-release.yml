@@ -119,3 +119,26 @@ jobs:
           OTA_PUBLIC: ${{ vars.FLUXSCOPE_OTA_PUBLIC_KEY_PEM }}
         shell: bash
         run: bash tools/publish_esp32.sh
+
+  verify-published:
+    if: github.ref == 'refs/heads/main'
+    needs: publish
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify actual published flasher buttons and firmware download
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version=(Get-Content firmware/VERSION -Raw).Trim()
+          ./tools/verify_published_flasher.ps1 -ExpectedVersion $version -ExpectedCommit $env:GITHUB_SHA -OutDir published-release-probe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: published-firmware-button-validation
+          path: |
+            published-release-probe/result.json
+            published-release-probe/online-*.txt
+          if-no-files-found: warn
