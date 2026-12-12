@@ -34,6 +34,8 @@ static bool bus_ready;
 static volatile bool mounted;
 static volatile esp_err_t last_error;
 static uint32_t generation;
+static volatile uint32_t progress_bytes,progress_total;
+static volatile int phase; /* 0 idle, 1 mounting/catalog, 2 reading, 3 writing, 4 verifying, 5 ejecting */
 static cJSON *catalog;
 static const char *str(cJSON *j,const char *k){cJSON *v=cJSON_GetObjectItemCaseSensitive(j,k);return cJSON_IsString(v)?v->valuestring:NULL;}
 static esp_err_t fail(httpd_req_t *r,const char *status,const char *code){
@@ -104,7 +106,8 @@ static bool validate_catalog(cJSON *j){
     }
     for(int i=0;i<count;i++){
         cJSON *v=cJSON_GetArrayItem(items,i);const char *sid=str(v,"scaler_id");
-        if(!sid)continue;bool found=false;
+        if(!sid)continue;
+        bool found=false;
         for(int k=0;k<count;k++){cJSON *s=cJSON_GetArrayItem(items,k);if(!strcmp(str(s,"id"),sid)&&!strcmp(str(s,"kind"),"scaler"))found=true;}
         if(!found||strcmp(str(v,"kind"),"model"))return false;
     }
@@ -159,10 +162,10 @@ static esp_err_t send_blob(httpd_req_t *r){
     httpd_resp_set_hdr(r,"Cache-Control","no-store");httpd_resp_set_hdr(r,"X-Content-Type-Options","nosniff");
     char cr[96];snprintf(cr,sizeof(cr),"bytes %u-%u/%u",(unsigned)start,(unsigned)end,(unsigned)size);
     httpd_resp_set_hdr(r,"Content-Range",cr);httpd_resp_set_hdr(r,"Accept-Ranges","bytes");
-    size_t left=end-start+1;esp_err_t e=ESP_OK;
+    size_t left=end-start+1;progress_total=left;progress_bytes=0;phase=2;esp_err_t e=ESP_OK;
     while(left){size_t want=left>BUFFER_SIZE?BUFFER_SIZE:left,n=fread(buf,1,want,f);
         if(n!=want){e=ESP_FAIL;last_error=ESP_FAIL;clear_catalog();break;}
-        e=httpd_resp_send_chunk(r,buf,n);if(e!=ESP_OK)break;left-=n;
+        e=httpd_resp_send_chunk(r,buf,n);if(e!=ESP_OK)break;left-=n;progress_bytes+=n;
     }
     free(buf);fclose(f);if(e==ESP_OK)e=httpd_resp_send_chunk(r,NULL,0);return e;
 }
@@ -182,12 +185,12 @@ static esp_err_t save_result(httpd_req_t *r){
     FILE *f=fopen(temp,"wb");if(!f)return fail(r,"507 Insufficient Storage","SD_WRITE");
     char *buf=malloc(BUFFER_SIZE);if(!buf){fclose(f);unlink(temp);return fail(r,"503 Service Unavailable","SD_MEMORY");}
     mbedtls_sha256_context hash;mbedtls_sha256_init(&hash);bool good=mbedtls_sha256_starts(&hash,0)==0;
-    size_t left=r->content_len;
+    size_t left=r->content_len;progress_total=left;progress_bytes=0;phase=3;
     while(good&&left){
         int n=httpd_req_recv(r,buf,left>BUFFER_SIZE?BUFFER_SIZE:left);
         if(n<=0){good=false;break;}
         if(fwrite(buf,1,(size_t)n,f)!=(size_t)n||mbedtls_sha256_update(&hash,(const unsigned char*)buf,(size_t)n))good=false;
-        left-=(size_t)n;
+        left-=(size_t)n;progress_bytes+=(size_t)n;
     }
     unsigned char digest[32]={0};char hex[65]={0};
     if(good&&mbedtls_sha256_finish(&hash,digest)==0){for(int i=0;i<32;i++)snprintf(hex+i*2,3,"%02x",digest[i]);}
@@ -197,9 +200,10 @@ static esp_err_t save_result(httpd_req_t *r){
     if(fclose(f))good=false;
     if(!good||strcmp(hex,expected)){unlink(temp);last_error=ESP_FAIL;return fail(r,"503 Service Unavailable","SD_SAVE_INCOMPLETE");}
     /* Read back actual file bytes before committing the final name. */
+    phase=4;progress_bytes=0;
     f=fopen(temp,"rb");if(!f){unlink(temp);return fail(r,"503 Service Unavailable","SD_VERIFY");}
     unsigned char block[1024];mbedtls_sha256_init(&hash);good=mbedtls_sha256_starts(&hash,0)==0;
-    size_t n;while(good&&(n=fread(block,1,sizeof(block),f))>0)if(mbedtls_sha256_update(&hash,block,n))good=false;
+    size_t n;while(good&&(n=fread(block,1,sizeof(block),f))>0){if(mbedtls_sha256_update(&hash,block,n))good=false;progress_bytes+=n;}
     if(ferror(f))good=false;
     if(mbedtls_sha256_finish(&hash,digest))good=false;
     mbedtls_sha256_free(&hash);if(fclose(f))good=false;
@@ -224,6 +228,7 @@ static void worker(void *arg){
     }else if(op==2)send_blob(r);
     else if(op==5)save_result(r);
     else{cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"mounted",mounted);json(r,j);}
+    phase=0;progress_bytes=progress_total=0;
     httpd_req_async_handler_complete(r);xSemaphoreGive(sd_lock);vTaskDelete(NULL);
 }
 static esp_err_t dispatch(httpd_req_t *r,int op){
@@ -232,9 +237,9 @@ static esp_err_t dispatch(httpd_req_t *r,int op){
     work_t *w=calloc(1,sizeof(*w));if(!w){xSemaphoreGive(sd_lock);return fail(r,"503 Service Unavailable","SD_MEMORY");}
     esp_err_t e=httpd_req_async_handler_begin(r,&w->r);
     if(e!=ESP_OK){free(w);xSemaphoreGive(sd_lock);return e;}
-    w->op=op;
+    w->op=op;phase=op==4?5:1;progress_bytes=progress_total=0;
     if(xTaskCreate(worker,"sd_resource",8192,w,4,NULL)!=pdPASS){
-        fail(w->r,"503 Service Unavailable","SD_MEMORY");httpd_req_async_handler_complete(w->r);free(w);xSemaphoreGive(sd_lock);
+        phase=0;fail(w->r,"503 Service Unavailable","SD_MEMORY");httpd_req_async_handler_complete(w->r);free(w);xSemaphoreGive(sd_lock);
     }
     return ESP_OK;
 }
@@ -243,7 +248,7 @@ bool flux_sd_busy(void){return sd_lock&&uxSemaphoreGetCount(sd_lock)==0;}
 esp_err_t flux_sd_status(httpd_req_t *r){
     cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"mounted",mounted);
     cJSON_AddBoolToObject(j,"busy",flux_sd_busy());cJSON_AddStringToObject(j,"error",esp_err_to_name(last_error));
-    cJSON_AddStringToObject(j,"filesystem","FAT16/FAT32");return json(r,j);
+    cJSON_AddStringToObject(j,"filesystem","FAT16/FAT32");cJSON_AddNumberToObject(j,"phase",phase);cJSON_AddNumberToObject(j,"bytes",progress_bytes);cJSON_AddNumberToObject(j,"total",progress_total);return json(r,j);
 }
 esp_err_t flux_sd_catalog(httpd_req_t *r){return dispatch(r,1);}
 esp_err_t flux_sd_blob(httpd_req_t *r){return dispatch(r,2);}

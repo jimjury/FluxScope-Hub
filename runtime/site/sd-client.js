@@ -66,6 +66,7 @@ function createTransport(nativeFetch){
   finally{clearTimeout(id);signal?.removeEventListener('abort',abort);}
  };
  return {
+  state:async signal=>(await request('status',{signal})).json(),
   catalog:async signal=>validateCatalog(await (await request('catalog',{signal})).json()),
   action:async(action,signal)=>(await request(action,{method:'POST',signal})).json(),
   async download(meta,generation,signal,progress){
@@ -90,7 +91,7 @@ function createTransport(nativeFetch){
    if(!blob.size||blob.size>32*1024**2)throw Error('结果超过 32MiB，请使用电脑导出');
    const hash=await hashBlob(blob,signal);
    return new Promise((resolve,reject)=>{
-    const xhr=new XMLHttpRequest();xhr.open('POST',url('results'));xhr.timeout=180000;
+    const xhr=new XMLHttpRequest();xhr.open('POST',url('results'));xhr.timeout=900000;
     xhr.setRequestHeader('Content-Type','application/zip');xhr.setRequestHeader('X-Content-SHA256',hash);
     const abort=()=>xhr.abort();signal.addEventListener('abort',abort,{once:true});
     const clean=()=>signal.removeEventListener('abort',abort);

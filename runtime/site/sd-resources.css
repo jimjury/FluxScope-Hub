@@ -14,3 +14,5 @@
 #sdOpen{width:100%}
 #sdSaveStatus{overflow-wrap:anywhere;max-width:100%}
 @media(max-width:480px){#sdDialog{padding:16px}#sdDialog .sd-actions button{flex:1 1 auto}}
+
+#sdDialog [hidden]{display:none!important}

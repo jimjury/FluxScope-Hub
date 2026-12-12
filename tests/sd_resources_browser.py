@@ -1,5 +1,5 @@
 """Actual browser GRU and SD UI against an explicitly simulated device HTTP API."""
-import hashlib,json,re,io,zipfile,csv
+import hashlib,json,re,io,zipfile,csv,time,copy
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread
@@ -9,10 +9,11 @@ ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'reports/sd-resources';OUT.mkd
 DATA=('特征 A,特征 B,target,time\n'+''.join(f'{i/20},{i/40},{i},0\n' for i in range(40))).encode()
 MODEL=(ROOT/'runtime/site/demo/model.flux.json').read_bytes()
 FILES={'data':DATA,'model':MODEL}
+BAD_MODEL=json.dumps({'format':'fluxscope.gru.fp32.v1','features':['x'],'tensors':{}}).encode()
 def meta(key,kind,path):
  raw=FILES[key];return {'id':key,'kind':kind,'name':('测试序列.csv' if key=='data' else '测试模型.flux.json'),'path':path,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),**({'input_kind':'normalized'} if kind=='dataset' else {})}
 CAT={'format':'fluxscope.sd.v1','generation':7,'resources':[meta('data','dataset','datasets/data.csv'),meta('model','model','models/model.flux.json')]}
-state={'reads':0,'bad_hash':False,'write_fail':False,'writes':[],'ejected':False}
+state={'reads':0,'bad_hash':False,'write_fail':False,'writes':[],'ejected':False,'slow':False,'bad_model':False}
 class Handler(SimpleHTTPRequestHandler):
  def translate_path(self,path):
   path=urlsplit(path).path
@@ -23,15 +24,21 @@ class Handler(SimpleHTTPRequestHandler):
   if isinstance(body,str):body=body.encode()
   self.send_response(code)
   for k,v in (headers or {}).items():self.send_header(k,v)
-  self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+  self.send_header('Content-Length',str(len(body)));self.end_headers()
+  try:self.wfile.write(body)
+  except (BrokenPipeError,ConnectionResetError):pass
  def do_GET(self):
   q=urlsplit(self.path)
   if q.path=='/api/sd/catalog':
-   state['ejected']=False;self.send(200,CAT)
+   state['ejected']=False;catalog=copy.deepcopy(CAT)
+   if state['bad_model']:catalog['resources'][1].update(bytes=len(BAD_MODEL),sha256=hashlib.sha256(BAD_MODEL).hexdigest())
+   self.send(200,catalog)
   elif q.path=='/api/sd/blob':
    state['reads']+=1;p=parse_qs(q.query)
    if p.get('generation')!=['7']:return self.send(409,'SD_CHANGED')
-   key=p['id'][0];raw=FILES[key];a,b=map(int,re.fullmatch(r'bytes=(\d+)-(\d+)',self.headers['Range']).groups())
+   key=p['id'][0];raw=BAD_MODEL if key=='model' and state['bad_model'] else FILES[key]
+   if state['slow']:time.sleep(1)
+   a,b=map(int,re.fullmatch(r'bytes=(\d+)-(\d+)',self.headers['Range']).groups())
    body=raw[a:b+1]
    if state['bad_hash']:body=bytes([body[0]^1])+body[1:]
    self.send(206,body,{'Content-Range':f'bytes {a}-{b}/{len(raw)}'})
@@ -78,6 +85,11 @@ try:
   page.wait_for_function("S.summary?.status==='completed' && !S.active",timeout=30000)
   assert page.evaluate('S.points.length')==40
   points=page.evaluate('S.points.map(p=>p.prediction)')
+  for width,height in ((1024,640),(1440,900)):
+   page.set_viewport_size({'width':width,'height':height})
+   page.wait_for_timeout(150)
+   assert page.evaluate("['.readout-card','.inputs-card','.metric-grid'].every(s=>document.querySelector(s).getBoundingClientRect().bottom<=document.getElementById('transport').getBoundingClientRect().top+2)")
+  page.set_viewport_size({'width':1440,'height':900})
   # Independent Worker path: same file bytes, same kernel, real arithmetic.
   reference=page.evaluate("""async ({dataText,model}) => {
    const rows=dataText.trim().split('\\n').slice(1).map(s=>{const a=s.split(',');return {'特征 A':a[0],'特征 B':a[1]};});
@@ -109,6 +121,20 @@ try:
   tab.click('#sdLoad');expect(tab.locator('#sdDialog')).not_to_be_visible(timeout=30000)
   assert tab.evaluate('S.catalog.weights.length')==1
   results.append('corrupt transfer rejects registration; retry recovers')
+  cancelled=browser.new_context();cancel=cancelled.new_page();cancel.goto(url);cancel.wait_for_selector('#sdOpen')
+  cancel.click('#sdOpen');expect(cancel.locator('#sdStatus')).to_contain_text('请选择')
+  state['slow']=True;cancel.click('#sdLoad');cancel.click('#sdCancel')
+  expect(cancel.locator('#sdStatus')).to_contain_text('取消',timeout=30000)
+  expect(cancel.locator('#sdClose')).to_be_enabled(timeout=30000)
+  assert cancel.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
+  state['slow']=False
+  incompatible=browser.new_context();invalid=incompatible.new_page();state['bad_model']=True
+  invalid.goto(url);invalid.wait_for_selector('#sdOpen');invalid.click('#sdOpen')
+  expect(invalid.locator('#sdStatus')).to_contain_text('请选择');invalid.click('#sdLoad')
+  expect(invalid.locator('#sdStatus')).to_contain_text('隐藏维数',timeout=30000)
+  assert invalid.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
+  state['bad_model']=False
+  results.append('cancel leaves no partial resources; incompatible model rejected before registration')
   assert not errors,errors
   browser.close()
 finally:server.shutdown();server.server_close()

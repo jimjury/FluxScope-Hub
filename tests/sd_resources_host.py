@@ -14,6 +14,10 @@ COMMON=r'''
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include <unistd.h>
+static int flush_failure=0;
+static int host_fsync(int fd){return flush_failure?-1:fsync(fd);}
+#define fsync host_fsync
 typedef int esp_err_t;
 #define ESP_OK 0
 #define ESP_FAIL -1
@@ -62,7 +66,7 @@ static int httpd_resp_send_chunk(httpd_req_t*r,const char*s,size_t n){if(!r->sta
 static int httpd_req_get_hdr_value_str(httpd_req_t*r,const char*k,char*out,size_t n){const char*v=!strcmp(k,"Range")?r->range:!strcmp(k,"X-Content-SHA256")?r->expected:NULL;if(!v||strlen(v)>=n)return ESP_FAIL;strcpy(out,v);return 0;}
 static int httpd_req_get_url_query_str(httpd_req_t*r,char*out,size_t n){if(!r->query||strlen(r->query)>=n)return ESP_FAIL;strcpy(out,r->query);return 0;}
 static int httpd_query_key_value(const char*q,const char*k,char*out,size_t n){size_t len=strlen(k);for(const char*p=q;*p;){if(!strncmp(p,k,len)&&p[len]=='='){p+=len+1;size_t v=strcspn(p,"&");if(v>=n)return ESP_FAIL;memcpy(out,p,v);out[v]=0;return 0;}const char*next=strchr(p,'&');if(!next)break;p=next+1;}return ESP_FAIL;}
-static int httpd_req_recv(httpd_req_t*r,char*out,size_t n){if(r->read>=r->content_len)return 0;if(n>r->content_len-r->read)n=r->content_len-r->read;memcpy(out,r->body+r->read,n);r->read+=n;return n;}
+static int httpd_req_recv(httpd_req_t*r,char*out,size_t n){if(r->read>=r->content_len||r->read>=strlen(r->body))return 0;if(n>r->content_len-r->read)n=r->content_len-r->read;if(n>strlen(r->body)-r->read)n=strlen(r->body)-r->read;memcpy(out,r->body+r->read,n);r->read+=n;return n;}
 static int httpd_req_async_handler_begin(httpd_req_t*r,httpd_req_t**out){*out=r;return 0;}
 static int httpd_req_async_handler_complete(httpd_req_t*r){r->complete++;return 0;}
 '''
@@ -96,6 +100,8 @@ int main(void){
  request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==200&&!flux_sd_busy());
  j=cJSON_Parse(request.response);assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j,"ok")));cJSON_Delete(j);
  request=(httpd_req_t){.body=body,.expected="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==503);
+ flush_failure=1;request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==503&&!flux_sd_busy());flush_failure=0;
+ request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)+10};flux_sd_save(&request);assert(request.status==503&&!flux_sd_busy());
  free_space=0;request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==507&&!flux_sd_busy());free_space=1024ULL*1024*1024;
  request=(httpd_req_t){0};flux_sd_eject(&request);assert(request.status==200&&!mounted&&!card&&!flux_sd_busy());
  free(sd_lock);puts("PASS actual C: mount error/retry; no autoformat; path/catalog/depth validation; ranges/stale/busy; real write/hash/readback; full-card rejection; eject");
@@ -115,5 +121,5 @@ with tempfile.TemporaryDirectory() as tmp:
  (root/'sd_resources.h').write_text((ROOT/'firmware/main/sd_resources.h').read_text())
  (root/'test.c').write_text(source+'\n'+HARNESS)
  executable=root/'test'
- subprocess.run(['gcc','-std=gnu11','-g','-fsanitize=address,undefined','-I'+str(headers),str(root/'test.c'),'-o',str(executable),'-lcjson','-lmbedcrypto','-lm'],check=True)
+ subprocess.run(['gcc','-std=gnu11','-Wall','-Werror=misleading-indentation','-g','-fsanitize=address,undefined','-I'+str(headers),str(root/'test.c'),'-o',str(executable),'-lcjson','-lmbedcrypto','-lm'],check=True)
  subprocess.run([str(executable)],check=True,timeout=30)

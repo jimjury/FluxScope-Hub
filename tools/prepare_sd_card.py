@@ -50,6 +50,7 @@ def prepare(output,data,models,scaler=None,kind='normalized'):
         root=stage/'fluxscope';root.mkdir()
         def add(source,role):
             source=Path(source).resolve();size=source.stat().st_size
+            if len(source.name.encode('utf-8'))>192:raise ValueError('文件显示名称超过 192 字节，请缩短源文件名')
             maximum={'dataset':16*1024**2,'model':32*1024**2,'scaler':1024**2}[role]
             if not 0<size<=maximum:raise ValueError('文件超过 SD 浏览器资源限制：'+source.name)
             before=digest(source)

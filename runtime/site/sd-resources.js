@@ -6,11 +6,11 @@ const start=()=>{
  const transport=FluxSD.createTransport(window.fetch.bind(window)); // absolute URL bypasses bridge's /api mock
  const dialog=document.createElement('dialog');dialog.id='sdDialog';dialog.setAttribute('aria-labelledby','sdTitle');
  dialog.innerHTML='<div class="sd-heading"><h2 id="sdTitle">SD 卡资源</h2><button type="button" class="secondary" id="sdClose">关闭</button></div>'+
-  '<p>选择资源并加载到当前浏览器，再使用原观测台开始推理。原始数据用于查看曲线。</p>'+
+  '<p id="sdHint">选择资源并加载到当前浏览器，再使用原观测台开始推理。原始数据用于查看曲线。</p>'+
   '<label for="sdData">数据<select id="sdData"></select></label><label for="sdModel">模型与权重<select id="sdModel"></select></label>'+
   '<progress id="sdProgress" hidden max="100"></progress><p id="sdStatus" role="status" aria-live="polite"></p>'+
   '<div class="sd-actions"><button type="button" class="secondary" id="sdRefresh">刷新目录</button><button type="button" class="secondary" id="sdRemount">重新识别</button>'+
-  '<button type="button" class="secondary" id="sdEject">弹出 SD 卡</button><button type="button" class="primary" id="sdLoad">加载所选资源</button><button type="button" class="secondary" id="sdCancel" hidden>取消</button></div>'+
+  '<button type="button" class="secondary" id="sdEject">弹出 SD 卡</button><button type="button" class="primary" id="sdLoad">加载所选资源</button><button type="button" class="primary" id="sdSaveAgain" hidden>保存结果</button><button type="button" class="secondary" id="sdCancel" hidden>取消</button></div>'+
   '<p id="sdSaved"></p>';
  document.body.append(dialog);
  const el=id=>document.getElementById(id);
@@ -18,11 +18,11 @@ const start=()=>{
  el('chooseLocalData').after(open);
  const save=document.createElement('button');save.id='sdSaveResult';save.type='button';save.className='secondary';save.textContent='保存结果到 SD 卡';
  el('downloadSummary').after(save);
- let catalog=null,controller=null,busy=false,lastFocus=null;
+ let catalog=null,controller=null,busy=false,lastFocus=null,mode='resources';
  function status(text,error=false){el('sdStatus').textContent=text;el('sdStatus').classList.toggle('sd-error',error);}
  function setBusy(value){
   busy=value;
-  for(const id of ['sdData','sdModel','sdRefresh','sdRemount','sdEject','sdLoad'])el(id).disabled=value;
+  for(const id of ['sdData','sdModel','sdRefresh','sdRemount','sdEject','sdLoad','sdSaveAgain'])el(id).disabled=value;
   el('sdClose').disabled=value;el('sdCancel').hidden=!value;
   el('sdProgress').hidden=!value;
   open.disabled=value;save.disabled=value;
@@ -47,13 +47,22 @@ const start=()=>{
   status('正在读取 SD 卡目录…');catalog=await transport.catalog(signal);
   options('sdData','dataset',d);options('sdModel','model',m);status('请选择需要加载的数据和模型。');
  }
- function show(){lastFocus=document.activeElement;if(!dialog.open)dialog.showModal();}
+ function show(nextMode='resources'){
+  mode=nextMode;lastFocus=document.activeElement;
+  const saving=mode==='save';
+  el('sdTitle').textContent=saving?'保存结果到 SD 卡':'SD 卡资源';
+  el('sdHint').textContent=saving?'将本次预测 CSV、统计和来源信息保存为 ZIP。原始资源不会覆盖。':'选择资源并加载到当前浏览器，再使用原观测台开始推理。原始数据用于查看曲线。';
+  for(const id of ['sdData','sdModel'])el(id).parentElement.hidden=saving;
+  for(const id of ['sdLoad','sdRefresh'])el(id).hidden=saving;
+  el('sdSaveAgain').hidden=!saving;
+  if(!dialog.open)dialog.showModal();
+ }
  open.onclick=()=>{show();operation(refresh);};
  el('sdClose').onclick=()=>{if(!busy){dialog.close();lastFocus?.focus();}};
  dialog.addEventListener('cancel',e=>{if(busy){e.preventDefault();controller?.abort();status('正在取消…');}});
  el('sdCancel').onclick=()=>{controller?.abort();status('正在取消…');};
  el('sdRefresh').onclick=()=>operation(refresh);
- el('sdRemount').onclick=()=>operation(async signal=>{status('正在重新识别 SD 卡…');await transport.action('remount',signal);await refresh(signal);});
+ el('sdRemount').onclick=()=>operation(async signal=>{status('正在重新识别 SD 卡…');await transport.action('remount',signal);if(mode==='resources')await refresh(signal);else status('SD 卡已识别，可以保存结果。');});
  el('sdEject').onclick=()=>operation(async signal=>{
   status('正在释放 SD 卡…');await transport.action('eject',signal);catalog=null;options('sdData','dataset');options('sdModel','model');status('SD 卡已释放，可以取卡。再次使用时点击重新识别。');
  });
@@ -84,18 +93,27 @@ const start=()=>{
    dialog.close();showTab(result.dataset?.kind==='raw'?'raw':'studio');toast('SD 资源已加载');
   }finally{S.importing=false;}
  });
- save.onclick=()=>{
-  show();operation(async signal=>{
+ async function saveCurrent(signal){
    if(!S.run)throw Error('当前没有可保存的预测结果');
    status('正在准备结果并计算校验值…');
    const blob=await FluxSDBridge.exportResult(S.run);
-   const result=await transport.save(blob,signal,(n,total)=>{
+   let polling=true,pollBusy=false;const pollAbort=new AbortController();
+   const timer=setInterval(async()=>{
+    if(pollBusy||!polling)return;pollBusy=true;
+    try{const state=await transport.state(pollAbort.signal);if(polling&&[3,4].includes(state.phase)&&state.total>0){
+      el('sdProgress').value=state.bytes/state.total*100;status((state.phase===4?'正在校验写入结果':'正在写入 SD 卡')+'（'+Math.round(state.bytes/state.total*100)+'%）');
+    }}catch{}finally{pollBusy=false;}
+   },1000);
+   let result;
+   try{result=await transport.save(blob,signal,(n,total)=>{
     el('sdProgress').value=n/total*100;status(n===total?'传输完成，正在等待 SD 卡写入校验…':'正在保存结果（'+Math.round(n/total*100)+'%）');
    });
+   }finally{polling=false;clearInterval(timer);pollAbort.abort();}
    el('sdSaved').textContent='已保存：'+result.path;
    status('结果已写入并通过校验。取卡前请点击“弹出 SD 卡”。');
-  });
- };
+ }
+ save.onclick=()=>{show('save');operation(saveCurrent);};
+ el('sdSaveAgain').onclick=()=>operation(saveCurrent);
 };
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();

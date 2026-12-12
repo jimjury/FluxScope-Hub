@@ -519,8 +519,11 @@ static esp_err_t reset_mobile_usb(httpd_req_t *r){if(!usb_allowed(r))return erro
 static esp_err_t sd_status_route(httpd_req_t *r){REQUIRE_USB(r);return flux_sd_status(r);}
 static esp_err_t sd_guard(httpd_req_t *r,int op){
     REQUIRE_USB(r);if(transferring||restarting||flux_ota_busy())return error(r,"409 Conflict","HUB_BUSY");
-    if(op==1)return flux_sd_catalog(r);if(op==2)return flux_sd_blob(r);
-    if(op==3)return flux_sd_remount(r);if(op==4)return flux_sd_eject(r);return flux_sd_save(r);
+    if(op==1)return flux_sd_catalog(r);
+    if(op==2)return flux_sd_blob(r);
+    if(op==3)return flux_sd_remount(r);
+    if(op==4)return flux_sd_eject(r);
+    return flux_sd_save(r);
 }
 static esp_err_t sd_catalog_route(httpd_req_t *r){return sd_guard(r,1);}
 static esp_err_t sd_blob_route(httpd_req_t *r){return sd_guard(r,2);}
