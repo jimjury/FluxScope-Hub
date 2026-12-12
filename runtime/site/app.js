@@ -368,7 +368,7 @@ function restoreWorkspace(snapshot){
 }
 function clearRunLink(){
   const url=new URL(location.href);
-  if(url.searchParams.has('run')){url.searchParams.delete('run');history.replaceState(null,'',url)}
+  if(url.searchParams.has('run')){url.searchParams.delete('run');history.replaceState(history.state,'',url)}
 }
 function clearPrediction(){
   resetChartView();clearTimeout(S.timer);
@@ -874,7 +874,7 @@ function clearRemoteView(){
   clearTimeout(S.timer);S.remoteSource=null;S.remoteData=null;S.replay=null;
   S.run=null;S.points=[];S.summary=null;S.runtime={};S.runOutputs=null;S.runModel=null;S.runTargets=null;S.requestWarmup=null;S.seenTruth=null;S.total=0;S.offset=0;S.cursorRow=null;S.cursorPinned=false;
   if($('remoteRunSelect'))$('remoteRunSelect').value='';
-  if(new URLSearchParams(location.search).has('run')){const u=new URL(location.href);u.searchParams.delete('run');history.replaceState(null,'',u)}
+  if(new URLSearchParams(location.search).has('run')){const u=new URL(location.href);u.searchParams.delete('run');history.replaceState(history.state,'',u)}
   resetChartView();$('resultActions').classList.add('hidden');$('chartEmpty').classList.remove('hidden');$('chartEmpty').querySelector('b').textContent='等待数据流入';
   resetReadout();$('progressText').textContent='0 / —';$('transportSubtitle').textContent='等待开始推理';setStatus('ready');lockControls(false);handleMappingState();scheduleDraw();
 }
@@ -931,7 +931,7 @@ async function deleteRemoteRun(id){
   if(!confirm('永久删除当前浏览器中的这条云端结果？虚拟机原始运行档案与已下载的文件不受影响。'))return;
   S.deletingRemote=true;syncReplayButton();
   try{await api('/api/delete-run',{id});}finally{S.deletingRemote=false;syncReplayButton();}
-  if(S.run===id){clearRemoteView();if(new URLSearchParams(location.search).get('run')===id){const u=new URL(location.href);u.searchParams.delete('run');history.replaceState(null,'',u)}}
+  if(S.run===id){clearRemoteView();if(new URLSearchParams(location.search).get('run')===id){const u=new URL(location.href);u.searchParams.delete('run');history.replaceState(history.state,'',u)}}
   await refreshRemoteRuns();if(S.tab==='history')await loadHistory();toast('本地云端记录已删除');
 }
 function resetReadout() {

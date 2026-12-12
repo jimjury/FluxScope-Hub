@@ -100,7 +100,10 @@ with sync_playwright() as pw:
     if not page.locator('[data-tab='+tab+']').is_visible():page.get_by_role('button',name='更多',exact=True).click()
     page.locator('[data-tab='+tab+']').click();expect(page.locator('body')).to_have_attribute('data-page',tab)
     page.wait_for_timeout(100);geometry(page,(name,tab))
-   page.locator('[data-tab=assets]').click();page.wait_for_timeout(150);page.go_back();expect(page.locator('body')).to_have_attribute('data-page','studio');page.go_forward();expect(page.locator('body')).to_have_attribute('data-page','assets')
+   page.locator('[data-tab=assets]').click();page.wait_for_timeout(150)
+   page.evaluate("()=>{const u=new URL(location.href);u.searchParams.set('run','RUN_remote_00000000000000000000000000000000');history.replaceState(history.state,'',u);clearRunLink()}")
+   assert page.evaluate("!new URL(location.href).searchParams.has('run') && !!history.state.fluxscopeNavigation")
+   page.go_back();expect(page.locator('body')).to_have_attribute('data-page','studio');page.go_forward();expect(page.locator('body')).to_have_attribute('data-page','assets')
    page.reload();page.wait_for_function('typeof S!=="undefined" && !!S.overviewZoom && !document.getElementById("workbenchLoading")');expect(page.locator('body')).to_have_attribute('data-page','assets')
    page.locator('[data-tab=studio]').click();page.evaluate(FIXTURE)
    if name=='phone':
