@@ -1,6 +1,6 @@
 """Execute actual campus C with radio/network stubs; never a campus/hardware claim."""
 from pathlib import Path
-import subprocess,tempfile,shutil
+import subprocess,tempfile,shutil,re
 ROOT=Path(__file__).resolve().parents[1]
 stub=r'''
 #pragma once
@@ -146,3 +146,34 @@ with tempfile.TemporaryDirectory() as d:
  (p/'test.c').write_text('#include "'+str(source)+'"\n'+test)
  subprocess.run([shutil.which('gcc') or 'cc','-std=gnu11','-g','-fsanitize=address,undefined','-fno-omit-frame-pointer','-I',str(p),'-I',str(source.parent),str(p/'test.c'),'-o',str(p/'test')],check=True)
  subprocess.run([str(p/'test')],check=True,timeout=30)
+
+# Exercise the actual OTA entry guard, including distinct recovery messages.
+route=re.search(r'static esp_err_t ota_start_route\(httpd_req_t \*r\)\{[^\n]+\}',(ROOT/'firmware/main/main.c').read_text()).group()
+ota_stub=r'''
+#include <stdbool.h>
+#include <assert.h>
+#include <string.h>
+#include <stdio.h>
+typedef int esp_err_t;
+typedef struct {int status;char message[256];}httpd_req_t;
+static bool authorized=true,transferring,sd_busy,restarting,campus;
+static int started;
+static bool flux_sd_busy(void){return sd_busy;}
+static bool campus_busy(void){return campus;}
+static int error(httpd_req_t*r,const char*s,const char*m){r->status=atoi(s);strcpy(r->message,m);return -1;}
+#define REQUIRE_USB(r) do{if(!authorized)return error(r,"403 Forbidden","DEVICE_AUTH_REQUIRED");}while(0)
+static int flux_ota_start_handler(httpd_req_t*r){started++;return 0;}
+'''
+ota_test=r'''
+int main(void){httpd_req_t r={0};assert(ota_start_route(&r)==0&&started==1);
+authorized=false;assert(ota_start_route(&r)==-1&&r.status==403&&started==1);authorized=true;
+transferring=true;assert(ota_start_route(&r)==-1&&!strcmp(r.message,"HUB_BUSY")&&started==1);transferring=false;
+sd_busy=true;assert(ota_start_route(&r)==-1&&!strcmp(r.message,"HUB_BUSY"));sd_busy=false;
+restarting=true;assert(ota_start_route(&r)==-1&&!strcmp(r.message,"HUB_BUSY"));restarting=false;
+campus=true;assert(ota_start_route(&r)==-1&&strstr(r.message,"临时认证通道")&&started==1);campus=false;
+assert(ota_start_route(&r)==0&&started==2);puts("PASS actual OTA route: authentication, original transfer/SD/restart guard, campus/probe guard and recovery");}
+'''
+with tempfile.TemporaryDirectory() as d:
+ p=Path(d);(p/'ota.c').write_text('#include <stdlib.h>\n'+ota_stub+'\n'+route+'\n'+ota_test)
+ subprocess.run([shutil.which('gcc') or 'cc','-fsanitize=address,undefined',str(p/'ota.c'),'-o',str(p/'ota')],check=True)
+ subprocess.run([str(p/'ota')],check=True,timeout=30)

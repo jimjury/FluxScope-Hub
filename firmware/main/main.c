@@ -497,7 +497,7 @@ extern const uint8_t health_html_start[] asm("_binary_health_html_start");
 extern const uint8_t health_html_end[] asm("_binary_health_html_end");
 static esp_err_t health_page_handler(httpd_req_t *r){REQUIRE_USB(r);httpd_resp_set_type(r,"text/html; charset=utf-8");httpd_resp_set_hdr(r,"Cache-Control","no-store");esp_err_t e=httpd_resp_send(r,(const char*)health_html_start,health_html_end-health_html_start);if(e==ESP_OK)flux_ota_confirm_pending();return e;}
 static esp_err_t ota_check_route(httpd_req_t *r){REQUIRE_USB(r);if(transferring||flux_sd_busy()||restarting)return error(r,"409 Conflict","HUB_BUSY");flux_ota_set_mirror(cloud_url);return flux_ota_check_handler(r);}
-static esp_err_t ota_start_route(httpd_req_t *r){REQUIRE_USB(r);if(transferring||flux_sd_busy()||restarting||campus_busy())return error(r,"409 Conflict","请先关闭临时认证通道并等待联网检测结束");return flux_ota_start_handler(r);}
+static esp_err_t ota_start_route(httpd_req_t *r){REQUIRE_USB(r);if(transferring||flux_sd_busy()||restarting)return error(r,"409 Conflict","HUB_BUSY");if(campus_busy())return error(r,"409 Conflict","请先关闭临时认证通道并等待联网检测结束");return flux_ota_start_handler(r);}
 static esp_err_t ota_status_route(httpd_req_t *r){REQUIRE_USB(r);return flux_ota_status_handler(r);}
 static esp_err_t static_handler(httpd_req_t *r){
     if(!allowed(r)&&!mobile_public(r->uri)){httpd_resp_set_status(r,"302 Found");httpd_resp_set_hdr(r,"Location","/mobile.html");return httpd_resp_sendstr(r,"");}bool home=!strcmp(r->uri,"/")||!strncmp(r->uri,"/?",2)||!strncmp(r->uri,"/index.html",11);char uri[96];size_t n=strcspn(r->uri,"?");if(n>=sizeof(uri)||strstr(r->uri,"..")||strstr(r->uri,"%"))return error(r,"404 Not Found","Not found");memcpy(uri,r->uri,n);uri[n]=0;
