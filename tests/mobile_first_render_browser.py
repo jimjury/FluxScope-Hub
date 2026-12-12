@@ -10,6 +10,7 @@ with sync_playwright() as pw:
  browser=pw.chromium.launch()
  for width in (375,1440):
   page=browser.new_page(viewport={'width':width,'height':900});errors=[];pending=[]
+  page.clock.install()
   page.on('pageerror',lambda e:errors.append(str(e)))
   def route(r):
    path=urlsplit(r.request.url).path
@@ -27,6 +28,9 @@ with sync_playwright() as pw:
   page.wait_for_function("document.querySelector('script[src*=\"app.js\"]')!==null")
   page.wait_for_timeout(200)
   assert pending
+  if width==375:
+   page.clock.fast_forward(16000)
+   expect(page.locator('#workbenchLoading')).to_contain_text('加载时间较长')
   assert page.locator('#workbenchLoading').evaluate('e=>{let r=e.getBoundingClientRect();return r.left===0&&r.top===0&&r.width>=innerWidth&&r.height>=innerHeight}')
   page.screenshot(path=str(OUT/('first-load-'+str(width)+'.png')))
   pending.pop().fulfill(body=(ROOT/'runtime/site/app.js').read_bytes(),content_type='text/javascript')
@@ -42,7 +46,10 @@ with sync_playwright() as pw:
   page.close()
  mode['fail']=True
  page=browser.new_page(viewport={'width':375,'height':812});page.route('**/*',route)
+ page.clock.install()
  page.goto('http://device.test/fluxscope/',wait_until='domcontentloaded')
+ expect(page.locator('#workbenchLoading')).to_contain_text('加载失败')
+ page.clock.fast_forward(16000)
  expect(page.locator('#workbenchLoading')).to_contain_text('加载失败')
  page.screenshot(path=str(OUT/'first-load-failure.png'))
  rows.append({'width':375,'synthetic_script_503':'explicit failure, never false ready'})
