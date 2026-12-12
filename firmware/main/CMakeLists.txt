@@ -9,3 +9,8 @@ endif()
 file(READ "${CMAKE_CURRENT_LIST_DIR}/../VERSION" HUB_VERSION)
 string(STRIP "${HUB_VERSION}" HUB_VERSION)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE HUB_VERSION=\"${HUB_VERSION}\")
+
+# Keep IPv4 forwarding closed except during the explicitly authorized AP session.
+idf_component_get_property(hub_lwip lwip COMPONENT_LIB)
+target_include_directories(${hub_lwip} PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
+target_compile_definitions(${hub_lwip} PRIVATE ESP_IDF_LWIP_HOOK_FILENAME=\"campus_lwip_hooks.h\")

@@ -38,7 +38,7 @@ def route(r):
  if file.is_file():return r.fulfill(body=file.read_bytes(),content_type={'.html':'text/html','.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json','.csv':'text/csv'}.get(file.suffix,'application/octet-stream'))
  return reply('Missing '+p,404)
 def geometry(page,label):
- page.wait_for_timeout(180)
+ page.evaluate('async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))}');page.wait_for_timeout(180)
  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(label,'horizontal overflow')
  bad=page.locator('.card:visible,dialog:visible,.panel:visible').evaluate_all('es=>es.filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>({id:e.id,cls:e.className,box:[e.clientWidth,e.scrollWidth],children:[...e.children].map(c=>({html:c.outerHTML.slice(0,150),box:[c.getBoundingClientRect().left,c.getBoundingClientRect().right,c.scrollWidth,c.clientWidth]}))}))')
  assert not bad,(label,bad)

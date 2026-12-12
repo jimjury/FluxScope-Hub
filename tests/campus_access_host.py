@@ -11,6 +11,7 @@ stub=r'''
 #include <stdio.h>
 #include <assert.h>
 #include <setjmp.h>
+#include <arpa/inet.h>
 typedef int esp_err_t;
 typedef int esp_netif_t;
 typedef int SemaphoreHandle_t;
@@ -33,6 +34,20 @@ typedef struct {int status;char response[512];} httpd_req_t;
 #define IPSTR "%u.%u.%u.%u"
 #define IP2STR(p) 192,0,2,45
 typedef struct {uint32_t addr;} addr_t;
+typedef addr_t ip4_addr_t;
+struct netif {addr_t ip,mask;struct netif *next;};
+struct pbuf {int n;};
+static struct netif net_sta,net_ap,net_usb,*netif_list=&net_sta,*packet_input;
+static addr_t packet_src,packet_dst;
+#define ip_current_input_netif() packet_input
+#define ip4_current_src_addr() (&packet_src)
+#define ip4_current_dest_addr() (&packet_dst)
+#define netif_ip4_addr(n) (&(n)->ip)
+#define netif_ip4_netmask(n) (&(n)->mask)
+#define ip4_addr_get_u32(p) ((p)->addr)
+#define ip4_addr_netcmp(a,b,m) (((a)->addr&(m)->addr)==((b)->addr&(m)->addr))
+static void *esp_netif_get_netif_impl(void *n){return n==(void*)1?&net_sta:&net_ap;}
+
 typedef struct {addr_t ip;} esp_netif_ip_info_t;
 typedef struct {struct {unsigned char ssid[33];}ap;} wifi_config_t;
 typedef struct {unsigned char ssid[33];} wifi_ap_record_t;
@@ -91,14 +106,22 @@ int main(void){
  assert(hub_portal_url("http://10.0.0.1/login?a=1"));assert(hub_portal_url("https://login.school.edu.cn/"));
  const char *bad[]={"javascript:alert(1)","//evil.test/","http:///bad","http://user:pw@evil.test","http://a/\r\nX:1","http://a\\@evil.test","http://a/\"<x>","file:///a"};
  for(size_t i=0;i<sizeof(bad)/sizeof(*bad);i++)assert(!hub_portal_url(bad[i]));
- campus_init((void*)1,(void*)2);assert(!nat_on&&!view.active);tick();
+ net_sta.ip.addr=inet_addr("192.0.2.45");net_ap.ip.addr=inet_addr("192.168.4.1");net_usb.ip.addr=inet_addr("192.168.10.1");
+ net_sta.mask.addr=net_ap.mask.addr=net_usb.mask.addr=inet_addr("255.255.255.0");net_sta.next=&net_ap;net_ap.next=&net_usb;
+ packet_input=&net_ap;packet_src.addr=inet_addr("192.168.4.2");packet_dst.addr=inet_addr("203.0.113.1");
+ campus_init((void*)1,(void*)2);assert(hub_ip4_canforward(NULL,0)==0);assert(!nat_on&&!view.active);tick();
  httpd_req_t r={0};connected=0;assert(campus_action(&r,"start")==-1&&r.status==400&&!nat_on);connected=1;
  assert(campus_action(&r,"start")==0&&nat_on&&view.active&&view.until==clock_us+600000000LL);
- campus_action(&r,"stop");assert(!nat_on&&!view.active&&view.until==0);
+ assert(hub_ip4_canforward(NULL,0)==-1);packet_input=&net_usb;assert(hub_ip4_canforward(NULL,0)==0);
+ packet_input=&net_ap;packet_dst.addr=inet_addr("192.168.10.2");assert(hub_ip4_canforward(NULL,0)==0);
+ packet_dst.addr=inet_addr("203.0.113.1");packet_src.addr=inet_addr("10.0.0.2");assert(hub_ip4_canforward(NULL,0)==0);
+ packet_src.addr=inet_addr("192.168.4.2");packet_input=&net_sta;packet_dst.addr=inet_addr("192.168.4.2");assert(hub_ip4_canforward(NULL,0)==-1);
+ packet_input=&net_ap;packet_dst.addr=inet_addr("203.0.113.1");
+ campus_action(&r,"stop");assert(hub_ip4_canforward(NULL,0)==0);assert(!nat_on&&!view.active&&view.until==0);
  nat_fail=1;campus_action(&r,"start");assert(!view.active&&!nat_on&&view.error);nat_fail=0;
  dns_fail=1;campus_action(&r,"start");assert(!view.active&&!nat_on);dns_fail=0;
- campus_action(&r,"start");clock_us+=600000000LL;tick();assert(!nat_on&&!view.active);
- campus_action(&r,"start");campus_network_changed();tick();assert(!nat_on&&!view.active);
+ campus_action(&r,"start");clock_us+=600000000LL;assert(hub_ip4_canforward(NULL,0)==0);tick();assert(!nat_on&&!view.active);
+ campus_action(&r,"start");campus_network_changed();assert(hub_ip4_canforward(NULL,0)==0);tick();assert(!nat_on&&!view.active);
  probe();assert(!strcmp(view.state,"online")&&tls_count==1);
  code_http=302;redirect="https://login.school.edu.cn/?wlanuserip=192.0.2.45";probe();assert(!strcmp(view.state,"portal")&&!strcmp(view.url,redirect));
  redirect="javascript:alert(1)";probe();assert(!view.url[0]&&strcmp(view.state,"online"));
@@ -114,7 +137,7 @@ int main(void){
 '''
 with tempfile.TemporaryDirectory() as d:
  p=Path(d)
- for name in ['esp_http_server.h','esp_netif.h','esp_wifi.h','esp_timer.h','esp_http_client.h','esp_crt_bundle.h','cJSON.h','freertos/FreeRTOS.h','freertos/task.h','freertos/semphr.h']:
+ for name in ['esp_http_server.h','esp_netif.h','esp_wifi.h','esp_timer.h','esp_http_client.h','esp_crt_bundle.h','cJSON.h','freertos/FreeRTOS.h','freertos/task.h','freertos/semphr.h','esp_netif_net_stack.h','lwip/ip4.h','lwip/ip.h','lwip/netif.h']:
   q=p/name;q.parent.mkdir(parents=True,exist_ok=True);q.write_text('#include "stubs.h"\n')
  (p/'stubs.h').write_text(stub)
  source=ROOT/'firmware/main/campus_access.c'

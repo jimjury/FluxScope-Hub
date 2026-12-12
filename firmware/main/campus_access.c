@@ -14,12 +14,36 @@
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
 #include "cJSON.h"
+#include <stdatomic.h>
+#include "esp_netif_net_stack.h"
+#include "lwip/ip4.h"
+#include "lwip/ip.h"
+#include "lwip/netif.h"
 static esp_netif_t *station,*access_point;
 static SemaphoreHandle_t lock;
-static volatile unsigned epoch=1;
-static unsigned applied_epoch;
+static _Atomic unsigned epoch=1;
+static _Atomic bool forwarding;
+static _Atomic uint32_t forwarding_until;
+static struct netif *ap_impl,*sta_impl;
+static _Atomic unsigned applied_epoch;
 static unsigned probe_epoch;
 static struct { bool active,starting,probe,checking;int64_t until;int code,error;char state[24],url[512]; } view;
+/* Called by lwIP only for packets it intends to forward; local HTTP/DHCP are untouched.
+ * Fail closed on every interface by default. USB can never become an upstream router. */
+int hub_ip4_canforward(struct pbuf *packet,uint32_t destination){
+ (void)packet;(void)destination;
+ uint32_t now=(uint32_t)(esp_timer_get_time()/1000);
+ if(!atomic_load(&forwarding)||epoch!=applied_epoch||(int32_t)(atomic_load(&forwarding_until)-now)<=0)return 0;
+ struct netif *input=ip_current_input_netif();
+ const ip4_addr_t *src=ip4_current_src_addr(),*dst=ip4_current_dest_addr();
+ if(!ap_impl||!sta_impl||!input||!src||!dst)return 0;
+ /* No forwarding into USB or any interface other than the authentication pair. */
+ for(struct netif *n=netif_list;n;n=n->next)if(n!=ap_impl&&n!=sta_impl&&ip4_addr_get_u32(netif_ip4_addr(n))&&ip4_addr_netcmp(dst,netif_ip4_addr(n),netif_ip4_netmask(n)))return 0;
+ if(input==ap_impl&&ip4_addr_netcmp(src,netif_ip4_addr(ap_impl),netif_ip4_netmask(ap_impl)))return -1;
+ if(input==sta_impl&&ip4_addr_netcmp(dst,netif_ip4_addr(ap_impl),netif_ip4_netmask(ap_impl)))return -1;
+ return 0;
+}
+
 bool campus_busy(void){if(!lock)return false;xSemaphoreTake(lock,portMAX_DELAY);bool b=view.active||view.checking||view.starting;xSemaphoreGive(lock);return b;}
 void campus_network_changed(void){epoch++;}
 static esp_err_t header(esp_http_client_event_t *e){
@@ -39,7 +63,7 @@ static int request(const char *url,bool tls,char *location,int *error){
 }
 /* Caller holds lock, so stop cannot race a pending enable. */
 static void close_locked(void){
- esp_netif_napt_disable(access_point);
+ atomic_store(&forwarding,false);esp_netif_napt_disable(access_point);
  view.active=false;view.starting=false;view.until=0;
 }
 static void close_channel(void){xSemaphoreTake(lock,portMAX_DELAY);close_locked();xSemaphoreGive(lock);}
@@ -78,7 +102,7 @@ static void worker(void *arg){
  }
 }
 void campus_init(esp_netif_t *sta,esp_netif_t *ap){
- station=sta;access_point=ap;lock=xSemaphoreCreateMutex();if(!lock)abort();snprintf(view.state,sizeof(view.state),"unchecked");applied_epoch=epoch;
+ station=sta;access_point=ap;sta_impl=esp_netif_get_netif_impl(sta);ap_impl=esp_netif_get_netif_impl(ap);lock=xSemaphoreCreateMutex();if(!lock)abort();snprintf(view.state,sizeof(view.state),"unchecked");applied_epoch=epoch;
  if(xTaskCreate(worker,"campus",6144,NULL,3,NULL)!=pdPASS)abort();
 }
 esp_err_t campus_status(httpd_req_t *r){
@@ -101,6 +125,7 @@ esp_err_t campus_action(httpd_req_t *r,const char *action){
  if(!strcmp(action,"start")){
   /* Flush a pending interface change before opening, never enable against an old lease. */
   applied_epoch=epoch;close_locked();esp_err_t e=open_channel();view.error=e;view.active=e==ESP_OK;view.until=e==ESP_OK?esp_timer_get_time()+600000000LL:0;
+  atomic_store(&forwarding_until,(uint32_t)(view.until/1000));atomic_store(&forwarding,e==ESP_OK);
  }else view.probe=true;
  xSemaphoreGive(lock);return campus_status(r);
 }
