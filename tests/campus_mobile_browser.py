@@ -40,7 +40,7 @@ def route(r):
 def geometry(page,label):
  page.wait_for_timeout(180)
  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(label,'horizontal overflow')
- bad=page.locator('.card:visible,dialog:visible,.panel:visible').evaluate_all('es=>es.filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.id||e.className)')
+ bad=page.locator('.card:visible,dialog:visible,.panel:visible').evaluate_all('es=>es.filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>({id:e.id,cls:e.className,box:[e.clientWidth,e.scrollWidth],children:[...e.children].map(c=>({html:c.outerHTML.slice(0,150),box:[c.getBoundingClientRect().left,c.getBoundingClientRect().right,c.scrollWidth,c.clientWidth]}))}))')
  assert not bad,(label,bad)
  if page.viewport_size['width']<=950:
   bad=page.locator('button:visible,select:visible,input:visible,summary:visible').evaluate_all('es=>es.filter(e=>!e.matches("[type=checkbox],[type=radio]")).filter(e=>e.getBoundingClientRect().height<44).map(e=>({id:e.id,h:e.getBoundingClientRect().height}))')
@@ -118,6 +118,10 @@ with sync_playwright() as pw:
    page.set_viewport_size({'width':1440,'height':900});page.evaluate('document.documentElement.style.zoom="2"');geometry(page,(name,'zoom200'));page.evaluate('document.documentElement.style.zoom="1"')
    assert not errors,errors
    results.append({'engine':ENGINE,'profile':name,'passed':True,'physical_device':False})
+  except BaseException:
+   try:shot(page,name+'-failure')
+   except Exception:pass
+   raise
   finally:context.close()
  browser.close()
 (OUT/'result.json').write_text(json.dumps(results,ensure_ascii=False,indent=2))
