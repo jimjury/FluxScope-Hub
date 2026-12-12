@@ -4,6 +4,7 @@ on:
     branches: [main, ota-firmware-v1.2.3]
     paths: ['firmware/VERSION', '.github/workflows/esp32-release.yml']
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
@@ -53,12 +54,12 @@ jobs:
           gh release download hub-47330179719-1 --repo $env:GITHUB_REPOSITORY --pattern FluxScope-ESP32-Flasher.exe
           if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
           if ((Get-FileHash FluxScope-ESP32-Flasher.exe -Algorithm SHA256).Hash.ToLower() -ne '416ca4276baade9b167f0b343f5dbed2824b589a4b3e0a9fffc61c4bc9ee70ad') { throw 'Legacy EXE hash mismatch' }
-          $p=Start-Process -FilePath (Resolve-Path FluxScope-ESP32-Flasher.exe) -ArgumentList '--smoke' -PassThru
+          $p=Start-Process -FilePath (Resolve-Path FluxScope-ESP32-Flasher.exe) -ArgumentList '--smoke' -PassThru -WindowStyle Hidden
           if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force; throw 'UI timeout' }
           if ($p.ExitCode -ne 0) { throw 'UI failed' }
-          $p=Start-Process -FilePath (Resolve-Path FluxScope-ESP32-Flasher.exe) -ArgumentList '--engine legacy-engine.log version' -PassThru -Wait
+          $p=Start-Process -FilePath (Resolve-Path FluxScope-ESP32-Flasher.exe) -ArgumentList '--engine legacy-engine.log version' -PassThru -WindowStyle Hidden -Wait
           if ($p.ExitCode -ne 0 -or -not (Select-String -Path legacy-engine.log -Pattern '4.14.0')) { throw 'Legacy USB engine failed' }
-          $p=Start-Process -FilePath (Resolve-Path FluxScope-ESP32-Flasher.exe) -ArgumentList '--smoke-online legacy-online.txt' -PassThru
+          $p=Start-Process -FilePath (Resolve-Path FluxScope-ESP32-Flasher.exe) -ArgumentList '--smoke-online legacy-online.txt' -PassThru -WindowStyle Hidden
           if (-not $p.WaitForExit(210000)) { Stop-Process -Id $p.Id -Force; throw 'Online callback timeout' }
           if ($p.ExitCode -ne 0 -or -not (Select-String -Path legacy-online.txt -Pattern '^PASS:')) { throw 'Online callback failed' }
           Get-Content legacy-online.txt
@@ -69,8 +70,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          pattern: FluxScope-Hub-*
           path: dist
           merge-multiple: true
+      - run: python -m unittest discover -s tests -p test_release_version_text.py -v
       - name: Sign and verify actual firmware assets
         shell: bash
         env:
@@ -87,7 +90,7 @@ jobs:
           unset OTA_PRIVATE OTA_PUBLIC
           openssl pkey -in "$d/private.pem" -check -noout
           openssl ec -pubin -in "$d/public.pem" -text -noout 2>/dev/null | grep -q 'ASN1 OID: prime256v1'
-          v=$(cat firmware/VERSION)
+          v=$(python -c 'from pathlib import Path; print(Path("firmware/VERSION").read_text(encoding="utf-8-sig").strip())')
           python tools/ota_package.py manifest dist "$v" "$GITHUB_SHA" "hub-fw-$v"
           python tools/ota_package.py sign dist "$d/private.pem"
           python tools/firmware_release.py dist "$v" "$GITHUB_SHA" "$d/public.pem"
