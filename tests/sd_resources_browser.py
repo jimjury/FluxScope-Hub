@@ -149,7 +149,7 @@ try:
   assert invalid.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
   state['bad_model']=False
   quota=browser.new_context();q=quota.new_page();q.goto(url);q.wait_for_selector('#sdOpen')
-  q.evaluate("window.sdPutCount=0;window.originalPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(){if(this.name==='resources'&&++sdPutCount===2)throw new DOMException('quota','QuotaExceededError');return originalPut.apply(this,arguments)}")
+  q.evaluate("() => {window.sdPutCount=0;window.originalPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(){if(this.name==='resources'&&++sdPutCount===2)throw new DOMException('quota','QuotaExceededError');return originalPut.apply(this,arguments)};}")
   q.click('#sdOpen');expect(q.locator('#sdStatus')).to_contain_text('请选择');q.click('#sdLoad')
   expect(q.locator('#sdStatus')).to_contain_text('浏览器空间不足',timeout=30000)
   assert q.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
@@ -158,7 +158,7 @@ try:
    request.onsuccess=()=>{const db=request.result,tx=db.transaction('resources','readonly'),count=tx.objectStore('resources').count();count.onsuccess=()=>{db.close();resolve(count.result)};count.onerror=()=>reject(count.error)};
    request.onerror=()=>reject(request.error);
   })""")==0
-  q.evaluate("IDBObjectStore.prototype.put=originalPut")
+  q.evaluate("() => {IDBObjectStore.prototype.put=originalPut;}")
   q.click('#sdLoad');expect(q.locator('#sdDialog')).not_to_be_visible(timeout=30000)
   results.append('cancel leaves no partial resources; incompatible model and quota failure rejected; retry recovers; BOM model/scaler supported')
   assert not errors,errors
