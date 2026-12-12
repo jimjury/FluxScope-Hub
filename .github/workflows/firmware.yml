@@ -24,21 +24,7 @@ jobs:
       - name: Verify AP authentication firewall is linked into lwIP
         shell: bash
         run: |
-          readelf -Ws firmware/build-${{ matrix.profile }}/esp-idf/lwip/liblwip.a | grep 'UND.*hub_ip4_canforward
-        with:
-          name: FluxScope-Hub-${{ matrix.profile }}
-          path: |
-            firmware/build-${{ matrix.profile }}/FluxScope-Hub-${{ matrix.profile }}.bin
-            firmware/build-${{ matrix.profile }}/FluxScope-Hub-${{ matrix.profile }}-ota.bin
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        if: matrix.profile == 'ncm'
-        with:
-          name: FluxScope-Hub-web
-          path: firmware/FluxScope-Hub-web.bin
-          if-no-files-found: error
-
+          readelf -Ws firmware/build-${{ matrix.profile }}/esp-idf/lwip/liblwip.a | grep 'UND.*hub_ip4_canforward$'
       - uses: actions/upload-artifact@v4
         with:
           name: FluxScope-Hub-${{ matrix.profile }}

@@ -19,6 +19,7 @@ typedef struct {int status;char response[512];} httpd_req_t;
 #define ESP_OK 0
 #define ESP_FAIL -1
 #define ESP_ERR_NO_MEM 12
+#define ESP_ERR_INVALID_STATE 13
 #define ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED 5
 #define HTTPD_400_BAD_REQUEST 400
 #define portMAX_DELAY 100
@@ -118,6 +119,7 @@ int main(void){
  packet_src.addr=inet_addr("192.168.4.2");packet_input=&net_sta;packet_dst.addr=inet_addr("192.168.4.2");assert(hub_ip4_canforward(NULL,0)==-1);
  packet_input=&net_ap;packet_dst.addr=inet_addr("203.0.113.1");
  campus_action(&r,"stop");assert(hub_ip4_canforward(NULL,0)==0);assert(!nat_on&&!view.active&&view.until==0);
+ net_sta.ip.addr=inet_addr("192.168.4.45");campus_action(&r,"start");assert(!view.active&&!nat_on&&view.error==ESP_ERR_INVALID_STATE);net_sta.ip.addr=inet_addr("192.0.2.45");
  nat_fail=1;campus_action(&r,"start");assert(!view.active&&!nat_on&&view.error);nat_fail=0;
  dns_fail=1;campus_action(&r,"start");assert(!view.active&&!nat_on);dns_fail=0;
  campus_action(&r,"start");clock_us+=600000000LL;assert(hub_ip4_canforward(NULL,0)==0);tick();assert(!nat_on&&!view.active);

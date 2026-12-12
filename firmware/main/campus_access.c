@@ -68,6 +68,7 @@ static void close_locked(void){
 }
 static void close_channel(void){xSemaphoreTake(lock,portMAX_DELAY);close_locked();xSemaphoreGive(lock);}
 static esp_err_t open_channel(void){
+ for(struct netif *n=netif_list;n;n=n->next)if(n!=sta_impl&&ip4_addr_get_u32(netif_ip4_addr(n))&&(ip4_addr_netcmp(netif_ip4_addr(sta_impl),netif_ip4_addr(n),netif_ip4_netmask(n))||ip4_addr_netcmp(netif_ip4_addr(sta_impl),netif_ip4_addr(n),netif_ip4_netmask(sta_impl))))return ESP_ERR_INVALID_STATE;
  esp_netif_dns_info_t dns={0};esp_err_t e=esp_netif_get_dns_info(station,ESP_NETIF_DNS_MAIN,&dns);
  if(e!=ESP_OK||dns.ip.type!=ESP_IPADDR_TYPE_V4||!dns.ip.u_addr.ip4.addr)return ESP_FAIL;
  /* Existing clients must renew their DHCP lease to receive the upstream DNS. */
@@ -108,7 +109,7 @@ void campus_init(esp_netif_t *sta,esp_netif_t *ap){
 esp_err_t campus_status(httpd_req_t *r){
  cJSON *j=cJSON_CreateObject();xSemaphoreTake(lock,portMAX_DELAY);
  cJSON_AddBoolToObject(j,"active",view.active);cJSON_AddBoolToObject(j,"starting",view.starting);cJSON_AddBoolToObject(j,"checking",view.checking);
- cJSON_AddStringToObject(j,"state",view.state);cJSON_AddStringToObject(j,"portal_url",view.url);cJSON_AddNumberToObject(j,"http_status",view.code);cJSON_AddNumberToObject(j,"error",view.error);
+ cJSON_AddStringToObject(j,"state",view.state);cJSON_AddStringToObject(j,"portal_url",view.url);cJSON_AddNumberToObject(j,"http_status",view.code);cJSON_AddNumberToObject(j,"error",view.error);cJSON_AddStringToObject(j,"error_hint",view.error==ESP_ERR_INVALID_STATE?"上游 Wi-Fi 与设备网段冲突。可在设备健康中心更改冲突的 USB 网段，或改用其他 Wi-Fi；设备热点地址不自动变化。":"");
  int64_t left=view.until-esp_timer_get_time();cJSON_AddNumberToObject(j,"seconds_left",left>0?(left+999999)/1000000:0);xSemaphoreGive(lock);
  wifi_config_t cfg={0};if(esp_wifi_get_config(WIFI_IF_AP,&cfg)==ESP_OK){char name[33]={0};memcpy(name,cfg.ap.ssid,32);cJSON_AddStringToObject(j,"hotspot",name);}
  uint8_t mac[6]={0};esp_wifi_get_mac(WIFI_IF_STA,mac);char text[32];snprintf(text,sizeof(text),"%02X:%02X:%02X:%02X:%02X:%02X",mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);cJSON_AddStringToObject(j,"station_mac",text);

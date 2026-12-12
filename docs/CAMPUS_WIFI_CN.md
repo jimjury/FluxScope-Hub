@@ -19,3 +19,5 @@
 ## 软件验证方法
 
 浏览器按Playwright设备配置设置viewport、userAgent、deviceScaleFactor、isMobile、hasTouch，覆盖Chromium/Android和WebKit/iPhone，再用Firefox检查标准兼容。比较截图与实际DOM几何、触控至少44px、输入16px、横屏、窄屏和200%缩放；模拟不能代表实体手机系统网络行为。参考：[Playwright Emulation](https://playwright.dev/docs/emulation)、[ESP-IDF软AP+STA示例](https://github.com/espressif/esp-idf/tree/v5.5.3/examples/wifi/softap_sta)、[NAPT接口](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/network/esp_netif_programming.html)。
+
+如果上游校园网与设备热点或USB网段重叠，临时通道会拒绝开启并显示原因。USB冲突可从设备健康中心修改USB网段；与固定热点192.168.4.0/24冲突时请换用其他上游或请网管协助，不自动改变热点地址导致用户失联。

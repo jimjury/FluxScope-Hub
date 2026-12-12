@@ -47,7 +47,7 @@ def geometry(page,label):
   assert not bad,(label,'touch',bad)
 def shot(page,name):
  page.screenshot(path=str(OUT/(name+'.png')),animations='disabled')
- if name in ('phone-prediction','phone-network','phone-replay'):
+ if name in ('phone-prediction','phone-network','phone-replay','phone-actual-inference','phone-actual-dark'):
   print('V1212_PREVIEW:'+json.dumps({'name':ENGINE+'-'+name,'data':base64.b64encode(page.screenshot(type='jpeg',quality=65,animations='disabled')).decode()}),flush=True)
 with sync_playwright() as pw:
  browser=getattr(pw,ENGINE).launch()
@@ -116,6 +116,15 @@ with sync_playwright() as pw:
     else:
      assert page.evaluate('()=>[".readout-card",".inputs-card",".metric-grid"].every(s=>document.querySelector(s).getBoundingClientRect().bottom<=document.getElementById("transport").getBoundingClientRect().top+2)'),(name,w,h,page.evaluate('()=>Object.fromEntries([".readout-card",".inputs-card",".metric-grid","#studioPage","#transport",".topbar"].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [s,{top:r.top,bottom:r.bottom,height:r.height,grid:getComputedStyle(document.querySelector(s)).gridTemplateRows}]}))'))
    page.set_viewport_size({'width':1440,'height':900});page.evaluate('document.documentElement.style.zoom="2"');geometry(page,(name,'zoom200'));page.evaluate('document.documentElement.style.zoom="1"')
+   if name=='phone':
+    page.set_viewport_size(profile['viewport'])
+    page.locator('#demoRun').click()
+    page.wait_for_function("S.summary?.status==='completed' && !S.active && !S.demoLoading",timeout=45000)
+    assert page.evaluate('S.points.length>0 && S.points.every(p=>Number.isFinite(p.prediction))')
+    geometry(page,'actual mobile demo inference');shot(page,'phone-actual-inference')
+    page.get_by_role('button',name='更多',exact=True).click();page.locator('#themeToggle').click()
+    page.get_by_role('dialog',name='更多操作',exact=True).get_by_role('button',name='关闭',exact=True).click();page.wait_for_timeout(150)
+    geometry(page,'dark actual mobile inference');shot(page,'phone-actual-dark')
    assert not errors,errors
    results.append({'engine':ENGINE,'profile':name,'passed':True,'physical_device':False})
   except BaseException:
