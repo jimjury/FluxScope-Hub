@@ -99,3 +99,5 @@ void mobile_init(nvs_handle_t s,esp_netif_t *station,const char *id){
  ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP,&cfg));
  ESP_ERROR_CHECK(mdns_init());ESP_ERROR_CHECK(mdns_hostname_set(hostname));ESP_ERROR_CHECK(mdns_service_add(NULL,"_http","_tcp",80,NULL,0));
 }
+
+esp_netif_t *mobile_ap_netif(void){return ap;}

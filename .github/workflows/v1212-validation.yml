@@ -1,0 +1,44 @@
+name: V1.2.12 WiFi and mobile validation
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths: ['web/portal/**', 'firmware/main/**', 'runtime/site/**', 'tests/campus*', '.github/workflows/v1212*']
+permissions:
+  contents: read
+jobs:
+  campus-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python tests/campus_access_host.py
+      - run: node --check web/portal/campus.js && node --check runtime/site/navigation.js && node --check web/portal/portal.js
+      - run: python tests/ui_copy_contract.py
+  mobile-browser:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - run: python tests/navigation_raw_browser.py
+        env:
+          FLUX_BROWSER: ${{ matrix.browser }}
+      - run: python tests/campus_mobile_browser.py
+        env:
+          FLUX_BROWSER: ${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v1212-mobile-${{ matrix.browser }}
+          path: reports/v1212/
+          if-no-files-found: warn

@@ -1,6 +1,7 @@
 /* Shared USB proxy / direct HTTPS client. Credentials stay in page memory. */
 const Cloud=(()=>{
  const direct=location.protocol==='https:'||(['127.0.0.1','localhost','[::1]'].includes(location.hostname)&&location.protocol==='http:'), cache=new Map(), pages=new Map();let token='';
+ if(direct){document.querySelectorAll('header nav a[href="/network.html"]').forEach(a=>a.remove());document.querySelector('header nav')?.setAttribute('aria-label','工作台页面');}
  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));const active=new Set();let leaving=false;addEventListener('pagehide',()=>{leaving=true;for(const c of active)c.abort()});addEventListener('pageshow',()=>{leaving=false});
  const $=id=>document.getElementById(id);
  async function call(path,options={}){

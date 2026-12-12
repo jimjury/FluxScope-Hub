@@ -9,7 +9,10 @@ CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
 CONFIG_SPIFFS_OBJ_NAME_LEN=64
 CONFIG_TINYUSB_NET_MODE_NCM=y
 CONFIG_LWIP_DHCPS=y
-# No IP forwarding / NAT: the only upstream path is the explicit HTTPS resource proxy.
+# User-authorized AP authentication channel; runtime NAPT defaults off. USB DHCP unchanged.
+CONFIG_LWIP_IP_FORWARD=y
+CONFIG_LWIP_IPV4_NAPT=y
+# CONFIG_LWIP_IPV4_NAPT_PORTMAP is not set
 
 # HTTP server sockets + TLS upstream socket headroom
 CONFIG_LWIP_MAX_SOCKETS=16

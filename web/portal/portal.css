@@ -20,3 +20,14 @@ header nav,.cards article .btn{gap:12px}header nav{display:flex;flex-wrap:wrap}
  .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.metrics strong{overflow-wrap:anywhere}
  .panel{padding-bottom:16px}.resource-files{gap:10px}.resource-nav{gap:12px;flex-wrap:wrap}
 }
+
+header{gap:12px;flex-wrap:wrap}header nav a{display:inline-flex;align-items:center;min-height:44px}
+.network{gap:12px}.network>div{min-width:0;flex:1}.network small{display:block;font-size:13px}.network button{flex-shrink:0}
+#campus-panel li{margin:10px 0;overflow-wrap:anywhere}#campus-panel ol{padding-left:22px}
+#campus-details,#campus-message{overflow-wrap:anywhere}
+.metrics strong{font-size:clamp(14px,2vw,23px)}
+.password-field input{padding-right:58px}
+
+input[type=range]{display:block;margin-inline:0;max-width:100%}
+
+#campus-help{margin-top:12px}#campus-help summary{cursor:pointer;color:var(--accent);padding-block:10px}

@@ -17,6 +17,8 @@ jobs:
     uses: ./.github/workflows/hub3-tests.yml
   sd-validation:
     uses: ./.github/workflows/sd-validation.yml
+  wifi-mobile-validation:
+    uses: ./.github/workflows/v1212-validation.yml
   mobile-auth:
     runs-on: ubuntu-latest
     steps:
@@ -66,7 +68,7 @@ jobs:
           if ($p.ExitCode -ne 0 -or -not (Select-String -Path legacy-online.txt -Pattern '^PASS:')) { throw 'Online callback failed' }
           Get-Content legacy-online.txt
   sign:
-    needs: [firmware, tests, legacy-flasher, mobile-auth, sd-validation]
+    needs: [firmware, tests, legacy-flasher, mobile-auth, sd-validation, wifi-mobile-validation]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

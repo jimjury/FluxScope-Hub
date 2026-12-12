@@ -16,6 +16,8 @@ from playwright.sync_api import expect, sync_playwright
 
 
 def ensure_mobile_control(page,selector):
+    # Let viewport-driven DOM moves settle before choosing the mobile or desktop entry.
+    page.evaluate('async()=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))}')
     if not page.locator('body').evaluate("e=>e.classList.contains('mobile-layout')"):return
     target=page.locator(selector).first
     # Follow visible mobile navigation; do not force clicks or bypass assertions.
