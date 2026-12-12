@@ -1,7 +1,7 @@
 name: Android mobile candidate validation
 on:
   push:
-    branches: [android/mobile-20261211, restore/v1.2.6, fix/mobile-v1.2.7, fix/mobile-v1.2.8, fix/mobile-v1.2.9]
+    branches: [android/mobile-20261211, restore/v1.2.6, fix/mobile-v1.2.7, fix/mobile-v1.2.8, fix/mobile-v1.2.9, fix/mobile-v1.2.10]
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,7 @@ jobs:
       - run: python tests/mobile_access_host.py /tmp/mobile-v126.c
       - run: python tests/mobile_access_host.py /tmp/mobile-v126.c legacy-password-rollback
       - run: python tests/mobile_access_host.py
+      - run: python tests/static_cache_host.py
       - run: node --check web/portal/mobile.js && node --check web/portal/mobile-history.js
       - run: python -m pip install playwright
       - run: python -m playwright install --with-deps chromium

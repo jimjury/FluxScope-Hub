@@ -36,11 +36,13 @@ with sync_playwright() as pw:
   server=ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=str(ROOT/'runtime'/ed)));Thread(target=server.serve_forever,daemon=True).start()
   page=browser.new_page(viewport={'width':1440,'height':900},has_touch=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   try:
-   page.goto('http://127.0.0.1:'+str(server.server_port)+'/');page.wait_for_function('typeof S!=="undefined" && !!S.overviewZoom');page.evaluate(FIXTURE)
+   page.goto('http://127.0.0.1:'+str(server.server_port)+'/');page.wait_for_function('typeof S!=="undefined" && !!S.overviewZoom');page.evaluate(FIXTURE);page.evaluate("document.getElementById('chartEmpty').classList.add('hidden')")
    for w,h in [(1024,640),(1440,640),(1440,900),(1024,900)]:
     page.set_viewport_size({'width':w,'height':h});page.wait_for_timeout(180);geometry(page,(ed,w,h));card(page,(ed,w,h))
-    expect(page.locator('.readout-card .residual-chart')).to_be_visible();expect(page.locator('#pointLatency')).to_be_visible()
+    expect(page.locator('.readout-card .residual-chart')).to_be_visible();expect(page.locator('#pointLatency')).to_be_visible();assert page.locator('#featureCharts canvas').evaluate_all('es=>es.length>0&&es.every(e=>e.getBoundingClientRect().height>=30)'),(ed,w,h,'input curves collapsed')
+    assert page.evaluate('()=>{const bottom=document.getElementById("transport").getBoundingClientRect().top;return [...document.querySelectorAll("#studioPage>.observatory,#studioPage>.metric-grid,#studioPage>.lower-grid")].every(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=bottom+1})}'),(ed,w,h,'overview outside viewport')
     page.locator('.readout-card').screenshot(path=str(OUT/f'{ed}-{w}-{h}-readout.png'))
+    page.screenshot(path=str(OUT/f'{ed}-{w}-{h}-overview.png'),animations='disabled')
    if ed=='site':
     for w,h in [(320,740),(375,812),(680,900),(768,1024),(812,375)]:
      page.set_viewport_size({'width':w,'height':h});page.wait_for_timeout(160)
