@@ -1,0 +1,13 @@
+name: Verify firmware release pipeline
+on:
+  push:
+    branches: [codex/fix-firmware-release-newlines]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verified-release:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/esp32-release.yml
+    secrets: inherit

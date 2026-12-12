@@ -1,0 +1,38 @@
+name: SD software validation
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y libcjson-dev libmbedtls-dev
+      - run: python tests/sd_resources_host.py
+      - run: node tests/sd_client.mjs
+      - run: python -m unittest discover -s tests -p test_sd_pack.py -v
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium firefox webkit
+      - run: python tests/sd_resources_browser.py
+      - run: python tests/sd_resources_browser.py
+        env:
+          FLUX_SD_BROWSER: firefox
+      - run: python tests/sd_resources_browser.py
+        env:
+          FLUX_SD_BROWSER: webkit
+      - run: python tests/sd_scale_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sd-browser-evidence
+          path: reports/sd-resources/*
+          if-no-files-found: warn

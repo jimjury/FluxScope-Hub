@@ -10,6 +10,7 @@
 #include <math.h>
 #include <errno.h>
 #include <unistd.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <inttypes.h>
 #include "freertos/FreeRTOS.h"
@@ -171,18 +172,23 @@ static esp_err_t send_blob(httpd_req_t *r){
 }
 static esp_err_t save_result(httpd_req_t *r){
     httpd_resp_set_hdr(r,"Connection","close");
-    uint64_t total=0,available=0;
-    if(esp_vfs_fat_info("/sdcard",&total,&available)!=ESP_OK)return fail(r,"503 Service Unavailable","SD_WRITE");
-    if(available<(uint64_t)r->content_len+64*1024)return fail(r,"507 Insufficient Storage","SD_WRITE");
     char expected[65];if(r->content_len<1||r->content_len>MAX_FILE||
        httpd_req_get_hdr_value_str(r,"X-Content-SHA256",expected,sizeof(expected))!=ESP_OK||!hex64(expected))
         return fail(r,"400 Bad Request","SD_RESULT_SIZE_OR_HASH");
+    uint64_t total=0,available=0;
+    if(esp_vfs_fat_info("/sdcard",&total,&available)!=ESP_OK)return fail(r,"503 Service Unavailable","SD_WRITE");
+    if(available<(uint64_t)r->content_len+64*1024)return fail(r,"507 Insufficient Storage","SD_WRITE");
     if(mkdir(ROOT,0775)&&errno!=EEXIST)return fail(r,"507 Insufficient Storage","SD_WRITE");
     if(mkdir(ROOT "/results",0775)&&errno!=EEXIST)return fail(r,"507 Insufficient Storage","SD_WRITE");
     char path[160],temp[168];
     snprintf(path,sizeof(path),ROOT "/results/run-%" PRId64 "-%08" PRIx32 ".zip",esp_timer_get_time(),esp_random());
     snprintf(temp,sizeof(temp),"%s.part",path);
-    FILE *f=fopen(temp,"wb");if(!f)return fail(r,"507 Insufficient Storage","SD_WRITE");
+    struct stat existing;
+    if(stat(path,&existing)==0)return fail(r,"409 Conflict","SD_RESULT_EXISTS");
+    int fd=open(temp,O_WRONLY|O_CREAT|O_EXCL,0664);
+    if(fd<0)return fail(r,"507 Insufficient Storage","SD_WRITE");
+    FILE *f=fdopen(fd,"wb");
+    if(!f){close(fd);unlink(temp);return fail(r,"503 Service Unavailable","SD_MEMORY");}
     char *buf=malloc(BUFFER_SIZE);if(!buf){fclose(f);unlink(temp);return fail(r,"503 Service Unavailable","SD_MEMORY");}
     mbedtls_sha256_context hash;mbedtls_sha256_init(&hash);bool good=mbedtls_sha256_starts(&hash,0)==0;
     size_t left=r->content_len;progress_total=left;progress_bytes=0;phase=3;
@@ -216,7 +222,7 @@ static esp_err_t save_result(httpd_req_t *r){
 typedef struct{httpd_req_t *r;int op;} work_t;
 static void worker(void *arg){
     work_t *w=arg;httpd_req_t *r=w->r;int op=w->op;free(w);
-    esp_err_t e=ESP_OK;
+    esp_err_t e=ESP_OK,io=ESP_OK;
     if(op==3||op==4||op==5)e=unmount_card();
     if(e==ESP_OK&&op!=4)e=mount_card();
     last_error=e;
@@ -225,11 +231,14 @@ static void worker(void *arg){
         e=load_catalog();last_error=e;
         if(e!=ESP_OK)fail(r,"422 Unprocessable Entity","SD_MANIFEST_INVALID_OR_MISSING");
         else{cJSON *j=cJSON_Duplicate(catalog,true);if(j){cJSON_AddNumberToObject(j,"generation",generation);json(r,j);}else fail(r,"503 Service Unavailable","SD_MEMORY");}
-    }else if(op==2)send_blob(r);
-    else if(op==5)save_result(r);
+    }else if(op==2)io=send_blob(r);
+    else if(op==5)io=save_result(r);
     else{cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"mounted",mounted);json(r,j);}
     phase=0;progress_bytes=progress_total=0;
-    httpd_req_async_handler_complete(r);xSemaphoreGive(sd_lock);vTaskDelete(NULL);
+    httpd_handle_t server=r->handle;int socket=httpd_req_to_sockfd(r);
+    httpd_req_async_handler_complete(r);
+    if(op==5||io!=ESP_OK)httpd_sess_trigger_close(server,socket);
+    xSemaphoreGive(sd_lock);vTaskDelete(NULL);
 }
 static esp_err_t dispatch(httpd_req_t *r,int op){
     if(!sd_lock)return fail(r,"503 Service Unavailable","SD_MEMORY");
@@ -239,7 +248,10 @@ static esp_err_t dispatch(httpd_req_t *r,int op){
     if(e!=ESP_OK){free(w);xSemaphoreGive(sd_lock);return e;}
     w->op=op;phase=op==4?5:1;progress_bytes=progress_total=0;
     if(xTaskCreate(worker,"sd_resource",8192,w,4,NULL)!=pdPASS){
-        phase=0;fail(w->r,"503 Service Unavailable","SD_MEMORY");httpd_req_async_handler_complete(w->r);free(w);xSemaphoreGive(sd_lock);
+        phase=0;fail(w->r,"503 Service Unavailable","SD_MEMORY");
+        httpd_handle_t server=w->r->handle;int socket=httpd_req_to_sockfd(w->r);
+        httpd_req_async_handler_complete(w->r);httpd_sess_trigger_close(server,socket);
+        free(w);xSemaphoreGive(sd_lock);
     }
     return ESP_OK;
 }

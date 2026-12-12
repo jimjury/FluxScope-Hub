@@ -33,7 +33,7 @@ const messages={
  SD_BUSY:'SD 卡正在读写，请稍后重试。',SD_CHANGED:'SD 卡资源已变化，请刷新目录后重新加载。',
  SD_READ:'SD 卡读取失败，请检查卡和接线后重新识别。',SD_RESOURCE_MISSING:'找不到所选资源，请刷新目录。',
  SD_MEMORY:'设备可用内存不足，请结束其他传输后重试。',HUB_BUSY:'设备正在传输、更新或重启，请稍后重试。',
- SD_WRITE:'SD 卡无法写入，请检查剩余空间和文件系统。',SD_SAVE_INCOMPLETE:'保存未完成，请检查卡和剩余空间后重试。',
+ SD_RESULT_EXISTS:'结果文件名冲突，请重试保存。',SD_WRITE:'SD 卡无法写入，请检查剩余空间和文件系统。',SD_SAVE_INCOMPLETE:'保存未完成，请检查卡和剩余空间后重试。',
  SD_VERIFY:'SD 卡写入校验失败，结果未确认保存。',SD_RESULT_SIZE_OR_HASH:'结果为空、超过 32MiB 或校验信息无效。'
 };
 async function error(response){const t=await response.text();if(response.status===403&&t.includes('DEVICE_AUTH_REQUIRED'))throw Error('设备会话已过期，请返回设备首页重新登录。');throw Error(messages[t.trim()]||('设备请求失败（'+response.status+'）'));}

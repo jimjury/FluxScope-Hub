@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 [[ "${GITHUB_REF:-}" == refs/heads/main ]]
 [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" == "$GITHUB_SHA" ]]
-v=$(cat firmware/VERSION)
+v=$(python -c 'from pathlib import Path; print(Path("firmware/VERSION").read_text(encoding="utf-8-sig").strip())')
 tag="hub-fw-$v"
 source_tag="v$v"
 [[ "$v" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
@@ -36,6 +36,9 @@ if [[ -f "docs/ANDROID_V${v}_QUICK_START_CN.md" ]]; then
 fi
 if [[ "${previous:-}" == hub-fw-1.3.0 && "$v" == 1.2.3 ]]; then
   notes="$notes 版本编号纠正：V1.2.3 替代 V1.3.0，已烧录 V1.3.0 也必须通过 USB 重刷 V1.2.3；设备 OTA 防降级仍启用。"
+fi
+if [[ -f "docs/SD_CARD_GUIDE_CN.md" ]]; then
+  notes="$notes 本版本增加 2GB Micro SD FAT16/FAT32 资源读取、浏览器本地推理和结果 ZIP 写卡；取卡前请弹出。接线与使用：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/SD_CARD_GUIDE_CN.md"
 fi
 gh release create "$tag" "${assets[@]/#/dist/}" --verify-tag --repo "$GITHUB_REPOSITORY" --title "FluxScope ESP32 V$v" --notes "$notes" --latest=false
 mkdir "$d/download"

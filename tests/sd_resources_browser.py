@@ -1,11 +1,12 @@
 """Actual browser GRU and SD UI against an explicitly simulated device HTTP API."""
-import hashlib,json,re,io,zipfile,csv,time,copy
+import hashlib,json,re,io,zipfile,csv,time,copy,os,base64
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread
 from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
-ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'reports/sd-resources';OUT.mkdir(parents=True,exist_ok=True)
+BROWSER=os.environ.get('FLUX_SD_BROWSER','chromium')
+ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'reports/sd-resources'/BROWSER;OUT.mkdir(parents=True,exist_ok=True)
 DATA=('特征 A,特征 B,target,time\n'+''.join(f'{i/20},{i/40},{i},0\n' for i in range(40))).encode()
 MODEL=(ROOT/'runtime/site/demo/model.flux.json').read_bytes()
 FILES={'data':DATA,'model':MODEL}
@@ -58,7 +59,7 @@ server=ThreadingHTTPServer(('127.0.0.1',0),Handler);Thread(target=server.serve_f
 results=[]
 try:
  with sync_playwright() as pw:
-  browser=pw.chromium.launch()
+  browser=getattr(pw,BROWSER).launch()
   context=browser.new_context(viewport={'width':1440,'height':900})
   page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   url=f'http://127.0.0.1:{server.server_port}/fluxscope/'
@@ -69,8 +70,15 @@ try:
    page.wait_for_function('document.documentElement.scrollWidth<=innerWidth+1')
    assert page.locator('#sdDialog').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
    for label in ('sdData','sdModel'):assert page.locator('label[for="'+label+'"]').count()==1
+  for width in (375,1440):
+   page.set_viewport_size({'width':width,'height':900})
+   page.evaluate("document.documentElement.style.zoom='2'")
+   page.wait_for_function('document.documentElement.scrollWidth<=innerWidth+1')
+   assert page.locator('#sdDialog').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+   page.evaluate("document.documentElement.style.zoom='1'")
   page.set_viewport_size({'width':1440,'height':900})
   page.screenshot(path=str(OUT/'resource-dialog.png'))
+  if BROWSER=='chromium':print('SD_PREVIEW_RESOURCE:'+base64.b64encode(page.locator('#sdDialog').screenshot(type='jpeg',quality=65)).decode(),flush=True)
   page.click('#sdLoad');expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)
   assert page.evaluate('S.catalog.datasets.filter(d=>d.source?.kind==="sd").length')==1
   assert page.evaluate('S.catalog.weights.filter(d=>d.source?.kind==="sd").length')==1
@@ -104,6 +112,10 @@ try:
   assert len(state['writes'][-1]['predictions'])==40
   assert state['writes'][-1]['request']['source']['dataset']['kind']=='sd'
   page.screenshot(path=str(OUT/'result-saved.png'))
+  if BROWSER=='chromium':
+   page.evaluate("document.documentElement.dataset.theme='dark'")
+   print('SD_PREVIEW_SAVE:'+base64.b64encode(page.locator('#sdDialog').screenshot(type='jpeg',quality=65)).decode(),flush=True)
+   page.evaluate("document.documentElement.dataset.theme='light'")
   page.click('#sdEject');expect(page.locator('#sdStatus')).to_contain_text('可以取卡')
   assert state['ejected'];page.click('#sdClose')
   state['write_fail']=True
@@ -138,5 +150,5 @@ try:
   assert not errors,errors
   browser.close()
 finally:server.shutdown();server.server_close()
-(OUT/'result.json').write_text(json.dumps({'environment':'Chromium + simulated SD HTTP; actual browser GRU','checks':results,'hardware_verified':False},ensure_ascii=False,indent=2),encoding='utf-8')
+(OUT/'result.json').write_text(json.dumps({'environment':BROWSER+' + simulated SD HTTP; actual browser GRU','checks':results,'hardware_verified':False},ensure_ascii=False,indent=2),encoding='utf-8')
 print('PASS',results)

@@ -15,7 +15,13 @@ COMMON=r'''
 #include <string.h>
 #include <assert.h>
 #include <unistd.h>
-static int flush_failure=0;
+static int flush_failure=0,write_failure=0,read_corruption=0,rename_failure=0,send_failure=0,task_failure=0,async_failure=0,closed_sessions=0;
+static size_t host_fwrite(const void *p,size_t size,size_t count,FILE *stream){return write_failure?0:fwrite(p,size,count,stream);}
+static size_t host_fread(void *p,size_t size,size_t count,FILE *stream){size_t n=fread(p,size,count,stream);if(read_corruption&&n&&size)((unsigned char*)p)[0]^=1;return n;}
+static int host_rename(const char *a,const char *b){return rename_failure?-1:rename(a,b);}
+#define fwrite host_fwrite
+#define fread host_fread
+#define rename host_rename
 static int host_fsync(int fd){return flush_failure?-1:fsync(fd);}
 #define fsync host_fsync
 typedef int esp_err_t;
@@ -38,7 +44,7 @@ static SemaphoreHandle_t xSemaphoreCreateBinary(void){return calloc(1,sizeof(str
 static int uxSemaphoreGetCount(SemaphoreHandle_t s){return s->value;}
 static int xSemaphoreTake(SemaphoreHandle_t s,int t){if(!s->value)return 0;s->value--;return 1;}
 static int xSemaphoreGive(SemaphoreHandle_t s){s->value++;return 1;}
-static int xTaskCreate(void(*fn)(void*),const char*n,int stack,void*arg,int priority,void*out){fn(arg);return pdPASS;}
+static int xTaskCreate(void(*fn)(void*),const char*n,int stack,void*arg,int priority,void*out){if(task_failure)return 0;fn(arg);return pdPASS;}
 static void vTaskDelete(void *p){}
 typedef struct {int unused;}sdmmc_card_t;
 typedef struct {int mosi_io_num,miso_io_num,sclk_io_num,quadwp_io_num,quadhd_io_num,max_transfer_sz;}spi_bus_config_t;
@@ -55,19 +61,23 @@ static int esp_vfs_fat_sdspi_mount(const char*p,void*h,void*s,esp_vfs_fat_sdmmc_
 static int esp_vfs_fat_sdcard_unmount(const char*p,sdmmc_card_t*c){free(c);return 0;}
 static int esp_vfs_fat_info(const char*p,uint64_t*total,uint64_t*available){*total=2ULL*1024*1024*1024;*available=free_space;return 0;}
 static uint32_t esp_random(void){return 12345;}
-static int64_t esp_timer_get_time(void){static int64_t n=100;return n++;}
+static int64_t clock_value=100;static bool clock_frozen=false;
+static int64_t esp_timer_get_time(void){return clock_frozen?clock_value:clock_value++;}
 static const char *esp_err_to_name(int e){return e?"ESP_FAIL":"ESP_OK";}
-typedef struct {const char *query,*range,*body,*expected;size_t content_len,read,response_len;int status,complete;char response[4096],content_range[100];}httpd_req_t;
+typedef void *httpd_handle_t;
+typedef struct {httpd_handle_t handle;const char *query,*range,*body,*expected;size_t content_len,read,response_len;int status,complete;char response[4096],content_range[100];}httpd_req_t;
 static int httpd_resp_set_status(httpd_req_t*r,const char*s){r->status=atoi(s);return 0;}
 static int httpd_resp_set_type(httpd_req_t*r,const char*s){return 0;}
 static int httpd_resp_set_hdr(httpd_req_t*r,const char*k,const char*v){if(!strcmp(k,"Content-Range"))snprintf(r->content_range,sizeof(r->content_range),"%s",v);return 0;}
 static int httpd_resp_sendstr(httpd_req_t*r,const char*s){if(!r->status)r->status=200;snprintf(r->response,sizeof(r->response),"%s",s);r->response_len=strlen(s);return 0;}
-static int httpd_resp_send_chunk(httpd_req_t*r,const char*s,size_t n){if(!r->status)r->status=200;if(n){assert(r->response_len+n<sizeof(r->response));memcpy(r->response+r->response_len,s,n);r->response_len+=n;r->response[r->response_len]=0;}return 0;}
+static int httpd_resp_send_chunk(httpd_req_t*r,const char*s,size_t n){if(!r->status)r->status=200;if(n){if(send_failure)return ESP_FAIL;assert(r->response_len+n<sizeof(r->response));memcpy(r->response+r->response_len,s,n);r->response_len+=n;r->response[r->response_len]=0;}return 0;}
 static int httpd_req_get_hdr_value_str(httpd_req_t*r,const char*k,char*out,size_t n){const char*v=!strcmp(k,"Range")?r->range:!strcmp(k,"X-Content-SHA256")?r->expected:NULL;if(!v||strlen(v)>=n)return ESP_FAIL;strcpy(out,v);return 0;}
 static int httpd_req_get_url_query_str(httpd_req_t*r,char*out,size_t n){if(!r->query||strlen(r->query)>=n)return ESP_FAIL;strcpy(out,r->query);return 0;}
 static int httpd_query_key_value(const char*q,const char*k,char*out,size_t n){size_t len=strlen(k);for(const char*p=q;*p;){if(!strncmp(p,k,len)&&p[len]=='='){p+=len+1;size_t v=strcspn(p,"&");if(v>=n)return ESP_FAIL;memcpy(out,p,v);out[v]=0;return 0;}const char*next=strchr(p,'&');if(!next)break;p=next+1;}return ESP_FAIL;}
 static int httpd_req_recv(httpd_req_t*r,char*out,size_t n){if(r->read>=r->content_len||r->read>=strlen(r->body))return 0;if(n>r->content_len-r->read)n=r->content_len-r->read;if(n>strlen(r->body)-r->read)n=strlen(r->body)-r->read;memcpy(out,r->body+r->read,n);r->read+=n;return n;}
-static int httpd_req_async_handler_begin(httpd_req_t*r,httpd_req_t**out){*out=r;return 0;}
+static int httpd_req_async_handler_begin(httpd_req_t*r,httpd_req_t**out){if(async_failure)return ESP_FAIL;r->handle=(void*)1;*out=r;return 0;}
+static int httpd_req_to_sockfd(httpd_req_t*r){return 7;}
+static int httpd_sess_trigger_close(httpd_handle_t handle,int fd){assert(handle==(void*)1&&fd==7);closed_sessions++;return 0;}
 static int httpd_req_async_handler_complete(httpd_req_t*r){r->complete++;return 0;}
 '''
 HARNESS=r'''
@@ -93,6 +103,11 @@ int main(void){
  request=(httpd_req_t){0};flux_sd_catalog(&request);assert(request.status==200&&catalog&&!flux_sd_busy());
  char query[80];snprintf(query,sizeof(query),"id=data&generation=%"PRIu32,generation);
  request=(httpd_req_t){.query=query,.range="bytes=2-3"};flux_sd_blob(&request);assert(request.status==206&&!strcmp(request.response,"1\n"));
+ send_failure=1;int closed_before=closed_sessions;
+ request=(httpd_req_t){.query=query,.range="bytes=0-1"};flux_sd_blob(&request);assert(closed_sessions==closed_before+1&&!flux_sd_busy());send_failure=0;
+ for(int i=0;i<100;i++){request=(httpd_req_t){.query=query,.range="bytes=0-1"};flux_sd_blob(&request);assert(request.status==206&&!flux_sd_busy());}
+ task_failure=1;closed_before=closed_sessions;request=(httpd_req_t){0};flux_sd_catalog(&request);assert(request.status==503&&request.complete==1&&closed_sessions==closed_before+1&&!flux_sd_busy());task_failure=0;
+ async_failure=1;request=(httpd_req_t){0};assert(flux_sd_catalog(&request)==ESP_FAIL&&!flux_sd_busy());async_failure=0;
  request=(httpd_req_t){.query=query,.range="bytes=0-9"};flux_sd_blob(&request);assert(request.status==416);
  request=(httpd_req_t){.query="id=data&generation=0",.range="bytes=0-1"};flux_sd_blob(&request);assert(request.status==409);
  xSemaphoreTake(sd_lock,0);request=(httpd_req_t){0};flux_sd_catalog(&request);assert(request.status==409);xSemaphoreGive(sd_lock);
@@ -103,9 +118,22 @@ int main(void){
  request=(httpd_req_t){.body=body,.expected="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==503);
  flush_failure=1;request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==503&&!flux_sd_busy());flush_failure=0;
  request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)+10};flux_sd_save(&request);assert(request.status==503&&!flux_sd_busy());
+ write_failure=1;request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==503&&!flux_sd_busy());write_failure=0;
+ read_corruption=1;request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==503&&!flux_sd_busy());read_corruption=0;
+ rename_failure=1;request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==503&&!flux_sd_busy());rename_failure=0;
+ request=(httpd_req_t){.body="",.expected=expected,.content_len=0};flux_sd_save(&request);assert(request.status==400&&!flux_sd_busy());
+ request=(httpd_req_t){.body=body,.expected=expected,.content_len=MAX_FILE+1};flux_sd_save(&request);assert(request.status==400&&!flux_sd_busy());
+ clock_value=999;clock_frozen=true;
+ FILE*sentinel=fopen(ROOT "/results/run-999-00003039.zip","wb");assert(sentinel);fputs("keep",sentinel);fclose(sentinel);
+ request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==409&&!flux_sd_busy());
+ char saved[8]={0};sentinel=fopen(ROOT "/results/run-999-00003039.zip","rb");assert(fread(saved,1,4,sentinel)==4&&!strcmp(saved,"keep"));fclose(sentinel);unlink(ROOT "/results/run-999-00003039.zip");
+ sentinel=fopen(ROOT "/results/run-999-00003039.zip.part","wb");assert(sentinel);fputs("keep",sentinel);fclose(sentinel);
+ request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==507&&!flux_sd_busy());
+ memset(saved,0,sizeof(saved));sentinel=fopen(ROOT "/results/run-999-00003039.zip.part","rb");assert(fread(saved,1,4,sentinel)==4&&!strcmp(saved,"keep"));fclose(sentinel);unlink(ROOT "/results/run-999-00003039.zip.part");
+ clock_frozen=false;
  free_space=0;request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==507&&!flux_sd_busy());free_space=1024ULL*1024*1024;
  request=(httpd_req_t){0};flux_sd_eject(&request);assert(request.status==200&&!mounted&&!card&&!flux_sd_busy());
- free(sd_lock);puts("PASS actual C: mount error/retry; no autoformat; path/catalog/depth validation; ranges/stale/busy; real write/hash/readback; full-card rejection; eject");
+ free(sd_lock);puts("PASS actual C: mount error/retry; no autoformat; path/catalog/depth validation; ranges/stale/busy; real write/hash/readback; full-card/short-write/readback/rename/size rejection; session close; task failures; 100-request reuse; eject");
  return 0;
 }
 '''
@@ -124,3 +152,5 @@ with tempfile.TemporaryDirectory() as tmp:
  executable=root/'test'
  subprocess.run(['gcc','-std=gnu11','-Wall','-Werror=misleading-indentation','-g','-fsanitize=address,undefined','-I'+str(headers),str(root/'test.c'),'-o',str(executable),'-lcjson','-lmbedcrypto','-lm'],check=True)
  subprocess.run([str(executable)],check=True,timeout=30)
+ assert not list((mount/"fluxscope/results").glob("*.part")),"failed writes left temporary files"
+ assert len(list((mount/"fluxscope/results").glob("*.zip")))==1,"failed writes committed result files"
