@@ -8,3 +8,5 @@ bool mobile_authorized(httpd_req_t *r);
 void mobile_routes(httpd_handle_t server);
 bool mobile_public(const char *uri);
 esp_err_t mobile_reset_password(httpd_req_t *r);
+
+esp_netif_t *mobile_ap_netif(void);
