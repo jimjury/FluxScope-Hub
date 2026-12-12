@@ -1,7 +1,7 @@
 /* FluxScope Hub — USB-only resource gateway, ESP32-S3 N16R8.
  * USB esp_netif pattern based on Espressif tusb_ncm and MQM-M/esp32s3-usb-ncm-router
  * (USB router portion SPDX-License-Identifier: Unlicense OR CC0-1.0).
- * No NAPT, arbitrary URL forwarding or model execution. SD resources are external.
+ * Timed, explicit AP authentication NAPT only; no arbitrary HTTP proxy or model execution. SD resources are external.
  */
 #include <stdio.h>
 #include <stdlib.h>

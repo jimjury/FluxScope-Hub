@@ -10,7 +10,7 @@ function initWorkspaceLayout(){
   const refreshCapacity=()=>{if(S.signalView&&S.tab==='studio'&&signalPageCapacity()!==S.signalView.pageSize)renderSignalBrowser();};
   window.addEventListener('resize',refreshCapacity);
   // Tab visibility changes the available width without a window resize event.
-  const featureResize=new ResizeObserver(refreshCapacity);featureResize.observe($('featureCharts'));
+  let featureFrame=0;const featureResize=new ResizeObserver(()=>{if(!featureFrame)featureFrame=requestAnimationFrame(()=>{featureFrame=0;refreshCapacity();});});featureResize.observe($('featureCharts'));
   const targets=document.createElement('dialog');targets.id='otherTargetsDialog';
   targets.innerHTML='<div class="modal-head"><h2>其他预测目标</h2><button id="closeOtherTargets" class="icon-btn" aria-label="关闭">×</button></div>';
   document.body.append(targets);targets.append($('targetPages'),$('extraTargets'));

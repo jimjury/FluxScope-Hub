@@ -38,7 +38,10 @@ if [[ "${previous:-}" == hub-fw-1.3.0 && "$v" == 1.2.3 ]]; then
   notes="$notes 版本编号纠正：V1.2.3 替代 V1.3.0，已烧录 V1.3.0 也必须通过 USB 重刷 V1.2.3；设备 OTA 防降级仍启用。"
 fi
 if [[ -f "docs/SD_CARD_GUIDE_CN.md" ]]; then
-  notes="$notes 本版本增加 2GB Micro SD FAT16/FAT32 资源读取、浏览器本地推理和结果 ZIP 写卡；取卡前请弹出。接线与使用：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/SD_CARD_GUIDE_CN.md"
+  notes="$notes 包含 2GB Micro SD FAT16/FAT32 资源读取、浏览器本地推理和结果 ZIP 写卡；取卡前请弹出。接线与使用：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/SD_CARD_GUIDE_CN.md"
+fi
+if [[ -f "docs/CAMPUS_WIFI_CN.md" ]]; then
+  notes="$notes V1.2.12：显示连接的Wi-Fi名称，合并同名同安全类型接入点，信号单位独立展示；新增手动10分钟校园网页认证通道及ESP32联网检测，缩小手机预测和回放栏，完善页面直达与浏览器返回。先连接或重连ESP32热点再在学校原站登录；校园现场与实体手机仍待实测，专用客户端/802.1X/禁止共享网络不保证兼容。使用说明：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/CAMPUS_WIFI_CN.md"
 fi
 gh release create "$tag" "${assets[@]/#/dist/}" --verify-tag --repo "$GITHUB_REPOSITORY" --title "FluxScope ESP32 V$v" --notes "$notes" --latest=false
 mkdir "$d/download"

@@ -1782,7 +1782,7 @@ function bind(){
   if(typeof ResizeObserver==='function'){
     const observer=new ResizeObserver(scheduleDraw);
     observer.observe($('mainChart').parentElement);
-    const numberObserver=new ResizeObserver(fitReadout);numberObserver.observe($('lcdValue').parentElement);
+    let numberFrame=0;const numberObserver=new ResizeObserver(()=>{if(!numberFrame)numberFrame=requestAnimationFrame(()=>{numberFrame=0;fitReadout();});});numberObserver.observe($('lcdValue').parentElement);
   }
   $('saveChart').onclick=()=>savePlot('mainChart',focusSpec());
   $('refreshChart').onclick=()=>{
@@ -1936,5 +1936,6 @@ guard(boot)();
   if(bar){const value=Math.ceil(bar.getBoundingClientRect().height/zoom+24)+'px';if(root.style.getPropertyValue('--mobile-transport-space')!==value)root.style.setProperty('--mobile-transport-space',value);}
  }
  addEventListener('resize',fit);document.addEventListener('fluxscope-run-change',fit);new MutationObserver(fit).observe(root,{attributes:true,attributeFilter:['style']});
- if(typeof ResizeObserver!=='undefined'){new ResizeObserver(fit).observe(bar);new ResizeObserver(fit).observe(inputs);}fit();
+ let fitFrame=0;const deferFit=()=>{if(!fitFrame)fitFrame=requestAnimationFrame(()=>{fitFrame=0;fit();});};
+ if(typeof ResizeObserver!=='undefined'){const layoutObserver=new ResizeObserver(deferFit);layoutObserver.observe(bar);layoutObserver.observe(inputs);}fit();
 })();
