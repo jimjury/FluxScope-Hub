@@ -73,7 +73,7 @@ static volatile int wifi_disconnect_reason;
 static volatile int64_t seen[3];
 static volatile int states[3]; /* 0 idle, 1 running, 2 paused, 3 done, 4 fail */
 static volatile int led_code;
-static const char *led_names[]={"启动","待机","配网","已联网","网页在线","推理中","已暂停","云端传输","任务完成","异常"};
+static const char *led_names[]={"启动","待机","配网","已联网","网页在线","推理中","已暂停","资源传输","任务完成","异常"};
 static const char *led_colors[]={"#ffffff","#e3bf26","#e3bf26","#397ff3","#29b96a","#29b96a","#9c56df","#21bacc","#29b96a","#e44949"};
 static const uint8_t rgb[][3]={{255,255,255},{255,190,0},{255,190,0},{25,95,255},{0,220,70},{0,220,70},{145,25,255},{0,190,240},{0,220,70},{255,0,0}};
 static int64_t now_us(void){return esp_timer_get_time();}

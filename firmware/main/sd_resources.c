@@ -217,7 +217,7 @@ typedef struct{httpd_req_t *r;int op;} work_t;
 static void worker(void *arg){
     work_t *w=arg;httpd_req_t *r=w->r;int op=w->op;free(w);
     esp_err_t e=ESP_OK;
-    if(op==3||op==4)e=unmount_card();
+    if(op==3||op==4||op==5)e=unmount_card();
     if(e==ESP_OK&&op!=4)e=mount_card();
     last_error=e;
     if(e!=ESP_OK)fail(r,"503 Service Unavailable","SD_UNAVAILABLE");

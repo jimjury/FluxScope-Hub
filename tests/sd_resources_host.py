@@ -47,11 +47,11 @@ typedef struct {int host_id,gpio_cs;}sdspi_device_config_t;
 #define SDSPI_HOST_DEFAULT() ((sdmmc_host_t){0})
 #define SDSPI_DEVICE_CONFIG_DEFAULT() ((sdspi_device_config_t){0})
 typedef struct {bool format_if_mount_failed;int max_files;size_t allocation_unit_size;bool disk_status_check_enable;}esp_vfs_fat_sdmmc_mount_config_t;
-static int mount_failure=0;
+static int mount_failure=0,mount_count=0;
 static uint64_t free_space=1024ULL*1024*1024;
 static int spi_bus_initialize(int host,void*cfg,int dma){return 0;}
 static int spi_bus_free(int host){return 0;}
-static int esp_vfs_fat_sdspi_mount(const char*p,void*h,void*s,esp_vfs_fat_sdmmc_mount_config_t*c,sdmmc_card_t**out){assert(!c->format_if_mount_failed);if(mount_failure)return ESP_FAIL;*out=calloc(1,sizeof(sdmmc_card_t));return 0;}
+static int esp_vfs_fat_sdspi_mount(const char*p,void*h,void*s,esp_vfs_fat_sdmmc_mount_config_t*c,sdmmc_card_t**out){assert(!c->format_if_mount_failed);if(mount_failure)return ESP_FAIL;mount_count++;*out=calloc(1,sizeof(sdmmc_card_t));return 0;}
 static int esp_vfs_fat_sdcard_unmount(const char*p,sdmmc_card_t*c){free(c);return 0;}
 static int esp_vfs_fat_info(const char*p,uint64_t*total,uint64_t*available){*total=2ULL*1024*1024*1024;*available=free_space;return 0;}
 static uint32_t esp_random(void){return 12345;}
@@ -97,7 +97,8 @@ int main(void){
  request=(httpd_req_t){.query="id=data&generation=0",.range="bytes=0-1"};flux_sd_blob(&request);assert(request.status==409);
  xSemaphoreTake(sd_lock,0);request=(httpd_req_t){0};flux_sd_catalog(&request);assert(request.status==409);xSemaphoreGive(sd_lock);
  const char *body="{\"format\":\"fluxscope.result.v1\",\"points\":[1,2]}";char expected[65];hash_string(body,expected);
- request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==200&&!flux_sd_busy());
+ int before_mount=mount_count;
+ request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==200&&!flux_sd_busy()&&mount_count==before_mount+1);
  j=cJSON_Parse(request.response);assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j,"ok")));cJSON_Delete(j);
  request=(httpd_req_t){.body=body,.expected="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==503);
  flush_failure=1;request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==503&&!flux_sd_busy());flush_failure=0;

@@ -51,6 +51,10 @@ jobs:
           pattern: FluxScope-Hub-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: sd-browser-evidence
+          path: candidate/reports/sd-resources
       - run: python tools/package_sd_candidate.py
       - uses: actions/upload-artifact@v4
         with:
