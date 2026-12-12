@@ -8,29 +8,36 @@ def digest(path):
         for block in iter(lambda:f.read(1024*1024),b''):h.update(block)
     return h.hexdigest()
 def check_model(path):
+    if not 0<path.stat().st_size<=32*1024**2:raise ValueError('模型文件超过 32MiB')
     v=json.loads(path.read_text(encoding='utf-8-sig'))
+    if not isinstance(v,dict):raise ValueError('模型文件必须是 JSON 对象')
     if v.get('format')!='fluxscope.gru.fp32.v1':raise ValueError('模型必须是兼容的 .flux.json GRU；不会自动转换 .pt')
     features=v.get('features')
     if not isinstance(features,list) or not features or any(not isinstance(x,str) or not x.strip() for x in features) or len(set(features))!=len(features):raise ValueError('模型输入声明无效')
     tensors=v.get('tensors',{})
+    if not isinstance(tensors,dict) or not tensors or len(tensors)>64:raise ValueError('模型张量声明无效')
     for t in tensors.values():
+        if not isinstance(t,dict):raise ValueError('模型张量声明无效')
         shape=t.get('shape');data=base64.b64decode(t.get('data',''),validate=True)
-        if not shape or any(type(x)!=int or x<1 for x in shape):raise ValueError('模型张量维度无效')
+        if not isinstance(shape,list) or not 1<=len(shape)<=2 or any(type(x)!=int or not 1<=x<=16384 for x in shape):raise ValueError('模型张量维度无效')
         n=1
         for x in shape:n*=x
         if n*4!=len(data):raise ValueError('模型张量长度无效')
-    if tensors.get('proj.0.weight',{}).get('shape',[None,None])[1]!=len(features):raise ValueError('模型输入维度不一致')
+    shape=tensors.get('proj.0.weight',{}).get('shape',[])
+    if len(shape)!=2 or shape[1]!=len(features):raise ValueError('模型输入维度不一致')
     return v
 def check_data(path):
+    if not 0<path.stat().st_size<=16*1024**2:raise ValueError('数据文件超过 16MiB')
     with path.open('r',encoding='utf-8-sig',newline='') as f:
         reader=csv.reader(f,delimiter='\t' if path.suffix.lower()=='.tsv' else ',')
-        header=next(reader,[])
+        header=[x.strip() for x in next(reader,[])]
         if not header or any(not x.strip() for x in header) or len(set(header))!=len(header):raise ValueError('数据表头为空或重复')
         count=0
         for row in reader:
             if not row:continue
             if len(row)!=len(header):raise ValueError('数据列数不一致')
             count+=1
+            if count*len(header)>1_000_000 or len(header)>512:raise ValueError('数据展开后超过 1000000 单元或 512 列')
             if count>MAX_ROWS:raise ValueError('首版 SD 数据最多 100000 行，请按独立序列分文件')
         if not count:raise ValueError('数据为空')
 def prepare(output,data,models,scaler=None,kind='normalized'):
@@ -60,6 +67,7 @@ def prepare(output,data,models,scaler=None,kind='normalized'):
             resources.append(item);return item['id']
         sid=None
         if scaler:
+            if not 0<Path(scaler).stat().st_size<=1024**2:raise ValueError('scaler 超过 1MiB')
             value=json.loads(Path(scaler).read_text(encoding='utf-8-sig'))
             if not isinstance(value,dict) or not isinstance(value.get('offset'),dict) or not isinstance(value.get('scale'),dict):raise ValueError('scaler 必须包含 offset 和 scale')
             sid=add(scaler,'scaler')

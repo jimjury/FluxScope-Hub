@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const window={},location={href:'http://device.test/fluxscope/'};
-vm.runInNewContext(fs.readFileSync('runtime/site/sd-client.js','utf8'),{window,location,Uint32Array,Uint8Array,DataView,Blob,Response,AbortController,DOMException,setTimeout,clearTimeout,URL});
+vm.runInNewContext(fs.readFileSync('runtime/site/sd-client.js','utf8'),{window,location,Uint32Array,Uint8Array,DataView,Blob,Response,AbortController,DOMException,setTimeout,clearTimeout,URL,TextEncoder});
 const {SHA256,validateCatalog,createTransport}=window.FluxSD;
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex');
 for(const length of [0,1,3,55,56,63,64,65,127,128,1000000]){
@@ -35,3 +35,10 @@ await assert.rejects(()=>stale.download(meta,7,new AbortController().signal,()=>
 const aborted=new AbortController();aborted.abort();
 await assert.rejects(()=>transport.download(meta,7,aborted.signal,()=>{}),{name:'AbortError'});
 console.log('PASS offline SHA256 boundaries/fragment vectors; manifest rejection; ranges; hash/truncation/change/cancel');
+
+const zip=await window.FluxSD.zipBundle([{name:'predictions.csv',blob:new Blob(['abc'])}]);
+const zipBytes=new Uint8Array(await zip.arrayBuffer()),zipView=new DataView(zipBytes.buffer);
+assert.equal(zipView.getUint32(0,true),0x04034b50);
+assert.equal(zipView.getUint32(14,true),0x352441c2);
+assert.equal(zipView.getUint32(zipBytes.length-22,true),0x06054b50);
+console.log('PASS standard ZIP store headers and known CRC32');

@@ -1,5 +1,5 @@
 """Actual browser GRU and SD UI against an explicitly simulated device HTTP API."""
-import hashlib,json,re
+import hashlib,json,re,io,zipfile,csv
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread
@@ -42,8 +42,8 @@ class Handler(SimpleHTTPRequestHandler):
    if state['write_fail']:return self.send(507,'SD_WRITE')
    digest=hashlib.sha256(body).hexdigest()
    if digest!=self.headers['X-Content-SHA256']:return self.send(400,'SD_RESULT_SIZE_OR_HASH')
-   value=json.loads(body);state['writes'].append(value)
-   self.send(200,{'ok':True,'sha256':digest,'bytes':len(body),'path':'/fluxscope/results/run-123-abcdef12.json'})
+   archive=zipfile.ZipFile(io.BytesIO(body));value=json.loads(archive.read('metadata.json'));value['predictions']=list(csv.DictReader(io.StringIO(archive.read('predictions.csv').decode())));value['summary']=json.loads(archive.read('summary.json'));state['writes'].append(value)
+   self.send(200,{'ok':True,'sha256':digest,'bytes':len(body),'path':'/fluxscope/results/run-123-abcdef12.zip'})
   elif self.path=='/api/sd/eject':state['ejected']=True;self.send(200,{'mounted':False})
   else:self.send(200,{'ok':True})
  def log_message(self,*a):pass
@@ -87,9 +87,9 @@ try:
    });
   }""",{'dataText':DATA.decode(),'model':json.loads(MODEL)})
   assert points==reference
-  page.click('#sdSaveResult');expect(page.locator('#sdSaved')).to_contain_text('/fluxscope/results/',timeout=30000)
+  page.click('#openResults');page.click('#sdSaveResult');expect(page.locator('#sdSaved')).to_contain_text('/fluxscope/results/',timeout=30000)
   assert state['writes'][-1]['format']=='fluxscope.result.v1'
-  assert len(state['writes'][-1]['points'])==40
+  assert len(state['writes'][-1]['predictions'])==40
   assert state['writes'][-1]['request']['source']['dataset']['kind']=='sd'
   page.screenshot(path=str(OUT/'result-saved.png'))
   page.click('#sdEject');expect(page.locator('#sdStatus')).to_contain_text('可以取卡')

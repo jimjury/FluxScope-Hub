@@ -339,7 +339,7 @@
          v.record=resourceRecord({id:v.weight.id,model:v.model,weight:v.weight},v.paths);
          v.model.id='sd-model-'+bundle.model.meta.sha256;
          v.weight.id='sd-weight-'+bundle.model.meta.sha256+(bundle.scaler?'-'+bundle.scaler.meta.sha256:'');
-         v.weight.model_id=v.model.id;v.weight.collection='SD 卡';v.weight.source=provenance(bundle.model);
+         v.weight.model_id=v.model.id;v.weight.collection='SD 卡';v.weight.source={...provenance(bundle.model),scaler:bundle.scaler?provenance(bundle.scaler):null};
          v.record.id=v.weight.id;v.record.model=v.model;v.record.weight=v.weight;
          if(bundle.scaler){
            const scaler=JSON.parse(await bundle.scaler.blob.text());
@@ -388,10 +388,11 @@
      const job=await getJob(runId);
      if(!['completed','stopped','failed'].includes(job.status)||!job.points?.length)throw Error('当前没有可保存的预测结果');
      if(job.display_sample)throw Error('当前为抽样结果，请先获取完整结果后保存');
-     return new Blob([JSON.stringify({format:'fluxscope.result.v1',id:job.id,status:job.status,created_at:new Date().toISOString(),
+     const metadata={format:'fluxscope.result.v1',id:job.id,status:job.status,created_at:new Date().toISOString(),
        request:Object.fromEntries(['model_id','weight_id','dataset_id','mapping','targets','input_kind','time_column','axis_column','warmup','max_points','sample_interval','source'].filter(k=>Object.hasOwn(job.request||{},k)).map(k=>[k,job.request[k]])),
        model:job.request?.model?{id:job.request.model.id,name:job.request.model.name,architecture:job.request.model.architecture,features:job.request.model.features,outputs:job.request.model.outputs}:null,
-       runtime:job.runtime,summary:job.summary,points:job.points})],{type:'application/json'});
+       runtime:job.runtime};
+     return window.FluxSD.zipBundle([{name:'predictions.csv',blob:new Blob([csv(job)],{type:'text/csv'})},{name:'summary.json',blob:new Blob([JSON.stringify(job.summary,null,2)])},{name:'metadata.json',blob:new Blob([JSON.stringify(metadata,null,2)])}]);
    }
  };
 

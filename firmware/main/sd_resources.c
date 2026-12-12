@@ -177,7 +177,7 @@ static esp_err_t save_result(httpd_req_t *r){
     if(mkdir(ROOT,0775)&&errno!=EEXIST)return fail(r,"507 Insufficient Storage","SD_WRITE");
     if(mkdir(ROOT "/results",0775)&&errno!=EEXIST)return fail(r,"507 Insufficient Storage","SD_WRITE");
     char path[160],temp[168];
-    snprintf(path,sizeof(path),ROOT "/results/run-%" PRId64 "-%08" PRIx32 ".json",esp_timer_get_time(),esp_random());
+    snprintf(path,sizeof(path),ROOT "/results/run-%" PRId64 "-%08" PRIx32 ".zip",esp_timer_get_time(),esp_random());
     snprintf(temp,sizeof(temp),"%s.part",path);
     FILE *f=fopen(temp,"wb");if(!f)return fail(r,"507 Insufficient Storage","SD_WRITE");
     char *buf=malloc(BUFFER_SIZE);if(!buf){fclose(f);unlink(temp);return fail(r,"503 Service Unavailable","SD_MEMORY");}
