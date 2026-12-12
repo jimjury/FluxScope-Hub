@@ -27,3 +27,5 @@ header{gap:12px;flex-wrap:wrap}header nav a{display:inline-flex;align-items:cent
 #campus-details,#campus-message{overflow-wrap:anywhere}
 .metrics strong{font-size:clamp(14px,2vw,23px)}
 .password-field input{padding-right:58px}
+
+input[type=range]{display:block;margin-inline:0;max-width:100%}

@@ -114,7 +114,7 @@ with sync_playwright() as pw:
     if w<=950:
      assert page.locator('.readout-card').evaluate('e=>{const r=e.getBoundingClientRect();return [...e.querySelectorAll(".crystal,.display-control:not(.hidden),.readout-stats")].filter(n=>n.getClientRects().length).every(n=>{const b=n.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1&&b.bottom<=r.bottom-8})}')
     else:
-     assert page.evaluate('()=>[".readout-card",".inputs-card",".metric-grid"].every(s=>document.querySelector(s).getBoundingClientRect().bottom<=document.getElementById("transport").getBoundingClientRect().top+2)')
+     assert page.evaluate('()=>[".readout-card",".inputs-card",".metric-grid"].every(s=>document.querySelector(s).getBoundingClientRect().bottom<=document.getElementById("transport").getBoundingClientRect().top+2)'),(name,w,h,page.evaluate('()=>Object.fromEntries([".readout-card",".inputs-card",".metric-grid","#studioPage","#transport",".topbar"].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [s,{top:r.top,bottom:r.bottom,height:r.height,grid:getComputedStyle(document.querySelector(s)).gridTemplateRows}]}))'))
    page.set_viewport_size({'width':1440,'height':900});page.evaluate('document.documentElement.style.zoom="2"');geometry(page,(name,'zoom200'));page.evaluate('document.documentElement.style.zoom="1"')
    assert not errors,errors
    results.append({'engine':ENGINE,'profile':name,'passed':True,'physical_device':False})
