@@ -194,7 +194,7 @@
      const d={id:'custom/'+id(),name:body.name,dataset:'custom',temperature:'',condition:'',kind:body.kind,path:body.path,
        columns:body.columns,rows:body.rows,numeric:body.numeric||{},target:'',target_factor:1,
        time:body.columns.includes('Step_Runtime_sec')?'Step_Runtime_sec':'',imported:true,warmup:0};
-     if(body._sd_stage)return json({dataset:d,record:resourceRecord({id:d.id,dataset:d},[d.path])});
+     if(body._sd_stage)return json({dataset:d,paths:[d.path]});
      await saveResource({id:d.id,dataset:d},[d.path]);return json(d);
    }
    if(action==='/api/import-model'){
@@ -223,7 +223,7 @@
      if(value.scaler&&!body.scaler_path)uploads.set(scalerPath,{text:JSON.stringify(value.scaler)});
      const w={id:'weight_'+id(),model_id:m.id,name:fileName,collection:'用户导入',path:body.weight_path,dataset:'custom',
        temperature:'',condition:'',warmup:value.warmup||0,scaler:body.scaler_path||(value.scaler?scalerPath:null),imported:true};
-     if(body._sd_stage)return json({model:m,weight:w,record:resourceRecord({id:w.id,model:m,weight:w},[w.path,w.scaler])});
+     if(body._sd_stage)return json({model:m,weight:w,paths:[w.path,w.scaler]});
      await saveResource({id:w.id,model:m,weight:w},[w.path,w.scaler]);return json({model:m,weight:w});
    }
    if(action==='/api/archive-weight'){
@@ -336,6 +336,7 @@
            worker.postMessage({type:'validate',model:value});
          });
          const v=await call('/api/import-model',{weight_path:path,scaler_path:scalerPath,name:bundle.model.meta.name,adapter:'builtin',architecture:'GRU',_sd_stage:true});
+         v.record=resourceRecord({id:v.weight.id,model:v.model,weight:v.weight},v.paths);
          v.model.id='sd-model-'+bundle.model.meta.sha256;
          v.weight.id='sd-weight-'+bundle.model.meta.sha256+(bundle.scaler?'-'+bundle.scaler.meta.sha256:'');
          v.weight.model_id=v.model.id;v.weight.collection='SD 卡';v.weight.source=provenance(bundle.model);
@@ -362,6 +363,7 @@
            numeric[c]={numeric_rows:count,missing_rows:rows.length-count,min:count?min:null,max:count?max:null};
          }
          const v=await call('/api/import-data',{path,name:bundle.data.meta.name,kind:bundle.data.meta.input_kind,columns,rows:rows.length,numeric,_sd_stage:true});
+         v.record=resourceRecord({id:v.dataset.id,dataset:v.dataset},v.paths);
          v.dataset.id='sd-data-'+bundle.data.meta.sha256+'-'+v.dataset.kind;v.dataset.source=provenance(bundle.data);
          v.record.id=v.dataset.id;v.record.dataset=v.dataset;records.push(v.record);selected.dataset=v.dataset;
        }
@@ -383,7 +385,9 @@
      if(!['completed','stopped','failed'].includes(job.status)||!job.points?.length)throw Error('当前没有可保存的预测结果');
      if(job.display_sample)throw Error('当前为抽样结果，请先获取完整结果后保存');
      return new Blob([JSON.stringify({format:'fluxscope.result.v1',id:job.id,status:job.status,created_at:new Date().toISOString(),
-       request:job.request,runtime:job.runtime,summary:job.summary,points:job.points})],{type:'application/json'});
+       request:Object.fromEntries(['model_id','weight_id','dataset_id','mapping','targets','input_kind','time_column','axis_column','warmup','max_points','sample_interval','source'].filter(k=>Object.hasOwn(job.request||{},k)).map(k=>[k,job.request[k]])),
+       model:job.request?.model?{id:job.request.model.id,name:job.request.model.name,architecture:job.request.model.architecture,features:job.request.model.features,outputs:job.request.model.outputs}:null,
+       runtime:job.runtime,summary:job.summary,points:job.points})],{type:'application/json'});
    }
  };
 
