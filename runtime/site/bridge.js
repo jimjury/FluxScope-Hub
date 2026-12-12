@@ -3,6 +3,16 @@
  'use strict';
  const nativeFetch=window.fetch.bind(window),base=new URL('.',location.href);
  const uploads=new Map(),jobs=new Map();let catalog,active=null;
+ 
+ function parseJSON(text){return JSON.parse(text.replace(/^\uFEFF/,''));}
+ async function storedResource(record){
+   const assets=await Promise.all(record.assets.map(async([path,stored])=>{
+     if(!stored.blob)return [path,stored];
+     return [path,{name:stored.name,type:stored.blob.type||'',bytes:await stored.blob.arrayBuffer()}];
+   }));
+   return {...record,assets};
+ }
+
  const token='browser-session',id=()=>new Date().toISOString().replace(/[-:.TZ]/g,'')+'_'+Math.random().toString(36).slice(2,8);
  const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8'}});
  const db=new Promise((resolve,reject)=>{
@@ -18,6 +28,7 @@
  db.catch(()=>{});
  let storageIssue='',initializing;
  async function persisted(action,key,value,space='runs'){
+   if(action==='put'&&space==='resources')value=await storedResource(value);
    const database=await db;return new Promise((resolve,reject)=>{
      const read=action==='get'||action==='all';
      const tx=database.transaction(space,read?'readonly':'readwrite'),store=tx.objectStore(space);
@@ -28,7 +39,7 @@
    });
  }
  function restoreResource(record){
-   for(const [path,stored] of record.assets)uploads.set(path,stored);
+   for(const [path,stored] of record.assets)uploads.set(path,stored.bytes instanceof ArrayBuffer?{name:stored.name,blob:new Blob([stored.bytes],{type:stored.type||''})}:stored);
    if(record.dataset&&!catalog.datasets.some(d=>d.id===record.dataset.id))catalog.datasets.push(record.dataset);
    if(record.model&&!catalog.models.some(m=>m.id===record.model.id))catalog.models.push(record.model);
    if(record.weight&&!catalog.weights.some(w=>w.id===record.weight.id))catalog.weights.push(record.weight);
@@ -138,7 +149,7 @@
      const demo={raw:'example-raw',processed:'example-processed',model:'example-model',weight:'example-weights'};
      if(!catalog.models.some(m=>m.id===demo.model)){
        const raw='demo/raw.csv',prepared='demo/processed.csv',modelPath='demo/model.flux.json';
-       const [observed,input,spec]=await Promise.all([table(raw),table(prepared),asset(modelPath).then(JSON.parse)]);
+       const [observed,input,spec]=await Promise.all([table(raw),table(prepared),asset(modelPath).then(parseJSON)]);
        const sample=(id,name,kind,path,rows)=>({id,name,dataset:'demo',dataset_name:'示例数据',
          kind,path,rows:rows.length,columns:Object.keys(rows[0]),time:'time',temperature:'',condition:'',warmup:0});
        catalog.datasets.push(sample(demo.raw,'示例 · 原始观测','raw',raw,observed),
@@ -199,7 +210,7 @@
    }
    if(action==='/api/import-model'){
      if(body.adapter!=='builtin'||body.architecture!=='GRU')throw Error('在线版接收FluxScope格式GRU；PyTorch/ONNX/Python适配器使用本地版');
-     const value=JSON.parse(await asset(body.weight_path));
+     const value=parseJSON(await asset(body.weight_path));
      if(value.format!=='fluxscope.gru.fp32.v1')throw Error('请选择export_browser_model.py导出的.flux.json文件，不能直接运行.pt文件');
      const features=value.features;
      if(!Array.isArray(features)||!features.length||features.some(f=>typeof f!=='string'||!f.trim())||new Set(features).size!==features.length||value.tensors?.['proj.0.weight']?.shape?.[1]!==features.length)
@@ -322,7 +333,7 @@
        if(bundle.model){
          const path=put(bundle.model);
          // Use the same worker initializer as real inference, including all tensor shapes and values.
-         const value=JSON.parse(await bundle.model.blob.text());
+         const value=parseJSON(await bundle.model.blob.text());
          if(value.scaler&&!scalerPath){
            scalerPath='library/imported/sd/'+bundle.model.meta.sha256+'/embedded-scaler.json';
            if(!uploads.has(scalerPath)){uploads.set(scalerPath,{text:JSON.stringify(value.scaler)});added.push(scalerPath);}
@@ -342,7 +353,7 @@
          v.weight.model_id=v.model.id;v.weight.collection='SD 卡';v.weight.source={...provenance(bundle.model),scaler:bundle.scaler?provenance(bundle.scaler):null};
          v.record.id=v.weight.id;v.record.model=v.model;v.record.weight=v.weight;
          if(bundle.scaler){
-           const scaler=JSON.parse(await bundle.scaler.blob.text());
+           const scaler=parseJSON(await bundle.scaler.blob.text());
            for(const feature of value.features){
              const a=numericCell(scaler.offset?.[feature]),b=numericCell(scaler.scale?.[feature]);
              if(!Number.isFinite(a)||!Number.isFinite(b)||b===0)throw Error('归一化参数无效：'+feature);
@@ -369,19 +380,23 @@
        }
        if(!records.length)throw Error('请选择数据或模型');
        bundle.signal?.throwIfAborted();if(active)throw Error('当前已有推理，资源尚未登记');
+       const storedRecords=await Promise.all(records.map(storedResource));
+       bundle.signal?.throwIfAborted();
        const database=await db;
        await new Promise((resolve,reject)=>{
          const tx=database.transaction('resources','readwrite'),store=tx.objectStore('resources');
-         for(const record of records)store.put(record);
+         const requests=[];
+         try{for(const record of storedRecords)requests.push(store.put(record));}
+         catch(error){try{tx.abort();}catch{}reject(error);return;}
          const abort=()=>{try{tx.abort();}catch{}};
          bundle.signal?.addEventListener('abort',abort,{once:true});
          const clean=()=>bundle.signal?.removeEventListener('abort',abort);
          tx.oncomplete=()=>{clean();resolve();};
-         tx.onabort=tx.onerror=()=>{clean();reject(bundle.signal?.aborted?new DOMException('已取消加载','AbortError'):tx.error||Error('浏览器空间不足，资源未登记'));};
+         tx.onabort=tx.onerror=()=>{clean();const error=tx.error||requests.find(r=>r.readyState==='done'&&r.error)?.error;reject(bundle.signal?.aborted?new DOMException('已取消加载','AbortError'):error||Error('浏览器未能保存资源，请检查站点存储设置。'));};
        });
        for(const record of records)restoreResource(record);
        return selected;
-     }catch(error){for(const path of added)uploads.delete(path);throw error;}
+     }catch(error){for(const path of added)uploads.delete(path);if(error?.name==='QuotaExceededError')throw Error('浏览器空间不足，资源未登记。请释放空间后重试。');throw error;}
    },
    async exportResult(runId){
      if(active)throw Error('请先结束当前推理');

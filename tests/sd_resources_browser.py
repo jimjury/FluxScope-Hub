@@ -8,12 +8,13 @@ from playwright.sync_api import sync_playwright,expect
 BROWSER=os.environ.get('FLUX_SD_BROWSER','chromium')
 ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'reports/sd-resources'/BROWSER;OUT.mkdir(parents=True,exist_ok=True)
 DATA=('特征 A,特征 B,target,time\n'+''.join(f'{i/20},{i/40},{i},0\n' for i in range(40))).encode()
-MODEL=(ROOT/'runtime/site/demo/model.flux.json').read_bytes()
-FILES={'data':DATA,'model':MODEL}
+MODEL=b'\xef\xbb\xbf'+(ROOT/'runtime/site/demo/model.flux.json').read_bytes()
+SCALER=b'\xef\xbb\xbf'+json.dumps({'offset':{'特征 A':0,'特征 B':0},'scale':{'特征 A':1,'特征 B':1}},ensure_ascii=False).encode()
+FILES={'data':DATA,'model':MODEL,'scaler':SCALER}
 BAD_MODEL=json.dumps({'format':'fluxscope.gru.fp32.v1','features':['x'],'tensors':{}}).encode()
 def meta(key,kind,path):
  raw=FILES[key];return {'id':key,'kind':kind,'name':('测试序列.csv' if key=='data' else '测试模型.flux.json'),'path':path,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),**({'input_kind':'normalized'} if kind=='dataset' else {})}
-CAT={'format':'fluxscope.sd.v1','generation':7,'resources':[meta('data','dataset','datasets/data.csv'),meta('model','model','models/model.flux.json')]}
+CAT={'format':'fluxscope.sd.v1','generation':7,'resources':[meta('data','dataset','datasets/data.csv'),{**meta('model','model','models/model.flux.json'),'scaler_id':'scaler'},meta('scaler','scaler','scalers/scaler.json')]}
 state={'reads':0,'bad_hash':False,'write_fail':False,'writes':[],'ejected':False,'slow':False,'bad_model':False}
 class Handler(SimpleHTTPRequestHandler):
  def translate_path(self,path):
@@ -111,6 +112,7 @@ try:
   assert state['writes'][-1]['format']=='fluxscope.result.v1'
   assert len(state['writes'][-1]['predictions'])==40
   assert state['writes'][-1]['request']['source']['dataset']['kind']=='sd'
+  assert state['writes'][-1]['request']['source']['weight']['scaler']['sha256']==hashlib.sha256(SCALER).hexdigest()
   page.screenshot(path=str(OUT/'result-saved.png'))
   if BROWSER=='chromium':
    page.evaluate("document.documentElement.dataset.theme='dark'")
@@ -146,7 +148,19 @@ try:
   expect(invalid.locator('#sdStatus')).to_contain_text('隐藏维数',timeout=30000)
   assert invalid.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
   state['bad_model']=False
-  results.append('cancel leaves no partial resources; incompatible model rejected before registration')
+  quota=browser.new_context();q=quota.new_page();q.goto(url);q.wait_for_selector('#sdOpen')
+  q.evaluate("window.sdPutCount=0;window.originalPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(){if(this.name==='resources'&&++sdPutCount===2)throw new DOMException('quota','QuotaExceededError');return originalPut.apply(this,arguments)}")
+  q.click('#sdOpen');expect(q.locator('#sdStatus')).to_contain_text('请选择');q.click('#sdLoad')
+  expect(q.locator('#sdStatus')).to_contain_text('浏览器空间不足',timeout=30000)
+  assert q.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
+  assert q.evaluate("""async()=>await new Promise((resolve,reject)=>{
+   const request=indexedDB.open('FluxScope-browser',2);
+   request.onsuccess=()=>{const db=request.result,tx=db.transaction('resources','readonly'),count=tx.objectStore('resources').count();count.onsuccess=()=>{db.close();resolve(count.result)};count.onerror=()=>reject(count.error)};
+   request.onerror=()=>reject(request.error);
+  })""")==0
+  q.evaluate("IDBObjectStore.prototype.put=originalPut")
+  q.click('#sdLoad');expect(q.locator('#sdDialog')).not_to_be_visible(timeout=30000)
+  results.append('cancel leaves no partial resources; incompatible model and quota failure rejected; retry recovers; BOM model/scaler supported')
   assert not errors,errors
   browser.close()
 finally:server.shutdown();server.server_close()

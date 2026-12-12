@@ -2,6 +2,8 @@ name: SD software validation
 on:
   workflow_call:
   workflow_dispatch:
+  pull_request:
+    paths: ['firmware/main/sd_resources.*', 'firmware/main/Kconfig.projbuild', 'runtime/site/sd-*', 'runtime/site/bridge.js', 'runtime/site/gru-worker.js', 'tests/sd_*', 'tests/test_sd_*', 'tools/prepare_sd_card.py', '.github/workflows/sd-validation.yml']
 permissions:
   contents: read
 jobs:

@@ -27,11 +27,12 @@ const start=()=>{
   el('sdProgress').hidden=!value;
   open.disabled=value;save.disabled=value;
  }
+ function bytesLabel(n){return n<1024?n+' 字节':n<1024*1024?(n/1024).toFixed(1)+' KiB':(n/1024/1024).toFixed(2)+' MiB';}
  function options(id,kind,previous=''){
   const select=el(id);select.replaceChildren(new Option('不加载',''));
   for(const item of catalog?.resources.filter(r=>r.kind===kind)||[]){
    const role=kind==='dataset'?(item.input_kind==='raw'?' · 原始':' · 处理'):'';
-   select.add(new Option(item.name+role+' · '+(item.bytes/1024/1024).toFixed(2)+'MiB',item.id));
+   select.add(new Option(item.name+role+' · '+bytesLabel(item.bytes),item.id));
   }
   if([...select.options].some(o=>o.value===previous))select.value=previous;
   if(!select.value&&select.options.length===2)select.selectedIndex=1;
@@ -54,7 +55,7 @@ const start=()=>{
   el('sdHint').textContent=saving?'将本次预测 CSV、统计和来源信息保存为 ZIP。原始资源不会覆盖。':'选择资源并加载到当前浏览器，再使用原观测台开始推理。原始数据用于查看曲线。';
   for(const id of ['sdData','sdModel'])el(id).parentElement.hidden=saving;
   for(const id of ['sdLoad','sdRefresh'])el(id).hidden=saving;
-  el('sdSaveAgain').hidden=!saving;
+  el('sdSaveAgain').hidden=!saving;el('sdSaveAgain').textContent='保存结果';
   if(!dialog.open)dialog.showModal();
  }
  open.onclick=()=>{show();operation(refresh);};
@@ -109,7 +110,7 @@ const start=()=>{
     el('sdProgress').value=n/total*100;status(n===total?'传输完成，正在等待 SD 卡写入校验…':'正在保存结果（'+Math.round(n/total*100)+'%）');
    });
    }finally{polling=false;clearInterval(timer);pollAbort.abort();}
-   el('sdSaved').textContent='已保存：'+result.path;
+   el('sdSaved').textContent='已保存：'+result.path;el('sdSaveAgain').textContent='再次保存';
    status('结果已写入并通过校验。取卡前请点击“弹出 SD 卡”。');
  }
  save.onclick=()=>{show('save');operation(saveCurrent);};
