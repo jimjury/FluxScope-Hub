@@ -2,7 +2,7 @@
 function signalPageCapacity(){
   if(innerWidth<=950)return SIGNAL_PAGE_SIZE;
   const width=$('featureCharts')?.clientWidth||600;
-  return Math.max(1,Math.min(SIGNAL_PAGE_SIZE,Math.floor(width/210)));
+  return Math.max(1,Math.min(SIGNAL_PAGE_SIZE,Math.floor(width/140)));
 }
 function initWorkspaceLayout(){
   const refreshCapacity=()=>{if(S.signalView&&S.tab==='studio'&&signalPageCapacity()!==S.signalView.pageSize)renderSignalBrowser();};
