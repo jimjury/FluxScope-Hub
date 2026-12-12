@@ -83,6 +83,12 @@ with sync_playwright() as pw:
    for path in ('resources.html','compute.html','network.html'):
     page.goto(base+'/'+path);page.locator('#home').click();expect(page).to_have_url(base+'/')
     page.go_back();expect(page).to_have_url(base+'/'+path);page.go_forward();expect(page).to_have_url(base+'/')
+   if name=='desktop':
+    for direct_path in ('resources.html','compute.html'):
+     page.goto('https://server.example.test/'+direct_path)
+     expect(page.locator('header a[href="/network.html"]')).to_have_count(0)
+     expect(page.locator('#home')).to_have_attribute('href','/pc.html')
+     expect(page.locator('header nav')).to_have_attribute('aria-label','工作台页面')
    page.goto(base+'/fluxscope/');page.wait_for_function('typeof S!=="undefined" && !!S.overviewZoom && !document.getElementById("workbenchLoading")')
    page.evaluate(FIXTURE);page.evaluate('document.getElementById("chartEmpty").classList.add("hidden")')
    geometry(page,(name,'workbench'))
