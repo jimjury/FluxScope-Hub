@@ -1,0 +1,16 @@
+#sdDialog{box-sizing:border-box;width:min(620px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:24px;border-radius:16px}
+#sdDialog *{box-sizing:border-box;min-width:0}
+#sdDialog h2{margin:0}
+#sdDialog .sd-heading,#sdDialog .sd-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#sdDialog .sd-heading{justify-content:space-between}
+#sdDialog .sd-actions{margin-top:16px;padding-bottom:4px}
+#sdDialog label{display:flex;flex-direction:column;gap:6px;margin-top:16px}
+#sdDialog select{width:100%;min-height:44px;font-size:16px}
+#sdDialog button{min-height:44px;white-space:normal}
+#sdDialog p,#sdStatus,#sdSaved{overflow-wrap:anywhere}
+#sdProgress{width:100%;margin-top:16px}
+#sdStatus{min-height:2.5em;margin:16px 0 0}
+.sd-error{color:var(--error,#b43b35)}
+#sdOpen{width:100%}
+#sdSaveStatus{overflow-wrap:anywhere;max-width:100%}
+@media(max-width:480px){#sdDialog{padding:16px}#sdDialog .sd-actions button{flex:1 1 auto}}

@@ -1,0 +1,18 @@
+menu "FluxScope SD card"
+config HUB_SD_SCK
+    int "SD SPI clock GPIO"
+    default 12
+    range 0 48
+config HUB_SD_MOSI
+    int "SD SPI MOSI GPIO"
+    default 11
+    range 0 48
+config HUB_SD_MISO
+    int "SD SPI MISO GPIO"
+    default 13
+    range 0 48
+config HUB_SD_CS
+    int "SD SPI chip select GPIO"
+    default 10
+    range 0 48
+endmenu

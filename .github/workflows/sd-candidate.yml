@@ -1,0 +1,37 @@
+name: SD resource candidate
+on:
+  push:
+    branches: [codex/sd-resource-support]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sd-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  firmware:
+    uses: ./.github/workflows/firmware.yml
+  regression:
+    uses: ./.github/workflows/hub3-tests.yml
+  sd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/sd_client.mjs
+      - run: python -m unittest discover -s tests -p test_sd_pack.py -v
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/sd_resources_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sd-browser-evidence
+          path: reports/sd-resources/*
+          if-no-files-found: warn

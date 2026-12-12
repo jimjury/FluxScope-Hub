@@ -1,0 +1,116 @@
+"""Actual browser GRU and SD UI against an explicitly simulated device HTTP API."""
+import hashlib,json,re
+from pathlib import Path
+from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
+from threading import Thread
+from urllib.parse import urlsplit,parse_qs
+from playwright.sync_api import sync_playwright,expect
+ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'reports/sd-resources';OUT.mkdir(parents=True,exist_ok=True)
+DATA=('特征 A,特征 B,target,time\n'+''.join(f'{i/20},{i/40},{i},0\n' for i in range(40))).encode()
+MODEL=(ROOT/'runtime/site/demo/model.flux.json').read_bytes()
+FILES={'data':DATA,'model':MODEL}
+def meta(key,kind,path):
+ raw=FILES[key];return {'id':key,'kind':kind,'name':('测试序列.csv' if key=='data' else '测试模型.flux.json'),'path':path,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),**({'input_kind':'normalized'} if kind=='dataset' else {})}
+CAT={'format':'fluxscope.sd.v1','generation':7,'resources':[meta('data','dataset','datasets/data.csv'),meta('model','model','models/model.flux.json')]}
+state={'reads':0,'bad_hash':False,'write_fail':False,'writes':[],'ejected':False}
+class Handler(SimpleHTTPRequestHandler):
+ def translate_path(self,path):
+  path=urlsplit(path).path
+  if path.startswith('/fluxscope/'):return str(ROOT/'runtime/site'/path[len('/fluxscope/'):])
+  return super().translate_path(path)
+ def send(self,code,body,headers=None):
+  if isinstance(body,dict):body=json.dumps(body,ensure_ascii=False).encode()
+  if isinstance(body,str):body=body.encode()
+  self.send_response(code)
+  for k,v in (headers or {}).items():self.send_header(k,v)
+  self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+ def do_GET(self):
+  q=urlsplit(self.path)
+  if q.path=='/api/sd/catalog':
+   state['ejected']=False;self.send(200,CAT)
+  elif q.path=='/api/sd/blob':
+   state['reads']+=1;p=parse_qs(q.query)
+   if p.get('generation')!=['7']:return self.send(409,'SD_CHANGED')
+   key=p['id'][0];raw=FILES[key];a,b=map(int,re.fullmatch(r'bytes=(\d+)-(\d+)',self.headers['Range']).groups())
+   body=raw[a:b+1]
+   if state['bad_hash']:body=bytes([body[0]^1])+body[1:]
+   self.send(206,body,{'Content-Range':f'bytes {a}-{b}/{len(raw)}'})
+  else:super().do_GET()
+ def do_POST(self):
+  n=int(self.headers.get('Content-Length','0'));body=self.rfile.read(n)
+  if self.path=='/api/sd/results':
+   if state['write_fail']:return self.send(507,'SD_WRITE')
+   digest=hashlib.sha256(body).hexdigest()
+   if digest!=self.headers['X-Content-SHA256']:return self.send(400,'SD_RESULT_SIZE_OR_HASH')
+   value=json.loads(body);state['writes'].append(value)
+   self.send(200,{'ok':True,'sha256':digest,'bytes':len(body),'path':'/fluxscope/results/run-123-abcdef12.json'})
+  elif self.path=='/api/sd/eject':state['ejected']=True;self.send(200,{'mounted':False})
+  else:self.send(200,{'ok':True})
+ def log_message(self,*a):pass
+server=ThreadingHTTPServer(('127.0.0.1',0),Handler);Thread(target=server.serve_forever,daemon=True).start()
+results=[]
+try:
+ with sync_playwright() as pw:
+  browser=pw.chromium.launch()
+  context=browser.new_context(viewport={'width':1440,'height':900})
+  page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+  url=f'http://127.0.0.1:{server.server_port}/fluxscope/'
+  page.goto(url);page.wait_for_function("typeof S!=='undefined' && !!window.FluxSDBridge && !!document.getElementById('sdOpen') && !document.documentElement.classList.contains('workbench-loading')")
+  page.click('#sdOpen');expect(page.locator('#sdStatus')).to_contain_text('请选择')
+  for width in (320,375,680,768,1024,1440):
+   page.set_viewport_size({'width':width,'height':900})
+   page.wait_for_function('document.documentElement.scrollWidth<=innerWidth+1')
+   assert page.locator('#sdDialog').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+   for label in ('sdData','sdModel'):assert page.locator('label[for="'+label+'"]').count()==1
+  page.set_viewport_size({'width':1440,'height':900})
+  page.screenshot(path=str(OUT/'resource-dialog.png'))
+  page.click('#sdLoad');expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)
+  assert page.evaluate('S.catalog.datasets.filter(d=>d.source?.kind==="sd").length')==1
+  assert page.evaluate('S.catalog.weights.filter(d=>d.source?.kind==="sd").length')==1
+  first_reads=state['reads']
+  page.click('#sdOpen');expect(page.locator('#sdStatus')).to_contain_text('请选择')
+  page.click('#sdLoad');expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)
+  assert state['reads']==first_reads,'Duplicate SD load downloaded the same files again'
+  assert page.evaluate('S.catalog.datasets.filter(d=>d.source?.kind==="sd").length')==1
+  page.locator('#trustedModel').check()
+  page.evaluate("document.getElementById('speedRange').value='6';document.getElementById('speedRange').dispatchEvent(new Event('input'))")
+  page.click('#startBtn')
+  page.wait_for_function("S.summary?.status==='completed' && !S.active",timeout=30000)
+  assert page.evaluate('S.points.length')==40
+  points=page.evaluate('S.points.map(p=>p.prediction)')
+  # Independent Worker path: same file bytes, same kernel, real arithmetic.
+  reference=page.evaluate("""async ({dataText,model}) => {
+   const rows=dataText.trim().split('\\n').slice(1).map(s=>{const a=s.split(',');return {'特征 A':a[0],'特征 B':a[1]};});
+   return await new Promise((resolve,reject)=>{let out=[];const w=new Worker('./gru-worker.js');
+    w.onmessage=({data})=>{if(data.type==='points')out.push(...data.points.map(p=>p.prediction));if(data.type==='summary'){w.terminate();resolve(out);}if(data.type==='error')reject(Error(data.error));};
+    w.postMessage({type:'start',request:{model,data:rows,speed:'max',sample_interval:1}});
+   });
+  }""",{'dataText':DATA.decode(),'model':json.loads(MODEL)})
+  assert points==reference
+  page.click('#sdSaveResult');expect(page.locator('#sdSaved')).to_contain_text('/fluxscope/results/',timeout=30000)
+  assert state['writes'][-1]['format']=='fluxscope.result.v1'
+  assert len(state['writes'][-1]['points'])==40
+  assert state['writes'][-1]['request']['source']['dataset']['kind']=='sd'
+  page.screenshot(path=str(OUT/'result-saved.png'))
+  page.click('#sdEject');expect(page.locator('#sdStatus')).to_contain_text('可以取卡')
+  assert state['ejected'];page.click('#sdClose')
+  state['write_fail']=True
+  page.click('#sdSaveResult');expect(page.locator('#sdStatus')).to_contain_text('无法写入',timeout=30000)
+  state['write_fail']=False;page.click('#sdClose')
+  page.reload();page.wait_for_function("typeof S!=='undefined' && S.catalog?.weights.some(w=>w.source?.kind==='sd')")
+  assert page.evaluate('S.catalog.datasets.filter(d=>d.source?.kind==="sd").length')==1
+  results.append('SD load; dedup/cache; actual GRU parity; result/provenance; eject; write failure; persistence')
+  bad=browser.new_context();tab=bad.new_page();state['bad_hash']=True
+  tab.goto(url);tab.wait_for_selector('#sdOpen');tab.click('#sdOpen');expect(tab.locator('#sdStatus')).to_contain_text('请选择')
+  tab.click('#sdLoad');expect(tab.locator('#sdStatus')).to_contain_text('校验失败',timeout=30000)
+  assert tab.evaluate('S.catalog.datasets.length')==0
+  assert tab.evaluate('S.catalog.weights.length')==0
+  state['bad_hash']=False
+  tab.click('#sdLoad');expect(tab.locator('#sdDialog')).not_to_be_visible(timeout=30000)
+  assert tab.evaluate('S.catalog.weights.length')==1
+  results.append('corrupt transfer rejects registration; retry recovers')
+  assert not errors,errors
+  browser.close()
+finally:server.shutdown();server.server_close()
+(OUT/'result.json').write_text(json.dumps({'environment':'Chromium + simulated SD HTTP; actual browser GRU','checks':results,'hardware_verified':False},ensure_ascii=False,indent=2),encoding='utf-8')
+print('PASS',results)

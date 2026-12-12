@@ -1,0 +1,252 @@
+/* SPI SD resources and explicit result export. No execution of card-supplied code.
+ * No auto-format; all input resources opened rb. Writes are confined to results/.
+ * A single async worker owns mount, catalog, reads and writes under sd_lock.
+ */
+#include "sd_resources.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <math.h>
+#include <errno.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <inttypes.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/semphr.h"
+#include "driver/spi_master.h"
+#include "driver/sdspi_host.h"
+#include "esp_vfs_fat.h"
+#include "esp_random.h"
+#include "esp_timer.h"
+#include "mbedtls/sha256.h"
+#include "cJSON.h"
+
+#define ROOT "/sdcard/fluxscope"
+#define MAX_MANIFEST (64*1024)
+#define MAX_FILE (32*1024*1024)
+#define MAX_CHUNK (256*1024)
+#define BUFFER_SIZE (16*1024)
+static SemaphoreHandle_t sd_lock;
+static sdmmc_card_t *card;
+static bool bus_ready;
+static volatile bool mounted;
+static volatile esp_err_t last_error;
+static uint32_t generation;
+static cJSON *catalog;
+static const char *str(cJSON *j,const char *k){cJSON *v=cJSON_GetObjectItemCaseSensitive(j,k);return cJSON_IsString(v)?v->valuestring:NULL;}
+static esp_err_t fail(httpd_req_t *r,const char *status,const char *code){
+    httpd_resp_set_status(r,status);httpd_resp_set_type(r,"text/plain; charset=utf-8");
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");return httpd_resp_sendstr(r,code);
+}
+static esp_err_t json(httpd_req_t *r,cJSON *j){
+    char *s=cJSON_PrintUnformatted(j);cJSON_Delete(j);
+    if(!s)return fail(r,"500 Internal Server Error","SD_MEMORY");
+    httpd_resp_set_type(r,"application/json");httpd_resp_set_hdr(r,"Cache-Control","no-store");
+    esp_err_t e=httpd_resp_sendstr(r,s);free(s);return e;
+}
+static bool hex64(const char *s){if(!s||strlen(s)!=64)return false;for(int i=0;i<64;i++)if(!((s[i]>='0'&&s[i]<='9')||(s[i]>='a'&&s[i]<='f')))return false;return true;}
+static bool safe_id(const char *s){if(!s||!*s||strlen(s)>64)return false;for(;*s;s++)if(!((*s>='a'&&*s<='z')||(*s>='A'&&*s<='Z')||(*s>='0'&&*s<='9')||*s=='_'||*s=='-'))return false;return true;}
+static bool safe_path(const char *s){
+    if(!s||!*s||strlen(s)>160||s[0]=='/'||strstr(s,"..")||strstr(s,"//")||s[strlen(s)-1]=='/')return false;
+    for(const char *p=s;*p;p++)if(!((*p>='a'&&*p<='z')||(*p>='A'&&*p<='Z')||(*p>='0'&&*p<='9')||strchr("_-./",*p)))return false;
+    return true;
+}
+static bool suffix(const char *s,const char *end){size_t a=strlen(s),b=strlen(end);return a>=b&&!strcasecmp(s+a-b,end);}
+static void clear_catalog(void){cJSON_Delete(catalog);catalog=NULL;generation++;}
+static esp_err_t unmount_card(void){
+    esp_err_t result=ESP_OK;
+    clear_catalog();mounted=false;
+    if(card){result=esp_vfs_fat_sdcard_unmount("/sdcard",card);card=NULL;}
+    if(bus_ready){esp_err_t e=spi_bus_free(SPI2_HOST);if(e!=ESP_OK)result=e;bus_ready=false;}
+    return result;
+}
+static esp_err_t mount_card(void){
+    if(mounted)return ESP_OK;
+    if(card||bus_ready)unmount_card();
+    /* Reject unsafe/reserved GPIO assignments even if overridden in sdkconfig. */
+    const int pins[]={CONFIG_HUB_SD_SCK,CONFIG_HUB_SD_MOSI,CONFIG_HUB_SD_MISO,CONFIG_HUB_SD_CS};
+    for(int i=0;i<4;i++){
+        int p=pins[i];
+        if(p==0||p==3||p==19||p==20||(p>=22&&p<=37)||p==45||p==46||p==48||p<0||p>48)return ESP_ERR_INVALID_ARG;
+        for(int j=0;j<i;j++)if(p==pins[j])return ESP_ERR_INVALID_ARG;
+    }
+    spi_bus_config_t bus={.mosi_io_num=CONFIG_HUB_SD_MOSI,.miso_io_num=CONFIG_HUB_SD_MISO,
+        .sclk_io_num=CONFIG_HUB_SD_SCK,.quadwp_io_num=-1,.quadhd_io_num=-1,.max_transfer_sz=BUFFER_SIZE};
+    esp_err_t e=spi_bus_initialize(SPI2_HOST,&bus,SPI_DMA_CH_AUTO);if(e!=ESP_OK)return e;
+    bus_ready=true;
+    sdmmc_host_t host=SDSPI_HOST_DEFAULT();host.slot=SPI2_HOST;host.max_freq_khz=4000;
+    sdspi_device_config_t slot=SDSPI_DEVICE_CONFIG_DEFAULT();slot.host_id=SPI2_HOST;slot.gpio_cs=CONFIG_HUB_SD_CS;
+    esp_vfs_fat_sdmmc_mount_config_t cfg={.format_if_mount_failed=false,.max_files=3,.allocation_unit_size=16*1024,.disk_status_check_enable=true};
+    e=esp_vfs_fat_sdspi_mount("/sdcard",&host,&slot,&cfg,&card);
+    if(e!=ESP_OK){unmount_card();return e;}
+    mounted=true;last_error=ESP_OK;generation++;return ESP_OK;
+}
+static bool validate_catalog(cJSON *j){
+    const char *format=str(j,"format");cJSON *items=cJSON_GetObjectItemCaseSensitive(j,"resources");
+    int count=cJSON_GetArraySize(items);
+    if(!format||strcmp(format,"fluxscope.sd.v1")||!cJSON_IsArray(items)||count<1||count>128)return false;
+    for(int i=0;i<count;i++){
+        cJSON *v=cJSON_GetArrayItem(items,i);const char *id=str(v,"id"),*kind=str(v,"kind"),*path=str(v,"path"),*name=str(v,"name");
+        cJSON *n=cJSON_GetObjectItemCaseSensitive(v,"bytes");
+        if(!safe_id(id)||!kind||!safe_path(path)||!name||!*name||strlen(name)>192||!hex64(str(v,"sha256"))||
+           !cJSON_IsNumber(n)||!isfinite(n->valuedouble)||n->valuedouble<1||n->valuedouble>MAX_FILE||floor(n->valuedouble)!=n->valuedouble)return false;
+        if(!strcmp(kind,"dataset")){
+            const char *role=str(v,"input_kind");
+            if((!suffix(path,".csv")&&!suffix(path,".tsv"))||n->valuedouble>16*1024*1024||!role||(strcmp(role,"raw")&&strcmp(role,"normalized")))return false;
+        }else if(!strcmp(kind,"model")){if(!suffix(path,".flux.json"))return false;}
+        else if(!strcmp(kind,"scaler")){if(!suffix(path,".json")||n->valuedouble>1024*1024)return false;}
+        else return false;
+        for(int k=0;k<i;k++){cJSON *prev=cJSON_GetArrayItem(items,k);if(!strcmp(id,str(prev,"id"))||!strcasecmp(path,str(prev,"path")))return false;}
+        char full[192];snprintf(full,sizeof(full),ROOT "/%s",path);struct stat st;
+        if(stat(full,&st)||!S_ISREG(st.st_mode)||(double)st.st_size!=n->valuedouble)return false;
+    }
+    for(int i=0;i<count;i++){
+        cJSON *v=cJSON_GetArrayItem(items,i);const char *sid=str(v,"scaler_id");
+        if(!sid)continue;bool found=false;
+        for(int k=0;k<count;k++){cJSON *s=cJSON_GetArrayItem(items,k);if(!strcmp(str(s,"id"),sid)&&!strcmp(str(s,"kind"),"scaler"))found=true;}
+        if(!found||strcmp(str(v,"kind"),"model"))return false;
+    }
+    return true;
+}
+static bool shallow_json(const char *s,size_t n){
+    int depth=0;bool quoted=false,escape=false;
+    for(size_t i=0;i<n;i++){
+        char c=s[i];if(!c)return false;
+        if(quoted){if(escape)escape=false;else if(c=='\\')escape=true;else if(c=='"')quoted=false;}
+        else if(c=='"')quoted=true;
+        else if(c=='{'||c=='['){if(++depth>16)return false;}
+        else if(c=='}'||c==']'){if(--depth<0)return false;}
+    }
+    return !quoted&&depth==0;
+}
+static esp_err_t load_catalog(void){
+    clear_catalog();FILE *f=fopen(ROOT "/manifest.json","rb");if(!f)return ESP_ERR_NOT_FOUND;
+    struct stat st;if(fstat(fileno(f),&st)||st.st_size<1||st.st_size>MAX_MANIFEST){fclose(f);return ESP_ERR_INVALID_SIZE;}
+    char *buf=malloc((size_t)st.st_size+1);if(!buf){fclose(f);return ESP_ERR_NO_MEM;}
+    size_t n=fread(buf,1,(size_t)st.st_size,f);bool bad=ferror(f)||n!=(size_t)st.st_size;fclose(f);buf[n]=0;
+    const char *end=NULL;cJSON *j=(bad||!shallow_json(buf,n))?NULL:cJSON_ParseWithLengthOpts(buf,n+1,&end,true);
+    free(buf);if(!j||!validate_catalog(j)){cJSON_Delete(j);return ESP_ERR_INVALID_ARG;}
+    catalog=j;return ESP_OK;
+}
+static cJSON *find_resource(const char *id){
+    cJSON *items=cJSON_GetObjectItemCaseSensitive(catalog,"resources"),*v;
+    cJSON_ArrayForEach(v,items){if(!strcmp(id,str(v,"id")))return v;}return NULL;
+}
+static esp_err_t send_blob(httpd_req_t *r){
+    char query[160],id[65],gen[24],range[96];
+    if(httpd_req_get_url_query_str(r,query,sizeof(query))!=ESP_OK||
+       httpd_query_key_value(query,"id",id,sizeof(id))!=ESP_OK||
+       httpd_query_key_value(query,"generation",gen,sizeof(gen))!=ESP_OK||!safe_id(id))return fail(r,"400 Bad Request","SD_REQUEST");
+    char expected[24];snprintf(expected,sizeof(expected),"%" PRIu32,generation);
+    if(!catalog||strcmp(gen,expected))return fail(r,"409 Conflict","SD_CHANGED");
+    cJSON *v=find_resource(id);if(!v)return fail(r,"404 Not Found","SD_RESOURCE_MISSING");
+    size_t size=(size_t)cJSON_GetObjectItemCaseSensitive(v,"bytes")->valuedouble,start=0,end=0;
+    unsigned long a=0,b=0;int used=0;
+    if(httpd_req_get_hdr_value_str(r,"Range",range,sizeof(range))!=ESP_OK||
+       sscanf(range,"bytes=%lu-%lu%n",&a,&b,&used)!=2||range[used]||a>b||b>=size||b-a+1>MAX_CHUNK)
+        return fail(r,"416 Range Not Satisfiable","SD_RANGE");
+    start=a;end=b;
+    char path[192];snprintf(path,sizeof(path),ROOT "/%s",str(v,"path"));FILE *f=fopen(path,"rb");
+    if(!f){last_error=ESP_FAIL;clear_catalog();return fail(r,"503 Service Unavailable","SD_READ");}
+    struct stat st;
+    if(fstat(fileno(f),&st)||st.st_size!=(off_t)size||fseek(f,(long)start,SEEK_SET)){
+        fclose(f);last_error=ESP_FAIL;clear_catalog();return fail(r,"409 Conflict","SD_CHANGED");
+    }
+    char *buf=malloc(BUFFER_SIZE);if(!buf){fclose(f);return fail(r,"503 Service Unavailable","SD_MEMORY");}
+    httpd_resp_set_status(r,"206 Partial Content");httpd_resp_set_type(r,"application/octet-stream");
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");httpd_resp_set_hdr(r,"X-Content-Type-Options","nosniff");
+    char cr[96];snprintf(cr,sizeof(cr),"bytes %u-%u/%u",(unsigned)start,(unsigned)end,(unsigned)size);
+    httpd_resp_set_hdr(r,"Content-Range",cr);httpd_resp_set_hdr(r,"Accept-Ranges","bytes");
+    size_t left=end-start+1;esp_err_t e=ESP_OK;
+    while(left){size_t want=left>BUFFER_SIZE?BUFFER_SIZE:left,n=fread(buf,1,want,f);
+        if(n!=want){e=ESP_FAIL;last_error=ESP_FAIL;clear_catalog();break;}
+        e=httpd_resp_send_chunk(r,buf,n);if(e!=ESP_OK)break;left-=n;
+    }
+    free(buf);fclose(f);if(e==ESP_OK)e=httpd_resp_send_chunk(r,NULL,0);return e;
+}
+static esp_err_t save_result(httpd_req_t *r){
+    httpd_resp_set_hdr(r,"Connection","close");
+    uint64_t total=0,available=0;
+    if(esp_vfs_fat_info("/sdcard",&total,&available)!=ESP_OK)return fail(r,"503 Service Unavailable","SD_WRITE");
+    if(available<(uint64_t)r->content_len+64*1024)return fail(r,"507 Insufficient Storage","SD_WRITE");
+    char expected[65];if(r->content_len<1||r->content_len>MAX_FILE||
+       httpd_req_get_hdr_value_str(r,"X-Content-SHA256",expected,sizeof(expected))!=ESP_OK||!hex64(expected))
+        return fail(r,"400 Bad Request","SD_RESULT_SIZE_OR_HASH");
+    if(mkdir(ROOT,0775)&&errno!=EEXIST)return fail(r,"507 Insufficient Storage","SD_WRITE");
+    if(mkdir(ROOT "/results",0775)&&errno!=EEXIST)return fail(r,"507 Insufficient Storage","SD_WRITE");
+    char path[160],temp[168];
+    snprintf(path,sizeof(path),ROOT "/results/run-%" PRId64 "-%08" PRIx32 ".json",esp_timer_get_time(),esp_random());
+    snprintf(temp,sizeof(temp),"%s.part",path);
+    FILE *f=fopen(temp,"wb");if(!f)return fail(r,"507 Insufficient Storage","SD_WRITE");
+    char *buf=malloc(BUFFER_SIZE);if(!buf){fclose(f);unlink(temp);return fail(r,"503 Service Unavailable","SD_MEMORY");}
+    mbedtls_sha256_context hash;mbedtls_sha256_init(&hash);bool good=mbedtls_sha256_starts(&hash,0)==0;
+    size_t left=r->content_len;
+    while(good&&left){
+        int n=httpd_req_recv(r,buf,left>BUFFER_SIZE?BUFFER_SIZE:left);
+        if(n<=0){good=false;break;}
+        if(fwrite(buf,1,(size_t)n,f)!=(size_t)n||mbedtls_sha256_update(&hash,(const unsigned char*)buf,(size_t)n))good=false;
+        left-=(size_t)n;
+    }
+    unsigned char digest[32]={0};char hex[65]={0};
+    if(good&&mbedtls_sha256_finish(&hash,digest)==0){for(int i=0;i<32;i++)snprintf(hex+i*2,3,"%02x",digest[i]);}
+    else good=false;
+    mbedtls_sha256_free(&hash);free(buf);
+    if(fflush(f)||fsync(fileno(f)))good=false;
+    if(fclose(f))good=false;
+    if(!good||strcmp(hex,expected)){unlink(temp);last_error=ESP_FAIL;return fail(r,"503 Service Unavailable","SD_SAVE_INCOMPLETE");}
+    /* Read back actual file bytes before committing the final name. */
+    f=fopen(temp,"rb");if(!f){unlink(temp);return fail(r,"503 Service Unavailable","SD_VERIFY");}
+    unsigned char block[1024];mbedtls_sha256_init(&hash);good=mbedtls_sha256_starts(&hash,0)==0;
+    size_t n;while(good&&(n=fread(block,1,sizeof(block),f))>0)if(mbedtls_sha256_update(&hash,block,n))good=false;
+    if(ferror(f))good=false;
+    if(mbedtls_sha256_finish(&hash,digest))good=false;
+    mbedtls_sha256_free(&hash);if(fclose(f))good=false;
+    for(int i=0;i<32;i++)snprintf(hex+i*2,3,"%02x",digest[i]);
+    if(!good||strcmp(hex,expected)||rename(temp,path)){unlink(temp);return fail(r,"503 Service Unavailable","SD_VERIFY");}
+    last_error=ESP_OK;cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"ok",true);
+    cJSON_AddStringToObject(j,"path",path+strlen("/sdcard"));cJSON_AddStringToObject(j,"sha256",hex);
+    cJSON_AddNumberToObject(j,"bytes",r->content_len);return json(r,j);
+}
+typedef struct{httpd_req_t *r;int op;} work_t;
+static void worker(void *arg){
+    work_t *w=arg;httpd_req_t *r=w->r;int op=w->op;free(w);
+    esp_err_t e=ESP_OK;
+    if(op==3||op==4)e=unmount_card();
+    if(e==ESP_OK&&op!=4)e=mount_card();
+    last_error=e;
+    if(e!=ESP_OK)fail(r,"503 Service Unavailable","SD_UNAVAILABLE");
+    else if(op==1){
+        e=load_catalog();last_error=e;
+        if(e!=ESP_OK)fail(r,"422 Unprocessable Entity","SD_MANIFEST_INVALID_OR_MISSING");
+        else{cJSON *j=cJSON_Duplicate(catalog,true);if(j){cJSON_AddNumberToObject(j,"generation",generation);json(r,j);}else fail(r,"503 Service Unavailable","SD_MEMORY");}
+    }else if(op==2)send_blob(r);
+    else if(op==5)save_result(r);
+    else{cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"mounted",mounted);json(r,j);}
+    httpd_req_async_handler_complete(r);xSemaphoreGive(sd_lock);vTaskDelete(NULL);
+}
+static esp_err_t dispatch(httpd_req_t *r,int op){
+    if(!sd_lock)return fail(r,"503 Service Unavailable","SD_MEMORY");
+    if(xSemaphoreTake(sd_lock,0)!=pdTRUE)return fail(r,"409 Conflict","SD_BUSY");
+    work_t *w=calloc(1,sizeof(*w));if(!w){xSemaphoreGive(sd_lock);return fail(r,"503 Service Unavailable","SD_MEMORY");}
+    esp_err_t e=httpd_req_async_handler_begin(r,&w->r);
+    if(e!=ESP_OK){free(w);xSemaphoreGive(sd_lock);return e;}
+    w->op=op;
+    if(xTaskCreate(worker,"sd_resource",8192,w,4,NULL)!=pdPASS){
+        fail(w->r,"503 Service Unavailable","SD_MEMORY");httpd_req_async_handler_complete(w->r);free(w);xSemaphoreGive(sd_lock);
+    }
+    return ESP_OK;
+}
+void flux_sd_init(void){generation=esp_random();sd_lock=xSemaphoreCreateBinary();if(sd_lock)xSemaphoreGive(sd_lock);}
+bool flux_sd_busy(void){return sd_lock&&uxSemaphoreGetCount(sd_lock)==0;}
+esp_err_t flux_sd_status(httpd_req_t *r){
+    cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"mounted",mounted);
+    cJSON_AddBoolToObject(j,"busy",flux_sd_busy());cJSON_AddStringToObject(j,"error",esp_err_to_name(last_error));
+    cJSON_AddStringToObject(j,"filesystem","FAT16/FAT32");return json(r,j);
+}
+esp_err_t flux_sd_catalog(httpd_req_t *r){return dispatch(r,1);}
+esp_err_t flux_sd_blob(httpd_req_t *r){return dispatch(r,2);}
+esp_err_t flux_sd_remount(httpd_req_t *r){return dispatch(r,3);}
+esp_err_t flux_sd_eject(httpd_req_t *r){return dispatch(r,4);}
+esp_err_t flux_sd_save(httpd_req_t *r){return dispatch(r,5);}
