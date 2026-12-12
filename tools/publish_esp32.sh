@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 [[ "${GITHUB_REF:-}" == refs/heads/main ]]
 [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" == "$GITHUB_SHA" ]]
-v=$(cat firmware/VERSION)
+v=$(python -c 'from pathlib import Path; print(Path("firmware/VERSION").read_text(encoding="utf-8-sig").strip())')
 tag="hub-fw-$v"
 source_tag="v$v"
 [[ "$v" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
