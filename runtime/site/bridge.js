@@ -373,7 +373,11 @@
        await new Promise((resolve,reject)=>{
          const tx=database.transaction('resources','readwrite'),store=tx.objectStore('resources');
          for(const record of records)store.put(record);
-         tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(tx.error||Error('浏览器空间不足，资源未登记'));
+         const abort=()=>{try{tx.abort();}catch{}};
+         bundle.signal?.addEventListener('abort',abort,{once:true});
+         const clean=()=>bundle.signal?.removeEventListener('abort',abort);
+         tx.oncomplete=()=>{clean();resolve();};
+         tx.onabort=tx.onerror=()=>{clean();reject(bundle.signal?.aborted?new DOMException('已取消加载','AbortError'):tx.error||Error('浏览器空间不足，资源未登记'));};
        });
        for(const record of records)restoreResource(record);
        return selected;

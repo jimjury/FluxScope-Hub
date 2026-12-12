@@ -76,7 +76,7 @@ const start=()=>{
     bundle[role]={meta,blob};loaded+=meta.bytes;el('sdProgress').value=loaded/total*100;
    }
    signal.throwIfAborted();status('正在检查资源并保存到浏览器…');el('sdProgress').removeAttribute('value');
-   const result=await FluxSDBridge.importResources(bundle);signal.throwIfAborted();
+   const result=await FluxSDBridge.importResources(bundle);
    S.catalog=await api('/api/catalog');
    if(result.model){renderModels(result.model.id);renderCollections('SD 卡');renderWeights(result.weight.id);}
    if(result.dataset){setDataView(result.dataset.kind);refreshDatasetGroups('custom');renderDatasets(result.dataset.id);}
