@@ -24,12 +24,19 @@ static SemaphoreHandle_t lock;
 static _Atomic unsigned epoch=1;
 static _Atomic bool forwarding;
 static _Atomic uint32_t forwarding_until;
-static struct netif *ap_impl,*sta_impl;
+static struct netif *ap_impl,*sta_impl,*usb_impl;
 static _Atomic unsigned applied_epoch;
 static unsigned probe_epoch;
 static struct { bool active,starting,probe,checking;int64_t until;int code,error;char state[24],url[512]; } view;
 /* Called by lwIP only for packets it intends to forward; local HTTP/DHCP are untouched.
  * Fail closed on every interface by default. USB can never become an upstream router. */
+int hub_ip4_input(struct pbuf *packet,struct netif *input){
+ /* lwIP accepts other local interface addresses too; keep USB trust physical. */
+ if(!usb_impl||input==usb_impl||!packet||packet->len<20)return 0;
+ uint32_t destination;memcpy(&destination,(const unsigned char*)packet->payload+16,4);
+ if(destination==ip4_addr_get_u32(netif_ip4_addr(usb_impl))){pbuf_free(packet);return 1;}
+ return 0;
+}
 int hub_ip4_canforward(struct pbuf *packet,uint32_t destination){
  (void)packet;(void)destination;
  uint32_t now=(uint32_t)(esp_timer_get_time()/1000);
@@ -102,8 +109,8 @@ static void worker(void *arg){
   xSemaphoreGive(lock);vTaskDelay(pdMS_TO_TICKS(1000));
  }
 }
-void campus_init(esp_netif_t *sta,esp_netif_t *ap){
- station=sta;access_point=ap;sta_impl=esp_netif_get_netif_impl(sta);ap_impl=esp_netif_get_netif_impl(ap);lock=xSemaphoreCreateMutex();if(!lock)abort();snprintf(view.state,sizeof(view.state),"unchecked");applied_epoch=epoch;
+void campus_init(esp_netif_t *sta,esp_netif_t *ap,esp_netif_t *usb){
+ station=sta;access_point=ap;usb_impl=esp_netif_get_netif_impl(usb);sta_impl=esp_netif_get_netif_impl(sta);ap_impl=esp_netif_get_netif_impl(ap);lock=xSemaphoreCreateMutex();if(!lock)abort();snprintf(view.state,sizeof(view.state),"unchecked");applied_epoch=epoch;
  if(xTaskCreate(worker,"campus",6144,NULL,3,NULL)!=pdPASS)abort();
 }
 esp_err_t campus_status(httpd_req_t *r){

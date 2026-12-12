@@ -37,7 +37,9 @@ typedef struct {int status;char response[512];} httpd_req_t;
 typedef struct {uint32_t addr;} addr_t;
 typedef addr_t ip4_addr_t;
 struct netif {addr_t ip,mask;struct netif *next;};
-struct pbuf {int n;};
+struct pbuf {int n;unsigned char *payload;unsigned short len;};
+static int freed_packets;
+static void pbuf_free(struct pbuf *p){freed_packets++;}
 static struct netif net_sta,net_ap,net_usb,*netif_list=&net_sta,*packet_input;
 static addr_t packet_src,packet_dst;
 #define ip_current_input_netif() packet_input
@@ -47,7 +49,7 @@ static addr_t packet_src,packet_dst;
 #define netif_ip4_netmask(n) (&(n)->mask)
 #define ip4_addr_get_u32(p) ((p)->addr)
 #define ip4_addr_netcmp(a,b,m) (((a)->addr&(m)->addr)==((b)->addr&(m)->addr))
-static void *esp_netif_get_netif_impl(void *n){return n==(void*)1?&net_sta:&net_ap;}
+static void *esp_netif_get_netif_impl(void *n){return n==(void*)1?&net_sta:n==(void*)2?&net_ap:&net_usb;}
 
 typedef struct {addr_t ip;} esp_netif_ip_info_t;
 typedef struct {struct {unsigned char ssid[33];}ap;} wifi_config_t;
@@ -110,7 +112,16 @@ int main(void){
  net_sta.ip.addr=inet_addr("192.0.2.45");net_ap.ip.addr=inet_addr("192.168.4.1");net_usb.ip.addr=inet_addr("192.168.10.1");
  net_sta.mask.addr=net_ap.mask.addr=net_usb.mask.addr=inet_addr("255.255.255.0");net_sta.next=&net_ap;net_ap.next=&net_usb;
  packet_input=&net_ap;packet_src.addr=inet_addr("192.168.4.2");packet_dst.addr=inet_addr("203.0.113.1");
- campus_init((void*)1,(void*)2);assert(hub_ip4_canforward(NULL,0)==0);assert(!nat_on&&!view.active);tick();
+ campus_init((void*)1,(void*)2,(void*)3);
+ unsigned char packet_bytes[20]={0x45};uint32_t usb_target=inet_addr("192.168.10.1");memcpy(packet_bytes+16,&usb_target,4);
+ struct pbuf local_packet={.payload=packet_bytes,.len=20};
+ assert(hub_ip4_input(&local_packet,&net_ap)==1&&freed_packets==1);
+ assert(hub_ip4_input(&local_packet,&net_sta)==1&&freed_packets==2);
+ assert(hub_ip4_input(&local_packet,&net_usb)==0&&freed_packets==2);
+ uint32_t ap_target=inet_addr("192.168.4.1");memcpy(packet_bytes+16,&ap_target,4);
+ assert(hub_ip4_input(&local_packet,&net_ap)==0);
+ local_packet.len=10;assert(hub_ip4_input(&local_packet,&net_ap)==0);
+assert(hub_ip4_canforward(NULL,0)==0);assert(!nat_on&&!view.active);tick();
  httpd_req_t r={0};connected=0;assert(campus_action(&r,"start")==-1&&r.status==400&&!nat_on);connected=1;
  assert(campus_action(&r,"start")==0&&nat_on&&view.active&&view.until==clock_us+600000000LL);
  assert(hub_ip4_canforward(NULL,0)==-1);packet_input=&net_usb;assert(hub_ip4_canforward(NULL,0)==0);
