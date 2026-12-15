@@ -1,6 +1,8 @@
 # SD 卡资源与结果保存
 
-适用于 ESP32 V1.2.11。用户硬件为 HW-678A ESP32-S3 N16R8、5V 六线 SPI Micro SD 模块、2GB Micro SD 卡。接线见 [硬件资料](hardware/sd-module/README.md)。软件验证与真实板卡验收分别记录，具体状态见版本检查点。
+适用于 ESP32 V1.2.11 / V1.2.12。用户硬件为 HW-678A ESP32-S3 N16R8、5V 六线 SPI Micro SD 模块、2GB Micro SD 卡。接线见 [硬件资料](hardware/sd-module/README.md)。软件验证与真实板卡验收分别记录，具体状态见版本检查点。
+
+**供电先核对：**现有模块是 VCC=4.5–5V 的版本，不接 3V3，也不默认接开发板 5Vin。当前接法为模块独立稳压 5V 供电、与 USB 供电的 ESP32 共地，外部 5V 正极不接开发板；具体见上述接线说明。断电接线后再准备使用。
 
 ## 准备资源
 
