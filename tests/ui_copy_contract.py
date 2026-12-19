@@ -51,6 +51,13 @@ def main():
         # Keep actual input mapping and prediction identity available.
         assert 'mainChart' in source and "main.label+' 的预测轨迹'" in source
         assert 'featureMapping' in source and 'featureCharts' in source
+    sd=(ROOT/'runtime/site/sd-resources.js').read_text(encoding='utf-8')
+    assert not any(copy in sd for copy in ('browser_note','sdHint','sdAvailability','sdSelection','请选择需要加载的数据和模型。','选择资源并加载到当前浏览器'))
+    assert 'sdStatus' in sd and 'sdRemount' in sd and 'sdModelType' in sd
+    network=(ROOT/'web/portal/network.html').read_text(encoding='utf-8')
+    auth=(ROOT/'web/portal/campus.js').read_text(encoding='utf-8')
+    assert not any(copy in network+auth for copy in ('学校','校园'))
+    assert '网络认证' in network and '10 分钟' in network and '网络管理员' in network
     required={'web/portal/index.html','web/portal/network.html','web/portal/resources.html','web/portal/compute.html','web/portal/pc.html',
               'runtime/site/index.html','runtime/web/index.html','firmware/main/health.html','cloud/index.html'}
     actual={p.relative_to(ROOT).as_posix() for p in pages}

@@ -1,0 +1,12 @@
+name: ESP32 V1.2.14 candidate
+on:
+  push:
+    branches: [esp32-v1.2.14]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/esp32-release.yml
+    secrets: inherit

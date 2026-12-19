@@ -61,6 +61,10 @@ with sync_playwright() as pw:
   try:
    page.goto(base+'/');expect(page.locator('#wifi')).to_have_text(state['ssid'])
    page.get_by_role('link',name='打开网络管理').click();expect(page).to_have_url(base+'/network.html');geometry(page,(name,'network'))
+   expect(page.locator('#campus-panel h2')).to_have_text('网络认证')
+   assert not any(word in page.locator('#campus-panel').text_content() for word in ('学校','校园'))
+   assert page.locator('#campus-panel > p:not([id])').count()==0
+   expect(page.locator('#campus-open')).to_have_text('打开认证网页 ↗')
    state['scan_fail']=True;page.click('#scan');expect(page.locator('#message')).to_contain_text('scan failed');expect(page.locator('#scan')).to_be_enabled();state['scan_fail']=False
    page.click('#scan');expect(page.locator('#networks .network')).to_have_count(4)
    assert page.locator('#networks .network').filter(has_text='eduroam').get_by_role('button').is_disabled()

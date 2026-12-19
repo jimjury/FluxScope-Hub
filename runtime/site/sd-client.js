@@ -28,6 +28,8 @@ class SHA256{
  }
 }
 const messages={
+ SD_EJECTED:'SD 卡已弹出，请点击“重新识别”。',
+ SD_NOT_MOUNTED:'SD 卡尚未识别，请点击“重新识别”。',
  SD_UNAVAILABLE:'SD 卡不可用。请检查卡、接线、供电和 FAT16/FAT32 格式。',
  SD_MANIFEST_INVALID_OR_MISSING:'资源目录缺失或无效。请将准备好的 fluxscope 文件夹放到卡根目录。',
  SD_BUSY:'SD 卡正在读写，请稍后重试。',SD_CHANGED:'SD 卡资源已变化，请刷新目录后重新加载。',
@@ -36,7 +38,7 @@ const messages={
  SD_RESULT_EXISTS:'结果文件名冲突，请重试保存。',SD_WRITE:'SD 卡无法写入，请检查剩余空间和文件系统。',SD_SAVE_INCOMPLETE:'保存未完成，请检查卡和剩余空间后重试。',
  SD_VERIFY:'SD 卡写入校验失败，结果未确认保存。',SD_RESULT_SIZE_OR_HASH:'结果为空、超过 32MiB 或校验信息无效。'
 };
-async function error(response){const t=await response.text();if(response.status===403&&t.includes('DEVICE_AUTH_REQUIRED'))throw Error('设备会话已过期，请返回设备首页重新登录。');throw Error(messages[t.trim()]||('设备请求失败（'+response.status+'）'));}
+async function error(response){const t=await response.text();if(response.status===403&&t.includes('DEVICE_AUTH_REQUIRED'))throw Error('设备会话已过期，请返回设备首页重新登录。');const e=Error(messages[t.trim()]||('设备请求失败（'+response.status+'）'));e.code=t.trim();throw e;}
 function validateCatalog(c){
  if(c?.format!=='fluxscope.sd.v1'||!Number.isSafeInteger(c.generation)||!Array.isArray(c.resources)||!c.resources.length||c.resources.length>128)throw Error('不支持的 SD 资源目录');
  const ids=new Set(),paths=new Set();

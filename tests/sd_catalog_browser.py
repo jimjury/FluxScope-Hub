@@ -30,7 +30,11 @@ PAGES={'data':[resource('pan','dataset','first'),resource('lg','dataset','lg'),r
        'lgmodels':[resource('m-lg','model','lg','LG · GRU-level')]}
 INDEX=[{'id':key,'kind':'dataset' if key=='data' else 'model','group':items[0]['metadata'].get('collection',''),
         'path':f'catalogs/{key}/manifest.json','bytes':100,'sha256':'a'*64} for key,items in PAGES.items()]
-state={'generation':7,'active':None,'reads':0,'fail':False,'changes':[]}
+state={'ejected':False,'generation':7,'active':None,'reads':0,'fail':False,'changes':[]}
+def ready(page):
+ expect(page.locator('#sdDialog')).to_have_attribute('aria-busy','false')
+ expect(page.locator('#sdLoad')).to_be_enabled()
+
 class Handler(SimpleHTTPRequestHandler):
     def translate_path(self,path):
         path=urlsplit(path).path
@@ -46,6 +50,7 @@ class Handler(SimpleHTTPRequestHandler):
         except (BrokenPipeError,ConnectionResetError):pass
     def do_GET(self):
         q=urlsplit(self.path);query=parse_qs(q.query)
+        if q.path=='/api/sd/status':return self.send(200,{'mounted':not state['ejected'],'ejected':state['ejected'],'busy':False})
         if q.path=='/api/sd/catalog':
             page=query.get('catalog',[None])[0]
             if state['fail'] and page=='lgmodels':return self.send(503,'SD_READ')
@@ -60,7 +65,9 @@ class Handler(SimpleHTTPRequestHandler):
             state['reads']+=1;raw=FILES[key];a,b=map(int,re.fullmatch(r'bytes=(\d+)-(\d+)',self.headers['Range']).groups())
             return self.send(206,raw[a:b+1],{'Content-Range':f'bytes {a}-{b}/{len(raw)}'})
         super().do_GET()
-    def do_POST(self):self.send(200,{'mounted':True})
+    def do_POST(self):
+        state['ejected']=self.path=='/api/sd/eject'
+        self.send(200,{'mounted':not state['ejected']})
     def log_message(self,*args):pass
 
 server=ThreadingHTTPServer(('127.0.0.1',0),Handler);Thread(target=server.serve_forever,daemon=True).start()
@@ -72,18 +79,19 @@ try:
         page=browser.new_page(viewport={'width':1440,'height':900});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         url=f'http://127.0.0.1:{server.server_port}/fluxscope/'
         page.goto(url);page.wait_for_selector('#sdOpen');page.click('#sdOpen')
-        expect(page.locator('#sdStatus')).to_contain_text('请选择')
+        ready(page)
         assert page.locator('#sdCollection option').count()==2
         assert page.locator('#sdDatasetGroup option').count()==3
         assert '[412dbb]' not in page.locator('#sdModel').inner_text()
-        expect(page.locator('#sdAvailability')).to_contain_text('专业版')
+        assert page.locator('#sdAvailability,#sdHint,#sdSelection').count()==0
+        assert 'LSTM 等架构使用电脑专业版。' not in page.locator('#sdDialog').inner_text()
         # A failed group switch must not leave the previous group's resources loadable.
         state['fail']=True;page.select_option('#sdCollection','LG · GRU-level')
         expect(page.locator('#sdStatus')).to_contain_text('读取失败')
         assert page.locator('#sdModel option').count()==1
-        state['fail']=False;page.click('#sdRefresh');expect(page.locator('#sdStatus')).to_contain_text('请选择')
+        state['fail']=False;page.click('#sdRemount');ready(page)
         expect(page.locator('#sdModel')).to_have_value('m-lg')
-        page.select_option('#sdCollection','Panasonic · Bottleneck-level');expect(page.locator('#sdStatus')).to_contain_text('请选择')
+        page.select_option('#sdCollection','Panasonic · Bottleneck-level');ready(page)
         page.select_option('#sdDatasetGroup','LG HG2');page.select_option('#sdTemp','25');page.select_option('#sdCondition','HWFET')
         expect(page.locator('#sdData')).to_have_value('lg');expect(page.locator('#sdModel')).to_have_value('m-pan')
         page.select_option('#sdKind','raw');expect(page.locator('#sdData')).to_have_value('raw');page.select_option('#sdKind','normalized')
@@ -111,12 +119,12 @@ try:
         assert page.evaluate('S.points[20].outputs.SOC.truth')==20
         assert page.evaluate('S.summary.target_metrics.SOC.scored')==40
         page.screenshot(path=str(OUT/'loaded-inference.png'))
-        before=state['reads'];page.click('#sdOpen');expect(page.locator('#sdStatus')).to_contain_text('请选择')
+        before=state['reads'];page.click('#sdOpen');ready(page)
         page.select_option('#sdDatasetGroup','LG HG2');page.select_option('#sdData','lg');page.click('#sdLoad')
         expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)
         assert state['reads']==before,'Cached files were downloaded again'
         assert page.evaluate("S.catalog.weights.filter(w=>w.source?.kind==='sd').length")==1
-        page.click('#sdOpen');expect(page.locator('#sdStatus')).to_contain_text('请选择')
+        page.click('#sdOpen');ready(page)
         page.select_option('#sdDatasetGroup','Panasonic');expect(page.locator('#sdData')).to_have_value('pan');page.click('#sdLoad')
         expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)
         assert page.evaluate("S.catalog.datasets.filter(d=>d.source?.kind==='sd').length")==2,'Equal bytes must preserve distinct dataset configurations'

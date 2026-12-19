@@ -57,7 +57,12 @@ with sync_playwright() as pw:
     if edition=='site' and width in (375,768):page.screenshot(path=str(OUT/(edition+'-'+str(width)+'-long-target.png')),full_page=True)
    page.set_viewport_size({'width':1440,'height':900})
    page.evaluate("S.runOutputs.push({id:'ratio',label:'完成率',unit:'%',factor:100});S.points.forEach(p=>p.outputs.ratio={prediction:74.5,truth:73.5,error:1,is_scored:true});S.runTargets.ratio={column:'完成率',factor:100};S.summary.target_metrics={power:{RMSE:1,MAE:1,scored:28},ratio:{RMSE:1,MAE:1,scored:28}};renderTargets(S.runOutputs)")
-   page.locator('#targetFocus').select_option('ratio');expect(page.locator('#lcdUnit')).to_have_text('%');expect(page.locator('#lcdValue')).to_have_text('74.5')
+   page.locator('#targetFocus').select_option('ratio')
+   if edition=='site':
+    expect(page.locator('#targetDisplay')).to_have_value('raw');expect(page.locator('#lcdValue')).to_have_text('0.745')
+    assert page.locator('#targetDisplay option').count()==2
+    page.locator('#targetDisplay').select_option('declared')
+   expect(page.locator('#lcdUnit')).to_have_text('%');expect(page.locator('#lcdValue')).to_have_text('74.5')
    page.locator('#targetDisplay').select_option('raw');expect(page.locator('#lcdValue')).to_have_text('0.745');expect(page.locator('#lcdUnit')).to_have_text('')
    page.locator('#targetFocus').select_option('power');expect(page.locator('#lcdUnit')).to_have_text('W');expect(page.locator('#lcdValue')).to_have_text('129');expect(page.locator('#rmseValue')).to_have_text('1')
    page.evaluate("document.documentElement.style.zoom='2'");page.wait_for_function('document.documentElement.scrollWidth<=innerWidth+1');page.evaluate("document.documentElement.style.zoom='1'")

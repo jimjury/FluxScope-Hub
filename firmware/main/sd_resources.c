@@ -33,6 +33,7 @@ static SemaphoreHandle_t sd_lock;
 static sdmmc_card_t *card;
 static bool bus_ready;
 static volatile bool mounted;
+static volatile bool ejected;
 static volatile esp_err_t last_error;
 static uint32_t generation;
 static volatile uint32_t progress_bytes,progress_total;
@@ -269,8 +270,13 @@ typedef struct{httpd_req_t *r;int op;} work_t;
 static void worker(void *arg){
     work_t *w=arg;httpd_req_t *r=w->r;int op=w->op;free(w);
     esp_err_t e=ESP_OK,io=ESP_OK;
+    if(op==4)ejected=true;
+    if(op!=3&&op!=4&&(ejected||!mounted)){
+        fail(r,"409 Conflict",ejected?"SD_EJECTED":"SD_NOT_MOUNTED");
+    }else{
     if(op==3||op==4||op==5)e=unmount_card();
-    if(e==ESP_OK&&op!=4)e=mount_card();
+    if(e==ESP_OK&&(op==3||op==5))e=mount_card();
+    if(op==3&&e==ESP_OK)ejected=false;
     last_error=e;
     if(e!=ESP_OK)fail(r,"503 Service Unavailable","SD_UNAVAILABLE");
     else if(op==1){
@@ -280,6 +286,7 @@ static void worker(void *arg){
     }else if(op==2)io=send_blob(r);
     else if(op==5)io=save_result(r);
     else{cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"mounted",mounted);json(r,j);}
+    }
     phase=0;progress_bytes=progress_total=0;
     httpd_handle_t server=r->handle;int socket=httpd_req_to_sockfd(r);
     httpd_req_async_handler_complete(r);
@@ -305,6 +312,7 @@ void flux_sd_init(void){generation=esp_random();sd_lock=xSemaphoreCreateBinary()
 bool flux_sd_busy(void){return sd_lock&&uxSemaphoreGetCount(sd_lock)==0;}
 esp_err_t flux_sd_status(httpd_req_t *r){
     cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"mounted",mounted);
+    cJSON_AddBoolToObject(j,"ejected",ejected);
     cJSON_AddBoolToObject(j,"busy",flux_sd_busy());cJSON_AddStringToObject(j,"error",esp_err_to_name(last_error));
     cJSON_AddStringToObject(j,"filesystem","FAT16/FAT32");cJSON_AddNumberToObject(j,"phase",phase);cJSON_AddNumberToObject(j,"bytes",progress_bytes);cJSON_AddNumberToObject(j,"total",progress_total);return json(r,j);
 }
