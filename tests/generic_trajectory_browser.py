@@ -33,9 +33,9 @@ with sync_playwright() as pw:
    assert 'SOC' not in page.locator('#studioPage').inner_text()
    # V1.2.4 compact desktop readout, rather than the later large readout card.
    assert page.locator('#lcdValue').evaluate('e=>parseFloat(getComputedStyle(e).fontSize)')<=38.1
-   assert page.locator('#inputSignalNote').count()==1
+   assert page.locator('#inputSignalNote').count()==(0 if edition=='site' else 1)
    page.screenshot(path=str(OUT/(edition+'-desktop-power.png')))
-   page.locator('#targetFocus').select_option('temperature');expect(page.locator('#lcdUnit')).to_have_text('°C');assert '温度' in page.locator('#readoutTitle').get_attribute('title');expect(page.locator('#truthValue')).to_have_text('未提供')
+   page.locator('#targetFocus').select_option('temperature');expect(page.locator('#lcdUnit')).to_have_text('°C');assert '温度' in page.locator('#readoutTitle').get_attribute('title');expect(page.locator('#truthValue')).to_have_text('—' if edition=='site' else '未提供')
    expect(page.locator('#rmseValue')).to_have_text('—');expect(page.locator('#mainTruthLegend')).to_be_hidden()
    assert page.locator('#targetDisplay option[value=asPercent]').count()==0
    assert page.locator('#mainChart').get_attribute('aria-label')=='温度 的预测轨迹'

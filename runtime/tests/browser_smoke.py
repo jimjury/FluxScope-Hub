@@ -34,6 +34,13 @@ def ensure_mobile_control(page,selector):
         page.get_by_role('button',name={'参数与连接':'参数','更多操作':'更多','图表工具':'图表工具'}[owner],exact=True).click()
 
 
+def set_playback_speed(page,value):
+    selector='#mobileSpeed' if page.locator('#mobileSpeed').is_visible() else '#speedRange'
+    ensure_mobile_control(page,selector)
+    if selector=='#mobileSpeed':page.locator(selector).select_option(value)
+    else:page.locator(selector).fill(value)
+
+
 def select_data_view(page,value):
     mobile=page.locator('body').evaluate("e=>e.classList.contains('mobile-layout')")
     if mobile:page.get_by_role('button',name='参数',exact=True).click()
@@ -143,8 +150,7 @@ def many_signals(browser, port, width, errors):
     expect(page.locator('#featureCharts canvas')).to_have_count(4)
     ensure_mobile_control(page,'#trustedModel')
     page.locator('#trustedModel').check()
-    ensure_mobile_control(page,'#speedRange')
-    page.locator('#speedRange').fill('6')
+    set_playback_speed(page,'6')
     ensure_mobile_control(page,'#startBtn')
     page.locator('#startBtn').click()
     expect(page.locator('#transportTitle')).to_have_text('推理完成')
@@ -221,8 +227,7 @@ def many_targets(browser, port, errors):
     page.locator('#closeOtherTargets').click()
     ensure_mobile_control(page,'#trustedModel')
     page.locator('#trustedModel').check()
-    ensure_mobile_control(page,'#speedRange')
-    page.locator('#speedRange').fill('6')
+    set_playback_speed(page,'6')
     ensure_mobile_control(page,'#startBtn')
     page.locator('#startBtn').click()
     expect(page.locator('#transportTitle')).to_have_text('推理完成')
@@ -283,7 +288,7 @@ def axis_and_display(browser, port, errors):
     page.locator('[data-tab=studio]').click()
     expect(page.locator('#chartTime')).to_have_text('采样点序号')
     expect(page.locator('#chartAxis, #axisColumn')).to_have_count(0)
-    expect(page.locator('#inputSignalNote')).not_to_contain_text('横轴')
+    expect(page.locator('#inputSignalNote')).to_have_count(0)
     if page.locator('body').evaluate("e=>e.classList.contains('mobile-layout')"):
         page.get_by_role('button',name='图表工具',exact=True).click()
     else:
@@ -294,8 +299,7 @@ def axis_and_display(browser, port, errors):
     expect(page.locator('#plotMore')).to_have_attribute('aria-expanded','false')
     ensure_mobile_control(page,'#trustedModel')
     page.locator('#trustedModel').check()
-    ensure_mobile_control(page,'#speedRange')
-    page.locator('#speedRange').fill('6')
+    set_playback_speed(page,'6')
     ensure_mobile_control(page,'#startBtn')
     page.locator('#startBtn').click()
     expect(page.locator('#transportTitle')).to_have_text('推理完成')
@@ -393,8 +397,7 @@ def chart_detail(browser, port, errors):
     page.locator('[data-tab=studio]').click()
     ensure_mobile_control(page,'#trustedModel')
     page.locator('#trustedModel').check()
-    ensure_mobile_control(page,'#speedRange')
-    page.locator('#speedRange').fill('6')
+    set_playback_speed(page,'6')
     ensure_mobile_control(page,'#startBtn')
     page.locator('#startBtn').click()
     expect(page.locator('#transportTitle')).to_have_text('推理完成')
@@ -692,8 +695,7 @@ def batch_import(browser, port, errors):
     page.locator('#dataSelect').select_option(label='second.csv')
     ensure_mobile_control(page,'#trustedModel')
     page.locator('#trustedModel').check()
-    ensure_mobile_control(page,'#speedRange')
-    page.locator('#speedRange').fill('6')
+    set_playback_speed(page,'6')
     ensure_mobile_control(page,'#startBtn')
     page.locator('#startBtn').click()
     expect(page.locator('#transportTitle')).to_have_text('推理完成')
@@ -863,8 +865,7 @@ def persisted_workspace(pw, port, errors):
         assert 0<int(page.locator('#pointCounter').inner_text())<16
         blocked=page.evaluate("""async () => (await fetch('/api/control',{body:JSON.stringify({id:S.run,paused:false})})).ok""")
         assert not blocked
-        ensure_mobile_control(page,'#speedRange')
-        page.locator('#speedRange').fill('6')
+        set_playback_speed(page,'6')
         ensure_mobile_control(page,'#startBtn')
         page.locator('#startBtn').click()
         expect(page.locator('#transportTitle')).to_have_text('推理完成')
@@ -893,8 +894,7 @@ def persisted_workspace(pw, port, errors):
         # Restored binary resources support a new run and raw preview, not only image playback.
         ensure_mobile_control(page,'#trustedModel')
         page.locator('#trustedModel').check()
-        ensure_mobile_control(page,'#speedRange')
-        page.locator('#speedRange').fill('6')
+        set_playback_speed(page,'6')
         ensure_mobile_control(page,'#startBtn')
         page.locator('#startBtn').click()
         expect(page.locator('#transportTitle')).to_have_text('推理完成')
@@ -935,7 +935,7 @@ def refinement_design(browser, port, errors):
     page.locator('#targetDisplay').select_option('ratioPercent')
     expect(page.locator('#lcdValue')).to_have_text('4128.925')
     expect(page.locator('#lcdUnit')).to_have_text('%')
-    expect(page.locator('#inputSignalNote')).to_have_text('显示文件中的处理数值')
+    expect(page.locator('#inputSignalNote')).to_have_count(0)
     assert page.evaluate('S.signalValueNote')=='显示文件中的处理数值'
     assert page.locator('#featureCanvas1').evaluate("c=>c._chart.yScale.ticks.some(t=>t.label==='0'&&t.value===0)")
     assert page.evaluate("""()=>{
@@ -1026,8 +1026,7 @@ def parquet_import(browser,port,errors):
     page.locator('#dataSelect').select_option(label='ready-zstd.parquet')
     ensure_mobile_control(page,'#trustedModel')
     page.locator('#trustedModel').check()
-    ensure_mobile_control(page,'#speedRange')
-    page.locator('#speedRange').fill('6')
+    set_playback_speed(page,'6')
     ensure_mobile_control(page,'#startBtn')
     page.locator('#startBtn').click()
     expect(page.locator('#transportTitle')).to_have_text('推理完成')
@@ -1102,8 +1101,7 @@ def main():
         expect(page.locator('#extraTargets h3')).to_contain_text('能耗 预测轨迹 · kWh')
         ensure_mobile_control(page,'#trustedModel')
         page.locator('#trustedModel').check()
-        ensure_mobile_control(page,'#speedRange')
-        page.locator('#speedRange').fill('6')
+        set_playback_speed(page,'6')
         ensure_mobile_control(page,'#startBtn')
         page.locator('#startBtn').click()
         expect(page.locator('#transportTitle')).to_have_text('推理完成')

@@ -788,3 +788,36 @@ body.mobile-layout :is(select,input,textarea){font-size:16px!important}body.mobi
 .mobile-layout:not(.mobile-medium):not(.mobile-landscape) .readout-card>.card-head{max-width:80px;align-self:center}
 .mobile-layout:not(.mobile-medium):not(.mobile-landscape) .readout-card .display-control{grid-column:1/-1;grid-row:1;margin-left:84px;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px;white-space:nowrap}
 .mobile-layout:not(.mobile-medium):not(.mobile-landscape) .readout-card .display-control select{width:100%;min-width:0}
+
+/* Shared toolbar actions. */
+.top-actions #demoCard.toolbar-demo-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:0;margin:0;border:0;border-radius:0;background:none;box-shadow:none;min-height:0}
+.top-actions #demoCard.toolbar-demo-actions.hidden{display:none}
+.mobile-sheet .top-actions #demoCard.toolbar-demo-actions{justify-content:stretch}
+
+/* Compact mobile playback controls. */
+#mobileSpeed{display:none}
+body.mobile-layout #transport{display:grid;grid-template-columns:minmax(0,1fr) 124px;grid-template-rows:18px 23px 44px;grid-template-areas:"state speed" "progress speed" "buttons buttons";column-gap:10px;row-gap:3px;padding:6px 12px max(6px,env(safe-area-inset-bottom));min-height:0;height:auto;align-items:center}
+body.mobile-layout #transport .transport-state{grid-area:state;min-width:0;gap:6px}
+body.mobile-layout #transport .transport-state b{font-size:12px;line-height:18px;font-weight:500;white-space:nowrap}
+body.mobile-layout #transport .transport-state>span{width:6px;height:6px;flex:none}
+body.mobile-layout #transport .transport-progress{grid-area:progress;min-width:0;max-width:none;width:100%}
+body.mobile-layout #transport .transport-progress>div{font-size:11px;line-height:14px;gap:6px;margin:0 0 3px;white-space:nowrap;font-variant-numeric:tabular-nums}
+body.mobile-layout #transport .transport-progress progress{height:3px}
+body.mobile-layout #transport .speed-control{grid-area:speed;display:flex;justify-content:flex-end;align-items:center;gap:6px;min-width:0;min-height:44px;width:100%;margin:0}
+body.mobile-layout #transport .speed-control>span{display:block;font-size:12px;line-height:1.4;white-space:nowrap}
+body.mobile-layout #transport .speed-control input[type=range],body.mobile-layout #transport #speedLabel{display:none}
+body.mobile-layout #transport select#mobileSpeed{display:block;min-width:0;width:70px;min-height:44px!important;height:44px;margin:0;padding:6px 18px 6px 7px;font-size:14px!important;line-height:1.3;border-radius:7px}
+body.mobile-layout #transport .transport-buttons{grid-area:buttons;display:grid;grid-template-columns:1fr 1fr 1.6fr;gap:8px;min-width:0;width:100%}
+body.mobile-layout #transport .transport-buttons button{min-width:0;min-height:44px!important;height:44px;padding:6px 7px;font-size:13px;line-height:1.3;white-space:nowrap}
+body.mobile-layout #transport #startBtn{font-size:14px;font-weight:600}
+body.mobile-layout .readout-card .crystal{display:flex;flex-direction:column;align-items:center;justify-content:center}
+body.mobile-layout .readout-card .lcd-value{display:flex;align-items:center;justify-content:center;flex:1;width:100%;min-height:0;margin:0!important}
+body.mobile-layout .readout-card #lcdUnit:empty{display:none}
+body.mobile-layout #transport{grid-template-columns:minmax(0,1fr) 142px}
+body.mobile-layout #transport select#mobileSpeed{width:84px;flex:none}
+@media(min-width:680px){body.mobile-layout #transport{grid-template-columns:minmax(125px,1fr) 142px minmax(270px,1.6fr);grid-template-rows:18px 23px;grid-template-areas:"state speed buttons" "progress speed buttons";column-gap:12px}body.mobile-layout #transport .transport-buttons{min-width:0}}
+@media(max-width:360px){body.mobile-layout #transport{grid-template-columns:minmax(0,1fr) 136px;column-gap:8px;padding-left:10px;padding-right:10px}body.mobile-layout #transport select#mobileSpeed{width:80px}body.mobile-layout #transport .transport-buttons{gap:6px}}
+/* Keep the speed control compact and its focus ring inside its own bounds. */
+body.mobile-layout #transport .speed-control{padding-right:4px;box-sizing:border-box}
+body.mobile-layout #transport select#mobileSpeed{width:76px;padding-left:8px;padding-right:22px;font-size:16px!important;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3' fill='none' stroke='%233d6057' stroke-width='1.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center}
+body.mobile-layout #transport select#mobileSpeed:focus{outline:2px solid var(--accent);outline-offset:-3px;box-shadow:none}
