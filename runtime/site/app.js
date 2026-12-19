@@ -309,6 +309,8 @@ async function demo(kind){
   S.demoBack??=workspaceSnapshot();
   S.demoLoading=true;updateDemoCard();
   $('demoRun').disabled=$('demoRaw').disabled=true;
+  // Record the destination before closing a mobile menu can restore its old view.
+  showTab(kind==='raw'?'raw':'studio');
   try{
     const d=await api('/api/demo',{});
     S.catalog=await api('/api/catalog');
@@ -390,7 +392,9 @@ function clearPrediction(){
 async function exitDemo(){
   if(!S.demoBack||S.active||S.starting)return;
   const back=S.demoBack;
-  await api('/api/demo-close',{});S.catalog=await api('/api/catalog');
+  const previousTab=S.tab;showTab(back.view==='raw'?'raw':'studio');
+  try{await api('/api/demo-close',{});S.catalog=await api('/api/catalog');}
+  catch(e){showTab(previousTab);throw e;}
   clearPrediction();S.demoBack=null;S.userUsedPrediction=false;
   restoreWorkspace(back);updateDemoCard();renderLibrary();saveWorkspace();
   $('demoCard').scrollIntoView({block:'nearest'});

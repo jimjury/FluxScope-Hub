@@ -135,7 +135,10 @@ with sync_playwright() as pw:
    page.set_viewport_size({'width':1440,'height':900});page.evaluate('document.documentElement.style.zoom="2"');geometry(page,(name,'zoom200'));page.evaluate('document.documentElement.style.zoom="1"')
    if name=='phone':
     page.set_viewport_size(profile['viewport'])
+    page.wait_for_function("document.body.classList.contains('mobile-layout')")
+    page.get_by_role('button',name='更多',exact=True).click()
     page.locator('#demoRun').click()
+    expect(page.get_by_role('dialog',name='更多操作',exact=True)).not_to_be_visible()
     page.wait_for_function("S.summary?.status==='completed' && !S.active && !S.demoLoading",timeout=45000)
     assert page.evaluate('S.points.length>0 && S.points.every(p=>Number.isFinite(p.prediction))')
     geometry(page,'actual mobile demo inference');shot(page,'phone-actual-inference')
