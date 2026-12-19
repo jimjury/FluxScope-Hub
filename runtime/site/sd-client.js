@@ -50,6 +50,25 @@ function validateCatalog(c){
   ids.add(r.id);paths.add(r.path.toLowerCase());
  }
  for(const r of c.resources)if(r.scaler_id&&!c.resources.some(s=>s.id===r.scaler_id&&s.kind==='scaler'))throw Error('模型关联的归一化参数缺失');
+ if(c.catalogs!==undefined){
+  if(!Array.isArray(c.catalogs)||!c.catalogs.length||c.catalogs.length>64)throw Error('SD 实验目录索引无效');
+  const keys=new Set(),files=new Set();
+  for(const p of c.catalogs){
+   if(!/^[A-Za-z0-9_-]{1,64}$/.test(p.id)||keys.has(p.id)||typeof p.path!=='string'||p.path.length>160||!/^catalogs\/[A-Za-z0-9_./-]+\/manifest\.json$/.test(p.path)||p.path.includes('..')||p.path.includes('//')||files.has(p.path.toLowerCase())||
+      !['model','dataset'].includes(p.kind)||typeof p.group!=='string'||p.group.length>192||!Number.isInteger(p.bytes)||p.bytes<1||p.bytes>65536||!/^[a-f0-9]{64}$/.test(p.sha256))throw Error('SD 实验目录声明无效');
+   keys.add(p.id);files.add(p.path.toLowerCase());
+  }
+ }
+ for(const r of c.resources)if(r.metadata!==undefined){
+  const m=r.metadata;
+  if(!m||typeof m!=='object'||Array.isArray(m)||Object.keys(m).length>20)throw Error('SD 资源分类信息无效');
+  for(const [key,value] of Object.entries(m)){
+   if(typeof value==='string'&&value.length<=192)continue;
+   if(['warmup','target_factor'].includes(key)&&typeof value==='number'&&Number.isFinite(value)&&
+      (key!=='warmup'||Number.isSafeInteger(value)&&value>=0))continue;
+   throw Error('SD 资源分类信息无效');
+  }
+ }
  return c;
 }
 async function hashBlob(blob,signal){const h=new SHA256(),reader=blob.stream().getReader();try{for(;;){signal?.throwIfAborted();const {done,value}=await reader.read();if(done)break;h.update(value);}return h.hex();}finally{reader.releaseLock();}}
@@ -67,7 +86,10 @@ function createTransport(nativeFetch){
  };
  return {
   state:async signal=>(await request('status',{signal})).json(),
-  catalog:async signal=>validateCatalog(await (await request('catalog',{signal})).json()),
+  catalog:async(signal,page='')=>{
+   if(page&&!/^[A-Za-z0-9_-]{1,64}$/.test(page))throw Error('SD 实验目录无效');
+   return validateCatalog(await (await request('catalog'+(page?'?catalog='+encodeURIComponent(page):''),{signal})).json());
+  },
   action:async(action,signal)=>(await request(action,{method:'POST',signal})).json(),
   async download(meta,generation,signal,progress){
    const chunks=[],h=new SHA256();let offset=0;
