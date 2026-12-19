@@ -1,5 +1,5 @@
 """100000-row synthetic SD import, actual UI/GRU run and ZIP export; no hardware performance claim."""
-import hashlib,json,csv,io,time,zipfile
+import hashlib,json,csv,io,time,zipfile,platform
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread
@@ -57,7 +57,7 @@ try:
   page.screenshot(path=str(OUT/'complete.png'))
   assert not errors,errors
   metrics.update(import_wall_seconds=imported-begin,run_wall_seconds=completed-imported,zip_bytes=path.stat().st_size,
-    environment='GitHub Ubuntu / Chromium; public 1-hidden-unit demo GRU; no SPI/card/USB timing',
+    environment=platform.system()+' / Chromium; public 1-hidden-unit demo GRU; no SPI/card/USB timing',
     hardware_verified=False)
   (OUT/'result.json').write_text(json.dumps(metrics,ensure_ascii=False,indent=2))
   print('PASS scale',json.dumps(metrics),flush=True)

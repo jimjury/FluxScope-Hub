@@ -54,8 +54,9 @@ const start=()=>{
  function choices(id,values,caption='全部'){
   const select=el(id),previous=select.value;
   select.replaceChildren(new Option(caption,''));
-  for(const value of [...new Set(values.filter(Boolean))])select.add(new Option(value,value));
+  for(const value of [...new Set(values.filter(Boolean))])select.add(new Option(value+(id==='sdTemp'?' °C':''),value));
   if([...select.options].some(o=>o.value===previous))select.value=previous;
+  if(id==='sdModelType'&&!select.value&&select.options.length===2)select.selectedIndex=1;
  }
  function updateSelection(){
   for(const id of ['sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel'])el(id).title=el(id).selectedOptions[0]?.textContent||'';
@@ -73,6 +74,7 @@ const start=()=>{
   options('sdData','dataset',oldData);options('sdModel','model',oldModel);updateSelection();
  }
  async function readGroup(signal){
+  const previousData=el('sdData').value,previousModel=el('sdModel').value;
   catalog=null;options('sdData','dataset');options('sdModel','model');
   if(!index.catalogs){catalog=index;renderFilters();return;}
   const pages=index.catalogs.filter(p=>p.kind==='dataset'||p.group===el('sdCollection').value),items=new Map();
@@ -84,7 +86,7 @@ const start=()=>{
     items.set(r.id,{...r,_catalog:p.id});
    }
   }
-  catalog={resources:[...items.values()]};renderFilters();
+  catalog={resources:[...items.values()]};renderFilters();options('sdData','dataset',previousData);options('sdModel','model',previousModel);updateSelection();
  }
  async function operation(fn){
   if(busy)return;controller=new AbortController();const signal=controller.signal;setBusy(true);el('sdProgress').removeAttribute('value');el('sdSaved').textContent='';
@@ -140,7 +142,7 @@ const start=()=>{
   try{
    for(const [role,meta] of [['data',data],['model',model],['scaler',scaler]]){
     if(!meta)continue;
-    status('正在加载：'+meta.name);
+    status('正在加载：'+cleanName(meta.name));
     let blob=await FluxSDBridge.cachedResource(meta);
     if(blob&&await FluxSD.hashBlob(blob,signal)!==meta.sha256)blob=null;
     if(!blob){

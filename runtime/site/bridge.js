@@ -383,7 +383,9 @@
          }
          const v=await call('/api/import-data',{path,name:bundle.data.meta.name,kind:bundle.data.meta.input_kind,columns,rows:rows.length,numeric,_sd_stage:true});
          v.record=resourceRecord({id:v.dataset.id,dataset:v.dataset},v.paths);
-         v.dataset.id='sd-data-'+bundle.data.meta.sha256+'-'+v.dataset.kind;v.dataset.source=provenance(bundle.data);
+         v.dataset.id='sd-data-'+bundle.data.meta.id+'-'+bundle.data.meta.sha256+'-'+v.dataset.kind;v.dataset.source=provenance(bundle.data);
+         const previous=catalog.datasets.find(d=>d.source?.kind==='sd'&&d.source.resource_id===bundle.data.meta.id&&d.source.sha256===bundle.data.meta.sha256&&d.kind===v.dataset.kind);
+         if(previous)v.dataset.id=previous.id;
          const meta=bundle.data.meta.metadata||{};
          for(const key of ['dataset','dataset_name','temperature','condition','target','time'])if(typeof meta[key]==='string')v.dataset[key]=meta[key];
          for(const key of ['warmup','target_factor'])if(Number.isFinite(meta[key]))v.dataset[key]=meta[key];

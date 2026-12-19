@@ -15,7 +15,7 @@ MODEL=json.dumps(model,ensure_ascii=False).encode()
 FEATURES=model['features']
 def data(offset):
     return (','.join(FEATURES+['SOC','time'])+'\n'+''.join(','.join([str((i+offset)/100)]*len(FEATURES)+[str(i/100),str(i)])+'\n' for i in range(40))).encode()
-FILES={'pan':data(0),'lg':data(1),'raw':data(2),'m-pan':MODEL,'m-lg':MODEL}
+FILES={'pan':data(0),'lg':data(0),'raw':data(2),'m-pan':MODEL,'m-lg':MODEL}
 def resource(key,kind,dataset,group=''):
     ismodel=kind=='model';raw=FILES[key]
     meta={'dataset':dataset,'dataset_name':'LG HG2' if dataset=='lg' else 'Panasonic','temperature':'25','condition':'HWFET'}
@@ -116,9 +116,13 @@ try:
         expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)
         assert state['reads']==before,'Cached files were downloaded again'
         assert page.evaluate("S.catalog.weights.filter(w=>w.source?.kind==='sd').length")==1
+        page.click('#sdOpen');expect(page.locator('#sdStatus')).to_contain_text('请选择')
+        page.select_option('#sdDatasetGroup','Panasonic');expect(page.locator('#sdData')).to_have_value('pan');page.click('#sdLoad')
+        expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)
+        assert page.evaluate("S.catalog.datasets.filter(d=>d.source?.kind==='sd').length")==2,'Equal bytes must preserve distinct dataset configurations'
         page.reload();page.wait_for_function("typeof S!=='undefined'&&S.catalog.weights.some(w=>w.source?.kind==='sd')")
         assert page.evaluate("S.catalog.weights.find(w=>w.source?.kind==='sd').collection")=='Panasonic · Bottleneck-level'
-        assert page.evaluate("S.catalog.datasets.find(d=>d.source?.kind==='sd').dataset_name")=='LG HG2'
+        assert page.evaluate("S.catalog.datasets.some(d=>d.source?.kind==='sd'&&d.dataset_name==='LG HG2')")
         assert not errors,errors
         browser.close()
 finally:server.shutdown();server.server_close()
