@@ -14,6 +14,19 @@ for(const length of [0,1,3,55,56,63,64,65,127,128,1000000]){
 const bytes=Buffer.alloc(700000,120),meta={id:'data',name:'序列.csv',path:'datasets/data.csv',kind:'dataset',input_kind:'normalized',bytes:bytes.length,sha256:sha(bytes)};
 const catalog={format:'fluxscope.sd.v1',generation:7,resources:[meta]};
 validateCatalog(catalog);
+const page={id:'p001',kind:'model',group:'LG',path:'catalogs/p001/manifest.json',bytes:100,sha256:'a'.repeat(64)};
+validateCatalog({...catalog,catalogs:[page]});
+for(const changed of [{path:'../manifest.json'},{path:'catalogs/../manifest.json'},{bytes:65537},{kind:'script'},{id:'x&other=1'}]){
+ assert.throws(()=>validateCatalog({...catalog,catalogs:[{...page,...changed}]}));
+}
+assert.throws(()=>validateCatalog({...catalog,catalogs:[page,page]}));
+assert.throws(()=>validateCatalog({...catalog,resources:[{...meta,metadata:{target_factor:Infinity}}]}));
+const indexed=createTransport(async url=>{
+ assert.equal(url,'http://device.test/api/sd/catalog?catalog=p001');
+ return new Response(JSON.stringify(catalog));
+});
+await indexed.catalog(undefined,'p001');
+await assert.rejects(()=>indexed.catalog(undefined,'../secret'));
 for(const changed of [{path:'../secret.csv'},{id:'x/y'},{bytes:Infinity},{sha256:'x'},{input_kind:'other'}]){
  assert.throws(()=>validateCatalog({...catalog,resources:[{...meta,...changed}]}));
 }

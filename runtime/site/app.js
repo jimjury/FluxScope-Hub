@@ -183,6 +183,7 @@ function syncSelection(origin='group', preferred){
   if(S.view==='raw'||S.active||S.starting)return;
   const all=S.catalog.weights.filter(visibleWeight);
   let group=$('collectionSelect').value,mid=$('modelSelect').value,d=selectedData(),wid=$('weightSelect').value;
+  if(origin==='resource'){group=preferred.collection;mid=preferred.model;wid=preferred.weight;}
   if(origin==='preferredModel'){
     mid=preferred;
     if(!all.some(w=>w.collection===group&&w.model_id===mid))group=all.find(w=>w.model_id===mid)?.collection||group;
@@ -207,7 +208,7 @@ function syncSelection(origin='group', preferred){
   const rows=groupWeights.filter(w=>w.model_id===mid);
   if(origin==='weight')wid=preferred;
   // Explicit group/weight changes also select the corresponding test file.
-  if(d?.dataset!=='custom'&&origin!=='data'){
+  if(d?.dataset!=='custom'&&origin!=='data'&&origin!=='resource'){
     const chosen=origin==='weight'?rows.find(w=>w.id===wid):
       rows.find(w=>w.dataset===d?.dataset&&w.temperature===d?.temperature&&w.condition===d?.condition)||
       rows.find(w=>w.temperature===d?.temperature&&w.condition===d?.condition)||rows[0];
@@ -219,8 +220,8 @@ function syncSelection(origin='group', preferred){
       d=selectedData();
     }
   }
-  const matches=d?.dataset==='custom'?rows:rows.filter(w=>w.dataset==='custom'||w.dataset===d?.dataset&&w.temperature===d?.temperature&&w.condition===d?.condition);
-  const choice=origin==='weight'?matches.find(w=>w.id===wid):matches.find(w=>w.id===wid)||matches[0];
+  const matches=d?.dataset==='custom'||origin==='resource'?rows:rows.filter(w=>w.dataset==='custom'||w.dataset===d?.dataset&&w.temperature===d?.temperature&&w.condition===d?.condition);
+  const choice=origin==='weight'||origin==='resource'?matches.find(w=>w.id===wid):matches.find(w=>w.id===wid)||matches[0];
   const names=rows.map(w=>[w.temperature!==''&&w.temperature!=null?w.temperature+'℃':'',w.condition].filter(Boolean).join(' · ')||w.name);
   options($('weightSelect'),rows.map((w,i)=>({...w,name:names[i]+(names.filter(n=>n===names[i]).length>1?' · '+(w.method||w.name):'')})),choice?.id,'先选实验分组，再选权重');
   $('weightSelect').value=choice?.id||'';

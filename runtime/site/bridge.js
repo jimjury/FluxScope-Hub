@@ -348,9 +348,17 @@
          });
          const v=await call('/api/import-model',{weight_path:path,scaler_path:scalerPath,name:bundle.model.meta.name,adapter:'builtin',architecture:'GRU',_sd_stage:true});
          v.record=resourceRecord({id:v.weight.id,model:v.model,weight:v.weight},v.paths);
-         v.model.id='sd-model-'+bundle.model.meta.sha256;
-         v.weight.id='sd-weight-'+bundle.model.meta.sha256+(bundle.scaler?'-'+bundle.scaler.meta.sha256:'');
-         v.weight.model_id=v.model.id;v.weight.collection='SD 卡';v.weight.source={...provenance(bundle.model),scaler:bundle.scaler?provenance(bundle.scaler):null};
+         const meta=bundle.model.meta.metadata||{};
+         const signature=await window.FluxSD.hashBlob(new Blob([JSON.stringify([value.features,value.outputs||null,value.output_factor??100,value.output_unit??'%'])]),bundle.signal);
+         v.model.id='sd-model-'+signature;
+         v.model.name=meta.model_name||('GRU · '+value.features.join('/'));
+         v.weight.id='sd-weight-'+bundle.model.meta.id+'-'+bundle.model.meta.sha256+(bundle.scaler?'-'+bundle.scaler.meta.sha256:'');
+         const previous=catalog.weights.find(w=>w.source?.kind==='sd'&&w.source.resource_id===bundle.model.meta.id&&w.source.sha256===bundle.model.meta.sha256&&
+           (w.source.scaler?.sha256||null)===(bundle.scaler?.meta.sha256||null));
+         if(previous)v.weight.id=previous.id;
+         v.weight.name=meta.weight_name||bundle.model.meta.name.replace(/\s*\[[a-f0-9]{6,64}\](?=(?:\.flux)?\.json$|$)/i,'').replace(/(?:\.flux)?\.json$/i,'');
+         for(const key of ['collection','dataset','temperature','condition','epoch','method'])if(typeof meta[key]==='string')v.weight[key]=meta[key];
+         v.weight.model_id=v.model.id;v.weight.collection=meta.collection||'SD 卡';v.weight.source={...provenance(bundle.model),scaler:bundle.scaler?provenance(bundle.scaler):null};
          v.record.id=v.weight.id;v.record.model=v.model;v.record.weight=v.weight;
          if(bundle.scaler){
            const scaler=parseJSON(await bundle.scaler.blob.text());
@@ -375,7 +383,14 @@
          }
          const v=await call('/api/import-data',{path,name:bundle.data.meta.name,kind:bundle.data.meta.input_kind,columns,rows:rows.length,numeric,_sd_stage:true});
          v.record=resourceRecord({id:v.dataset.id,dataset:v.dataset},v.paths);
-         v.dataset.id='sd-data-'+bundle.data.meta.sha256+'-'+v.dataset.kind;v.dataset.source=provenance(bundle.data);
+         v.dataset.id='sd-data-'+bundle.data.meta.id+'-'+bundle.data.meta.sha256+'-'+v.dataset.kind;v.dataset.source=provenance(bundle.data);
+         const previous=catalog.datasets.find(d=>d.source?.kind==='sd'&&d.source.resource_id===bundle.data.meta.id&&d.source.sha256===bundle.data.meta.sha256&&d.kind===v.dataset.kind);
+         if(previous)v.dataset.id=previous.id;
+         const meta=bundle.data.meta.metadata||{};
+         for(const key of ['dataset','dataset_name','temperature','condition','target','time'])if(typeof meta[key]==='string')v.dataset[key]=meta[key];
+         for(const key of ['warmup','target_factor'])if(Number.isFinite(meta[key]))v.dataset[key]=meta[key];
+         if(v.dataset.time&&!columns.includes(v.dataset.time))throw Error('声明的时间列不在数据中');
+         if(v.dataset.target&&!columns.includes(v.dataset.target))throw Error('声明的真值列不在数据中');
          v.record.id=v.dataset.id;v.record.dataset=v.dataset;records.push(v.record);selected.dataset=v.dataset;
        }
        if(!records.length)throw Error('请选择数据或模型');
@@ -394,7 +409,14 @@
          tx.oncomplete=()=>{clean();resolve();};
          tx.onabort=tx.onerror=()=>{clean();const error=tx.error||requests.find(r=>r.readyState==='done'&&r.error)?.error;reject(bundle.signal?.aborted?new DOMException('已取消加载','AbortError'):error||Error('浏览器未能保存资源，请检查站点存储设置。'));};
        });
-       for(const record of records)restoreResource(record);
+       for(const record of records){
+         // Refresh existing metadata on re-import as well as after a browser restart.
+         if(record.dataset)catalog.datasets=catalog.datasets.filter(d=>d.id!==record.dataset.id);
+         if(record.weight)catalog.weights=catalog.weights.filter(w=>w.id!==record.weight.id);
+         if(record.model)catalog.models=catalog.models.filter(m=>m.id!==record.model.id);
+         restoreResource(record);
+       }
+       catalog.models=catalog.models.filter(m=>!m.id.startsWith('sd-model-')||catalog.weights.some(w=>w.model_id===m.id));
        return selected;
      }catch(error){for(const path of added)uploads.delete(path);if(error?.name==='QuotaExceededError')throw Error('浏览器空间不足，资源未登记。请释放空间后重试。');throw error;}
    },

@@ -125,13 +125,59 @@ static bool shallow_json(const char *s,size_t n){
     }
     return !quoted&&depth==0;
 }
-static esp_err_t load_catalog(void){
-    clear_catalog();FILE *f=fopen(ROOT "/manifest.json","rb");if(!f)return ESP_ERR_NOT_FOUND;
+static bool validate_catalog_index(cJSON *j){
+    cJSON *pages=cJSON_GetObjectItemCaseSensitive(j,"catalogs");
+    if(!pages)return true; /* Original single-manifest cards remain supported. */
+    if(!cJSON_IsArray(pages)||cJSON_GetArraySize(pages)<1||cJSON_GetArraySize(pages)>64)return false;
+    cJSON *v;int i=0;
+    cJSON_ArrayForEach(v,pages){
+        const char *id=str(v,"id"),*path=str(v,"path"),*group=str(v,"group"),*kind=str(v,"kind");
+        cJSON *n=cJSON_GetObjectItemCaseSensitive(v,"bytes");
+        if(!safe_id(id)||!safe_path(path)||strncmp(path,"catalogs/",9)||!suffix(path,"/manifest.json")||
+           !group||strlen(group)>192||!kind||(strcmp(kind,"model")&&strcmp(kind,"dataset"))||!hex64(str(v,"sha256"))||
+           !cJSON_IsNumber(n)||!isfinite(n->valuedouble)||n->valuedouble<1||n->valuedouble>MAX_MANIFEST||floor(n->valuedouble)!=n->valuedouble)return false;
+        for(int k=0;k<i;k++){cJSON *p=cJSON_GetArrayItem(pages,k);if(!strcmp(id,str(p,"id"))||!strcasecmp(path,str(p,"path")))return false;}
+        i++;
+    }
+    return true;
+}
+static esp_err_t read_manifest(const char *path,cJSON *entry,cJSON **out){
+    char full[192];snprintf(full,sizeof(full),ROOT "/%s",path);
+    FILE *f=fopen(full,"rb");if(!f)return ESP_ERR_NOT_FOUND;
     struct stat st;if(fstat(fileno(f),&st)||st.st_size<1||st.st_size>MAX_MANIFEST){fclose(f);return ESP_ERR_INVALID_SIZE;}
     char *buf=malloc((size_t)st.st_size+1);if(!buf){fclose(f);return ESP_ERR_NO_MEM;}
     size_t n=fread(buf,1,(size_t)st.st_size,f);bool bad=ferror(f)||n!=(size_t)st.st_size;fclose(f);buf[n]=0;
     const char *end=NULL;cJSON *j=(bad||!shallow_json(buf,n))?NULL:cJSON_ParseWithLengthOpts(buf,n+1,&end,true);
-    free(buf);if(!j||!validate_catalog(j)){cJSON_Delete(j);return ESP_ERR_INVALID_ARG;}
+    if(entry){
+        unsigned char digest[32];char hex[65];mbedtls_sha256_context h;mbedtls_sha256_init(&h);
+        bool good=mbedtls_sha256_starts(&h,0)==0&&mbedtls_sha256_update(&h,(const unsigned char*)buf,n)==0&&mbedtls_sha256_finish(&h,digest)==0;
+        mbedtls_sha256_free(&h);
+        if(good){for(int i=0;i<32;i++)snprintf(hex+i*2,3,"%02x",digest[i]);}
+        if(!good||bad||(double)n!=cJSON_GetObjectItemCaseSensitive(entry,"bytes")->valuedouble||strcmp(hex,str(entry,"sha256"))){free(buf);cJSON_Delete(j);return ESP_ERR_INVALID_ARG;}
+    }
+    free(buf);if(!j){return ESP_ERR_INVALID_ARG;}
+    *out=j;return ESP_OK;
+}
+static esp_err_t load_catalog(httpd_req_t *r){
+    clear_catalog();cJSON *root=NULL;
+    esp_err_t e=read_manifest("manifest.json",NULL,&root);if(e!=ESP_OK)return e;
+    const char *format=str(root,"format");
+    if(!format||strcmp(format,"fluxscope.sd.v1")||!validate_catalog_index(root)){cJSON_Delete(root);return ESP_ERR_INVALID_ARG;}
+    char query[128],selected[65]="";
+    if(httpd_req_get_url_query_str(r,query,sizeof(query))==ESP_OK&&
+       (httpd_query_key_value(query,"catalog",selected,sizeof(selected))!=ESP_OK||!safe_id(selected))){cJSON_Delete(root);return ESP_ERR_INVALID_ARG;}
+    cJSON *j=root;
+    if(*selected){
+        cJSON *entry=NULL,*v,*pages=cJSON_GetObjectItemCaseSensitive(root,"catalogs");
+        cJSON_ArrayForEach(v,pages){if(!strcmp(selected,str(v,"id")))entry=v;}
+        if(!entry){cJSON_Delete(root);return ESP_ERR_NOT_FOUND;}
+        j=NULL;e=read_manifest(str(entry,"path"),entry,&j);
+        if(e!=ESP_OK){cJSON_Delete(root);return e;}
+        /* Pages cannot redirect to further manifests; only the root allowlist is used. */
+        if(cJSON_GetObjectItemCaseSensitive(j,"catalogs")){cJSON_Delete(j);cJSON_Delete(root);return ESP_ERR_INVALID_ARG;}
+        cJSON_Delete(root);
+    }
+    if(!validate_catalog(j)){cJSON_Delete(j);return ESP_ERR_INVALID_ARG;}
     catalog=j;return ESP_OK;
 }
 static cJSON *find_resource(const char *id){
@@ -228,7 +274,7 @@ static void worker(void *arg){
     last_error=e;
     if(e!=ESP_OK)fail(r,"503 Service Unavailable","SD_UNAVAILABLE");
     else if(op==1){
-        e=load_catalog();last_error=e;
+        e=load_catalog(r);last_error=e;
         if(e!=ESP_OK)fail(r,"422 Unprocessable Entity","SD_MANIFEST_INVALID_OR_MISSING");
         else{cJSON *j=cJSON_Duplicate(catalog,true);if(j){cJSON_AddNumberToObject(j,"generation",generation);json(r,j);}else fail(r,"503 Service Unavailable","SD_MEMORY");}
     }else if(op==2)io=send_blob(r);

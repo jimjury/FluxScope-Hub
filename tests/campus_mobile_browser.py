@@ -77,7 +77,7 @@ with sync_playwright() as pw:
     state['portal_url']=bad;page.reload();expect(page.locator('#campus-open')).to_have_attribute('href','http://neverssl.com/')
    state['portal_url']='';state['internet']='online';page.reload();expect(page.locator('#campus-state')).to_contain_text('已通过')
    page.click('#campus-stop');expect(page.locator('#campus-stop')).not_to_be_visible()
-   state['campus_fail']=True;page.click('#campus-start');expect(page.locator('#campus-message')).to_contain_text('模拟操作失败');state['campus_fail']=False;page.reload()
+   state['campus_fail']=True;page.click('#campus-start');expect(page.locator('#campus-message')).to_contain_text('模拟操作失败');expect(page.locator('#campus-start')).to_be_enabled();state['campus_fail']=False;page.reload()
    if name=='phone':shot(page,'phone-network')
    # Every portal section has a direct home and destination link, without a forced detour.
    for path in ('resources.html','compute.html','network.html'):
