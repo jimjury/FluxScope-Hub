@@ -15,7 +15,11 @@ BAD_MODEL=json.dumps({'format':'fluxscope.gru.fp32.v1','features':['x'],'tensors
 def meta(key,kind,path):
  raw=FILES[key];return {'id':key,'kind':kind,'name':('测试序列.csv' if key=='data' else '测试模型.flux.json'),'path':path,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),**({'input_kind':'normalized'} if kind=='dataset' else {})}
 CAT={'format':'fluxscope.sd.v1','generation':7,'resources':[meta('data','dataset','datasets/data.csv'),{**meta('model','model','models/model.flux.json'),'scaler_id':'scaler'},meta('scaler','scaler','scalers/scaler.json')]}
-state={'reads':0,'bad_hash':False,'write_fail':False,'writes':[],'ejected':False,'slow':False,'bad_model':False}
+state={'reads':0,'bad_hash':False,'write_fail':False,'writes':[],'mounted':False,'mounts':0,'ejected':False,'slow':False,'bad_model':False}
+def ready(page):
+ expect(page.locator('#sdDialog')).to_have_attribute('aria-busy','false')
+ expect(page.locator('#sdLoad')).to_be_enabled()
+
 class Handler(SimpleHTTPRequestHandler):
  def translate_path(self,path):
   path=urlsplit(path).path
@@ -31,11 +35,15 @@ class Handler(SimpleHTTPRequestHandler):
   except (BrokenPipeError,ConnectionResetError):pass
  def do_GET(self):
   q=urlsplit(self.path)
+  if q.path=='/api/sd/status':return self.send(200,{'mounted':state['mounted'],'ejected':state['ejected'],'busy':False})
   if q.path=='/api/sd/catalog':
-   state['ejected']=False;catalog=copy.deepcopy(CAT)
+   if state['ejected']:return self.send(409,'SD_EJECTED')
+   if not state['mounted']:return self.send(409,'SD_NOT_MOUNTED')
+   catalog=copy.deepcopy(CAT)
    if state['bad_model']:catalog['resources'][1].update(bytes=len(BAD_MODEL),sha256=hashlib.sha256(BAD_MODEL).hexdigest())
    self.send(200,catalog)
   elif q.path=='/api/sd/blob':
+   if state['ejected']:return self.send(409,'SD_EJECTED')
    state['reads']+=1;p=parse_qs(q.query)
    if p.get('generation')!=['7']:return self.send(409,'SD_CHANGED')
    key=p['id'][0];raw=BAD_MODEL if key=='model' and state['bad_model'] else FILES[key]
@@ -48,12 +56,14 @@ class Handler(SimpleHTTPRequestHandler):
  def do_POST(self):
   n=int(self.headers.get('Content-Length','0'));body=self.rfile.read(n)
   if self.path=='/api/sd/results':
+   if state['ejected']:return self.send(409,'SD_EJECTED')
    if state['write_fail']:return self.send(507,'SD_WRITE')
    digest=hashlib.sha256(body).hexdigest()
    if digest!=self.headers['X-Content-SHA256']:return self.send(400,'SD_RESULT_SIZE_OR_HASH')
    archive=zipfile.ZipFile(io.BytesIO(body));value=json.loads(archive.read('metadata.json'));value['predictions']=list(csv.DictReader(io.StringIO(archive.read('predictions.csv').decode())));value['summary']=json.loads(archive.read('summary.json'));state['writes'].append(value)
    self.send(200,{'ok':True,'sha256':digest,'bytes':len(body),'path':'/fluxscope/results/run-123-abcdef12.zip'})
-  elif self.path=='/api/sd/eject':state['ejected']=True;self.send(200,{'mounted':False})
+  elif self.path=='/api/sd/eject':state['ejected']=True;state['mounted']=False;self.send(200,{'mounted':False})
+  elif self.path=='/api/sd/remount':state['ejected']=False;state['mounted']=True;state['mounts']+=1;self.send(200,{'mounted':True})
   else:self.send(200,{'ok':True})
  def log_message(self,*a):pass
 server=ThreadingHTTPServer(('127.0.0.1',0),Handler);Thread(target=server.serve_forever,daemon=True).start()
@@ -65,7 +75,23 @@ try:
   page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   url=f'http://127.0.0.1:{server.server_port}/fluxscope/'
   page.goto(url);page.wait_for_function("typeof S!=='undefined' && !!window.FluxSDBridge && !!document.getElementById('sdOpen') && !document.documentElement.classList.contains('workbench-loading')")
-  page.click('#sdOpen');expect(page.locator('#sdStatus')).to_contain_text('请选择')
+  page.click('#sdOpen');ready(page)
+  assert state['mounts']==1,'First open should recognize an uninitialized card once'
+  for _ in range(3):page.click('#sdRefresh');ready(page)
+  assert state['mounts']==1,'Refresh must not reinitialize SPI/card'
+  assert page.locator('#sdHint,#sdAvailability,#sdSelection').count()==0
+  page.click('#sdEject');expect(page.locator('#sdStatus')).to_contain_text('已弹出')
+  expect(page.locator('#sdRefresh')).to_be_disabled();expect(page.locator('#sdLoad')).to_be_disabled()
+  assert page.evaluate("async()=>{const r=await fetch(new URL('/api/sd/catalog',location.href).href);return r.status}")==409
+  page.click('#sdClose');page.reload();page.wait_for_selector('#sdOpen');page.click('#sdOpen')
+  expect(page.locator('#sdStatus')).to_contain_text('已弹出');assert state['mounts']==1
+  expect(page.locator('#sdRefresh')).to_be_disabled()
+  page.click('#sdRemount');ready(page);assert state['mounts']==2
+  # Another browser/device can eject the same card; a refresh must notice rather than remount.
+  page.evaluate("async()=>await fetch(new URL('/api/sd/eject',location.href).href,{method:'POST'})")
+  page.click('#sdRefresh');expect(page.locator('#sdStatus')).to_contain_text('已弹出')
+  expect(page.locator('#sdRefresh')).to_be_disabled();assert state['mounts']==2
+  page.click('#sdRemount');ready(page);assert state['mounts']==3
   for width in (320,375,680,768,1024,1440):
    page.set_viewport_size({'width':width,'height':900})
    page.wait_for_function('document.documentElement.scrollWidth<=innerWidth+1')
@@ -84,7 +110,7 @@ try:
   assert page.evaluate('S.catalog.datasets.filter(d=>d.source?.kind==="sd").length')==1
   assert page.evaluate('S.catalog.weights.filter(d=>d.source?.kind==="sd").length')==1
   first_reads=state['reads']
-  page.click('#sdOpen');expect(page.locator('#sdStatus')).to_contain_text('请选择')
+  page.click('#sdOpen');ready(page)
   page.click('#sdLoad');expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)
   assert state['reads']==first_reads,'Duplicate SD load downloaded the same files again'
   assert page.evaluate('S.catalog.datasets.filter(d=>d.source?.kind==="sd").length')==1
@@ -121,13 +147,14 @@ try:
   page.click('#sdEject');expect(page.locator('#sdStatus')).to_contain_text('可以取卡')
   assert state['ejected'];page.click('#sdClose')
   state['write_fail']=True
-  page.click('#sdSaveResult');expect(page.locator('#sdStatus')).to_contain_text('无法写入',timeout=30000)
+  page.click('#sdSaveResult');expect(page.locator('#sdStatus')).to_contain_text('已弹出');expect(page.locator('#sdSaveAgain')).to_be_disabled()
+  page.click('#sdRemount');expect(page.locator('#sdStatus')).to_contain_text('已识别');page.click('#sdSaveAgain');expect(page.locator('#sdStatus')).to_contain_text('无法写入',timeout=30000)
   state['write_fail']=False;page.click('#sdClose')
   page.reload();page.wait_for_function("typeof S!=='undefined' && S.catalog?.weights.some(w=>w.source?.kind==='sd')")
   assert page.evaluate('S.catalog.datasets.filter(d=>d.source?.kind==="sd").length')==1
   results.append('SD load; dedup/cache; actual GRU parity; result/provenance; eject; write failure; persistence')
   bad=browser.new_context();tab=bad.new_page();state['bad_hash']=True
-  tab.goto(url);tab.wait_for_selector('#sdOpen');tab.click('#sdOpen');expect(tab.locator('#sdStatus')).to_contain_text('请选择')
+  tab.goto(url);tab.wait_for_selector('#sdOpen');tab.click('#sdOpen');ready(tab)
   tab.click('#sdLoad');expect(tab.locator('#sdStatus')).to_contain_text('校验失败',timeout=30000)
   assert tab.evaluate('S.catalog.datasets.length')==0
   assert tab.evaluate('S.catalog.weights.length')==0
@@ -136,7 +163,7 @@ try:
   assert tab.evaluate('S.catalog.weights.length')==1
   results.append('corrupt transfer rejects registration; retry recovers')
   cancelled=browser.new_context();cancel=cancelled.new_page();cancel.goto(url);cancel.wait_for_selector('#sdOpen')
-  cancel.click('#sdOpen');expect(cancel.locator('#sdStatus')).to_contain_text('请选择')
+  cancel.click('#sdOpen');ready(cancel)
   state['slow']=True;cancel.click('#sdLoad');cancel.click('#sdCancel')
   expect(cancel.locator('#sdStatus')).to_contain_text('取消',timeout=30000)
   expect(cancel.locator('#sdClose')).to_be_enabled(timeout=30000)
@@ -144,13 +171,13 @@ try:
   state['slow']=False
   incompatible=browser.new_context();invalid=incompatible.new_page();state['bad_model']=True
   invalid.goto(url);invalid.wait_for_selector('#sdOpen');invalid.click('#sdOpen')
-  expect(invalid.locator('#sdStatus')).to_contain_text('请选择');invalid.click('#sdLoad')
+  ready(invalid);invalid.click('#sdLoad')
   expect(invalid.locator('#sdStatus')).to_contain_text('隐藏维数',timeout=30000)
   assert invalid.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
   state['bad_model']=False
   quota=browser.new_context();q=quota.new_page();q.goto(url);q.wait_for_selector('#sdOpen')
   q.evaluate("() => {window.sdPutCount=0;window.originalPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(){if(this.name==='resources'&&++sdPutCount===2)throw new DOMException('quota','QuotaExceededError');return originalPut.apply(this,arguments)};}")
-  q.click('#sdOpen');expect(q.locator('#sdStatus')).to_contain_text('请选择');q.click('#sdLoad')
+  q.click('#sdOpen');ready(q);q.click('#sdLoad')
   expect(q.locator('#sdStatus')).to_contain_text('浏览器空间不足',timeout=30000)
   assert q.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
   assert q.evaluate("""async()=>await new Promise((resolve,reject)=>{

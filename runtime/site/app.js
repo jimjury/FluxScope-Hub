@@ -27,8 +27,8 @@ const scopedSummary = o => {
   return o.id===activeSpecs()[0].id?s:null;
 };
 // Display conversion is separate from model/label calibration and persisted metrics.
-function presentation(o){
-  const mode=S.displayModes?.get(o.id)||'declared', base=o.unit||'';
+function presentation(o,mode=S.displayModes?.get(o.id)||'raw'){
+  const base=o.unit||'';
   if(mode==='raw')return {factor:1/o.factor,unit:base.trim().normalize('NFKC')==='%'||o.factor!==1?'':base};
   if(mode==='ratioPercent')return {factor:100,unit:'%'};
   if(mode==='asPercent')return {factor:1,unit:'%'};
@@ -103,11 +103,17 @@ const axisReadout=p=>'Index #'+displayNum(INDEX_AXIS.value(p));
 function renderDisplayOptions(o,known){
   $('displayControl').classList.toggle('hidden',!known);
   const specUnit=(o.unit||'').trim().normalize('NFKC');
-  const choices=[{id:'declared',name:'模型声明'},{id:'raw',name:'原始数值'}];
+  const candidates=[{id:'raw',name:'原始数值'},{id:'declared',name:specUnit==='%'?'百分比':'模型单位'+(specUnit?'（'+specUnit+'）':'')}];
   if(!specUnit||['1','ratio','fraction','比例','无量纲'].includes(specUnit.toLowerCase())){
-    choices.push({id:'ratioPercent',name:'比例 ×100'},{id:'asPercent',name:'百分数原值'});
-  }else if(specUnit==='%')choices.push({id:'asPercent',name:'百分数原值'});
-  options($('targetDisplay'),choices,S.displayModes?.get(o.id)||'declared');
+    candidates.push({id:'ratioPercent',name:'百分比 ×100'},{id:'asPercent',name:'直接标 %'});
+  }
+  const key=mode=>{const p=presentation(o,mode);return JSON.stringify([p.factor,p.unit.trim().normalize('NFKC')]);};
+  const seen=new Set(),choices=candidates.filter(c=>{const value=key(c.id);if(seen.has(value))return false;seen.add(value);return true;});
+  const previous=S.displayModes?.get(o.id)||'raw';
+  const choice=choices.find(c=>c.id===previous)||choices.find(c=>key(c.id)===key(previous))||choices[0];
+  S.displayModes??=new Map();S.displayModes.set(o.id,choice.id);
+  options($('targetDisplay'),choices,choice.id);
+  $('targetDisplay').title=choice.name+'；只改变显示，不改变推理或导出数据';
 }
 const displayName = value => String(value??'');
 const visibleWeight = () => true;
@@ -942,6 +948,12 @@ function resetReadout() {
   $('lcdIndex').textContent='—';$('lcdTime').textContent='';$('lcdState').textContent='等待输入';
   $('progressText').textContent='0 / '+(S.total?S.total.toLocaleString():'—');fitReadout();
   document.querySelectorAll('.metric-unit').forEach(el=>el.textContent=metricUnit());
+  renderPointLatency(null);
+}
+function renderPointLatency(value){
+  const el=$('pointLatency'),unit=document.createElement('small');unit.textContent='ms';
+  el.replaceChildren(document.createTextNode(displayNum(value,3)+' '),unit);
+  el.title=Number.isFinite(value)?String(value)+' ms':'';
 }
 async function poll(runId) {
   if(S.run!==runId)return;
@@ -981,14 +993,14 @@ function updateReadout(){
   const p=S.points[S.points.length-1];if(!p)return;
   renderFocusReadout(p);
   $('lcdIndex').textContent='#'+(p.row+1);$('lcdTime').textContent=axisReadout(p);
-  $('pointLatency').textContent=num(p.inference_ms,3)+' ms';
+  renderPointLatency(p.inference_ms);
   $('pointCounter').textContent=S.points.length.toLocaleString();
-  $('meanLatency').textContent=num(S.latencyTotal/S.points.length,3);
-  $('memoryValue').textContent=num(p.memory_MiB);
-  $('totalCompute').textContent=num(S.latencyTotal/1000,3)+' s';
-  $('wallTime').textContent=num((Date.now()-S.started)/1000,1)+' s';
-  $('minMaxTime').textContent=num(S.min,3)+' / '+num(S.max,3)+' ms';
-  $('peakMemory').textContent=num(S.peak)+' MiB';
+  $('meanLatency').textContent=displayNum(S.latencyTotal/S.points.length,3);
+  $('memoryValue').textContent=displayNum(p.memory_MiB);
+  $('totalCompute').textContent=displayNum(S.latencyTotal/1000,3)+' s';
+  $('wallTime').textContent=displayNum((Date.now()-S.started)/1000,1)+' s';
+  $('minMaxTime').textContent=displayNum(S.min,3)+' / '+displayNum(S.max,3)+' ms';
+  $('peakMemory').textContent=displayNum(S.peak)+' MiB';
   const ratio=S.total?Math.min(100,S.points.length/S.total*100):0;
   $('progressText').textContent=S.points.length.toLocaleString()+' / '+(S.total?.toLocaleString()||'—');
   $('progressPercent').textContent=num(ratio,1)+'%';$('progressBar').value=ratio;
@@ -996,11 +1008,11 @@ function updateReadout(){
 function renderSummary(){
   const s=S.summary;if(!s)return;
   renderFocusReadout(S.points[S.points.length-1]);scheduleDraw();
-  $('meanLatency').textContent=num(s.inference_mean_ms,3);$('totalCompute').textContent=num(s.inference_total_seconds,3)+' s';
-  $('wallTime').textContent=num(s.replay_wall_seconds,2)+' s';
-  $('minMaxTime').textContent=num(s.inference_min_ms,3)+' / '+num(s.inference_max_ms,3)+' ms';
-  $('p95Time').textContent=num(s.inference_p95_ms,3)+' ms';$('peakMemory').textContent=num(s.memory_peak_MiB)+' MiB';
-  $('memoryValue').textContent=num(s.memory_final_MiB);
+  $('meanLatency').textContent=displayNum(s.inference_mean_ms,3);$('totalCompute').textContent=displayNum(s.inference_total_seconds,3)+' s';
+  $('wallTime').textContent=displayNum(s.replay_wall_seconds,2)+' s';
+  $('minMaxTime').textContent=displayNum(s.inference_min_ms,3)+' / '+displayNum(s.inference_max_ms,3)+' ms';
+  $('p95Time').textContent=displayNum(s.inference_p95_ms,3)+' ms';$('peakMemory').textContent=displayNum(s.memory_peak_MiB)+' MiB';
+  $('memoryValue').textContent=displayNum(s.memory_final_MiB);
   $('lcdState').textContent=s.status==='completed'?'已完成':s.status==='stopped'?'已结束':s.status==='failed'?'运行失败':'运行中断';
 }
 async function control(body){if(S.run&&S.active)return api('/api/control',{id:S.run,...body});}

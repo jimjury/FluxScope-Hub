@@ -36,9 +36,14 @@ jobs:
       - run: python tests/campus_mobile_browser.py
         env:
           FLUX_BROWSER: ${{ matrix.browser }}
+      - run: python tests/v1214_readout_browser.py
+        env:
+          FLUX_BROWSER: ${{ matrix.browser }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: v1212-mobile-${{ matrix.browser }}
-          path: reports/v1212/
+          path: |
+            reports/v1212/
+            reports/v1214/
           if-no-files-found: warn

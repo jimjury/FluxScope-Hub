@@ -157,6 +157,14 @@ int main(void){
  clock_frozen=false;
  free_space=0;request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==507&&!flux_sd_busy());free_space=1024ULL*1024*1024;
  request=(httpd_req_t){0};flux_sd_eject(&request);assert(request.status==200&&!mounted&&!card&&!flux_sd_busy());
+ int after_eject_mounts=mount_count;assert(ejected);
+ request=(httpd_req_t){0};flux_sd_catalog(&request);assert(request.status==409&&!strcmp(request.response,"SD_EJECTED")&&!mounted&&mount_count==after_eject_mounts);
+ request=(httpd_req_t){.query=query,.range="bytes=0-1"};flux_sd_blob(&request);assert(request.status==409&&!mounted&&mount_count==after_eject_mounts);
+ request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==409&&!mounted&&mount_count==after_eject_mounts);
+ request=(httpd_req_t){0};flux_sd_status(&request);j=cJSON_Parse(request.response);assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j,"ejected")));cJSON_Delete(j);
+ request=(httpd_req_t){0};flux_sd_remount(&request);assert(request.status==200&&mounted&&!ejected&&mount_count==after_eject_mounts+1);
+ int before_refresh=mount_count;request=(httpd_req_t){0};flux_sd_catalog(&request);assert(request.status==200&&mount_count==before_refresh);
+ request=(httpd_req_t){0};flux_sd_eject(&request);assert(request.status==200&&!mounted&&ejected);
  free(sd_lock);puts("PASS actual C: mount error/retry; no autoformat; path/catalog/depth validation; ranges/stale/busy; real write/hash/readback; full-card/short-write/readback/rename/size rejection; session close; task failures; 100-request reuse; eject");
  return 0;
 }
