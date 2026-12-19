@@ -14,7 +14,7 @@
 
 本次交付为集成开发源码候选版，不是已经通过实机验收的烧录固件。原 `jimjury/FluxScope` 不修改。来源是用户提供的 SOC_View.zip 里的真实 FluxScope 本地/浏览器代码（保留其推理内核），并增加 ESP32 设备服务、混合资源选择、独立云端资源管理及测试。
 
-**硬件资料：** [ESP32-S3 HW-678A（N16R8）板型、引脚及焊桥说明](docs/hardware/README.md)。
+**硬件资料：** [ESP32-S3 HW-678A（N16R8）板型、引脚及焊桥说明](docs/hardware/README.md) · [3.3V SD 模块接线流程](docs/hardware/sd-module/3v3/README.md) · [保留的 5V 方案与模块对照](docs/hardware/sd-module/README.md)。
 
 ## 使用架构
 
