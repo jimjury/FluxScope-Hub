@@ -300,7 +300,7 @@ function dataChanged(preservePrediction=false){
   else if(!S.active)handleMappingState();
 }
 function updateDemoCard(){
-  $('demoCard').classList.toggle('hidden',!S.browserEdition||!!S.userUsedPrediction||S.active);
+  $('demoCard').classList.toggle('hidden',!S.browserEdition||!!S.userUsedPrediction||S.active||!['studio','raw'].includes(S.tab));
   $('exitDemo').classList.toggle('hidden',!S.demoBack);
   $('exitDemo').disabled=!!(S.active||S.starting||S.demoLoading);
 }
@@ -819,7 +819,7 @@ function renderTargetCharts(point,pinned){
 function renderFocusReadout(point){
   const o=focusSpec(),p=resultFor(point,o),m=scopedSummary(o),u=metricUnit();
   $('lcdValue').textContent=displayNum(converted(p.prediction,o));fitReadout();
-  $('truthValue').textContent=Number.isFinite(p.truth)?formatTargetValue(p.truth,o):hasTruth(o)?'—':'未提供';
+  $('truthValue').textContent=Number.isFinite(p.truth)?formatTargetValue(p.truth,o):'—';
   $('errorValue').textContent=Number.isFinite(converted(p.error,o))?(converted(p.error,o)>0?'+':'')+displayNum(converted(p.error,o))+(u?' '+u:''):'—';
   $('rmseValue').textContent=displayNum(converted(m?.RMSE??p.rmse,o,true),2);
   $('maeValue').textContent=displayNum(converted(m?.MAE??p.mae,o,true),2);
@@ -1654,7 +1654,6 @@ function draw(){
   if(S.tab==='raw')for(const {i,points} of S.raw?.visible||[]){
     drawCanvas($('rawCanvas'+i),points,[{value:p=>p.features[0],color:accent}],true,'',false,axis,{axes:true,key:'raw:'+i});
   }
-  $('inputSignalNote').textContent=S.signalValueNote||'';
   const trace=(o,canvas)=>{
     const {unit:u,factor}=presentation(o),colors=seriesColors(css,o);
     const scaled=v=>Number.isFinite(v)?v*factor:null;
@@ -1951,4 +1950,22 @@ guard(boot)();
  addEventListener('resize',fit);document.addEventListener('fluxscope-run-change',fit);new MutationObserver(fit).observe(root,{attributes:true,attributeFilter:['style']});
  let fitFrame=0;const deferFit=()=>{if(!fitFrame)fitFrame=requestAnimationFrame(()=>{fitFrame=0;fit();});};
  if(typeof ResizeObserver!=='undefined'){const layoutObserver=new ResizeObserver(deferFit);layoutObserver.observe(bar);layoutObserver.observe(inputs);}fit();
+})();
+
+// Mobile speed selection delegates to the existing playback handler.
+(()=>{
+ 'use strict';
+ const range=document.getElementById('speedRange'),label=document.getElementById('speedLabel');
+ if(!range||!label)return;
+ const caption=range.parentElement.querySelector('span');caption.id='mobileSpeedCaption';
+ const select=document.createElement('select');select.id='mobileSpeed';
+ select.setAttribute('aria-labelledby','mobileSpeedCaption');select.title='回放速度';
+ ['0.1×','0.5×','1×','2×','5×','20×','最大'].forEach((name,i)=>select.add(new Option(name,String(i))));
+ range.parentElement.append(select);
+ const sync=()=>{select.value=range.value;select.disabled=range.disabled;};
+ select.addEventListener('change',()=>{range.value=select.value;range.dispatchEvent(new Event('input',{bubbles:true}));});
+ range.addEventListener('input',sync);range.addEventListener('change',sync);
+ new MutationObserver(sync).observe(label,{childList:true,characterData:true,subtree:true});
+ new MutationObserver(sync).observe(range,{attributes:true,attributeFilter:['disabled']});
+ sync();
 })();
