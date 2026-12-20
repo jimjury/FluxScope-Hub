@@ -226,8 +226,15 @@ def start_run(body):
             d={'path':rel}
         if not d:
             raise ValueError('Choose a registered data file')
+        if m.get('task_profile',{}).get('id')=='soh':
+            if not w.get('experiment_id') or w['experiment_id']!=d.get('experiment_id'):
+                raise ValueError('Select data and weights from the same experiment')
+            from app.experiments import read,select
+            select(read(local(d['path'])),body.get('group_selection'))
         req = dict(body, model=m, weight_path=w['path'], weight_sha256=w['sha256'],
                    data_path=d['path'], python=interpreter, version=VERSION)
+        if m.get('task_profile',{}).get('id')=='soh':
+            req['experiment_context_sha256']=sha(local(d['path']))
         if w.get('hub_sources'):
             req['resource_sources'] = w['hub_sources']
             if w['hub_sources']['data']['path_sha256'] != sha(local(req['data_path'])):
@@ -295,7 +302,7 @@ class Handler(BaseHTTPRequestHandler):
                 for p in sorted((ROOT / 'runs').glob('RUN_*'), reverse=True)[:100]:
                     r = run_info(p.name)
                     runs.append({'id': p.name, 'status': r['status'], 'summary': r['summary'],
-                                 'model': r['request'].get('model', {}).get('name'), 'dataset_id': r['request'].get('dataset_id')})
+                                 'model': r['request'].get('model', {}).get('name'), 'task_profile':r['request'].get('model',{}).get('task_profile'), 'dataset_id': r['request'].get('dataset_id')})
                 return self.send_json(runs)
             if parsed.path == '/api/run':
                 return self.send_json(run_info(q['id'][0]))
@@ -322,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Only reports, run outputs and portable packages may be downloaded')
                 return self.file(p, attachment=True)
             paths = {'/': ROOT / 'web/index.html', '/style.css': ROOT / 'web/style.css',
-                     '/app.js': ROOT / 'web/app.js', '/hub-ui.js': ROOT / 'web/hub-ui.js', '/workspace-ui.js': ROOT / 'web/workspace-ui.js', '/favicon.svg': ROOT / 'web/favicon.svg'}
+                     '/app.js': ROOT / 'web/app.js', **{('/'+name):ROOT/'web'/name for name in ['task-context.js','task-profiles.js','experiment-contract.js','task-profiles.css','experiment-tools.js','experiment-tools.css']}, '/hub-ui.js': ROOT / 'web/hub-ui.js', '/workspace-ui.js': ROOT / 'web/workspace-ui.js', '/favicon.svg': ROOT / 'web/favicon.svg'}
             if parsed.path in paths:
                 return self.file(paths[parsed.path])
             self.send_json({'error': 'Not found'}, 404)
@@ -395,6 +402,30 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(inspect_file(body, out))
             if parsed.path == '/api/start':
                 return self.send_json(start_run(body))
+            if parsed.path == '/api/data-quality':
+                c=catalog();d=next((x for x in c['datasets'] if x['id']==body.get('dataset_id')),None);m=next((x for x in c['models'] if x['id']==body.get('model_id')),None)
+                if not d or not m:raise ValueError('Select registered data and model')
+                request=dict(body,data_path=d['path'],format=d.get('format',{}),features=m['features'],quality=True)
+                with tempfile.TemporaryDirectory(prefix='fluxscope-quality-') as directory:
+                    result=inspect_file(request,Path(directory))
+                mismatches=[]
+                for feature,unit in m.get('feature_units',{}).items():
+                    column=body.get('mapping',{}).get(feature,feature);actual=d.get('column_units',{}).get(column)
+                    if actual is not None and str(actual).strip()!=str(unit).strip():mismatches.append({'feature':feature,'expected':unit,'actual':actual})
+                result['unit_mismatches']=mismatches;result['issues']+=len(mismatches)
+                return self.send_json(result)
+            if parsed.path == '/api/experiment-context':
+                if body.get('run_id'):
+                    info=run_info(body['run_id']);req=info['request']
+                    if req.get('model',{}).get('task_profile',{}).get('id')!='soh':raise ValueError('Not an experiment run')
+                    p=local(req['data_path'])
+                    if not req.get('experiment_context_sha256') or sha(p)!=req['experiment_context_sha256']:raise ValueError('Original experiment data changed; restore the original resource')
+                    from app.experiments import read
+                    return self.send_json(read(p))
+                c=catalog();d=next((x for x in c['datasets'] if x['id']==body.get('dataset_id')),None)
+                if not d:raise ValueError('Choose a registered experiment dataset')
+                from app.experiments import read
+                return self.send_json(read(local(d['path'])))
             if parsed.path == '/api/recover':
                 return self.send_json(recover_run(body.get('id','')))
             if parsed.path == '/api/delete-run':
@@ -433,6 +464,12 @@ class Handler(BaseHTTPRequestHandler):
                          'target': body.get('target', ''), 'time': body.get('time', ''),
                          'numeric': body.get('numeric', {}),
                          'warmup': 0, 'target_factor': 1, 'format': body.get('format', {}), 'imported': True}
+                    if p.suffix.lower()=='.json':
+                        candidate=read_json(p)
+                        if isinstance(candidate,dict) and candidate.get('format')=='fluxscope.experiment.v1':
+                            from app.experiments import validate
+                            validate(candidate)
+                            d.update(task_profile=candidate['task_profile'],experiment_id=candidate.get('experiment_id'),target='SOH',target_factor=100,time='')
                     c = catalog()
                     c['datasets'].append(d)
                     archive(ROOT / 'config/catalog.json', 'import_data')
@@ -454,15 +491,15 @@ class Handler(BaseHTTPRequestHandler):
                     manifest = None
                     if p.name.lower().endswith('.flux.json'):
                         manifest = read_json(p)
-                        if manifest.get('format') != 'fluxscope.gru.fp32.v1':
+                        if manifest.get('format') not in ('fluxscope.gru.fp32.v1','fluxscope.sohuda.fp32.v1'):
                             raise ValueError('无法识别 .flux.json 模型格式。')
                         if existing:
                             raise ValueError('自带声明的 .flux.json 请用「新建模型定义」自动登记。')
                         adapter = 'builtin'
-                    arch = 'GRU' if manifest is not None else (
+                    arch = ('SOHUDA' if manifest.get('format')=='fluxscope.sohuda.fp32.v1' else 'GRU') if manifest is not None else (
                         existing.get('architecture') if existing else body.get('architecture', 'GRU' if adapter == 'builtin' else ''))
                     arch = (str(arch or '').strip() or {'onnx': 'ONNX', 'torchscript': 'TorchScript', 'python': '自定义'}.get(adapter, 'GRU'))
-                    if adapter == 'builtin' and arch not in {'GRU', 'LSTM', 'BiLSTM', 'CNN', 'TCN', 'Transformer'}:
+                    if adapter == 'builtin' and arch not in {'GRU', 'LSTM', 'BiLSTM', 'CNN', 'TCN', 'Transformer','SOHUDA'}:
                         raise ValueError('未内置此架构。请改用 TorchScript、ONNX 或 Python 适配器。')
                     features = (manifest.get('features') if manifest is not None else existing['features'] if existing
                                 else [s.strip() for s in body.get('features', '').split(',') if s.strip()])
@@ -483,6 +520,8 @@ class Handler(BaseHTTPRequestHandler):
                     w = {'id': 'weight_' + uid(), 'model_id': mid, 'name': p.name, 'collection': '用户导入',
                          'path': body['weight_path'], 'sha256': sha(p), 'warmup': int((manifest if manifest is not None else body).get('warmup', 0)),
                          'scaler': body.get('scaler_path'), 'dataset': 'custom', 'condition': '', 'temperature': '', 'imported': True}
+                    if manifest is not None and manifest.get('experiment_id'):
+                        w['experiment_id']=manifest['experiment_id']
                     if not existing:
                         metadata = manifest if manifest is not None else body
                         if 'outputs' in metadata:
@@ -493,12 +532,14 @@ class Handler(BaseHTTPRequestHandler):
                                              'unit': m['output_unit'], 'factor': m['output_factor']}]
                             m['outputs'] = output_specs(m)
                         specs = output_specs(m)
-                        if adapter == 'builtin' and arch not in {'GRU', 'LSTM'} and (len(features) != 3 or len(specs) != 1):
+                        if manifest is not None and manifest.get('task_profile'):
+                            m['task_profile']=manifest['task_profile']
+                        if adapter == 'builtin' and arch not in {'GRU', 'LSTM','SOHUDA'} and (len(features) != 3 or len(specs) != 1):
                             raise ValueError('此内置结构要求 3 个输入、1 个输出。其他维度请使用导出模型或适配器。')
                         if manifest is not None:
                             tensors = manifest.get('tensors', {})
-                            if (tensors.get('proj.0.weight', {}).get('shape', [None, None])[-1] != len(features)
-                                    or tensors.get('head.3.bias', {}).get('shape') != [len(specs)]):
+                            if (arch!='SOHUDA' and tensors.get('proj.0.weight', {}).get('shape', [None, None])[-1] != len(features)
+                                    or tensors.get('regressor.3.bias' if arch=='SOHUDA' else 'head.3.bias', {}).get('shape') != [len(specs)]):
                                 raise ValueError('权重维度与声明的输入或输出不符。')
                             if not w['scaler'] and manifest.get('scaler') is not None:
                                 scaler_path = Path(body['weight_path']).with_name('embedded-scaler.json').as_posix()

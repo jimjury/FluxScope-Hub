@@ -45,7 +45,7 @@ function validateCatalog(c){
  for(const r of c.resources){
   if(!/^[A-Za-z0-9_-]{1,64}$/.test(r.id)||ids.has(r.id)||typeof r.path!=='string'||r.path.length>160||r.path.startsWith('/')||r.path.includes('..')||r.path.includes('//')||!/^[A-Za-z0-9_./-]+$/.test(r.path)||paths.has(r.path.toLowerCase())||
      typeof r.name!=='string'||!r.name.trim()||r.name.length>192||!Number.isInteger(r.bytes)||r.bytes<1||r.bytes>32*1024**2||!/^[a-f0-9]{64}$/.test(r.sha256))throw Error('SD 资源声明无效或重复');
-  if(r.kind==='dataset'){if(!/\.(csv|tsv)$/i.test(r.path)||!['raw','normalized'].includes(r.input_kind)||r.bytes>16*1024**2)throw Error('SD 数据需为 16MiB 以内的 CSV/TSV');}
+  if(r.kind==='dataset'){if(!/\.(csv|tsv)$/i.test(r.path)&&!(/\.json$/i.test(r.path)&&r.metadata?.task_profile==='soh'&&r.metadata?.role==='experiment')||!['raw','normalized'].includes(r.input_kind)||r.bytes>16*1024**2)throw Error('SD 数据需为 16MiB 以内的 CSV/TSV');}
   else if(r.kind==='model'){if(!/\.flux\.json$/i.test(r.path))throw Error('SD 模型需为 .flux.json');}
   else if(r.kind==='scaler'){if(!/\.json$/i.test(r.path)||r.bytes>1024**2)throw Error('归一化参数文件无效');}
   else throw Error('未知 SD 资源类型');

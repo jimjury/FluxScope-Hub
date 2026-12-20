@@ -152,11 +152,42 @@ def preview(path, options=None):
             'numeric': numeric}
 
 
-def prepare(request, model, *, with_chart_axis=False):
+def quality(path, fmt=None, *, required=(), mapping=None, time_column='', group_selection=None):
+    import numpy as np
+    frame=load_table(path,fmt);columns={};issues=0
+    if group_selection is not None:
+        from app.experiments import read,select
+        indexes,_=select(read(path),group_selection);frame=frame.iloc[indexes].reset_index(drop=True)
+    for feature in required:
+        name=(mapping or {}).get(feature,feature)
+        values=_numeric(frame[name]) if name in frame else np.full(len(frame),np.nan)
+        finite=np.asarray(values)[np.isfinite(values)];invalid=len(frame)-len(finite)
+        columns[name]={'numeric':len(finite),'invalid':invalid,'min':float(finite.min()) if len(finite) else None,'max':float(finite.max()) if len(finite) else None}
+        if invalid:issues+=1
+    disorder=0
+    if time_column:
+        if time_column not in frame:issues+=1
+        else:
+            values=np.asarray(_numeric(frame[time_column]));disorder=int(np.sum(np.diff(values[np.isfinite(values)])<0))
+            if disorder or not np.isfinite(values).all():issues+=1
+    return {'rows':len(frame),'columns':columns,'issues':issues,'time_disorder':disorder}
+
+
+def prepare(request, model, *, with_chart_axis=False, with_experiment=False):
     import pandas as pd
     import numpy as np
     from app.storage import local, read_json
     f = load_table(local(request['data_path']), request.get('format'))
+    experiment=None
+    if model.get('task_profile',{}).get('id')=='soh':
+        from app.experiments import read,select
+        context=read(local(request['data_path']))
+        if context['features']!=model['features']:
+            raise ValueError('Experiment feature order differs from the selected model')
+        indexes,experiment=select(context,request.get('group_selection'))
+        if request.get('mapping') or request.get('time_column') or request.get('scaler_path') or request.get('warmup',0)!=0 or request.get('input_kind')!='normalized' or request.get('max_points') is not None and request['max_points']<len(indexes):
+            raise ValueError('Keep original experiment inputs, saved preprocessing and full selected test sets')
+        f=f.iloc[indexes].reset_index(drop=True)
     from app.contract import input_columns, output_specs, target_bindings
     feature_names = model['features']
     columns = input_columns(model, request.get('mapping', {}))
@@ -226,4 +257,5 @@ def prepare(request, model, *, with_chart_axis=False):
     else:
         truth = next((y[:n] for y in labels.values()), None)
     result = (x[:n], physical[:n], truth, times[:n], len(f))
-    return (*result, None if axis is None else axis[:n]) if with_chart_axis else result
+    result=(*result,None if axis is None else axis[:n]) if with_chart_axis else result
+    return (*result,None if experiment is None else experiment[:n]) if with_experiment else result

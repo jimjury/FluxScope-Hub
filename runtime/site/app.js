@@ -7,7 +7,7 @@ const speedValues = ['0.1','0.5','1','2','5','20','max'];
 const S = {view:'normalized',views:{raw:{},normalized:{}},token:'',catalog:{models:[],weights:[],datasets:[]},points:[],offset:0,run:null,active:false,paused:false,summary:null,runtime:{},total:0,events:0,started:0,timer:null,latencyTotal:0,min:Infinity,max:0,peak:null,frame:false};
 const selectedModel = () => S.catalog.models.find(x=>x.id === $('modelSelect').value);
 const selectedWeight = () => S.catalog.weights.find(x=>x.id === $('weightSelect').value);
-const selectedData = () => S.catalog.datasets.find(x=>x.id === $('dataSelect').value);
+const selectedData = () => S.taskController?.dataset?.()||S.catalog.datasets.find(x=>x.id === $('dataSelect').value);
 const python = () => $('pythonPath')?.value.trim() || $('envSelect')?.value || 'browser';
 const speed = () => speedValues[Number($('speedRange').value)];
 const schema = m => Array.isArray(m?.outputs)&&m.outputs.length?
@@ -97,7 +97,7 @@ function fitReadout(){
   unit.title=unit.textContent;
   value.style.setProperty('--lcd-fit',Math.max(8,Math.min(limit,available*max/natural))+'px');
 }
-const INDEX_AXIS=Object.freeze({id:'sample',name:'Index Number',value:p=>p.row+1});
+const INDEX_AXIS=Object.freeze({id:'sample',name:'Index Number',value:p=>p.row+(window.FLUX_TASK_PROFILE?.axisOrigin??1)});
 const dataAxis=()=>INDEX_AXIS;
 const axisReadout=p=>'Index #'+displayNum(INDEX_AXIS.value(p));
 function renderDisplayOptions(o,known){
@@ -128,7 +128,7 @@ async function api(path, body) {
   const response = await fetch(path, body === undefined ? {} : {method:'POST',headers:{'Content-Type':'application/json','X-Flux-Token':S.token},body:JSON.stringify(body)});
   let value;
   try { value=await response.json(); } catch { throw new Error('本地服务没有返回有效数据。请检查启动窗口。'); }
-  if (!response.ok) throw new Error(value.error || '请求失败');
+  if (!response.ok){const error=new Error(value.error || '请求失败');error.status=response.status;throw error;}
   return value;
 }
 function toast(text, error=false) {
@@ -186,6 +186,7 @@ function showTab(tab) {
 }
 
 function syncSelection(origin='group', preferred){
+  if(S.taskController)return S.taskController.selection(origin,preferred);
   if(S.view==='raw'||S.active||S.starting)return;
   const all=S.catalog.weights.filter(visibleWeight);
   let group=$('collectionSelect').value,mid=$('modelSelect').value,d=selectedData(),wid=$('weightSelect').value;
@@ -262,6 +263,7 @@ function renderCollections(preferred){syncSelection(preferred?'collection':'data
 function renderWeights(preferred){syncSelection(preferred?'weight':'group',preferred);}
 function weightChanged(chooseData=true){syncSelection(chooseData?'weight':'group',$('weightSelect').value);}
 function refreshDatasetGroups(preferred){
+  if(S.taskController)return;
   const rows=[...new Map(S.catalog.datasets.filter(d=>d.kind===S.view).map(d=>[d.dataset,{id:d.dataset,name:d.dataset==='custom'?'用户数据':d.dataset_name||d.dataset}])).values()];
   options($('datasetGroup'),rows,preferred??$('datasetGroup').value,rows.length?'请选择数据集':'尚未登记数据文件');
   if(!$('datasetGroup').value&&rows.length)$('datasetGroup').value=rows[0].id;
@@ -278,6 +280,7 @@ function setDataView(kind){
   renderDatasets(saved.id,{preservePrediction:kind==='normalized'&&!!saved.id&&saved.id===S.predictionDataId});
 }
 function renderDatasets(preferred,{preservePrediction=false}={}){
+  if(S.taskController)return S.taskController.datasetSelection(preferred);
   const old=selectedData();
   const rows=S.catalog.datasets.filter(d=>d.dataset===$('datasetGroup').value&&d.kind===S.view);
   options($('dataSelect'),rows,preferred||rows.find(d=>d.id===old?.id)?.id||rows.find(d=>d.temperature===old?.temperature&&d.condition===old?.condition)?.id,rows.length?undefined:'请选择数据文件');
@@ -343,7 +346,7 @@ function workspaceSnapshot(){
   }:S.lastPredictionForm;
   return {view:S.view,views:{...S.views,[S.view]:visible},form};
 }
-const WORKSPACE_KEY='FluxScope:workspace:v1';
+const WORKSPACE_KEY='FluxScope:workspace:v1'+(window.FLUX_TASK_PROFILE?.id==='soh'?':soh':'');
 function saveWorkspace(){
   if(!S.browserEdition||S.demoBack||S.restoring)return;
   const saved=workspaceSnapshot();S.lastPredictionForm=saved.form;
@@ -683,9 +686,9 @@ const curveVisibility={prediction:true,truth:true,warmup:true};
 function warmupCount(){return Math.max(0,Number(S.requestWarmup??$('warmup').value)||0)}
 function syncCurveControls(){
   for(const [id,key] of [['mainPredLegend','prediction'],['mainTruthLegend','truth'],['warmupCurve','warmup']])
-    $(id).setAttribute('aria-pressed',String(curveVisibility[key]));
-  const w=$('warmupCurve');w.disabled=warmupCount()===0||!curveVisibility.prediction;
-  w.title='显示/隐藏前 '+warmupCount()+' 个初始化预测点（仅图形，不改变评分）';
+    $(id)?.setAttribute('aria-pressed',String(curveVisibility[key]));
+  const w=$('warmupCurve');if(w){w.disabled=warmupCount()===0||!curveVisibility.prediction;
+  w.title='显示/隐藏前 '+warmupCount()+' 个初始化预测点（仅图形，不改变评分）';}
   $('mainPredLegend').title='显示/隐藏所有预测曲线';$('mainTruthLegend').title='显示/隐藏所有真实值曲线';
 }
 function seriesTone(o,kind){
@@ -853,7 +856,7 @@ function lockControls(locked) {
   }
 }
 async function start() {
-  if(S.active||S.starting||S.loadingRun)return;
+  if(S.queueActive||S.active||S.starting||S.loadingRun)return;
   if(S.remoteSource?.id===S.run&&S.remoteData)return startReplay();
   const body=requestBody();
   if((selectedWeight().imported||selectedModel().imported)&&!body.trusted_model)throw new Error('请在模型说明中确认你信任此导入模型。');
@@ -873,6 +876,7 @@ async function start() {
   }catch(e){lockControls(false);setStatus('failed');throw e;}finally{S.starting=false;syncReplayButton();updateDemoCard();}
 }
 function syncReplayButton(err){
+  if(S.queueActive){$('startBtn').disabled=true;return}if(S.taskController)return S.taskController.lock();
   document.dispatchEvent(new Event('fluxscope-run-change'));
   const remote=!!(S.remoteSource?.id===S.run&&S.remoteData);
   $('startBtn').textContent=remote?'▶ 回放云端结果':'▶ 开始本地推理';
@@ -881,7 +885,7 @@ function syncReplayButton(err){
   if($('remoteLocal'))$('remoteLocal').disabled=!!(S.active||S.loadingRun||!remote);
 }
 function clearRemoteView(){
-  if(S.active||S.starting||S.loadingRun)return;
+  if(S.queueActive||S.active||S.starting||S.loadingRun)return;
   clearTimeout(S.timer);S.remoteSource=null;S.remoteData=null;S.replay=null;
   S.run=null;S.points=[];S.summary=null;S.runtime={};S.runOutputs=null;S.runModel=null;S.runTargets=null;S.requestWarmup=null;S.seenTruth=null;S.total=0;S.offset=0;S.cursorRow=null;S.cursorPinned=false;
   if($('remoteRunSelect'))$('remoteRunSelect').value='';
@@ -947,7 +951,7 @@ async function deleteRemoteRun(id){
 }
 function resetReadout() {
   ['lcdValue','truthValue','errorValue','pointLatency','rmseValue','maeValue','meanLatency','memoryValue','totalCompute','wallTime','minMaxTime','p95Time','peakMemory'].forEach(id=>$(id).textContent='—');
-  $('pointCounter').textContent='0';$('progressBar').value=0;$('progressPercent').textContent='0%';
+  if($('pointCounter'))$('pointCounter').textContent='0';$('progressBar').value=0;$('progressPercent').textContent='0%';
   $('lcdBar').style.width='0';$('lcdUnit').textContent=unit();
   $('lcdIndex').textContent='—';$('lcdTime').textContent='';$('lcdState').textContent='等待输入';
   $('progressText').textContent='0 / '+(S.total?S.total.toLocaleString():'—');fitReadout();
@@ -998,7 +1002,7 @@ function updateReadout(){
   renderFocusReadout(p);
   $('lcdIndex').textContent='#'+(p.row+1);$('lcdTime').textContent=axisReadout(p);
   renderPointLatency(p.inference_ms);
-  $('pointCounter').textContent=S.points.length.toLocaleString();
+  if($('pointCounter'))$('pointCounter').textContent=S.points.length.toLocaleString();
   $('meanLatency').textContent=displayNum(S.latencyTotal/S.points.length,3);
   $('memoryValue').textContent=displayNum(p.memory_MiB);
   $('totalCompute').textContent=displayNum(S.latencyTotal/1000,3)+' s';
@@ -1067,7 +1071,7 @@ async function loadHistory(){
 async function loadRun(id){
   if(S.active||S.starting||S.loadingRun)throw new Error('请先结束当前运行，再查看历史曲线。');
   S.loadingRun=true;syncReplayButton();if($('remoteRunSelect'))$('remoteRunSelect').disabled=true;
-  try{await loadRunInner(id)}finally{S.loadingRun=false;if($('remoteRunSelect'))$('remoteRunSelect').disabled=false;syncReplayButton()}
+  try{if(S.taskController)await S.taskController.loadRun(id);else await loadRunInner(id)}finally{S.loadingRun=false;if($('remoteRunSelect'))$('remoteRunSelect').disabled=false;syncReplayButton()}
 }
 async function loadRunInner(id){
   resetChartView();clearTimeout(S.timer);S.cursorRow=null;S.cursorPinned=false;const info=await api('/api/run?id='+encodeURIComponent(id));
@@ -1277,8 +1281,8 @@ async function runImportBatch(kind,process,finish,report,contextFor){
     summaryForBatch(kind,ok,bad,skipped,report);
     if(ok.length){
       S.catalog=await api('/api/catalog');
-      finish(ok,bad);renderLibrary();saveWorkspace();
-      $('assetCount').textContent=S.catalog.weights.length+' 套配置';
+      if(S.taskController)await S.taskController.imported(ok,kind);else finish(ok,bad);renderLibrary();saveWorkspace();
+      if($('assetCount'))$('assetCount').textContent=S.catalog.weights.length+' 套配置';
     }
   }finally{
     S.importing=false;
@@ -1445,7 +1449,7 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
     ctx.strokeStyle=s.color;ctx.lineWidth=small?1.4:1.7;ctx.lineJoin='round';
     ctx.setLineDash(s.dash?[5,4]:[]);ctx.beginPath();
     let last=null,count=0;const singletons=[];
-    for(const p of compress(points,s)){
+    for(const p of compress(s.connectMissing?points.filter(p=>Number.isFinite(s.value(p))):points,s)){
       const v=p?s.value(p):null;
       if(!Number.isFinite(v)){if(count===1)singletons.push(last);last=null;count=0;continue;}
       const x=xx(xValue(p)),y=yy(v);if(count===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
@@ -1898,10 +1902,10 @@ async function boot(){
     document.addEventListener('change',saveWorkspace);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)saveWorkspace();});
   }
-  $('assetCount').textContent=S.catalog.weights.length+' 套配置';renderLibrary();updateDemoCard();scheduleDraw();
+  if($('assetCount'))$('assetCount').textContent=S.catalog.weights.length+' 套配置';renderLibrary();updateDemoCard();scheduleDraw();
   log('本地观测台就绪。当前资源：'+S.catalog.models.length+'种模型 / '+S.catalog.weights.length+'项权重配置 / '+S.catalog.datasets.length+'份数据。');
   if(S.browserEdition)await refreshRemoteRuns();
-  const remoteRun=new URLSearchParams(location.search).get('run');if(S.browserEdition&&/^RUN_remote_[a-f0-9]{32}(_sample_[0-9]+)?$/.test(remoteRun||''))await loadRun(remoteRun);
+  const remoteRun=new URLSearchParams(location.search).get('run');if(window.FLUX_TASK_PROFILE?.id!=='soh'&&S.browserEdition&&/^RUN_remote_[a-f0-9]{32}(_sample_[0-9]+)?$/.test(remoteRun||''))await loadRun(remoteRun);
  }finally{document.documentElement.classList.remove('workbench-loading');document.body.removeAttribute('aria-busy');document.getElementById('workbenchLoading')?.remove();}
 }
 
@@ -1949,11 +1953,12 @@ guard(boot)();
   if(S.remoteSource){$('demoCard').classList.add('hidden');$('flowData').textContent=S.remoteSource.dataset||'服务器数据';$('flowModel').textContent=S.remoteSource.model||'服务器模型';}
   if(mobile&&selected==='chart'&&chart.offsetParent){const wrap=chart.querySelector('.chart-wrap'),r=chart.getBoundingClientRect(),w=wrap.getBoundingClientRect(),footer=bar.getBoundingClientRect().height/zoom;const size=Math.max(landscape?120:160,Math.min(300,Math.floor(height-footer-12-Math.max(0,r.top/zoom)-(r.height-w.height)/zoom)));const value=size+'px';if(root.style.getPropertyValue('--mobile-chart-space')!==value)root.style.setProperty('--mobile-chart-space',value);}
   if(!capacityFrame){capacityFrame=true;requestAnimationFrame(()=>{capacityFrame=false;if(S.signalView&&S.tab==='studio'&&!inputs.hidden&&S.signalView.pageSize!==signalPageCapacity())renderSignalBrowser();});}
-  if(bar){const value=Math.ceil(bar.getBoundingClientRect().height/zoom+24)+'px';if(root.style.getPropertyValue('--mobile-transport-space')!==value)root.style.setProperty('--mobile-transport-space',value);}
+     if(!mobile){const available=(bar.getBoundingClientRect().top-studio.getBoundingClientRect().top)/zoom-4;if(available>0&&Math.abs(parseFloat(studio.style.height||'0')-available)>.5)studio.style.setProperty('height',available+'px','important')}else studio.style.removeProperty('height');
+if(bar){const value=Math.ceil(bar.getBoundingClientRect().height/zoom+24)+'px';if(root.style.getPropertyValue('--mobile-transport-space')!==value)root.style.setProperty('--mobile-transport-space',value);}
  }
  addEventListener('resize',fit);document.addEventListener('fluxscope-run-change',fit);new MutationObserver(fit).observe(root,{attributes:true,attributeFilter:['style']});
  let fitFrame=0;const deferFit=()=>{if(!fitFrame)fitFrame=requestAnimationFrame(()=>{fitFrame=0;fit();});};
- if(typeof ResizeObserver!=='undefined'){const layoutObserver=new ResizeObserver(deferFit);layoutObserver.observe(bar);layoutObserver.observe(inputs);}fit();
+ if(typeof ResizeObserver!=='undefined'){const layoutObserver=new ResizeObserver(deferFit);layoutObserver.observe(bar);layoutObserver.observe(inputs);layoutObserver.observe(rail);layoutObserver.observe(document.querySelector('.topbar'));}fit();
 })();
 
 // Mobile speed selection delegates to the existing playback handler.

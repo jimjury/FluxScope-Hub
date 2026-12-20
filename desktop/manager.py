@@ -30,7 +30,7 @@ class Manager:
         ttk.Label(a,text='关闭窗口后，后台服务与 Funnel 继续运行。重新打开可查看状态；“停止服务”关闭本项目全部服务和 Funnel。',wraplength=950).pack(anchor='w',pady=10)
         self.cache=tk.StringVar(value='缓存统计尚未生成');ttk.Label(b,textvariable=self.cache,justify='left',wraplength=950).pack(anchor='w',pady=10)
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
-        self.btn(row,'导入原始 ZIP',self.import_zip);self.btn(row,'准备全部数据缓存',self.prepare,True);self.btn(row,'安装 Parquet 依赖',self.deps);self.btn(row,'清理旧版缓存',self.clean)
+        self.btn(row,'导入实验资源 ZIP',self.import_zip);self.btn(row,'准备全部数据缓存',self.prepare,True);self.btn(row,'安装 Parquet 依赖',self.deps);self.btn(row,'清理旧版缓存',self.clean)
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
         self.btn(row,'更新访问令牌',self.rotate);self.check_button=self.btn(row,'检测更新',self.check_update);self.check_button.configure(width=10);self.btn(row,'应用源码更新',self.apply_update);self.btn(row,'更新软件',self.update_self)
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
@@ -192,7 +192,7 @@ class Manager:
             self.run(r,str(helper),['tools/prepare_cache.py'],1800)
         self.action('准备 Parquet 缓存',fn)
     def prepare_browser(self):
-        if not messagebox.askyesno('准备浏览器模型','仅转换已登记的兼容 GRU，使用现有推理 Python 环境，不修改原权重。请先停止服务。继续？'):return
+        if not messagebox.askyesno('准备浏览器模型','准备已登记的兼容 GRU / SOHUDA，使用现有推理 Python 环境，不修改原权重。请先停止服务。继续？'):return
         legacy=messagebox.askyesno('旧权重格式','如果安全权重读取失败，是否允许读取你确认可信的旧 PyTorch checkpoint？陌生来源请选择否。')
         def fn(r,p):
             self.offline();self.run(r,p,['tools/browser_assets.py']+(['--trusted-legacy'] if legacy else []),7200)

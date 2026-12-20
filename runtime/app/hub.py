@@ -15,7 +15,7 @@ def hub_open(path):
     return OPENER.open(urllib.request.Request(HUB+path,headers={'Accept-Encoding':'gzip'} if path.startswith('/api/hub/resources') else {}),timeout=40)
 def digest(x):return hashlib.sha256(json.dumps(x,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
 def signature(model):
-    d={k:model[k] for k in ('architecture','adapter','features','outputs','output_factor','output_unit','output_name','options') if k in model}
+    d={k:model[k] for k in ('architecture','adapter','features','outputs','output_factor','output_unit','output_name','options','task_profile') if k in model}
     if model.get('plugin_path') or model.get('files',{}).get('plugin_path'):
         d['plugin_sha256']=model.get('files',{}).get('plugin_path',{}).get('sha256') or sha(local(model['plugin_path']))
     return digest(d)
@@ -70,6 +70,8 @@ def resolve(spec):
         linked=next((x for x in c['models'] if x['id']==w['model_id']),None)
         actual=signature(linked) if linked else None
     if not actual or expected!=actual:raise ValueError('Model and checkpoint declarations differ (architecture/features/outputs/adapter)')
+    if m.get('task_profile',{}).get('id')=='soh' and (not w.get('experiment_id') or w['experiment_id']!=d.get('experiment_id')):
+        raise ValueError('Select data and weights from the same experiment')
     if not set(m['features']).issubset(set(d.get('columns',[]))):
         # Existing UI allows manual column mapping; require enough columns before staging.
         if len(d.get('columns',[]))<len(m['features']):raise ValueError('Data has fewer columns than required model inputs')
@@ -97,6 +99,8 @@ def resolve(spec):
                     provenance[role][field+'_sha256']=h
     # Reuse a deterministic pairing; mark as custom so original auto-selection never silently swaps the requested files.
     w['model_id']=m['id'];w['id']='mix_'+digest(provenance);w['collection']='混合资源 · '+w['id'][4:12];w['dataset']='custom';w['condition']='';w['temperature']='';w['imported']=True;w['hub_sources']=provenance
+    if m.get('task_profile',{}).get('id')=='soh':
+        w['dataset_id']=d['id'];w['sha256']=sha(local(w['path']));w['collection']='云端实验' if ws=='cloud' else w['collection']
     # Preserve local registration metadata; cloud rows are explicitly tagged during staging.
     for role,row in [('model',m),('weight',w),('data',d)]:
         group=GROUP[role];c[group]=[x for x in c[group] if x['id']!=row['id']]+[row]

@@ -14,7 +14,7 @@ def sanitized(o):
     return o
 
 def signature(model):
-    keys=('architecture','adapter','features','outputs','output_factor','output_unit','output_name','options')
+    keys=('architecture','adapter','features','outputs','output_factor','output_unit','output_name','options','task_profile')
     d={k:model[k] for k in keys if k in model}
     if model.get('plugin_path') or model.get('files',{}).get('plugin_path'):
         f=model.get('files',{}).get('plugin_path',{})

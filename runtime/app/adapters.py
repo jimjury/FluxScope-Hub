@@ -10,9 +10,10 @@ def torch_load(path):
         import json, base64
         import numpy as np
         value = json.loads(Path(path).read_text(encoding='utf-8'))
-        if value.get('format') != 'fluxscope.gru.fp32.v1':
+        if value.get('format') not in ('fluxscope.gru.fp32.v1', 'fluxscope.sohuda.fp32.v1'):
             raise ValueError('Unsupported FluxScope browser weight format')
-        return {'model': {k: torch.from_numpy(np.frombuffer(base64.b64decode(v['data']), dtype='<f4').copy().reshape(v['shape']))
+        return {**{k: value[k] for k in ('config', 'input_transform', 'feature_columns') if k in value},
+                'model': {k: torch.from_numpy(np.frombuffer(base64.b64decode(v['data']), dtype='<f4').copy().reshape(v['shape']))
                           for k, v in value['tensors'].items()}}
     # Existing local checkpoints include NumPy/config objects. Trusted model files only.
     try:
@@ -123,6 +124,11 @@ def create(model, weight_path, device='cpu'):
     if adapter != 'builtin':
         raise ValueError('Unknown adapter: ' + adapter)
     ck = torch_load(weight_path)
+    if model.get('architecture') == 'SOHUDA':
+        if len(specs) != 1:
+            raise ValueError('SOHUDA has one declared output')
+        from models.sohuda import Predictor
+        return Predictor(ck, device, model['features'])
     weights = state_dict(ck)
     arch = model.get('architecture', 'GRU')
     if arch in ['GRU', 'LSTM']:

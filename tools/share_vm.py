@@ -142,7 +142,7 @@ class ReadServer(ThreadingHTTPServer):
         self.publish_metrics()
     def compact_group(self,group):
         if group not in self.compact:
-            keys=('id','original_id','name','collection','dataset_name','temperature','condition','kind','mode','data_kind','files','version','transport_reason','browser_status','model_id','model_signature','signature','features','columns','target','target_factor','time','warmup','adapter','architecture','outputs','output_name','output_unit','output_factor','dataset','rows')
+            keys=('id','original_id','name','collection','dataset_name','temperature','condition','kind','mode','data_kind','files','version','transport_reason','browser_status','model_id','model_signature','signature','features','columns','target','target_factor','time','warmup','adapter','architecture','outputs','output_name','output_unit','output_factor','dataset','rows','task_profile','dataset_id','experiment_id','groups')
             rows=[]
             for row in self.catalog[group]:
                 item={k:row[k] for k in keys if k in row}
@@ -152,7 +152,7 @@ class ReadServer(ThreadingHTTPServer):
         return self.compact[group]
     def selection_group(self,group):
         if group not in self.selection:
-            keys=('id','original_id','name','collection','temperature','condition','kind','model_id','model_signature','signature','features','columns','target','warmup','adapter','dataset','rows')
+            keys=('id','original_id','name','collection','temperature','condition','kind','model_id','model_signature','signature','features','columns','target','warmup','adapter','dataset','rows','task_profile','dataset_id','experiment_id','groups')
             self.selection[group]=[]
             for row in self.compact_group(group):
                 item={k:row[k] for k in keys if k in row}
@@ -203,7 +203,7 @@ class ReadHandler(BaseHTTPRequestHandler):
             return self.reply(200,p.read_bytes(),kind)
         # Public, strictly allowlisted UI assets; no library/config/runs or arbitrary filesystem access.
         studio_path=urlsplit(self.path).path
-        studio_files={'index.html','app.js','bridge.js','workspace-ui.js','device-ui.js','style.css','favicon.svg','gru-worker.js','parquet-worker.js','catalog.json','demo/raw.csv','demo/processed.csv','demo/model.flux.json'}
+        studio_files={'index.html','app.js','bridge.js','workspace-ui.js','device-ui.js','style.css','favicon.svg','gru-worker.js','parquet-worker.js','catalog.json','demo/raw.csv','demo/processed.csv','demo/model.flux.json','task-context.js','task-profiles.js','task-profiles.css','experiment-contract.js','sohuda-kernel.js','sd-client.js','navigation.js','experiment-tools.js','experiment-tools.css'}
         if studio_path.startswith('/fluxscope/'):
             rel=studio_path[len('/fluxscope/'):] or 'index.html'
             if rel not in studio_files:return self.reply(404,b'Not found','text/plain')
@@ -211,6 +211,9 @@ class ReadHandler(BaseHTTPRequestHandler):
             if rel=='catalog.json':return self.reply(200,canonical({'version':'1.2.2','models':[],'weights':[],'datasets':[]}))
             p=ROOT/'runtime'/'site'/rel
             types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.csv':'text/csv; charset=utf-8','.json':'application/json'}
+            if rel=='index.html':
+                html=p.read_text(encoding='utf-8').replace('<script defer src="./sd-resources.js"></script>','').replace('<link rel="stylesheet" href="./sd-resources.css">','')
+                return self.reply(200,html.encode('utf-8'),types[p.suffix])
             return self.reply(200,p.read_bytes(),types[p.suffix])
         if not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):return self.reply(401,b'{"error":"Unauthorized"}')
         u=urlsplit(self.path)

@@ -1,7 +1,7 @@
 name: Independent desktop components
 on:
   push:
-    branches: [main, desktop-v1.2.3, restore/v1.2.6]
+    branches: [main, desktop-v1.2.3, restore/v1.2.6, integrate-soh-workspace]
     paths: ['desktop/versions/**']
 permissions:
   contents: read
@@ -65,7 +65,7 @@ jobs:
         run: |
           $exe=(Get-ChildItem dist/*.exe | Select-Object -First 1).FullName
           function Run-Checked($arg,$seconds) {
-            $p=Start-Process -FilePath $exe -ArgumentList $arg -PassThru
+            $p=Start-Process -FilePath $exe -ArgumentList $arg -PassThru -WindowStyle Hidden
             if (-not $p.WaitForExit($seconds*1000)) { Stop-Process -Id $p.Id -Force; throw "timeout: $arg" }
             if ($p.ExitCode -ne 0) { throw "failed: $arg" }
           }

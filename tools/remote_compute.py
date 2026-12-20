@@ -70,7 +70,16 @@ class RemoteCompute:
         if len(specs)==1 and ld.get('target') in ld.get('columns',[]) and ld.get('target') not in features:
             targets[specs[0]['id']]={'column':ld['target'],'factor':ld.get('target_factor',1)}
         # Use registered data semantics; no client-supplied interpreter, mapping, paths or code.
-        return {'python':sys.executable,'model_id':lm['id'],'weight_id':lw['id'],'dataset_id':ld['id'],'mapping':{},'targets':targets,'input_kind':'normalized','scaler_path':'','time_column':ld.get('time') or '', 'sample_interval':ld.get('sample_interval',1),'warmup':lw.get('warmup',ld.get('warmup',0)),'max_points':rows,'threads':1,'device':'cpu','speed':'max','format':ld.get('format') or {},'trusted_model':True,**({'hub_upload':ld['path']} if uploaded else {})}
+        experiment={}
+        if lm.get('task_profile',{}).get('id')=='soh':
+            if uploaded:raise JobError(400,'JOB_REGISTERED_EXPERIMENT_REQUIRED')
+            try:
+                packet=json.loads((self.runtime/ld['path']).read_text(encoding='utf-8-sig'));selection=body.get('group_selection')
+                known={g['id'] for g in packet['display_groups']}
+                if packet.get('format')!='fluxscope.experiment.v1' or not isinstance(selection,list) or not selection or len(selection)!=len(set(selection)) or any(not isinstance(x,str) or x not in known for x in selection):raise ValueError()
+            except (ValueError,KeyError,OSError,TypeError):raise JobError(400,'JOB_EXPERIMENT_SELECTION')
+            experiment={'group_selection':body['group_selection']}
+        return {'python':sys.executable,'model_id':lm['id'],'weight_id':lw['id'],'dataset_id':ld['id'],'mapping':{},'targets':targets,'input_kind':'normalized','scaler_path':'','time_column':ld.get('time') or '', 'sample_interval':ld.get('sample_interval',1),'warmup':lw.get('warmup',ld.get('warmup',0)),'max_points':rows,'threads':1,'device':'cpu','speed':'max','format':ld.get('format') or {},'trusted_model':True,**experiment,**({'hub_upload':ld['path']} if uploaded else {})}
     UPLOAD_LIMIT=8*1024**2
     def upload_dir(self):
         p=self.runtime/'library'/'hub_uploads'
@@ -89,7 +98,7 @@ class RemoteCompute:
         except (OSError,ValueError,TypeError):pass
         return None
     def intent(self,body):
-        keys=('model','weight','data','normalized','upload_target','upload_time','upload_factor','upload_interval')
+        keys=('model','weight','data','normalized','upload_target','upload_time','upload_factor','upload_interval')+ (('group_selection',) if 'group_selection' in body else ())
         return hashlib.sha256(json.dumps({k:body.get(k) for k in keys},sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
     def upload(self,jid,body):
         if self.lookup_job(jid):raise JobError(409,'JOB_ALREADY_STARTED')
@@ -193,6 +202,8 @@ class RemoteCompute:
                 return {'job':jid,'status':'accepted'}
             rid=self.lookup_job(jid)
             if not rid:raise JobError(404,'JOB_UNKNOWN: task not found; check job ID and server')
+            if action=='context':
+                return self.experiment_context(rid,jid,body.get('offset',0),body.get('result_version'))
             if action=='recover':
                 boot=self.local('/api/bootstrap')
                 return dict(self.local('/api/recover',{'id':rid},boot['token']),job=jid)
@@ -205,7 +216,7 @@ class RemoteCompute:
             if action not in ('status','result','full','sample'):raise JobError(400,'JOB_ACTION')
             info=self.local('/api/run?id='+rid)
             state=info.get('status','unknown');rt=info.get('runtime') or {};summary=info.get('summary') or {}
-            out={'job':jid,'status':state,'total':rt.get('total'),'processed':summary.get('processed'),'metrics':{k:summary.get(k) for k in ('RMSE','MAE','scored','total_wall_seconds','target_metrics')}}
+            out={'job':jid,'status':state,'total':rt.get('total'),'processed':summary.get('processed'),'metrics':{k:summary.get(k) for k in ('RMSE','MAE','MAPE','scored','total_wall_seconds','target_metrics','group_metrics','aggregation')}}
             if out['processed'] is None:
                 out['processed']=self.progress(rid)
             if state=='failed':out['error']='JOB_INFERENCE_FAILED: inspect VM worker.log'
@@ -220,8 +231,21 @@ class RemoteCompute:
                 if rid not in self.results or self.results[rid].get('result_version')!=version:
                     if len(self.results)>=8:self.results.pop(next(iter(self.results)))
                     self.results[rid]=dict(self.result(rid,rt,summary),result_version=version)
-                out.update(self.results[rid]);out['full_available']=True;out['compact_full']=True;out['sample_available']=True;out['warmup']=max(0,int(info.get('request',{}).get('warmup') or 0))
+                out.update(self.results[rid]);out['full_available']=True;out['compact_full']=True;out['sample_available']=info.get('request',{}).get('model',{}).get('task_profile',{}).get('id')!='soh';out['task_profile']=info.get('request',{}).get('model',{}).get('task_profile');out['warmup']=max(0,int(info.get('request',{}).get('warmup') or 0))
             return out
+    def experiment_context(self,rid,jid,offset,version):
+        """Bounded, authenticated chunks from this immutable job's registered input."""
+        if type(offset) is not int or offset<0:raise JobError(400,'JOB_CONTEXT_OFFSET')
+        info=self.local('/api/run?id='+rid);req=info.get('request') or {}
+        if info.get('status') not in ('completed','stopped') or req.get('model',{}).get('task_profile',{}).get('id')!='soh':raise JobError(409,'JOB_CONTEXT_UNAVAILABLE')
+        if version!=self.result_version(rid,info.get('summary') or {}):raise JobError(409,'JOB_RESULT_CHANGED')
+        p=(self.runtime/req.get('data_path','')).resolve()
+        if (self.runtime/'library').resolve() not in p.parents or not p.is_file() or not 0<p.stat().st_size<=32*1024**2:raise JobError(409,'JOB_CONTEXT_RESOURCE')
+        raw=p.read_bytes();digest=hashlib.sha256(raw).hexdigest()
+        if digest!=req.get('experiment_context_sha256'):raise JobError(409,'JOB_CONTEXT_CHANGED')
+        if offset>=len(raw):raise JobError(400,'JOB_CONTEXT_OFFSET')
+        part=raw[offset:offset+32768]
+        return {'job':jid,'result_version':version,'sha256':digest,'offset':offset,'next_offset':offset+len(part),'total':len(raw),'chunk':base64.b64encode(part).decode('ascii')}
     def result_version(self,rid,summary):
         p=self.runtime/'runs'/rid/'events.jsonl'
         if (self.runtime/'runs').resolve() not in p.resolve().parents or not p.is_file():raise JobError(404,'JOB_RESULT')
@@ -251,7 +275,7 @@ class RemoteCompute:
             if n!=count:raise JobError(502,'JOB_RESULT_INTEGRITY')
             if len(self.full_indexes)>=8:self.full_indexes.pop(next(iter(self.full_indexes)))
             cached=(fingerprint,offsets);self.full_indexes[rid]=cached
-        fields=('row','time','axis_x','prediction','truth','error','is_scored','rmse','mae','scored','inference_ms','memory_MiB','memory_peak_MiB','features','outputs')
+        fields=('row','time','axis_x','prediction','truth','error','is_scored','rmse','mae','scored','inference_ms','memory_MiB','memory_peak_MiB','features','outputs','group','sample_key','display_row')
         points=[]
         if offset<count:
             with path.open('rb') as stream:
@@ -266,16 +290,16 @@ class RemoteCompute:
         out={'job':jid,'result_version':self.result_version(rid,summary),'status':info['status'],'offset':offset,'next_offset':offset+len(points),'total':count,'points':points}
         if offset==0:
             runtime_keys=('status','total','original_rows','data_seconds','model_load_seconds','torch','numpy','device','warmup','features','weight_sha256','baseline_memory_MiB','output_unit','outputs')
-            summary_keys=('status','processed','RMSE','MAE','scored','target_metrics','replay_wall_seconds','total_wall_seconds','inference_total_seconds','inference_mean_ms','inference_min_ms','inference_max_ms','inference_p50_ms','inference_p95_ms','inference_p99_ms','inference_first_ms','points_per_compute_second','memory_peak_MiB','memory_final_MiB','memory_sampling','cuda_peak_allocated_MiB','timing_scope','first_point_included','state_reset')
+            summary_keys=('status','processed','RMSE','MAE','scored','target_metrics','replay_wall_seconds','total_wall_seconds','inference_total_seconds','inference_mean_ms','inference_min_ms','inference_max_ms','inference_p50_ms','inference_p95_ms','inference_p99_ms','inference_first_ms','points_per_compute_second','memory_peak_MiB','memory_final_MiB','memory_sampling','cuda_peak_allocated_MiB','timing_scope','first_point_included','state_reset','MAPE','group_metrics','group_selection','aggregation','pooled_metrics')
             runtime={k:rt[k] for k in runtime_keys if k in rt}
             result_summary=dict(runtime,**{k:summary[k] for k in summary_keys if k in summary})
-            model={k:req.get('model',{})[k] for k in ('id','name','architecture','adapter','features','outputs','output_factor','output_unit','output_name') if k in req.get('model',{})}
+            model={k:req.get('model',{})[k] for k in ('id','name','architecture','adapter','features','outputs','output_factor','output_unit','output_name','task_profile') if k in req.get('model',{})}
             names={}
             for field,group in [('model','models'),('weight','weights'),('dataset','datasets')]:
                 rid_local=req.get(field+'_id')
                 match=next((x for x in self.catalog.get(group,[]) if x.get('original_id')==rid_local),{})
                 names[field]=match.get('name') or ('本地上传数据' if field=='dataset' and req.get('hub_upload') else None) or (model.get('name') if field=='model' else rid_local) or '未记录'
-            request={k:req[k] for k in ('model_id','weight_id','dataset_id','mapping','targets','input_kind','time_column','sample_interval','warmup','max_points','axis_column') if k in req}
+            request={k:req[k] for k in ('model_id','weight_id','dataset_id','mapping','targets','input_kind','time_column','sample_interval','warmup','max_points','axis_column','group_selection') if k in req}
             request['model']=model
             out['record']={'id':'RUN_remote_'+jid,'status':info['status'],'runtime':runtime,'summary':result_summary,'request':request,'remote_source':names}
         if compact:
@@ -290,7 +314,7 @@ class RemoteCompute:
         first=self.full_result(rid,jid,info,0,128)
         count=first['total'];stride=max(1,stride,math.ceil(max(0,count-1)/1199))
         path=self.runtime/'runs'/rid/'events.jsonl'
-        keys=('row','time','axis_x','prediction','truth','error','is_scored','rmse','mae','scored','inference_ms','memory_MiB','memory_peak_MiB','features','outputs')
+        keys=('row','time','axis_x','prediction','truth','error','is_scored','rmse','mae','scored','inference_ms','memory_MiB','memory_peak_MiB','features','outputs','group','sample_key','display_row')
         points=[];n=0
         with path.open('rb') as stream:
             for i,line in enumerate(stream):
