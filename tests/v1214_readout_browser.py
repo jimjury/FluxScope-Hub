@@ -19,7 +19,7 @@ Thread(target=server.serve_forever,daemon=True).start()
 try:
  with sync_playwright() as pw:
   browser=getattr(pw,ENGINE).launch();page=browser.new_page(viewport={'width':1440,'height':900},has_touch=True)
-  errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+  errors=[];page.on('pageerror',lambda e:errors.append(e.stack or str(e)))
   page.goto(f'http://127.0.0.1:{server.server_port}/');page.wait_for_function("typeof S!=='undefined'&&!!S.overviewZoom&&!!S.token&&!document.documentElement.classList.contains('workbench-loading')")
   page.evaluate(FIXTURE);page.evaluate("$('chartEmpty').classList.add('hidden')")
   expect(page.locator('#targetDisplay')).to_have_value('raw')
