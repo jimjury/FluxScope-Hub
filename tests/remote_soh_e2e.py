@@ -49,7 +49,7 @@ def main():
             else:raise RuntimeError('gateway start timeout')
             ports=json.loads((stage/'ready.json').read_text());port=ports['port'];base=f'http://127.0.0.1:{port}'
             with sync_playwright() as pw:
-                channel=os.environ.get('FLUX_TEST_BROWSER');browser=getattr(pw,os.environ.get('FLUX_TEST_ENGINE','chromium')).launch(**({'channel':channel} if channel and os.environ.get('FLUX_TEST_ENGINE','chromium')=='chromium' else {}));page=browser.new_page(viewport={'width':1440,'height':900});page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept());page.goto(base+'/compute.html')
+                channel=os.environ.get('FLUX_TEST_BROWSER');browser=getattr(pw,os.environ.get('FLUX_TEST_ENGINE','chromium')).launch(**({'channel':channel} if channel and os.environ.get('FLUX_TEST_ENGINE','chromium')=='chromium' else {}));page=browser.new_page(viewport={'width':1440,'height':900});page.on('pageerror',lambda e:errors.append(e.stack or str(e)));page.on('dialog',lambda d:d.accept());page.goto(base+'/compute.html')
                 page.select_option('#task-profile','soh');page.locator('#compute-token').fill('c'*48);page.locator('#connect-compute').click();page.wait_for_selector('#soh-scope input[value="19"]');expect(page.locator('#start')).to_be_enabled()
                 page.locator('#soh-scope input[value="1"]').uncheck();page.locator('#soh-scope input[value="2"]').check();page.locator('#soh-scope input[value="7"]').check();page.locator('#start').click()
                 page.wait_for_url('**/fluxscope/?run=**',timeout=90000);assert 'profile=soh' in page.url
@@ -60,11 +60,13 @@ def main():
                 assert page.evaluate('()=>S.points.length')==41;assert page.evaluate('()=>[...sohProfile.state.results.keys()]')==['2','7'];expect(page.locator('#startBtn')).to_be_disabled()
                 assert page.evaluate('()=>S.catalog.models.length')==0,'cloud viewing must not expose private models anonymously'
                 assert page.evaluate('()=>sohProfile.state.stats.mean>=0');page.screenshot(path=str(out/'cloud-complete.png'))
-                page.reload()
-                for _ in range(150):
-                    if page.evaluate('()=>window.sohProfile?.state.received?.length===18'):break
-                    page.wait_for_timeout(100)
-                else:raise AssertionError('saved experiment did not restore after reload')
+                for reload_attempt in range(2):
+                    page.reload()
+                    for _ in range(150):
+                        if page.evaluate('()=>window.sohProfile?.state.received?.length===18'):break
+                        page.wait_for_timeout(100)
+                    else:raise AssertionError('saved experiment did not restore after reload')
+                    assert not errors,errors
                 assert page.evaluate('()=>S.points.length')==41
                 assert len(list((stage/'runtime/runs').glob('RUN_*')))==1,'reloading saved result must never start inference'
                 page.select_option('#taskProfile','soc');page.locator('#workbenchLoading').wait_for(state='detached');assert page.locator('#taskProfile').input_value()=='soc';assert not errors,errors

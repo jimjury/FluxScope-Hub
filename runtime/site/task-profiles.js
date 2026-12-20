@@ -99,7 +99,7 @@
   if(req.model?.task_profile?.id!=='soh')throw Error('请切换到对应的任务工作区查看此记录');
   const context=info.experiment_context||await api('/api/experiment-context',{run_id:id});
   const w=P.catalog.find(w=>w.id===req.weight_id)||{id:req.weight_id,name:info.remote_source?.weight||'已保存权重'},d=S.catalog.datasets.find(d=>d.id===req.dataset_id)||{id:req.dataset_id};bindContext(context,w,req.model,d);
-  P.selected=new Set(req.group_selection||[]);FluxExperiment.select(P.packet,[...P.selected]);P.mode=P.selected.size===1?'single':'multi';P.sid=[...P.selected][0];get('sohMode').value=P.mode;get('dataSelect').value=P.sid;P.results.clear();P.received=[];P.reference=false;S.run=id;P.job=id;
+   P.selected=new Set(req.group_selection||[]);FluxExperiment.select(P.packet,[...P.selected]);P.mode=P.selected.size===1?'single':'multi';P.sid=[...P.selected][0];get('sohMode').value=P.mode;get('dataSelect').value=P.sid;P.results.clear();P.received=[];P.reference=false;S.run=id;P.job=id;subset();show();
   let offset=0;for(;;){const page=await api('/api/events?id='+encodeURIComponent(id)+'&offset='+offset);offset=page.offset;
    for(const p of page.points||[]){const original=P.packet.data.find(r=>r.segment===p.group&&r.Cycle===p.sample_key);if(!original||original.display_index!==p.display_row||!P.selected.has(p.group))throw Error('历史结果与原实验样本不匹配');let group=P.results.get(p.group);if(!group){group={id:p.group,rows:[]};P.results.set(p.group,group)}group.rows.push({x:p.sample_key,pred:p.prediction/100,true:p.truth==null?null:p.truth/100,features:p.features});P.received.push(p)}
    if(!page.more)break;
