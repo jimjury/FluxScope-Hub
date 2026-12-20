@@ -149,9 +149,12 @@ def bundle(source):
     copy(first / 'experiment/EncoderComparison_V1/code/src/models.py', 'models/encoder_models.py')
     # Preserve current imported resources when re-bundling.
     previous = catalog()
+    other_models={x['id'] for x in previous.get('models',[]) if x.get('task_profile',{}).get('id','soc')!='soc'}
     for key in ['models', 'weights', 'datasets']:
         ids = {x['id'] for x in cat[key]}
-        cat[key].extend(x for x in previous.get(key, []) if x.get('imported') and x['id'] not in ids)
+        cat[key].extend(x for x in previous.get(key, []) if x['id'] not in ids and (x.get('imported') or
+            (key=='models' and x['id'] in other_models) or (key=='weights' and x.get('model_id') in other_models) or
+            (key=='datasets' and x.get('task_profile',{}).get('id','soc')!='soc')))
     archive(ROOT / 'config/catalog.json', 'catalog')
     write_json(ROOT / 'config/catalog.json', cat)
     write_json(ROOT / 'manifest/BUNDLED_ASSETS.json', manifest)

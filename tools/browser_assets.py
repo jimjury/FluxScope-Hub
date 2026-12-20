@@ -6,7 +6,7 @@ sys.path.insert(0,str(ROOT/'cloud'))
 from catalog_store import digest,signature
 REV=1
 def eligible(model):
-    return model.get('architecture')=='GRU' and model.get('adapter','builtin')=='builtin' and not model.get('plugin_path') and not model.get('files',{}).get('plugin_path')
+    return model.get('architecture') in ('GRU','SOHUDA') and model.get('adapter','builtin')=='builtin' and not model.get('plugin_path') and not model.get('files',{}).get('plugin_path')
 def identity(model,weight,source):
     return digest({'rev':REV,'model':signature(model),'source':source,'warmup':weight.get('warmup',0)})
 def cache_path(runtime,model,weight,source):
@@ -18,6 +18,14 @@ def hash_file(p):
     return h.hexdigest()
 def lookup(runtime,model,weight,source):
     if not eligible(model):return None,'BROWSER_UNSUPPORTED'
+    original=(Path(runtime)/weight.get('path','')).resolve()
+    if original.name.endswith('.flux.json') and (Path(runtime)/'library').resolve() in original.parents and original.is_file():
+        try:
+            value=json.loads(original.read_text(encoding='utf-8'))
+            expected={'GRU':'fluxscope.gru.fp32.v1','SOHUDA':'fluxscope.sohuda.fp32.v1'}[model['architecture']]
+            if value.get('format')==expected and value.get('features')==model.get('features') and hash_file(original)==source:
+                return original,'BROWSER_READY'
+        except (OSError,ValueError):pass
     p=cache_path(runtime,model,weight,source)
     try:
         m=json.loads(p.with_suffix('.meta.json').read_text(encoding='utf-8'))
@@ -42,6 +50,13 @@ def convert(runtime,model,weight,source,allow_trusted_legacy=False):
     path=(runtime/weight['path']).resolve()
     if (runtime/'library').resolve() not in path.parents or not path.is_file() or path.stat().st_size>128*1024**2:raise ValueError('BROWSER_SOURCE')
     if hash_file(path)!=source:raise ValueError('BROWSER_SOURCE_HASH')
+    if model.get('architecture')=='SOHUDA':
+        if not allow_trusted_legacy:raise ValueError('BROWSER_TRUST_REQUIRED')
+        from export_sohuda import export
+        dest=cache_path(runtime,model,weight,source)
+        export(path,dest,trusted=True)
+        atomic(dest.with_suffix('.meta.json'),json.dumps({'key':dest.name,'sha256':hash_file(dest)}).encode())
+        return dest
     features=input_columns(model,{})
     outputs=output_specs(model);warmup=weight.get('warmup',0)
     if type(warmup) is not int or warmup<0:raise ValueError('BROWSER_WARMUP')

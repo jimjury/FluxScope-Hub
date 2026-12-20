@@ -112,6 +112,8 @@ def run(request_path):
         torch.set_num_threads(max(1, min(16, int(request.get('threads', 1)))))
         torch.manual_seed(42)
     model = request['model']
+    if request.get('experiment_context_sha256') and sha(local(request['data_path']))!=request['experiment_context_sha256']:
+        raise ValueError('Original experiment data changed after registration')
     weight = local(request['weight_path'])
     expected = request.get('weight_sha256')
     digest = sha(weight)
@@ -123,7 +125,7 @@ def run(request_path):
     if device == 'cuda' and request['model'].get('adapter', 'builtin') in ['builtin', 'torchscript'] and (torch is None or not torch.cuda.is_available()):
         raise ValueError('CUDA is unavailable in the selected environment')
     data_started = time.perf_counter()
-    x, physical, true, times, original_rows, axis = prepare(request, model, with_chart_axis=True)
+    x, physical, true, times, original_rows, axis, experiment = prepare(request, model, with_chart_axis=True, with_experiment=True)
     data_seconds = time.perf_counter() - data_started
     load_started = time.perf_counter()
     predictor = create(model, weight, device)
@@ -171,6 +173,8 @@ def run(request_path):
     target_headers = [f"output.{spec['id']}.{field}" for spec in specs for field in fields] if explicit else []
     if axis is not None:
         headers.append('axis_x')
+    if experiment is not None:
+        headers += ['group','sample_key','display_row']
     headers += target_headers
     names = model['features']
     feature_headers = [f'input.{j+1}.{name}' for j, name in enumerate(names)] if explicit or set(names) & set(headers) else names
@@ -189,6 +193,8 @@ def run(request_path):
                 event = json.loads(line)
                 if event.get('row') != count or count >= len(x):
                     raise ValueError('RESUME_EVENT_SEQUENCE')
+                if experiment is not None and any(event.get(k)!=v for k,v in experiment[count].items()):
+                    raise ValueError('RESUME_EXPERIMENT_KEY_MISMATCH')
                 if not _same_value(event.get('time'), times[count]):
                     raise ValueError('RESUME_TIME_MISMATCH')
                 recorded=event.get('features')
@@ -290,6 +296,8 @@ def run(request_path):
             primary = outcomes[first]
             point = {'row': i, 'time': float(times[i]), **{k: primary[k] for k in fields},
                      'inference_ms': dt, 'memory_MiB': current_memory}
+            if experiment is not None:
+                point.update(experiment[i])
             if axis is not None:
                 point['axis_x'] = float(axis[i])
             if explicit:
@@ -347,6 +355,14 @@ def run(request_path):
         cuda_peak_allocated_MiB=torch.cuda.max_memory_allocated() / 1024 ** 2 if track_cuda else None,
         timing_scope='predict_one including tensor conversion/device transfer/state update/output retrieval; CUDA synchronized; excludes file loading, normalization, metrics, disk, UI, pauses and playback waiting',
         first_point_included=True, state_reset='once at start; warmup points are inferred but excluded from RMSE/MAE')
+    if experiment is not None:
+        from app.group_metrics import aggregate
+        with events_path.open(encoding='utf-8') as stream:
+            grouped = aggregate((json.loads(line) for line in stream), request['group_selection'])
+        summary['pooled_metrics'] = {k: summary[k] for k in ['RMSE', 'MAE', 'scored']}
+        summary.update(grouped)
+        summary['target_metrics'][first] = {k: summary[k] for k in ['RMSE', 'MAE', 'MAPE', 'scored']}
+        summary['state_reset'] = 'independent rows; saved preprocessing; original scored samples only'
     write_json(out / 'summary.json', summary)
     (out / 'report.html').write_text(report(summary), encoding='utf-8')
     if callable(getattr(predictor, 'close', None)):
@@ -366,8 +382,13 @@ if __name__ == '__main__':
         if len(sys.argv) > 2 and sys.argv[2] == '--preview':
             from app.dataio import chart_preview, preview
             req = read_json(request_path)
-            inspect = chart_preview if req.get('chart_preview') is True else preview
-            write_json(request_path.parent / 'preview.json', inspect(local(req['data_path']), req.get('format')))
+            if req.get('quality'):
+                from app.dataio import quality
+                result=quality(local(req['data_path']),req.get('format'),required=req.get('features',[]),mapping=req.get('mapping'),time_column=req.get('time_column',''),group_selection=req.get('group_selection'))
+            else:
+                inspect = chart_preview if req.get('chart_preview') is True else preview
+                result=inspect(local(req['data_path']), req.get('format'))
+            write_json(request_path.parent / 'preview.json', result)
         else:
             with RunLock(ROOT / 'runs' / '.compute.lock'), RunLock(request_path.parent / '.worker.lock'):
                 run(request_path)

@@ -1,0 +1,35 @@
+name: Shared task and experimental tools validation
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    env:
+      FLUX_TEST_ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps ${{ matrix.engine }}
+      - run: python -m unittest discover -s tests -p test_soh_experiments.py -v
+      - run: node --test runtime/tests/input-validation.cjs
+      - run: python tests/soh_workspace_browser.py
+      - run: python tests/experiment_tools_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shared-tasks-${{ matrix.engine }}
+          path: |
+            reports/soh-workspace/**
+            reports/experiment-tools/**
+          if-no-files-found: warn

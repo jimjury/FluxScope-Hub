@@ -130,6 +130,7 @@
  }
  function csv(job){
    const cols=['row','time','prediction','truth','error','is_scored','inference_ms'].map(k=>[k,p=>p[k]]);
+   if(job.request?.model?.task_profile?.id==='soh')for(const k of ['group','sample_key','display_row'])cols.push([k,p=>p[k]]);
    if(job.request?.axis_column)cols.push(['axis_x',p=>p.axis_x]);
    for(const spec of job.request?.model?.outputs||[]){
      for(const field of ['prediction','truth','error','is_scored'])cols.push(['output.'+spec.id+'.'+field,p=>p.outputs?.[spec.id]?.[field]]);
@@ -205,18 +206,35 @@
      const d={id:'custom/'+id(),name:body.name,dataset:'custom',temperature:'',condition:'',kind:body.kind,path:body.path,
        columns:body.columns,rows:body.rows,numeric:body.numeric||{},target:'',target_factor:1,
        time:body.columns.includes('Step_Runtime_sec')?'Step_Runtime_sec':'',imported:true,warmup:0};
-     if(body._sd_stage)return json({dataset:d,paths:[d.path]});
+      if(/\.json$/i.test(d.path)){
+        const packet=parseJSON(await asset(d.path));
+        if(packet?.format==='fluxscope.experiment.v1'){
+          d.task_profile=packet.task_profile;d.experiment_id=packet.experiment_id;d.target='SOH';d.target_factor=100;d.time='';d.warmup=0;
+        }
+      }
+      if(body._sd_stage)return json({dataset:d,paths:[d.path]});
      await saveResource({id:d.id,dataset:d},[d.path]);return json(d);
    }
+    if(action==='/api/data-quality'){
+      const d=catalog.datasets.find(d=>d.id===body.dataset_id),m=catalog.models.find(m=>m.id===body.model_id);
+      if(!d||!m)throw Error('请选择已登记的数据和模型');
+      let rows=await table(d.path);if(m.task_profile?.id==='soh'){const packet=parseJSON(await asset(d.path));FluxExperiment.validate(packet);rows=FluxExperiment.select(packet,body.group_selection).rows}
+      const columns={};let issues=0;
+      for(const feature of m.features){const name=body.mapping?.[feature]||feature;let count=0,min=Infinity,max=-Infinity;for(const row of rows){const v=numericCell(row[name]);if(Number.isFinite(v)){count++;min=Math.min(min,v);max=Math.max(max,v)}}const invalid=rows.length-count;columns[name]={numeric:count,invalid,min:count?min:null,max:count?max:null};if(invalid)issues++}
+      let time_disorder=0;if(body.time_column){let previous=null,bad=false;for(const row of rows){const v=numericCell(row[body.time_column]);if(!Number.isFinite(v)){bad=true;continue}if(previous!==null&&v<previous)time_disorder++;previous=v}if(bad||time_disorder)issues++}
+      const unit_mismatches=[];for(const [feature,unit] of Object.entries(m.feature_units||{})){const column=body.mapping?.[feature]||feature,actual=d.column_units?.[column];if(actual!=null&&String(actual).trim()!==String(unit).trim())unit_mismatches.push({feature,expected:unit,actual})}
+      return json({rows:rows.length,columns,issues:issues+unit_mismatches.length,time_disorder,unit_mismatches});
+    }
    if(action==='/api/import-model'){
-     if(body.adapter!=='builtin'||body.architecture!=='GRU')throw Error('在线版接收FluxScope格式GRU；PyTorch/ONNX/Python适配器使用本地版');
+      if(body.adapter!=='builtin'||!['GRU','SOHUDA'].includes(body.architecture))throw Error('请选择已支持的浏览器模型；其他模型请使用兼容执行端');
      const value=parseJSON(await asset(body.weight_path));
-     if(value.format!=='fluxscope.gru.fp32.v1')throw Error('请选择export_browser_model.py导出的.flux.json文件，不能直接运行.pt文件');
+      const sohuda=value.format==='fluxscope.sohuda.fp32.v1';
+      if(!['fluxscope.gru.fp32.v1','fluxscope.sohuda.fp32.v1'].includes(value.format))throw Error('请选择兼容的.flux.json文件，不能直接运行.pt文件');
      const features=value.features;
-     if(!Array.isArray(features)||!features.length||features.some(f=>typeof f!=='string'||!f.trim())||new Set(features).size!==features.length||value.tensors?.['proj.0.weight']?.shape?.[1]!==features.length)
+      if(!Array.isArray(features)||!features.length||features.some(f=>typeof f!=='string'||!f.trim())||new Set(features).size!==features.length||(!sohuda&&value.tensors?.['proj.0.weight']?.shape?.[1]!==features.length))
        throw Error('权重声明的输入特征与模型维度不一致');
-     const width=value.tensors?.['head.3.bias']?.shape?.[0],explicit=Object.hasOwn(value,'outputs');
-     if(width!==(explicit?value.outputs?.length:1)||value.tensors?.['head.3.weight']?.shape?.[0]!==width||!Number.isInteger(width)||width<1)
+      const width=value.tensors?.[sohuda?'regressor.3.bias':'head.3.bias']?.shape?.[0],explicit=Object.hasOwn(value,'outputs');
+      if(width!==(explicit?value.outputs?.length:1)||value.tensors?.[sohuda?'regressor.3.weight':'head.3.weight']?.shape?.[0]!==width||!Number.isInteger(width)||width<1)
        throw Error('输出维度与模型声明不一致');
      if(explicit){
        const ids=new Set();
@@ -227,13 +245,14 @@
        }))throw Error('输出声明格式无效');
      }
      const fileName=uploads.get(body.weight_path)?.name||'导入模型';
-     const m={id:'custom_'+id(),name:body.name||fileName.replace(/(?:\.flux)?\.json$/i,''),architecture:'GRU',adapter:'builtin',
+      const m={id:'custom_'+id(),name:body.name||fileName.replace(/(?:\.flux)?\.json$/i,''),architecture:sohuda?'SOHUDA':'GRU',adapter:'builtin',
        features,output_name:value.output_name,output_factor:value.output_factor,output_unit:value.output_unit,
-       ...(explicit?{outputs:value.outputs}:{}),imported:true};
+        ...(explicit?{outputs:value.outputs}:{}),...(value.task_profile?{task_profile:value.task_profile}:{}),imported:true};
      const scalerPath='library/imported/'+id()+'/scaler.json';
      if(value.scaler&&!body.scaler_path)uploads.set(scalerPath,{text:JSON.stringify(value.scaler)});
      const w={id:'weight_'+id(),model_id:m.id,name:fileName,collection:'用户导入',path:body.weight_path,dataset:'custom',
-       temperature:'',condition:'',warmup:value.warmup||0,scaler:body.scaler_path||(value.scaler?scalerPath:null),imported:true};
+        temperature:'',condition:'',warmup:value.warmup||0,scaler:body.scaler_path||(value.scaler?scalerPath:null),imported:true,
+        ...(value.experiment_id?{experiment_id:value.experiment_id}:{})};
      if(body._sd_stage)return json({model:m,weight:w,paths:[w.path,w.scaler]});
      await saveResource({id:w.id,model:m,weight:w},[w.path,w.scaler]);return json({model:m,weight:w});
    }
@@ -246,15 +265,28 @@
      catalog.models=catalog.models.filter(m=>m.id!==record.model.id||catalog.weights.some(w=>w.model_id===m.id));
      return json({files_preserved:false});
    }
-   if(action==='/api/start'){
+    if(action==='/api/experiment-context'){
+      const d=catalog.datasets.find(d=>d.id===body.dataset_id);
+      if(!d)throw Error('请选择已登记的实验数据');
+      const packet=parseJSON(await asset(d.path));
+      FluxExperiment.validate(packet);return json(packet);
+    }
+    if(action==='/api/start'){
      if(active)throw Error('请先结束当前运行');
      const m=catalog.models.find(m=>m.id===body.model_id),w=catalog.weights.find(w=>w.id===body.weight_id),d=catalog.datasets.find(d=>d.id===body.dataset_id);
      if(!m||!w||!d||m.id!==w.model_id)throw Error('模型、权重和数据不兼容');
      if((m.imported||w.imported)&&!body.trusted_model)throw Error('请确认信任导入模型');
-     const model=JSON.parse(await asset(w.path)),data=await table(d.path);
+      const model=JSON.parse(await asset(w.path));let data=await table(d.path),experiment=null,experimentContext=null;
+      if(m.task_profile?.id==='soh'){
+         if(!w.experiment_id||w.experiment_id!==d.experiment_id)throw Error('请选择同一实验的数据与权重');
+        const packet=parseJSON(await asset(d.path));FluxExperiment.validate(packet);
+        const selected=FluxExperiment.select(packet,body.group_selection);data=selected.rows;experiment=packet.task_profile;experimentContext=packet;
+         if(JSON.stringify(m.features)!==JSON.stringify(packet.features)||body.mapping&&Object.keys(body.mapping).length||body.time_column||body.scaler_path||body.warmup!==0||body.input_kind!=='normalized'||body.max_points!=null&&body.max_points<data.length)throw Error('请保留原实验输入、归一化和完整测试点');
+      }
      const scaler=body.input_kind==='raw'&&body.scaler_path?JSON.parse(await asset(body.scaler_path)):null;
      const runId='RUN_'+id(),job={id:runId,status:'loading',points:[],runtime:{},summary:null,request:{...body,model:m,source:{dataset:d.source||null,weight:w.source||null}},control:{speed:body.speed,paused:false,stop:false}};
-     jobs.set(runId,job);active=runId;
+     if(experimentContext)job.experiment_context=experimentContext;
+      jobs.set(runId,job);active=runId;
      const worker=new Worker(new URL('gru-worker.js',base));job.worker=worker;
      worker.onmessage=e=>{
        const msg=e.data;
@@ -272,7 +304,7 @@
        }
        job.status=status;active=null;
      }
-     worker.postMessage({type:'start',request:{...body,data,model,scaler}});
+      worker.postMessage({type:'start',request:{...body,data,model,scaler,experiment}});
      return json({id:runId,status:'loading'});
    }
    if(action==='/api/events'){
@@ -294,7 +326,7 @@
    if(action==='/api/run')return json(await getJob(u.searchParams.get('id')));
    if(action==='/api/history'){
      const saved=await persisted('all').catch(()=>[]);const combined=new Map(saved.map(j=>[j.id,j]));for(const [k,j] of jobs)combined.set(k,j);
-     return json([...combined.values()].filter(j=>j.id.startsWith('RUN_')&&j.request.model.id!=='example-model').sort((a,b)=>b.id.localeCompare(a.id)).map(j=>({id:j.id,status:j.status,summary:j.summary,model:j.request.model.name,dataset_id:j.request.dataset_id,remote_source:j.remote_source||null,display_sample:j.display_sample||null})));
+     return json([...combined.values()].filter(j=>j.id.startsWith('RUN_')&&j.request.model.id!=='example-model').sort((a,b)=>b.id.localeCompare(a.id)).map(j=>({id:j.id,status:j.status,summary:j.summary,model:j.request.model.name,dataset_id:j.request.dataset_id,remote_source:j.remote_source||null,display_sample:j.display_sample||null,task_profile:j.request.model.task_profile})));
    }
    if(action==='/api/delete-run'){
      if(active===body.id)throw Error('请先结束推理');
@@ -349,9 +381,9 @@
          const v=await call('/api/import-model',{weight_path:path,scaler_path:scalerPath,name:bundle.model.meta.name,adapter:'builtin',architecture:'GRU',_sd_stage:true});
          v.record=resourceRecord({id:v.weight.id,model:v.model,weight:v.weight},v.paths);
          const meta=bundle.model.meta.metadata||{};
-         const signature=await window.FluxSD.hashBlob(new Blob([JSON.stringify([value.features,value.outputs||null,value.output_factor??100,value.output_unit??'%'])]),bundle.signal);
+         const signature=await window.FluxSD.hashBlob(new Blob([JSON.stringify([value.architecture||'GRU',value.task_profile||null,value.features,value.outputs||null,value.output_factor??100,value.output_unit??'%'])]),bundle.signal);
          v.model.id='sd-model-'+signature;
-         v.model.name=meta.model_name||('GRU · '+value.features.join('/'));
+         v.model.name=meta.model_name||((value.architecture||'GRU')+' · '+value.features.join('/'));
          v.weight.id='sd-weight-'+bundle.model.meta.id+'-'+bundle.model.meta.sha256+(bundle.scaler?'-'+bundle.scaler.meta.sha256:'');
          const previous=catalog.weights.find(w=>w.source?.kind==='sd'&&w.source.resource_id===bundle.model.meta.id&&w.source.sha256===bundle.model.meta.sha256&&
            (w.source.scaler?.sha256||null)===(bundle.scaler?.meta.sha256||null));
@@ -393,7 +425,11 @@
          if(v.dataset.target&&!columns.includes(v.dataset.target))throw Error('声明的真值列不在数据中');
          v.record.id=v.dataset.id;v.record.dataset=v.dataset;records.push(v.record);selected.dataset=v.dataset;
        }
-       if(!records.length)throw Error('请选择数据或模型');
+        if(selected.model?.task_profile?.id==='soh'&&selected.dataset){
+          if(!selected.weight.experiment_id||selected.weight.experiment_id!==selected.dataset.experiment_id)throw Error('所选数据和权重属于不同实验');
+          selected.weight.dataset_id=selected.dataset.id;
+        }
+        if(!records.length)throw Error('请选择数据或模型');
        bundle.signal?.throwIfAborted();if(active)throw Error('当前已有推理，资源尚未登记');
        const storedRecords=await Promise.all(records.map(storedResource));
        bundle.signal?.throwIfAborted();
@@ -426,9 +462,9 @@
      if(!['completed','stopped','failed'].includes(job.status)||!job.points?.length)throw Error('当前没有可保存的预测结果');
      if(job.display_sample)throw Error('当前为抽样结果，请先获取完整结果后保存');
      const metadata={format:'fluxscope.result.v1',id:job.id,status:job.status,created_at:new Date().toISOString(),
-       request:Object.fromEntries(['model_id','weight_id','dataset_id','mapping','targets','input_kind','time_column','axis_column','warmup','max_points','sample_interval','source'].filter(k=>Object.hasOwn(job.request||{},k)).map(k=>[k,job.request[k]])),
-       model:job.request?.model?{id:job.request.model.id,name:job.request.model.name,architecture:job.request.model.architecture,features:job.request.model.features,outputs:job.request.model.outputs}:null,
-       runtime:job.runtime};
+       request:Object.fromEntries(['model_id','weight_id','dataset_id','mapping','targets','input_kind','time_column','axis_column','warmup','max_points','sample_interval','source','group_selection'].filter(k=>Object.hasOwn(job.request||{},k)).map(k=>[k,job.request[k]])),
+       model:job.request?.model?{id:job.request.model.id,name:job.request.model.name,architecture:job.request.model.architecture,features:job.request.model.features,outputs:job.request.model.outputs,task_profile:job.request.model.task_profile}:null,
+        runtime:job.runtime,...(job.experiment_context?{experiment_context:job.experiment_context}: {}),annotations:window.FluxExperimentTools?.notesForRun(job.id)||[]};
      return window.FluxSD.zipBundle([{name:'predictions.csv',blob:new Blob([csv(job)],{type:'text/csv'})},{name:'summary.json',blob:new Blob([JSON.stringify(job.summary,null,2)])},{name:'metadata.json',blob:new Blob([JSON.stringify(metadata,null,2)])}]);
    }
  };
@@ -445,7 +481,7 @@
    return nativeFetch(input,options);
  };
  document.addEventListener('DOMContentLoaded',()=>{
-   const badge=document.querySelector('.connection');badge.innerHTML='<i></i> 浏览器推理';badge.title='GRU在当前浏览器计算，无Python后台';
+   const badge=document.querySelector('.connection');badge.innerHTML='<i></i> 浏览器推理';badge.title='模型在当前浏览器计算，无Python后台';
    const download=document.getElementById('exportPackage');download.textContent='下载本地版';
    download.onclick=()=>window.open('https://github.com/jimjury/FluxScope/archive/refs/heads/main.zip','_blank','noopener');
    document.body.classList.add('browser-edition');
@@ -458,7 +494,7 @@
    document.getElementById('inputKind').title='切换预览原始曲线或使用处理数据预测';
    document.getElementById('assetIntro').textContent='导入的资源保存在当前浏览器。下次可继续使用。';
    document.getElementById('dataImportHelp').textContent='支持 CSV、TSV、JSON / JSONL、Parquet。';
-   document.getElementById('modelImportHelp').textContent='在线版从 .flux.json 读取兼容 GRU 模型。其他结构请用本地版。';
+   document.getElementById('modelImportHelp').textContent='支持兼容的 GRU、SOHUDA 浏览器模型（.flux.json）。其他结构请用本地版。';
    document.getElementById('modelFileCaption').textContent='浏览器模型（.flux.json）';
    for(const id of ['importSheet','arrayKey','arrayColumns'])document.getElementById(id).parentElement.hidden=true;
    initialize().then(c=>{

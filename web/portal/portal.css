@@ -31,3 +31,9 @@ header{gap:12px;flex-wrap:wrap}header nav a{display:inline-flex;align-items:cent
 input[type=range]{display:block;margin-inline:0;max-width:100%}
 
 #campus-help{margin-top:12px}#campus-help summary{cursor:pointer;color:var(--accent);padding-block:10px}
+
+.segment-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:8px;margin:12px 0}.segment-choices label{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;min-width:0;border:1px solid var(--line,#ccd9d1);border-radius:6px;margin:0}.segment-choices input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}.segment-choices label:has(input:checked){background:#e7f2eb;border-color:#88b59f;color:#17664f}.segment-choices label:has(input:focus-visible){outline:2px solid #17664f;outline-offset:2px}
+
+.panel .line{gap:10px;margin-top:14px!important;margin-bottom:14px!important}.panel{padding-bottom:24px}.panel small{display:block;margin-top:12px;line-height:1.6}.panel .line>label{margin:0;display:flex;align-items:center;gap:8px}.panel .line input[type=checkbox]{width:18px;flex:none}.panel button:focus-visible,.card button:focus-visible{outline:2px solid #17694d;outline-offset:-3px}
+.card .field{min-width:0}.card .form{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1.5fr);gap:14px}.card .actions{margin-top:16px;gap:10px;padding:0 0 4px}.card .actions button{min-height:44px}.card{padding:20px}.card .head{margin-bottom:12px}.card .status{min-height:0;margin-top:12px}.card .status:empty{margin-top:0}.field label{min-height:32px;line-height:1.5}
+@media(max-width:950px){.card input,.card select{font-size:16px;min-height:48px}.card button{min-height:48px}.panel .line{gap:12px}.card .form{grid-template-columns:minmax(0,1fr)}.field label{min-height:0}.card{padding:18px}.card .actions{gap:10px}.panel{padding-bottom:20px}}

@@ -1,6 +1,7 @@
 /* Exact PyTorch GRU gate convention, causal state, no future observations. */
 'use strict';
 let weights,features,hidden,state,model,specs,control={paused:false,stop:false,speed:'1'},running=false;
+let rowKernel=null;
 const f32=Math.fround;
 function tensor(spec){
   const bytes=Uint8Array.from(atob(spec.data),c=>c.charCodeAt(0));
@@ -12,6 +13,13 @@ function tensor(spec){
   return result;
 }
 function init(value){
+  rowKernel=null;
+  if(value.format==='fluxscope.sohuda.fp32.v1'){
+    if(typeof SOHUDAKernel==='undefined')importScripts('./sohuda-kernel.js');
+    features=value.features;model=value;specs=outputSpecs(value);
+    if(specs.length!==1)throw Error('SOHUDA只有一个输出');
+    rowKernel=new SOHUDAKernel(value,tensor);return;
+  }
   if(value.format!=='fluxscope.gru.fp32.v1')throw Error('浏览器仅支持FluxScope导出的GRU权重');
   features=value.features;model=value;specs=outputSpecs(value);
   if(!Array.isArray(features)||!features.length||features.some(f=>typeof f!=='string'||!f.trim())||new Set(features).size!==features.length)throw Error('权重必须声明不同的输入特征');
@@ -39,6 +47,7 @@ function linear(x,w,b,out){
   return y;
 }
 function infer(vector){
+  if(rowKernel)return rowKernel.infer(vector);
   const w=weights;
   const u=linear(vector,w['proj.0.weight'],w['proj.0.bias'],w['proj.0.bias'].length);
   for(let i=0;i<u.length;i++)u[i]=u[i]/(1+Math.exp(-u[i]));
@@ -184,6 +193,7 @@ async function replay(req){
       }));
       const p={row:i,time,...outputs[first],inference_ms:dt,memory_MiB:null,memory_peak_MiB:null,
         features:physical,...(Object.hasOwn(model,'outputs')?{outputs}:{})};
+      if(req.experiment)p.group=String(row.segment),p.sample_key=row.Cycle,p.display_row=row.display_index;
       if(axis)p.axis_x=axis[i];
       points.push(p);durations.push(dt);batch.push(p);
       if(control.speed!=='max'||performance.now()-lastFlush>35||i===n-1){postMessage({type:'points',points:batch.splice(0)});lastFlush=performance.now();}
@@ -202,7 +212,15 @@ async function replay(req){
       inference_total_seconds:total/1000,inference_mean_ms:durations.length?total/durations.length:null,
       inference_min_ms:q(0),inference_max_ms:q(1),inference_p95_ms:q(.95),inference_p50_ms:q(.5),inference_p99_ms:q(.99),
       replay_wall_seconds:(performance.now()-started)/1000,memory_peak_MiB:null,memory_final_MiB:null,
-      timing_scope:'浏览器Web Worker中的真实单点GRU计算；排除播放等待、图表渲染。不是Python/CUDA性能结果。'};
+      timing_scope:'浏览器Web Worker中的真实单点模型计算；排除播放等待、图表渲染。不是Python/CUDA性能结果。'};
+    if(req.experiment){
+      const groups=new Map();
+      for(const p of points){if(!p.is_scored)continue;const g=groups.get(p.group)||{scored:0,sq:0,abs:0,ape:0};g.scored++;g.sq+=p.error*p.error;g.abs+=Math.abs(p.error);g.ape+=Math.abs(p.error)/Math.max(Math.abs(p.truth),1e-6)*100;groups.set(p.group,g);}
+      summary.pooled_metrics={...target_metrics[first]};summary.group_selection=req.group_selection;summary.aggregation='group_macro';
+      summary.group_metrics=Object.fromEntries([...groups].map(([key,g])=>[key,{scored:g.scored,RMSE:Math.sqrt(g.sq/g.scored),MAE:g.abs/g.scored,MAPE:g.ape/g.scored}]));
+      const values=Object.values(summary.group_metrics);for(const k of ['RMSE','MAE','MAPE'])summary[k]=values.length?values.reduce((s,g)=>s+g[k],0)/values.length:null;
+      summary.target_metrics[first]=Object.fromEntries(['RMSE','MAE','MAPE','scored'].map(k=>[k,summary[k]]));summary.state_reset='independent rows; saved preprocessing; original scored samples only';
+    }
     postMessage({type:'summary',summary});
   }finally{running=false;}
 }

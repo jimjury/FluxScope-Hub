@@ -67,8 +67,7 @@ def main():
                     assert paused=='已暂停',result
                     assert cleared=={'warmup':None,'cursor':None,'pinned':False,'total':0,'index':'—','progress':'0 / —'},result
                     assert local=={'runLink':None,'keep':'1','remote':None,'range':'all'},result
-                    assert page.locator('#inputSignalNote').count()==(0 if edition=='site' else 1)
-                    if edition=='web':assert page.locator('#inputSignalNote').inner_text()==page.evaluate('S.signalValueNote||""')
+                    assert page.locator('#inputSignalNote').count()==0
                     assert page.locator('#signalCount').inner_text()=='' and page.locator('#featureCharts .feature-chart').count()==1
                     page.evaluate('''() => {
                       S.runOutputs=schema(selectedModel());S.runOutputs[0].label='目标'+('LongTarget'.repeat(30));

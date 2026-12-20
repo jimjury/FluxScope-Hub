@@ -98,7 +98,7 @@ static bool validate_catalog(cJSON *j){
            !cJSON_IsNumber(n)||!isfinite(n->valuedouble)||n->valuedouble<1||n->valuedouble>MAX_FILE||floor(n->valuedouble)!=n->valuedouble)return false;
         if(!strcmp(kind,"dataset")){
             const char *role=str(v,"input_kind");
-            if((!suffix(path,".csv")&&!suffix(path,".tsv"))||n->valuedouble>16*1024*1024||!role||(strcmp(role,"raw")&&strcmp(role,"normalized")))return false;
+            if((!suffix(path,".csv")&&!suffix(path,".tsv")&&!(suffix(path,".json")&&str(cJSON_GetObjectItemCaseSensitive(v,"metadata"),"task_profile")&&!strcmp(str(cJSON_GetObjectItemCaseSensitive(v,"metadata"),"task_profile"),"soh")&&str(cJSON_GetObjectItemCaseSensitive(v,"metadata"),"role")&&!strcmp(str(cJSON_GetObjectItemCaseSensitive(v,"metadata"),"role"),"experiment")))||n->valuedouble>16*1024*1024||!role||(strcmp(role,"raw")&&strcmp(role,"normalized")))return false;
         }else if(!strcmp(kind,"model")){if(!suffix(path,".flux.json"))return false;}
         else if(!strcmp(kind,"scaler")){if(!suffix(path,".json")||n->valuedouble>1024*1024)return false;}
         else return false;

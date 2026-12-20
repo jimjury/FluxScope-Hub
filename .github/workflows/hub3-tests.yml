@@ -30,6 +30,8 @@ jobs:
       # TorchScript remains a supported legacy adapter; PyTorch 2.16 removed its APIs.
       # Keep the actual TorchScript assertions on the last compatible CPU baseline.
       - run: python -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m unittest discover -s tests -p test_soh_experiments.py -v
+      - run: node --test runtime/tests/input-validation.cjs
       - run: python tests/remote_gru_e2e.py
       - run: python tests/ota_firmware_contract.py
       - run: python tests/browser_assets_e2e.py
@@ -44,6 +46,9 @@ jobs:
         run: python runtime/tests/browser_smoke.py
       - run: python tests/multi_node_browser.py
       - run: python tests/portal_hub5_browser.py
+      - run: python tests/soh_workspace_browser.py
+      - run: python tests/experiment_tools_browser.py
+      - run: python tests/remote_soh_e2e.py
       - run: python tests/curve_controls_browser.py
       - run: python tests/workspace_state_browser.py
       - uses: actions/upload-artifact@v4

@@ -38,7 +38,7 @@ const start=()=>{
  const cleanName=s=>String(s||'').replace(/\s*\[[a-f0-9]{6,64}\](?=(?:\.flux)?\.json$|$)/i,'').replace(/(?:\.flux)?\.json$/i,'').replace(/\s*\|\s*(?:处理数据|原始曲线)$/,'');
  function filtered(kind){
   return (catalog?.resources||[]).filter(r=>r.kind===kind).filter(r=>{
-   const m=r.metadata||{};
+    const m=r.metadata||{};if((m.task_profile||'soc')!==(window.FLUX_TASK_PROFILE?.id||'soc'))return false;
    return kind==='model'?(!el('sdModelType').value||m.model_name===el('sdModelType').value):
     (!el('sdDatasetGroup').value||(m.dataset_name||m.dataset)===el('sdDatasetGroup').value)&&
     (!el('sdTemp').value||m.temperature===el('sdTemp').value)&&(!el('sdCondition').value||m.condition===el('sdCondition').value)&&r.input_kind===el('sdKind').value;
@@ -171,8 +171,9 @@ const start=()=>{
    }
    signal.throwIfAborted();status('正在检查资源并保存到浏览器…');el('sdProgress').removeAttribute('value');
    const result=await FluxSDBridge.importResources(bundle);
-   S.catalog=await api('/api/catalog');
-   if(result.dataset){setDataView(result.dataset.kind);refreshDatasetGroups(result.dataset.dataset);renderDatasets(result.dataset.id);}
+    S.catalog=await api('/api/catalog');
+    if(S.taskController){await S.taskController.imported([{d:result.dataset,result}],result.model?'model':'data');renderLibrary();dialog.close();showTab('studio');toast('SD 资源已加载');return;}
+    if(result.dataset){setDataView(result.dataset.kind);refreshDatasetGroups(result.dataset.dataset);renderDatasets(result.dataset.id);}
    if(result.model)syncSelection('resource',{model:result.model.id,collection:result.weight.collection,weight:result.weight.id});
    renderLibrary();saveWorkspace();status('资源已加载。请检查列映射，然后开始推理。');
    dialog.close();showTab(result.dataset?.kind==='raw'?'raw':'studio');toast('SD 资源已加载');
