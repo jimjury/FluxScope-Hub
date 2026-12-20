@@ -3,7 +3,7 @@
  'use strict';
  const nativeFetch=window.fetch.bind(window),base=new URL('.',location.href);
  const uploads=new Map(),jobs=new Map();let catalog,active=null;
- 
+
  function parseJSON(text){return JSON.parse(text.replace(/^\uFEFF/,''));}
  async function storedResource(record){
    const assets=await Promise.all(record.assets.map(async([path,stored])=>{
@@ -345,7 +345,7 @@
    if(action==='/api/package')throw Error('在线版无需打包；请从GitHub Releases下载本地版');
    return json({error:'在线版不支持此本地接口'},400);
  }
- 
+
  // SD imports validate in isolation, then commit all selected resources in one IndexedDB transaction.
  // These methods remain local browser APIs; device I/O uses absolute URLs and nativeFetch.
  window.FluxSDBridge={
