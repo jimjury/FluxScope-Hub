@@ -57,7 +57,7 @@ with sync_playwright() as pw:
  else:profiles.append(('phone',{'viewport':{'width':393,'height':852},'has_touch':True,'device_scale_factor':2,'user_agent':'Mozilla/5.0 (Android 14; Mobile; rv:130.0) Gecko/130.0 Firefox/130.0'}))
  results=[]
  for name,profile in profiles:
-  context=browser.new_context(**profile);page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.route('**/*',route);base='http://192.168.4.1'
+  context=browser.new_context(**profile);page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(e.stack or str(e)));page.route('**/*',route);base='http://192.168.4.1'
   try:
    page.goto(base+'/');expect(page.locator('#wifi')).to_have_text(state['ssid'])
    page.get_by_role('link',name='打开网络管理').click();expect(page).to_have_url(base+'/network.html');geometry(page,(name,'network'))
