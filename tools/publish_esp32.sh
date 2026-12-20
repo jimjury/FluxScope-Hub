@@ -43,9 +43,10 @@ fi
 if [[ -f "docs/CAMPUS_WIFI_CN.md" ]]; then
   notes="$notes V1.2.12：显示连接的Wi-Fi名称，合并同名同安全类型接入点，信号单位独立展示；新增手动10分钟校园网页认证通道及ESP32联网检测，缩小手机预测和回放栏，完善页面直达与浏览器返回。先连接或重连ESP32热点再在学校原站登录；校园现场与实体手机仍待实测，专用客户端/802.1X/禁止共享网络不保证兼容。使用说明：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/CAMPUS_WIFI_CN.md"
 fi
-if [[ "$v" == "1.2.16" ]]; then
+if [[ "$v" == "1.2.16" || "$v" == "1.2.17" ]]; then
   notes="默认进入SOC，新增同一观测台内的SOH独立片段任务和真实实验工具；保留完整曲线、原测试点与原评分定义。支持私有SOH资源包、合并SD目录、结果写卡及云端完整结果恢复。使用专业版或云端时同步更新服务器源码；管理器V1.2.6配套提供通用资源导入入口。PC和烧录器本次保留原版本。私有权重、数据不包含在公共固件或源码中。真实ESP32/SD供电、烧录、断电回滚和实体手机仍待用户实测。使用与更新：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/SOC_SOH_TASKS_CN.md"
 fi
+if [[ "$v" == "1.2.17" ]]; then notes="$notes V1.2.17补修浏览器下载本地版入口，原V1.2.16 SD及私有导入包继续使用，无需重复制资源。"; fi
 gh release create "$tag" "${assets[@]/#/dist/}" --verify-tag --repo "$GITHUB_REPOSITORY" --title "FluxScope ESP32 V$v" --notes "$notes" --latest=false
 mkdir "$d/download"
 gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*' --dir "$d/download"

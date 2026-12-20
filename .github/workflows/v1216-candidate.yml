@@ -1,7 +1,7 @@
-name: ESP32 V1.2.16 candidate
+name: ESP32 component candidate
 on:
   push:
-    branches: [integrate-soh-workspace]
+    branches: [integrate-soh-workspace, fix-v1217-download]
 permissions:
   contents: read
 jobs:

@@ -483,7 +483,7 @@
  function prepareBrowserUI(){
    const badge=document.querySelector('.connection');badge.innerHTML='<i></i> 浏览器推理';badge.title='模型在当前浏览器计算，无Python后台';
    const download=document.getElementById('exportPackage');download.textContent='下载本地版';
-   download.onclick=()=>window.open('https://github.com/jimjury/FluxScope/archive/refs/heads/main.zip','_blank','noopener');
+   download.onclick=()=>window.open('https://github.com/jimjury/FluxScope-Hub/archive/refs/heads/main.zip','_blank','noopener');
    document.body.classList.add('browser-edition');
    document.getElementById('importWeightFile').accept='.json';
    document.getElementById('importDataFile').accept='.csv,.tsv,.txt,.json,.jsonl,.ndjson,.parquet';
