@@ -8,8 +8,13 @@ jobs:
   repeat-navigation:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [campus_mobile_browser, v1214_readout_browser, v1215_workspace_browser]
     env:
       FLUX_BROWSER: firefox
+      TEST_SCRIPT: ${{ matrix.test }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,22 +22,27 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install playwright
       - run: python -m playwright install --with-deps firefox
-      - name: Repeat complete navigation and long-value readout with full error stacks
+      - name: Repeat original assertions and retain complete exception stacks
         shell: bash
         run: |
           set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import os
+          p=Path('tests')/(os.environ['TEST_SCRIPT']+'.py')
+          s=p.read_text(encoding='utf-8')
+          p.write_text(s.replace('errors.append(str(e))','errors.append(e.stack or str(e))'),encoding='utf-8')
+          PY
           mkdir -p diagnostic-logs
           for i in 1 2 3 4 5; do
-            python tests/campus_mobile_browser.py > diagnostic-logs/campus-$i.log 2>&1 || { tail -80 diagnostic-logs/campus-$i.log; exit 1; }
-          done
-          for i in 1 2 3; do
-            python tests/v1214_readout_browser.py > diagnostic-logs/readout-$i.log 2>&1 || { tail -80 diagnostic-logs/readout-$i.log; exit 1; }
+            python "tests/$TEST_SCRIPT.py" > "diagnostic-logs/$TEST_SCRIPT-$i.log" 2>&1 || { tail -80 "diagnostic-logs/$TEST_SCRIPT-$i.log"; exit 1; }
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: firefox-navigation-diagnostic
+          name: firefox-diagnostic-${{ matrix.test }}
           path: |
             diagnostic-logs/**
             reports/v1212/firefox/**
             reports/v1214/firefox/**
+            reports/v1215/firefox/**
