@@ -62,6 +62,7 @@ def main():
             page.route('**/experiment-tools.js',delay_last_script)
             page.goto(base);page.wait_for_selector('#taskProfile');page.wait_for_function("!document.documentElement.classList.contains('workbench-loading')");assert not errors,errors
             assert page.locator('#taskProfile').input_value()=='soc';assert page.evaluate('S.catalog.models.length')==0
+            page.evaluate('()=>{window.testOpen=window.open;window.testDownloads=[];window.open=url=>testDownloads.push(url)}');page.locator('#exportPackage').click();assert page.evaluate('window.testDownloads')==['https://github.com/jimjury/FluxScope-Hub/archive/refs/heads/main.zip'];page.evaluate('window.open=window.testOpen;delete window.testOpen;delete window.testDownloads')
             page.select_option('#taskProfile','soh');page.wait_for_function('window.sohProfile?.state.task!=null');assert page.locator('#warmupCurve').count()==0
             assert page.evaluate('S.points.length')==41;assert page.evaluate('INDEX_AXIS.value(S.points.at(-1))')==40
             for id in ['mainPredLegend','mainTruthLegend']:

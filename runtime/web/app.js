@@ -1841,7 +1841,7 @@ function bind(){
   $('downloadCsv').onclick=()=>download('runs/'+S.run+'/predictions.csv');
   $('downloadSummary').onclick=()=>download('runs/'+S.run+'/summary.json');
   $('downloadReport').onclick=()=>download('runs/'+S.run+'/report.html');
-  $('exportPackage').onclick=guard(async()=>{const b=$('exportPackage');b.disabled=true;b.textContent='正在打包…';try{const r=await api('/api/package',{});download(r.path);toast('压缩包已生成：'+num(r.bytes/1024/1024)+' MiB');}finally{b.disabled=false;b.textContent='打包分享 ↗';}});
+  $('exportPackage').onclick=guard(async()=>{if(S.browserEdition){window.open('https://github.com/jimjury/FluxScope-Hub/archive/refs/heads/main.zip','_blank','noopener');return}const b=$('exportPackage');b.disabled=true;b.textContent='正在打包…';try{const r=await api('/api/package',{});download(r.path);toast('压缩包已生成：'+num(r.bytes/1024/1024)+' MiB');}finally{b.disabled=false;b.textContent='打包分享 ↗';}});
   $('featureCharts').onpointermove=e=>{
     if(S.signalView?.mode!=='compare'||S.cursorPinned||S.overviewZoom.selecting||e.target.tagName!=='CANVAS')return;
     const p=pointAtPointer(e.target,e);
