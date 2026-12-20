@@ -480,7 +480,7 @@
    }
    return nativeFetch(input,options);
  };
- document.addEventListener('DOMContentLoaded',()=>{
+ function prepareBrowserUI(){
    const badge=document.querySelector('.connection');badge.innerHTML='<i></i> 浏览器推理';badge.title='模型在当前浏览器计算，无Python后台';
    const download=document.getElementById('exportPackage');download.textContent='下载本地版';
    download.onclick=()=>window.open('https://github.com/jimjury/FluxScope/archive/refs/heads/main.zip','_blank','noopener');
@@ -503,5 +503,7 @@
        document.getElementById('chartEmpty').querySelector('span').textContent='可用上方示例，或从左侧导入自己的文件';
      }
    });
- });
+ }
+ if(document.readyState==='interactive'||document.readyState==='complete')prepareBrowserUI();
+ else document.addEventListener('DOMContentLoaded',prepareBrowserUI,{once:true});
 })();

@@ -57,7 +57,10 @@ def main():
     try:
         with sync_playwright() as pw:
             channel=os.environ.get('FLUX_TEST_BROWSER');browser=getattr(pw,os.environ.get('FLUX_TEST_ENGINE','chromium')).launch(**({'channel':channel} if channel and os.environ.get('FLUX_TEST_ENGINE','chromium')=='chromium' else {}));page=browser.new_page(viewport={'width':1440,'height':900});page.on('pageerror',lambda e:errors.append(str(e)))
-            page.goto(base);page.wait_for_selector('#taskProfile');page.wait_for_function("!document.documentElement.classList.contains('workbench-loading')")
+            def delay_last_script(route):
+                time.sleep(.4);route.continue_()
+            page.route('**/experiment-tools.js',delay_last_script)
+            page.goto(base);page.wait_for_selector('#taskProfile');page.wait_for_function("!document.documentElement.classList.contains('workbench-loading')");assert not errors,errors
             assert page.locator('#taskProfile').input_value()=='soc';assert page.evaluate('S.catalog.models.length')==0
             page.select_option('#taskProfile','soh');page.wait_for_function('window.sohProfile?.state.task!=null');assert page.locator('#warmupCurve').count()==0
             assert page.evaluate('S.points.length')==41;assert page.evaluate('INDEX_AXIS.value(S.points.at(-1))')==40
