@@ -1,0 +1,38 @@
+name: Firefox navigation diagnostic
+on:
+  push:
+    branches: [diagnose-firefox-v1216]
+permissions:
+  contents: read
+jobs:
+  repeat-navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FLUX_BROWSER: firefox
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps firefox
+      - name: Repeat complete navigation and long-value readout with full error stacks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p diagnostic-logs
+          for i in 1 2 3 4 5; do
+            python tests/campus_mobile_browser.py > diagnostic-logs/campus-$i.log 2>&1 || { tail -80 diagnostic-logs/campus-$i.log; exit 1; }
+          done
+          for i in 1 2 3; do
+            python tests/v1214_readout_browser.py > diagnostic-logs/readout-$i.log 2>&1 || { tail -80 diagnostic-logs/readout-$i.log; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firefox-navigation-diagnostic
+          path: |
+            diagnostic-logs/**
+            reports/v1212/firefox/**
+            reports/v1214/firefox/**
