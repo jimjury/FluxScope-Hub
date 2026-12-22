@@ -116,9 +116,13 @@ with tempfile.TemporaryDirectory() as tmp:
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
             page.evaluate("document.documentElement.style.zoom='1'")
             # Server index changes invalidate old details; refresh obtains a coherent new revision.
+            page.select_option('#task','soh');page.select_option('#group','weights');page.fill('#search',soh_names[-1]);expect(page.locator('#resource-count')).to_have_text('1 项')
+            for row in server.catalog_summaries:
+                if row['category']=='weights' and row['task_profile']=='soh':row['model_name']='Updated CNN'
             server.catalog_revision='e'*64
             page.click('.catalog-row button');expect(page.locator('#detail-status')).to_contain_text('HTTP 409');expect(page.locator('#detail-files a')).to_have_count(0);page.click('#detail-close')
             page.click('#load');expect(page.locator('#message')).to_contain_text('目录 '+str(TOTAL)+' 项')
+            expect(page.locator('.catalog-meta')).to_contain_text('Updated CNN')
             before=server.metrics['bytes_sent'];page.click('#load');expect(page.locator('#load')).to_be_enabled()
             assert server.metrics['bytes_sent']-before<2000,'Unchanged index was retransmitted'
             # Authorization changes must remove prior private results, including failed re-authentication.
@@ -132,9 +136,11 @@ with tempfile.TemporaryDirectory() as tmp:
             with page.expect_download() as download:page.click('#detail-files a')
             assert Path(download.value.path()).read_bytes()==raw
             page.click('#detail-close')
-            state['fail']=True;page.click('#load');expect(page.locator('#message')).to_contain_text('HTTP 503',timeout=15000);expect(page.locator('#resource-count')).to_have_text('1 项');state['fail']=False
+            page.select_option('#task','soh');page.fill('#search','');expect(page.locator('#resource-count')).to_have_text('330 项');page.locator('.catalog-row button').first.focus();page.keyboard.press('End');old_scroll=page.locator('#list').evaluate('e=>e.scrollTop');assert old_scroll>0
+            state['fail']=True;page.click('#load');expect(page.locator('#message')).to_contain_text('HTTP 503',timeout=15000);expect(page.locator('#resource-count')).to_have_text('330 项');assert abs(page.locator('#list').evaluate('e=>e.scrollTop')-old_scroll)<2;state['fail']=False
+            page.fill('#search',soh_names[-1]);expect(page.locator('#resource-count')).to_have_text('1 项')
             # A partial new snapshot is explicitly incomplete; cancel does not start downloads or auto-resume.
-            server.catalog_revision='f'*64;state['delay']=True;page.click('#load');expect(page.locator('#message')).to_contain_text('正在读取目录：');page.click('#cancel-load');expect(page.locator('#message')).to_contain_text('已取消');expect(page.locator('#load')).to_be_enabled();state['delay']=False
+            server.catalog_revision='f'*64;state['delay']=True;page.click('#load');expect(page.locator('#message')).to_contain_text('正在读取目录：');expect(page.locator('#resource-count')).to_have_text('1 项');page.click('#cancel-load');expect(page.locator('#message')).to_contain_text('已取消');expect(page.locator('#load')).to_be_enabled();state['delay']=False
             page.click('#load');expect(page.locator('#message')).to_contain_text('目录 '+str(TOTAL)+' 项',timeout=20000)
             # A changed device server cannot be silently replaced while reading a bound snapshot.
             state['server']='https://changed.test';page.click('.catalog-row button');expect(page.locator('#detail-status')).to_contain_text('HTTP 409');expect(page.locator('#detail-files a')).to_have_count(0);page.click('#detail-close')

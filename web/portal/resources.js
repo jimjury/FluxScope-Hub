@@ -33,23 +33,26 @@ function draw(reset=false){
   if(!node){
    node=document.createElement('article');node.className='catalog-row';node.setAttribute('role','listitem');node.dataset.key=key;
    const info=document.createElement('div');info.className='catalog-info';
-   const title=document.createElement('strong');title.textContent=FC.clean(row.name)||row.original_id;info.append(title);
-   const meta=document.createElement('span');meta.className='catalog-meta';meta.textContent=[FC.label(FC.profile(row),row),categories[row.category],row.kind==='raw'?'原始数据':row.kind==='normalized'?'处理数据':'',row.model_name,row.collection,row.temperature!==undefined?row.temperature+'°C':'',row.condition].filter(Boolean).join(' · ');info.append(meta);node.append(info);
-   const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='查看文件';button.setAttribute('aria-label','查看文件：'+(FC.clean(row.name)||row.original_id));button.onclick=()=>openDetail(row);
+   const title=document.createElement('strong');info.append(title);
+   const meta=document.createElement('span');meta.className='catalog-meta';info.append(meta);node.append(info);
+   const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='查看文件';button.onclick=()=>openDetail(node.resource);
    button.onkeydown=e=>{if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;e.preventDefault();const at=filtered.findIndex(r=>r.category+':'+r.id===key),next=e.key==='Home'?0:e.key==='End'?filtered.length-1:Math.max(0,Math.min(filtered.length-1,at+(e.key==='ArrowDown'?1:-1)));$('list').scrollTop=next*rowHeight;draw();visible.get(filtered[next].category+':'+filtered[next].id)?.querySelector('button').focus()};
    node.append(button);body.append(node);visible.set(key,node);
   }
+  node.resource=row;const title=node.querySelector('strong'),meta=node.querySelector('.catalog-meta'),button=node.querySelector('button');
+  const name=FC.clean(row.name)||row.original_id,description=[FC.label(FC.profile(row),row),categories[row.category],row.kind==='raw'?'原始数据':row.kind==='normalized'?'处理数据':'',row.model_name,row.collection,row.temperature!==undefined?row.temperature+'°C':'',row.condition].filter(Boolean).join(' · ');
+  if(title.textContent!==name)title.textContent=name;if(meta.textContent!==description)meta.textContent=description;button.setAttribute('aria-label','查看文件：'+name);
   node.style.top=i*rowHeight+'px';node.setAttribute('aria-posinset',String(i+1));node.setAttribute('aria-setsize',String(filtered.length));
  }
- for(const [key,node] of visible)if(!keep.has(key)&&node!==focused){node.remove();visible.delete(key)}
+ for(const [key,node] of visible)if(!keep.has(key)&&(node!==focused||!filtered.some(r=>r.category+':'+r.id===key))){node.remove();visible.delete(key)}
 }
 async function load(force=false){
  if(loading)return;loading=true;loadController=new AbortController();const previous=current,t=performance.now();
  $('load').disabled=true;$('auth-load').disabled=true;$('cancel-load').hidden=false;$('message').textContent='正在读取目录…';
  try{
-  const result=await Cloud.index({refresh:force,signal:loadController.signal,onProgress:value=>{const changed=current?.revision!==value.revision;current=value;if(changed)draw(true);if(value.complete)filters(false);else apply(false);$('message').textContent=value.complete?'目录已读取':'正在读取目录：'+value.items.length+' / '+value.total}});
+  const result=await Cloud.index({refresh:force,signal:loadController.signal,onProgress:value=>{if(!previous?.complete||value.complete){current=value;if(value.complete)filters(false);else apply(false)}$('message').textContent=value.complete?'目录已读取':'正在读取目录：'+value.items.length+' / '+value.total}});
   current=result;if(Cloud.direct)$('direct-auth').open=false;$('message').textContent='目录 '+result.total+' 项 · '+((performance.now()-t)/1000).toFixed(2)+' 秒';
- }catch(e){if([401,403].includes(e.status)){current=null;filters();if(Cloud.direct)$('direct-auth').open=true}else if(previous?.complete){current=previous;filters()}$('message').textContent=e.name==='AbortError'?'目录读取已取消。':String(e)+' · 可点击刷新目录重试。'}
+ }catch(e){if([401,403].includes(e.status)){current=null;filters();if(Cloud.direct)$('direct-auth').open=true}else if(previous?.complete){current=previous;filters(false)}$('message').textContent=e.name==='AbortError'?'目录读取已取消。':String(e)+' · 可点击刷新目录重试。'}
  finally{loading=false;loadController=null;$('load').disabled=false;$('auth-load').disabled=false;$('cancel-load').hidden=true;draw()}
 }
 async function openDetail(row){
