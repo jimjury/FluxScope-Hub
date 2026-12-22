@@ -1,8 +1,8 @@
 /* Workspace scope is independent of asset storage and never changes the SOC default. */
 (()=>{
  'use strict';
- const explicit=new URLSearchParams(location.search).get('profile'),profile=explicit==='soh'?'soh':'soc';
- window.FLUX_TASK_PROFILE=profile==='soh'?{id:'soh',axisOrigin:0,connectSparsePrediction:true}:{id:'soc',axisOrigin:1};
+ const registry=window.FluxCatalog.profiles,explicit=new URLSearchParams(location.search).get('profile'),profile=Object.hasOwn(registry,explicit)?explicit:'soc';
+ window.FLUX_TASK_PROFILE={...registry[profile]};
  const fetchBefore=window.fetch.bind(window);
  window.fetch=async(...args)=>{
   const response=await fetchBefore(...args),url=new URL(typeof args[0]==='string'?args[0]:args[0]?.url||location.href,location.href);
@@ -21,7 +21,7 @@
   const rail=document.querySelector('.rail');if(!rail)return;
   const label=document.createElement('label');label.className='profile-switch';label.textContent='任务工作区';
   const select=document.createElement('select');select.id='taskProfile';select.setAttribute('aria-label','任务工作区');
-  for(const [value,text] of [['soc','SOC 估计'],['soh','SOH 估计']])select.add(new Option(text,value));select.value=profile;label.append(select);rail.querySelector('nav').before(label);
+  for(const item of Object.values(registry))select.add(new Option(item.label,item.id));select.value=profile;label.append(select);rail.querySelector('nav').before(label);
   select.onchange=()=>{if((document.body.classList.contains('running')||document.body.classList.contains('queue-running'))){select.value=profile;return}const u=new URL(location.href);u.searchParams.set('profile',select.value);u.searchParams.delete('run');location.href=u.href};
   new MutationObserver(()=>{select.disabled=(document.body.classList.contains('running')||document.body.classList.contains('queue-running'));select.title=select.disabled?'结束当前推理后可切换工作区':''}).observe(document.body,{attributes:true,attributeFilter:['class']});
  }

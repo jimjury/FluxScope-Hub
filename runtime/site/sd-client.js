@@ -57,7 +57,7 @@ function validateCatalog(c){
   const keys=new Set(),files=new Set();
   for(const p of c.catalogs){
    if(!/^[A-Za-z0-9_-]{1,64}$/.test(p.id)||keys.has(p.id)||typeof p.path!=='string'||p.path.length>160||!/^catalogs\/[A-Za-z0-9_./-]+\/manifest\.json$/.test(p.path)||p.path.includes('..')||p.path.includes('//')||files.has(p.path.toLowerCase())||
-      !['model','dataset'].includes(p.kind)||typeof p.group!=='string'||p.group.length>192||!Number.isInteger(p.bytes)||p.bytes<1||p.bytes>65536||!/^[a-f0-9]{64}$/.test(p.sha256))throw Error('SD 实验目录声明无效');
+      !['model','dataset'].includes(p.kind)||typeof p.group!=='string'||p.group.length>192||p.task_profile!==undefined&&(typeof p.task_profile!=='string'||!/^[a-z][a-z0-9_-]{0,47}$/.test(p.task_profile))||!Number.isInteger(p.bytes)||p.bytes<1||p.bytes>65536||!/^[a-f0-9]{64}$/.test(p.sha256))throw Error('SD 实验目录声明无效');
    keys.add(p.id);files.add(p.path.toLowerCase());
   }
  }

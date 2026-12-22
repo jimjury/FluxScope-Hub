@@ -38,4 +38,13 @@ class IndexedCatalogs(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError):module.write_catalogs(tmp,[{'id':'x'},{'id':'x'}])
 
+    def test_task_pages_do_not_mix_experiments(self):
+        rows=[{'id':task+str(i),'kind':kind,'name':'resource','input_kind':'normalized','path':f'datasets/{task}{i}.csv' if kind=='dataset' else f'models/{task}{i}.flux.json','bytes':1,'sha256':'a'*64,'metadata':{'task_profile':task,'collection':'same group'}} for task in ('soc','soh','rul') for i,kind in enumerate(('dataset','model'))]
+        with tempfile.TemporaryDirectory() as tmp:
+            pages=module.write_catalogs(tmp,rows)
+            self.assertEqual(len(pages),6)
+            for p in pages:
+                contents=json.loads((Path(tmp)/p['path']).read_bytes())['resources']
+                self.assertEqual({r['metadata']['task_profile'] for r in contents},{p['task_profile']})
+
 if __name__=='__main__':unittest.main()

@@ -15,7 +15,13 @@ with sync_playwright() as p:
   u=urlsplit(r.request.url)
   if u.path=='/api/device/status':return r.fulfill(json={'cloud_url':'https://example.test','busy':False})
   if u.path=='/api/hub/resources':
-   q=parse_qs(u.query);g=q['group'][0];requests.append(g)
+   q=parse_qs(u.query)
+   if q.get('view')==['index']:
+    items=[{**{k:v for k,v in x.items() if k!='files'},'category':g} for g,rows in groups.items() for x in rows]
+    part=int(q.get('part',['0'])[0]);requests.append('index')
+    return r.fulfill(json={'format':'fluxscope.catalog.v1','revision':'a'*64,'part':part,'next':part+1 if (part+1)*200<len(items) else None,'items':items[part*200:(part+1)*200],'total':len(items),'counts':counts})
+   g=q['group'][0];requests.append(g)
+   if q.get('view')==['detail']:return r.fulfill(json={'revision':'a'*64,'item':next(x for x in groups[g] if x['id']==q['id'][0])})
    if q.get('all')==['1']:
     assert q.get('purpose')==['select']
     return r.fulfill(json={'bulk':True,'items':groups[g],'group':g,'counts':counts})
@@ -33,31 +39,23 @@ with sync_playwright() as p:
   if u.path=='/api/wifi/connect':wifi_posts.append(r.request.post_data_json);return r.fulfill(json={})
   if u.path=='/api/session/heartbeat':return r.fulfill(json={})
   name=u.path.lstrip('/')
-  if name in ('resources.html','resources.js','cloud-client.js','portal.css','compute.html','compute.js','network.html','portal.js'):
+  if name in ('resources.html','resources.js','resource-catalog.js','cloud-client.js','portal.css','compute.html','compute.js','network.html','portal.js'):
    mime='text/html' if name.endswith('.html') else 'text/css' if name.endswith('.css') else 'application/javascript'
    return r.fulfill(body=(ROOT/name).read_bytes(),content_type=mime)
   return r.fulfill(status=404,body='')
  page.route('http://hub.test/**',route)
  page.goto('http://hub.test/resources.html')
- expect(page.locator('#page')).to_have_text('1 / 3 · 32 项')
- page.locator('#next').click();expect(page.locator('#page')).to_have_text('2 / 3 · 32 项')
- page.locator('#prev').click();page.locator('#search').fill('Dataset 29');page.locator('#find').click();expect(page.locator('#page')).to_have_text('1 / 1 · 1 项')
- assert requests==['datasets','datasets'],requests # first block plus server-side search
- expect(page.locator('#list')).to_contain_text('PARQUET')
- page.locator('#search').fill('');page.locator('#group').select_option('weights')
- expect(page.locator('#page')).to_have_text('1 / 63 · 756 项',timeout=30000)
- assert attempts[('weights',1,'')]==2
- assert page.locator('.resource-row').count()==12
- assert page.locator('.eyebrow').count()==0
- page.locator('#next').click();expect(page.locator('#page')).to_have_text('2 / 63 · 756 项')
- assert attempts[('weights',1,'')]==2
- page.locator('#next').click();expect(page.locator('#message')).to_contain_text('HTTP 504',timeout=30000)
- expect(page.locator('#page')).to_have_text('2 / 63 · 756 项')
- page.locator('#next').click();expect(page.locator('#page')).to_have_text('3 / 63 · 756 项')
- page.locator('#prev').click();expect(page.locator('#page')).to_have_text('2 / 63 · 756 项')
- assert attempts[('weights',1,'')]==2
- page.locator('#group').select_option('datasets');expect(page.locator('#page')).to_have_text('1 / 3 · 32 项')
- assert attempts[('datasets',1,'')]==1
+ expect(page.locator('#resource-count')).to_have_text('789 项')
+ assert requests==['index']*4,requests
+ before=len(requests)
+ page.select_option('#group','weights');expect(page.locator('#resource-count')).to_have_text('756 项')
+ assert page.locator('.catalog-row').count()<30
+ page.locator('.catalog-row button').first.focus();page.keyboard.press('End')
+ expect(page.locator('.catalog-row').last).to_contain_text('Weight 755')
+ page.select_option('#group','datasets');page.fill('#search','Dataset 29');expect(page.locator('#resource-count')).to_have_text('1 项')
+ assert len(requests)==before,'Search and filters must use the complete local index'
+ page.click('.catalog-row button');expect(page.locator('#detail-files')).to_contain_text('Parquet')
+ page.click('#detail-close');assert page.locator('.eyebrow').count()==0
  page.goto('http://hub.test/network.html');assert page.locator('.eyebrow').count()==0;page.locator('#password').fill('test-only-secret')
  page.locator('#toggle-password').click();expect(page.locator('#password')).to_have_attribute('type','text')
  expect(page.locator('#password')).to_have_value('test-only-secret')
@@ -81,4 +79,4 @@ with sync_playwright() as p:
  assert actions==['start','status','result'],actions
  assert not errors,errors
  browser.close()
- print('PASS: browser local pagination/search without extra HTTP; remote select/start/result charts')
+ print('PASS: complete index/local filters/last entry; remote select/start/result charts')

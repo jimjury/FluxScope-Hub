@@ -1,5 +1,7 @@
 # FluxScope Hub · 虚拟机快速部署
 
+当前独立固件V1.2.18的云端/SD资源分类、服务器更新和旧卡目录补丁见 [资源库说明](docs/RESOURCE_LIBRARY_CN.md)。UI通用维护流程见 [变更流程](docs/UI_CHANGE_WORKFLOW_CN.md)。管理器V1.2.6、PC和烧录器V1.2.3保持原版本。
+
 **新用户 / 第三方模型接入：** [中文图文使用手册](docs/USER_GUIDE_CN.md) · [AI 通用资源准备提示词](docs/AI_ASSET_PREPARATION_PROMPT.md) · [可导入示例](docs/examples/README.md)。
 
 新电脑可以从管理器的“首次部署 / 网络设置”开始：下载源码、准备独立 CPU 环境、下载并验证 Tailscale、登录及配置 IP/端口。详见 [首次部署指南](docs/FIRST_RUN_SETUP.md)。
@@ -12,7 +14,7 @@
 
 # FluxScope Hub · ESP32-S3 便携科研终端
 
-本次交付为集成开发源码候选版，不是已经通过实机验收的烧录固件。原 `jimjury/FluxScope` 不修改。来源是用户提供的 SOC_View.zip 里的真实 FluxScope 本地/浏览器代码（保留其推理内核），并增加 ESP32 设备服务、混合资源选择、独立云端资源管理及测试。
+以下保留原集成开发背景和历史验收记录；当前软件构建、签名及发布状态以组件Release和对应Actions为准，不能把历史缺口当成当前结论。真实硬件与现场环境仍需实机验收。原 `jimjury/FluxScope` 不修改。来源是用户提供的 SOC_View.zip 里的真实 FluxScope 本地/浏览器代码（保留其推理内核），并增加 ESP32 设备服务、混合资源选择、独立云端资源管理及测试。
 
 **硬件资料：** [ESP32-S3 HW-678A（N16R8）板型、引脚及焊桥说明](docs/hardware/README.md) · [3.3V SD 模块接线流程](docs/hardware/sd-module/3v3/README.md) · [保留的 5V 方案与模块对照](docs/hardware/sd-module/README.md)。
 
@@ -35,7 +37,7 @@
 
 ## 1. 构建及烧录（尚未在实际硬件验证）
 
-本容器没有 ESP-IDF 工具链且不能联网安装，**未生成 bin，不要将源码包直接交给 Flash Download Tool**。使用现有 ESP-IDF 5.5.x 命令提示符，进入源码目录运行 `FLASH_BUILD.cmd rndis`（Windows 10 候选）或 `FLASH_BUILD.cmd ncm`（NCM 候选）。Linux/GitHub Actions 使用 `bash tools/build_firmware.sh ncm`。构建成功才生成 `firmware/build-<profile>/FluxScope-Hub-<profile>.bin`；按 IDF 实际 flash_args 合并，合并 bin 烧录地址 0x0。请保留原固件备份，确认芯片、16 MB Flash 和 8 MB PSRAM。初次烧录可使用 COM 口，COM 号以设备管理器实际识别为准。使用 USB 丝印口访问，确保原生 OTG 焊盘符合板厂说明。不可保证 Windows 10 的 RNDIS 驱动即插即用；NCM/RNDIS 都需要枚举与 DHCP 实机验证，不能混为一套万能固件。
+正式BIN由受控Actions构建并通过签名和下载门禁后发布；源码包不能直接交给Flash Download Tool。使用现有 ESP-IDF 5.5.x 命令提示符，进入源码目录运行 `FLASH_BUILD.cmd rndis`（Windows 10 候选）或 `FLASH_BUILD.cmd ncm`（NCM 候选）。Linux/GitHub Actions 使用 `bash tools/build_firmware.sh ncm`。构建成功才生成 `firmware/build-<profile>/FluxScope-Hub-<profile>.bin`；按 IDF 实际 flash_args 合并，合并 bin 烧录地址 0x0。请保留原固件备份，确认芯片、16 MB Flash 和 8 MB PSRAM。初次烧录可使用 COM 口，COM 号以设备管理器实际识别为准。使用 USB 丝印口访问，确保原生 OTG 焊盘符合板厂说明。不可保证 Windows 10 的 RNDIS 驱动即插即用；NCM/RNDIS 都需要枚举与 DHCP 实机验证，不能混为一套万能固件。
 
 烧录后目标地址 `http://192.168.10.1`；关闭网页后仍可访问。设备提供两大入口：网络管理、FluxScope。USB 插入不自动启动浏览器或执行电脑程序；用户可将固定地址收藏。若电脑网段冲突，须修改 USB 网段并同步代理固定地址。MSC 虚拟 U 盘及备用热点暂未实现。
 
@@ -63,7 +65,7 @@
 
 `reports/real_archive.json`：从用户 ZIP 登记 9 个模型、756 项权重配置、116 个数据条目（415 个独立 .pt 文件）；8 种来源组合各以同一真实 GRU / Panasonic 25℃ HWFET 64点（原 warmup=31）执行独立 CPU worker，预测最大差值为 0，全部通过。模拟设备代理使用真实 HTTP 云端接口；未授权读取返回 401。不是全部 415 个 checkpoint 重新推理，也不是硬件 Wi-Fi/USB 验证。`reports/ui_smoke.json`：本容器 Playwright 默认浏览器缺失，系统 Chromium 访问本地服务器被管理员策略拦截，因此界面运行测试 BLOCKED，未声称视觉验收通过。Node JS 语法、Python 编译、资源打包已检查。构建、USB、RGB 实机、HTTPS 到真实云端、驱动兼容和跨屏幕仍待验收。不能承诺只烧录就可完成专业模式和云端部署。
 
-安全/科学约束：用户原始 ZIP 不改动；资源不得进入公开仓库；禁止重新拟合测试 scaler、裁剪预测、悄悄填补缺失值、伪造指标；原生测试隔离新进程，限制线程，一次失败即停止、不向用户原训练环境加装临时包。OTA 更新、MSC 复合设备、可选云端推理、跨电脑统一自动启动程序均未实现。固件分区预留 OTA，不代表 OTA 已实现。
+安全/科学约束：用户原始 ZIP 不改动；资源不得进入公开仓库；禁止重新拟合测试 scaler、裁剪预测、悄悄填补缺失值、伪造指标；原生测试隔离新进程，限制线程，一次失败即停止、不向用户原训练环境加装临时包。上述原始报告中的能力边界只对应当时构建。当前签名OTA和可选云端推理已有专门指南与发布门禁；MSC及跨电脑统一自动启动仍不在本次资源目录更新范围。
 
 ## 参考来源
 
@@ -75,7 +77,7 @@
 ## 电脑直接访问（无需 ESP32）
 在联网电脑浏览器打开资源服务的公网 HTTPS 根地址或 `/pc.html`。也可从正式发布下载 `FluxScope-PC.exe`，输入该地址并打开独立应用窗口。资源与云端推理沿用原有令牌与模型支持范围。先更新服务器源码并重启资源服务，旧 ESP32 使用方式保留。
 
-## 当前正式版本 V1.2.2
+## 整套发布基线 V1.2.2（历史，独立组件版本见上方说明）
 本次补丁修复设备健康中心长提交号溢出、备用 USB 入口按钮间距与卡片留白，并增加多视口浏览器几何回归。V1.2.1 的设备诊断、服务器节点、USB 备用入口及可选签名 OTA 能力保持不变。请查看 [OTA 与验收说明](docs/OTA_SETUP_CN.md) 及 [V1.2.2 开发检查点](docs/V1.2.2-CHECKPOINT.md)。
 
 ## SD 卡资源与结果保存（ESP32 V1.2.11）
