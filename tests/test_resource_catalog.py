@@ -29,10 +29,12 @@ class CatalogContract(unittest.TestCase):
         self.assertEqual(module.chunks([],encode),[[]])
 
     def test_profile_semantics_match_browser_and_python(self):
-        values=[{'id':'legacy','kind':'dataset'}, {'task_profile':'soh'}, {'task_profile':{'id':'soh'}}, {'task_profile':{'id':'rul'}}, {'task_profile':{'id':'?'}}, {'metadata':{'task_profile':'soh'},'kind':'model'}]
+        values=[{'id':'legacy','kind':'dataset'}, {'task_profile':'soh'}, {'task_profile':{'id':'soh'}}, {'task_profile':{'id':'rul'}}, {'task_profile':{'id':'?'}}, {'metadata':{'task_profile':'soh'},'kind':'model'}, {'id':'legacy-model','features':['V']}, {'task_profile':{}}, {'task_profile':42}, {'task_profile':[]}, {'task_profile':{'id':None}}, {'task_profile':None,'metadata':{'task_profile':'soh'}}, {'task_profile':'soh','metadata':None}]
         source=(ROOT/'runtime/browser/resource-catalog.js').read_text(encoding='utf-8')
         program='global.window=global;'+source+';process.stdout.write(JSON.stringify('+json.dumps(values)+'.map(x=>FluxCatalog.profile(x))));'
         result=subprocess.run(['node','-e',program],check=True,capture_output=True,text=True)
-        self.assertEqual(json.loads(result.stdout),[module.profile(x) for x in values])
+        expected=['soc','soh','soh','rul','unclassified','soh','soc','unclassified','unclassified','unclassified','unclassified','soc','soh']
+        self.assertEqual([module.profile(x) for x in values],expected)
+        self.assertEqual(json.loads(result.stdout),expected)
 
 if __name__=='__main__':unittest.main()

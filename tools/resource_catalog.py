@@ -3,7 +3,8 @@ import re
 
 
 def profile(value):
-    raw = value.get('task_profile', value.get('metadata', {}).get('task_profile'))
+    metadata = value.get('metadata')
+    raw = value['task_profile'] if 'task_profile' in value else metadata.get('task_profile') if isinstance(metadata, dict) else None
     if raw is None:
         return 'soc'  # Compatibility with the original untagged catalog.
     value = raw.get('id') if isinstance(raw, dict) else raw

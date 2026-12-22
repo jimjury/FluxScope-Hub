@@ -7,7 +7,7 @@
  window.fetch=async(...args)=>{
   const response=await fetchBefore(...args),url=new URL(typeof args[0]==='string'?args[0]:args[0]?.url||location.href,location.href);
    if(['/api/bootstrap','/api/catalog','/api/history'].includes(url.pathname)&&response.ok){
-    let packet=await response.clone().json();const matches=row=>(row.task_profile?.id||'soc')===profile;
+    let packet=await response.clone().json();const matches=row=>window.FluxCatalog.profile(row)===profile;
     if(url.pathname==='/api/history')packet=packet.filter(matches);
     else{const source=url.pathname==='/api/bootstrap'?packet.catalog:packet;window.FluxTaskCatalog=source;
     const models=source.models.filter(matches),ids=new Set(models.map(m=>m.id));

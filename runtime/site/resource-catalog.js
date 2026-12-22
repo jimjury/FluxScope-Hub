@@ -4,10 +4,9 @@
  const builtins={soc:{id:'soc',label:'SOC 估计',axisOrigin:1,resourceFilters:['dataset','temperature','condition','kind']},soh:{id:'soh',label:'SOH 估计',axisOrigin:0,connectSparsePrediction:true,resourceFilters:['dataset']}};
  const text=value=>typeof value==='string'?value:'';
  function profile(value){
-  const resource=value&&typeof value==='object'&&['category','kind','original_id','metadata','task_profile'].some(k=>k in value);
-  const raw=resource?(value.task_profile??value.metadata?.task_profile):value;
+  const raw=typeof value==='string'?value:value&&Object.hasOwn(value,'task_profile')?value.task_profile:value?.metadata?.task_profile;
+  if(raw===undefined||raw===null)return 'soc'; // Only an absent legacy declaration uses the old default.
   const id=typeof raw==='string'?raw:raw?.id;
-  if(id===undefined||id===null)return 'soc'; // Existing untagged resource format is SOC.
   return typeof id==='string'&&/^[a-z][a-z0-9_-]{0,47}$/.test(id)?id:'unclassified';
  }
  function label(id,value){return builtins[id]?.label||text(value?.task_label)||text(value?.task_profile?.label)|| (id==='unclassified'?'未分类':id);}
