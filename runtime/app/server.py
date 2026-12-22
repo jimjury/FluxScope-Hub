@@ -329,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Only reports, run outputs and portable packages may be downloaded')
                 return self.file(p, attachment=True)
             paths = {'/': ROOT / 'web/index.html', '/style.css': ROOT / 'web/style.css',
-                     '/app.js': ROOT / 'web/app.js', **{('/'+name):ROOT/'web'/name for name in ['task-context.js','task-profiles.js','experiment-contract.js','task-profiles.css','experiment-tools.js','experiment-tools.css']}, '/hub-ui.js': ROOT / 'web/hub-ui.js', '/workspace-ui.js': ROOT / 'web/workspace-ui.js', '/favicon.svg': ROOT / 'web/favicon.svg'}
+                     '/app.js': ROOT / 'web/app.js', **{('/'+name):ROOT/'web'/name for name in ['resource-catalog.js','task-context.js','task-profiles.js','experiment-contract.js','task-profiles.css','experiment-tools.js','experiment-tools.css']}, '/hub-ui.js': ROOT / 'web/hub-ui.js', '/workspace-ui.js': ROOT / 'web/workspace-ui.js', '/favicon.svg': ROOT / 'web/favicon.svg'}
             if parsed.path in paths:
                 return self.file(paths[parsed.path])
             self.send_json({'error': 'Not found'}, 404)
