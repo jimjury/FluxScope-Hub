@@ -17,17 +17,24 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         name=self.path.split('?')[0].lstrip('/')
         data=(ROOT/'runtime/site'/name).read_bytes() if name in ('navigation.js','task-context.js') else HTML.encode()
-        self.send_response(200);self.send_header('Content-Type','application/javascript' if name.endswith('.js') else 'text/html; charset=utf-8');self.send_header('Content-Length',str(len(data)));self.end_headers()
+        if name=='asset.txt':data=b'generated download fixture'
+        content_type='text/plain' if name=='asset.txt' else 'application/javascript' if name.endswith('.js') else 'text/html; charset=utf-8'
+        self.send_response(200);self.send_header('Content-Type',content_type);self.send_header('Content-Length',str(len(data)));self.end_headers()
         try:self.wfile.write(data)
         except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):pass
 server=ThreadingHTTPServer(('127.0.0.1',0),Handler);Thread(target=server.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{server.server_port}'
 try:
     with sync_playwright() as pw:
         engine=os.environ.get('FLUX_BROWSER','chromium');b=getattr(pw,engine).launch()
-        for case in ('queued-close-switch','pending-back-switch','pending-back-link','normal-back','cancel-leave'):
+        for case in ('queued-close-switch','pending-back-switch','pending-back-link','normal-back','cancel-leave','download-link'):
             print('CASE '+case,flush=True)
             p=b.new_page();errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
             p.goto(base+'/');p.wait_for_selector('#taskProfile')
+            if case=='download-link':
+                p.evaluate('()=>{const a=document.createElement("a");a.id="download";a.href="/asset.txt";a.setAttribute("download","");a.textContent="下载";document.body.append(a)}')
+                with p.expect_download() as download:p.click('#download')
+                assert download.value.suggested_filename=='asset.txt' and '/asset.txt' not in p.url
+                assert not errors,errors;p.close();continue
             if case=='cancel-leave':
                 seen=[];p.on('dialog',lambda d:(seen.append(d.type),d.dismiss()))
                 # Establish prior user activation before arming beforeunload.
