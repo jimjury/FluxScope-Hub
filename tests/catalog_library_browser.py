@@ -5,7 +5,7 @@ from threading import Thread
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
-import hashlib, json, os, sys, tempfile, time
+import hashlib, json, os, sys, tempfile, time, re
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from share_vm import ReadServer
@@ -68,6 +68,9 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         try:urlopen(origin+'/api/resources?view=index');raise AssertionError('Anonymous index')
         except HTTPError as e:assert e.code==401
+        with urlopen(origin+'/resources.html') as r:html=r.read().decode()
+        for path in re.findall(r'(?:src|href)="(/[^"?]+\.(?:js|css))"',html):
+            with urlopen(origin+path) as r:assert r.status==200 and r.read(),path
         with sync_playwright() as pw:
             browser=getattr(pw,ENGINE).launch();page=browser.new_page(viewport={'width':1440,'height':900});errors=[]
             page.on('pageerror',lambda e:errors.append(str(e)))

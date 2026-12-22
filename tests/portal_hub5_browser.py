@@ -39,7 +39,7 @@ with sync_playwright() as p:
   if u.path=='/api/wifi/connect':wifi_posts.append(r.request.post_data_json);return r.fulfill(json={})
   if u.path=='/api/session/heartbeat':return r.fulfill(json={})
   name=u.path.lstrip('/')
-  if name in ('resources.html','resources.js','resource-catalog.js','cloud-client.js','portal.css','compute.html','compute.js','network.html','portal.js'):
+  if name in ('resources.html','resources.js','resource-catalog.js','device-session.js','cloud-client.js','portal.css','compute.html','compute.js','network.html','portal.js'):
    mime='text/html' if name.endswith('.html') else 'text/css' if name.endswith('.css') else 'application/javascript'
    return r.fulfill(body=(ROOT/name).read_bytes(),content_type=mime)
   return r.fulfill(status=404,body='')
