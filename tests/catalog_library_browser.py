@@ -25,6 +25,7 @@ for task in ('soc','soh','rul'):
         catalog['datasets'].append({'id':hashlib.sha256((task+'d'+str(i)).encode()).hexdigest(),'original_id':task+'d'+str(i),'name':task.upper()+' 数据 '+str(i),'task_profile':{'id':task},'kind':'normalized','collection':task.upper()+' 实验','files':{'path':{'name':task+'-data.json','size':len(raw),'sha256':sha}}})
         catalog['weights'].append({'id':hashlib.sha256((task+'w'+str(i)).encode()).hexdigest(),'original_id':task+'w'+str(i),'model_id':model['original_id'],'name':task.upper()+f' · SourceCell {i//10+1} → TargetCell {i%10+1}','collection':task.upper()+' 实验','files':{'path':{'name':'weight.flux.json','size':len(raw),'sha256':sha}}})
 catalog['datasets'][0]['name']='长名称'+('没有空格的实验资源'*18)
+catalog['weights'][-1]['browser_status']='BROWSER_UNSUPPORTED'
 name_fixture=os.environ.get('FLUX_CATALOG_NAME_FIXTURE')
 soh_names=json.loads(Path(name_fixture).read_text(encoding='utf-8')) if name_fixture else [f'SourceNCM25 · {i//10+1} → TargetNCA25 · {i%10+1}' for i in range(330)]
 assert len(soh_names)==330 and len(set(soh_names))==330
@@ -104,6 +105,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page.click('.catalog-row button');page.evaluate("document.getElementById('resource-detail').dispatchEvent(new Event('close'))");expect(page.locator('#detail-files a')).to_have_count(1);expect(page.locator('#resource-detail')).to_be_visible();page.click('#detail-close')
             page.evaluate('window.fetch=window.__catalogFetch;delete window.__catalogFetch')
             page.select_option('#task','rul');page.select_option('#group','');page.fill('#search','');expect(page.locator('#resource-count')).to_have_text('3 项')
+            page.locator('.catalog-row').filter(has_text='使用专业版或云端推理').get_by_role('button').click();expect(page.locator('#detail-meta')).to_contain_text('使用专业版或云端推理');page.click('#detail-close')
             page.select_option('#task','');page.fill('#search','长名称');expect(page.locator('#resource-count')).to_have_text('1 项')
             for width in (320,375,680,768,1024,1440):
                 page.set_viewport_size({'width':width,'height':900});page.wait_for_timeout(100)

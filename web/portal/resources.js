@@ -5,6 +5,7 @@ const categories={datasets:'数据',models:'模型',weights:'权重'},roles={pat
 let current=null,filtered=[],loading=false,loadController=null,detailController=null,detailSerial=0,downloadBusy=false,lastFocus=null;
 let rowHeight=96,visible=new Map();
 const fmt=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KiB':(n/1048576).toFixed(2)+' MiB';
+const compatibility=row=>row.browser_status==='BROWSER_NOT_PREPARED'?'浏览器模型未准备':row.browser_status==='BROWSER_UNSUPPORTED'?'使用专业版或云端推理':'';
 function choices(id,values,caption,label=x=>x){
  const select=$(id),old=select.value;select.replaceChildren(new Option(caption,''));
  for(const value of values)select.add(new Option(label(value),value));
@@ -40,7 +41,7 @@ function draw(reset=false){
    node.append(button);body.append(node);visible.set(key,node);
   }
   node.resource=row;const title=node.querySelector('strong'),meta=node.querySelector('.catalog-meta'),button=node.querySelector('button');
-  const name=FC.clean(row.name)||row.original_id,description=[FC.label(FC.profile(row),row),categories[row.category],row.kind==='raw'?'原始数据':row.kind==='normalized'?'处理数据':'',row.model_name,row.collection,row.temperature!==undefined?row.temperature+'°C':'',row.condition].filter(Boolean).join(' · ');
+  const name=FC.clean(row.name)||row.original_id,description=[FC.label(FC.profile(row),row),categories[row.category],row.kind==='raw'?'原始数据':row.kind==='normalized'?'处理数据':row.kind,compatibility(row),row.model_name,row.collection,row.temperature!==undefined?row.temperature+'°C':'',row.condition].filter(Boolean).join(' · ');
   if(title.textContent!==name)title.textContent=name;if(meta.textContent!==description)meta.textContent=description;button.setAttribute('aria-label','查看文件：'+name);
   node.style.top=i*rowHeight+'px';node.setAttribute('aria-posinset',String(i+1));node.setAttribute('aria-setsize',String(filtered.length));
  }
@@ -60,8 +61,8 @@ async function openDetail(row){
  const dialog=$('resource-detail');$('detail-title').textContent='资源文件';$('detail-meta').replaceChildren();$('detail-files').replaceChildren();$('detail-status').textContent='正在读取文件信息…';if(!dialog.open)dialog.showModal();
  try{
   const item=await Cloud.detail(row,current.revision,detailController.signal);if(serial!==detailSerial)return;
-  for(const [name,value] of [['名称',FC.clean(item.name)||item.original_id],['任务',FC.label(FC.profile(row),row)],['资源类别',categories[row.category]],['实验组',item.collection],['模型',row.model_name||(row.category==='models'?item.name:'')],['数据集',item.dataset_name||item.dataset],['资源标识',item.original_id]]){
-   if(value===undefined||value==='')continue;const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=String(value);$('detail-meta').append(dt,dd);
+  for(const [name,value] of [['名称',FC.clean(item.name)||item.original_id],['任务',FC.label(FC.profile(row),row)],['资源类别',categories[row.category]],['兼容性',compatibility(item)],['实验组',item.collection],['模型',row.model_name||(row.category==='models'?item.name:'')],['数据集',item.dataset_name||item.dataset],['资源标识',item.original_id]]){
+   if(value==null||value==='')continue;const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=String(value);$('detail-meta').append(dt,dd);
   }
   for(const [role,file] of Object.entries(item.files||{})){
    if(!/^[a-f0-9]{64}$/.test(file.sha256)||!Number.isSafeInteger(file.size)||file.size<1||typeof file.name!=='string')throw Error('文件声明无效，请刷新目录');
