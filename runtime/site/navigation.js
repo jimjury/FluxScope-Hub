@@ -14,7 +14,7 @@ function sync(){if(applying||initializing||leaving||traversal)return;const next=
 function queue(){clearTimeout(timer);if(!applying&&!leaving)timer=setTimeout(sync,0)}
 window.FluxNavigation={async navigate(href){
  if(leaving)return;clearTimeout(timer);sync();leaving=true;
- let deadline;try{if(traversal)await Promise.race([traversal.done,new Promise((_,reject)=>{deadline=setTimeout(()=>reject(Error('NAVIGATION_TIMEOUT')),5000)})]);location.assign(href)}catch(error){leaving=false;throw error}finally{clearTimeout(deadline)}
+ let deadline;try{if(traversal)await Promise.race([traversal.done,new Promise((_,reject)=>{deadline=setTimeout(()=>reject(Error('NAVIGATION_TIMEOUT')),5000)})]);location.assign(href)}finally{clearTimeout(deadline);leaving=false}
 }};
 addEventListener('pageshow',()=>{leaving=false});
 HTMLDialogElement.prototype.showModal=function(){if(!this.id)this.id='navigation-dialog-'+(++serial);const result=show.call(this);const i=opened.indexOf(this);if(i>=0)opened.splice(i,1);opened.push(this);queue();return result};

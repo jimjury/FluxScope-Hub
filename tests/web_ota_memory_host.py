@@ -38,7 +38,8 @@ static const esp_app_desc_t *esp_app_get_description(void){return &app;}
 static int esp_ota_get_state_partition(const esp_partition_t *p,int *s){*s=0;return 0;}
 static int esp_ota_mark_app_invalid_rollback_and_reboot(void){assert(!"unexpected rollback");return -1;}
 static int esp_spiffs_info(const char *label,size_t *total,size_t *used){*total=0x900000;*used=0;return 0;}
-static size_t strlcpy(char *d,const char *s,size_t cap){size_t n=strlen(s);if(cap){size_t k=n<cap-1?n:cap-1;memcpy(d,s,k);d[k]=0;}return n;}
+static size_t host_strlcpy(char *d,const char *s,size_t cap){size_t n=strlen(s);if(cap){size_t k=n<cap-1?n:cap-1;memcpy(d,s,k);d[k]=0;}return n;}
+#define strlcpy host_strlcpy
 typedef int nvs_handle_t;
 #define NVS_READWRITE 1
 #define NVS_READONLY 0
@@ -85,6 +86,8 @@ with tempfile.TemporaryDirectory() as temp:
         data=('generated payload '+name).encode();encoded=name.encode();package+=struct.pack('>HI',len(encoded),len(data))+hashlib.sha256(data).digest()+encoded+data
     (root/'archive.bin').write_bytes(package)
     source=source.replace('"/www', '"'+www.as_posix())
+    # The host mount prefix is longer than the device's fixed /www mount.
+    source=source.replace('root[16]','root[512]').replace('base[16]','base[512]')
     (inc/'web_ota.h').write_bytes((ROOT/'firmware/main/web_ota.h').read_bytes())
     listing='static const char *host_files[]={'+','.join('"b/'+name+'"' for name in names)+'};\n'
     listing+=r'''

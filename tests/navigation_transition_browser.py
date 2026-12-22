@@ -24,10 +24,17 @@ server=ThreadingHTTPServer(('127.0.0.1',0),Handler);Thread(target=server.serve_f
 try:
     with sync_playwright() as pw:
         engine=os.environ.get('FLUX_BROWSER','chromium');b=getattr(pw,engine).launch()
-        for case in ('queued-close-switch','pending-back-switch','pending-back-link','normal-back'):
+        for case in ('queued-close-switch','pending-back-switch','pending-back-link','normal-back','cancel-leave'):
             print('CASE '+case,flush=True)
             p=b.new_page();errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
             p.goto(base+'/');p.wait_for_selector('#taskProfile')
+            if case=='cancel-leave':
+                seen=[];p.on('dialog',lambda d:(seen.append(d.type),d.dismiss()))
+                p.evaluate('()=>{window.onbeforeunload=e=>{e.preventDefault();e.returnValue=""}}')
+                p.click('#health');p.wait_for_function('location.pathname==="/"')
+                assert seen==['beforeunload'],seen
+                p.evaluate('window.onbeforeunload=null');p.click('#health');p.wait_for_url('**/health')
+                assert not errors,errors;p.close();continue
             if case.startswith('pending'):
                 p.evaluate('''()=>{window.originalBack=history.back.bind(history);history.back=()=>{window.releaseBack=originalBack}}''')
             p.click('#open');p.wait_for_function('history.state.fluxscopeNavigation.dialogs.includes("sdDialog")')
