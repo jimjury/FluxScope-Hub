@@ -103,8 +103,10 @@ static bool validate_catalog(cJSON *j){
         else if(!strcmp(kind,"scaler")){if(!suffix(path,".json")||n->valuedouble>1024*1024)return false;}
         else return false;
         for(int k=0;k<i;k++){cJSON *prev=cJSON_GetArrayItem(items,k);if(!strcmp(id,str(prev,"id"))||!strcasecmp(path,str(prev,"path")))return false;}
-        char full[192];snprintf(full,sizeof(full),ROOT "/%s",path);struct stat st;
-        if(stat(full,&st)||!S_ISREG(st.st_mode)||(double)st.st_size!=n->valuedouble)return false;
+        /* Listing validates declarations only. Walking every referenced file on
+         * FAT makes large catalogs quadratic in directory lookups. The selected
+         * resource is opened and size-checked by send_blob; the browser verifies
+         * its complete SHA256 before import. Never scan weights/data to browse. */
     }
     for(int i=0;i<count;i++){
         cJSON *v=cJSON_GetArrayItem(items,i);const char *sid=str(v,"scaler_id");
@@ -202,7 +204,7 @@ static esp_err_t send_blob(httpd_req_t *r){
     char path[192];snprintf(path,sizeof(path),ROOT "/%s",str(v,"path"));FILE *f=fopen(path,"rb");
     if(!f){last_error=ESP_FAIL;clear_catalog();return fail(r,"503 Service Unavailable","SD_READ");}
     struct stat st;
-    if(fstat(fileno(f),&st)||st.st_size!=(off_t)size||fseek(f,(long)start,SEEK_SET)){
+    if(fstat(fileno(f),&st)||!S_ISREG(st.st_mode)||st.st_size!=(off_t)size||fseek(f,(long)start,SEEK_SET)){
         fclose(f);last_error=ESP_FAIL;clear_catalog();return fail(r,"409 Conflict","SD_CHANGED");
     }
     char *buf=malloc(BUFFER_SIZE);if(!buf){fclose(f);return fail(r,"503 Service Unavailable","SD_MEMORY");}

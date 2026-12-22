@@ -55,3 +55,22 @@ assert.equal(zipView.getUint32(0,true),0x04034b50);
 assert.equal(zipView.getUint32(14,true),0x352441c2);
 assert.equal(zipView.getUint32(zipBytes.length-22,true),0x06054b50);
 console.log('PASS standard ZIP store headers and known CRC32');
+
+// Exercise actual transport deadlines at all network stages without waiting 30s.
+for(const phase of ['headers','body','error-body'])for(const cancelByUser of [false,true]){
+ let deadline,cleared=0;
+ const scope={window:{},location,Uint32Array,Uint8Array,DataView,Blob,Response,AbortController,DOMException,URL,TextEncoder,
+  setTimeout(fn,ms){assert.equal(ms,30000);deadline=fn;return 1;},clearTimeout(){cleared++;}};
+ vm.runInNewContext(fs.readFileSync('runtime/site/sd-client.js','utf8'),scope);
+ const caller=new AbortController();
+ const stalled=scope.window.FluxSD.createTransport(async(url,{signal})=>{
+  if(phase==='headers')return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+  return new Response(new ReadableStream({start(controller){signal.addEventListener('abort',()=>controller.error(signal.reason),{once:true});}}),{status:phase==='error-body'?503:200});
+ });
+ const pending=stalled.catalog(caller.signal);
+ await Promise.resolve();
+ if(cancelByUser)caller.abort();else deadline();
+ await assert.rejects(pending,e=>cancelByUser?e.name==='AbortError'&&e.code!=='SD_TIMEOUT':e.name==='TimeoutError'&&e.code==='SD_TIMEOUT');
+ assert.equal(cleared,1);
+}
+console.log('PASS request header/body/error-body deadlines distinguish user cancel and release timers');
