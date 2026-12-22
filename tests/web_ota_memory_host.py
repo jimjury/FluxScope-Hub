@@ -1,0 +1,101 @@
+"""Execute the actual web archive parser against files and PSRAM-shaped memory.
+Linux CI: gcc and libmbedtls-dev; generated archives only, no device/assets.
+"""
+from pathlib import Path
+import hashlib,re,struct,subprocess,tempfile
+ROOT=Path(__file__).resolve().parents[1]
+COMMON=r'''
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <assert.h>
+#include <sys/stat.h>
+#include <dirent.h>
+#include <unistd.h>
+typedef int esp_err_t;
+#define ESP_OK 0
+#define ESP_FAIL -1
+#define ESP_ERR_INVALID_SIZE 2
+#define ESP_ERR_NO_MEM 3
+#define ESP_ERR_INVALID_ARG 4
+#define ESP_PARTITION_SUBTYPE_APP_OTA_0 0
+#define ESP_PARTITION_SUBTYPE_APP_OTA_1 1
+#define ESP_OTA_IMG_UNDEFINED 0
+#define ESP_OTA_IMG_PENDING_VERIFY 1
+#define ESP_LOGE(...) ((void)0)
+typedef struct {int subtype;} esp_partition_t;
+typedef int esp_ota_img_states_t;
+typedef struct {char version[32];} esp_app_desc_t;
+static esp_partition_t running={0},target={1};
+static esp_app_desc_t app={"1.2.20"};
+static const esp_partition_t *esp_ota_get_running_partition(void){return &running;}
+static const esp_partition_t *esp_ota_get_next_update_partition(void *p){return &target;}
+static const esp_app_desc_t *esp_app_get_description(void){return &app;}
+static int esp_ota_get_state_partition(const esp_partition_t *p,int *s){*s=0;return 0;}
+static int esp_ota_mark_app_invalid_rollback_and_reboot(void){assert(!"unexpected rollback");return -1;}
+static int esp_spiffs_info(const char *label,size_t *total,size_t *used){*total=0x900000;*used=0;return 0;}
+static size_t strlcpy(char *d,const char *s,size_t cap){size_t n=strlen(s);if(cap){size_t k=n<cap-1?n:cap-1;memcpy(d,s,k);d[k]=0;}return n;}
+typedef int nvs_handle_t;
+#define NVS_READWRITE 1
+#define NVS_READONLY 0
+static char identity[80];static int fail_commit,fail_write;
+static int nvs_open(const char *ns,int mode,nvs_handle_t *h){*h=1;return 0;}
+static int nvs_erase_key(nvs_handle_t h,const char *key){identity[0]=0;return 0;}
+static int nvs_commit(nvs_handle_t h){return fail_commit?-1:0;}
+static void nvs_close(nvs_handle_t h){}
+static int nvs_set_str(nvs_handle_t h,const char *k,const char *v){strlcpy(identity,v,sizeof(identity));return 0;}
+static int nvs_get_str(nvs_handle_t h,const char *k,char *v,size_t *n){strlcpy(v,identity,*n);return 0;}
+static size_t host_write(const void *p,size_t n,size_t c,FILE *f){return fail_write?0:fwrite(p,n,c,f);}
+#define fwrite host_write
+'''
+HARNESS=r'''
+static size_t previous;static int callbacks;
+static void progress(size_t completed,size_t total){assert(completed>=previous&&completed<=total);previous=completed;callbacks++;}
+int main(int argc,char **argv){
+ FILE *f=fopen(argv[1],"rb");assert(f);fseek(f,0,SEEK_END);size_t n=ftell(f);rewind(f);uint8_t *data=malloc(n);assert(fread(data,1,n,f)==n);fclose(f);
+ assert(web_ota_prepare_memory("1.2.20","tested",data,n,progress)==ESP_OK);
+ assert(callbacks==sizeof(required)/sizeof(*required)&&previous==n&&!strcmp(identity,"1.2.20:tested"));
+ assert(web_ota_prepare("1.2.20","tested",argv[1],n)==ESP_OK);
+ assert(web_ota_prepare("1.2.20","tested",argv[1],n-1)!=ESP_OK);
+ assert(web_ota_prepare_memory("1.2.20","tested",NULL,n,NULL)!=ESP_OK);
+ assert(web_ota_prepare_memory("1.2.20","tested",data,11,NULL)!=ESP_OK);
+ data[n-1]^=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);assert(!identity[0]);data[n-1]^=1;
+ assert(web_ota_prepare_memory("1.2.20","tested",data,n-1,NULL)!=ESP_OK);assert(!identity[0]);
+ uint8_t *extra=malloc(n+1);memcpy(extra,data,n);extra[n]=0;assert(web_ota_prepare_memory("1.2.20","tested",extra,n+1,NULL)!=ESP_OK);free(extra);
+ uint8_t saved=data[50];data[50]='/';assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);data[50]=saved;
+ fail_write=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);assert(!identity[0]);fail_write=0;
+ fail_commit=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);fail_commit=0;
+ assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)==ESP_OK);assert(files_ok(WWW "/b"));
+ f=fopen(WWW "/a/keep","rb");assert(f);char keep[5]={0};assert(fread(keep,1,4,f)==4&&!strcmp(keep,"safe"));fclose(f);
+ free(data);puts("PASS actual C web OTA: memory/file parity, real per-file SHA256, progress, truncation/trailing/path/hash/write/NVS rejection, retry, active-slot preservation");return 0;
+}
+'''
+with tempfile.TemporaryDirectory() as temp:
+    root=Path(temp);inc=root/'include';inc.mkdir();(inc/'common.h').write_text(COMMON)
+    for name in ('esp_err.h','esp_ota_ops.h','esp_app_desc.h','esp_spiffs.h','nvs.h','esp_log.h'):(inc/name).write_text('#include "common.h"\n')
+    (inc/'mbedtls').mkdir();(inc/'mbedtls/sha256.h').write_text('#include "/usr/include/mbedtls/sha256.h"\n#include <mbedtls/version.h>\n#if MBEDTLS_VERSION_MAJOR < 3\n#define mbedtls_sha256_starts mbedtls_sha256_starts_ret\n#define mbedtls_sha256_update mbedtls_sha256_update_ret\n#define mbedtls_sha256_finish mbedtls_sha256_finish_ret\n#endif\n')
+    source=(ROOT/'firmware/main/web_ota.c').read_text();names=re.findall(r'"/([^"]+)"',re.search(r'required\[\].*?\{(.*?)\};',source,re.S)[1])
+    www=root/'www';(www/'a').mkdir(parents=True);(www/'b/fluxscope').mkdir(parents=True);(www/'a/keep').write_text('safe')
+    package=bytearray(b'FSWEB1\r\n'+struct.pack('>I',len(names)))
+    for name in names:
+        data=('generated payload '+name).encode();encoded=name.encode();package+=struct.pack('>HI',len(encoded),len(data))+hashlib.sha256(data).digest()+encoded+data
+    (root/'archive.bin').write_bytes(package)
+    source=source.replace('"/www', '"'+www.as_posix())
+    (inc/'web_ota.h').write_bytes((ROOT/'firmware/main/web_ota.h').read_bytes())
+    listing='static const char *host_files[]={'+','.join('"b/'+name+'"' for name in names)+'};\n'
+    listing+=r'''
+typedef struct {size_t i;struct dirent entry;} host_dir_t;
+static DIR *host_opendir(const char *path){return (DIR*)calloc(1,sizeof(host_dir_t));}
+static struct dirent *host_readdir(DIR *d){host_dir_t *dir=(host_dir_t*)d;while(dir->i<sizeof(host_files)/sizeof(*host_files)){const char *name=host_files[dir->i++];char full[512];snprintf(full,sizeof(full),"%s/%s",WWW,name);if(access(full,F_OK)==0){strcpy(dir->entry.d_name,name);return &dir->entry;}}return NULL;}
+static int host_closedir(DIR *d){free(d);return 0;}
+#define opendir host_opendir
+#define readdir host_readdir
+#define closedir host_closedir
+'''
+    (root/'test.c').write_text('#define WWW "'+www.as_posix()+'"\n#include "common.h"\n'+listing+source+'\n'+HARNESS)
+    exe=root/'test';subprocess.run(['gcc','-std=gnu11','-g','-fsanitize=address,undefined','-I'+str(inc),str(root/'test.c'),'-o',str(exe),'-lmbedcrypto'],check=True)
+    subprocess.run([str(exe),str(root/'archive.bin')],check=True,timeout=30)

@@ -3,7 +3,7 @@ on:
   workflow_call:
   workflow_dispatch:
   pull_request:
-    paths: ['firmware/main/sd_resources.*', 'firmware/main/Kconfig.projbuild', 'runtime/site/sd-*', 'runtime/site/bridge.js', 'runtime/site/gru-worker.js', 'tests/sd_*', 'tests/test_sd_*', 'tools/prepare_sd_card.py', '.github/workflows/sd-validation.yml']
+    paths: ['firmware/main/sd_resources.*', 'firmware/main/web_ota.*', 'firmware/main/ota.*', 'firmware/main/Kconfig.projbuild', 'runtime/site/sd-*', 'runtime/site/bridge.js', 'runtime/site/gru-worker.js', 'tests/sd_*', 'tests/test_sd_*', 'tests/web_ota_memory_host.py', 'tools/prepare_sd_card.py', '.github/workflows/sd-validation.yml']
 permissions:
   contents: read
 jobs:
@@ -20,6 +20,7 @@ jobs:
           node-version: '22'
       - run: sudo apt-get update && sudo apt-get install -y libcjson-dev libmbedtls-dev
       - run: python tests/sd_resources_host.py
+      - run: python tests/web_ota_memory_host.py
       - run: node tests/sd_client.mjs
       - run: python -m unittest discover -s tests -p test_sd_pack.py -v
       - run: python -m unittest discover -s tests -p test_sd_catalogs.py -v

@@ -22,7 +22,7 @@
   const label=document.createElement('label');label.className='profile-switch';label.textContent='任务工作区';
   const select=document.createElement('select');select.id='taskProfile';select.setAttribute('aria-label','任务工作区');
   for(const item of Object.values(registry))select.add(new Option(item.label,item.id));select.value=profile;label.append(select);rail.querySelector('nav').before(label);
-  select.onchange=()=>{if((document.body.classList.contains('running')||document.body.classList.contains('queue-running'))){select.value=profile;return}const u=new URL(location.href);u.searchParams.set('profile',select.value);u.searchParams.delete('run');location.href=u.href};
+  select.onchange=()=>{if((document.body.classList.contains('running')||document.body.classList.contains('queue-running'))){select.value=profile;return}const u=new URL(location.href);u.searchParams.set('profile',select.value);u.searchParams.delete('run');if(window.FluxNavigation)window.FluxNavigation.navigate(u.href).catch(()=>{select.value=profile;if(typeof toast==='function')toast('工作区切换失败，请重试。')});else location.href=u.href};
   new MutationObserver(()=>{select.disabled=(document.body.classList.contains('running')||document.body.classList.contains('queue-running'));select.title=select.disabled?'结束当前推理后可切换工作区':''}).observe(document.body,{attributes:true,attributeFilter:['class']});
  }
  if(document.readyState==='loading')addEventListener('DOMContentLoaded',selector,{once:true});else selector();

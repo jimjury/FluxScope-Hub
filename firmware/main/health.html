@@ -27,7 +27,8 @@ function setPending(value){pending=value;try{if(value)sessionStorage.setItem('fl
 function renderOta(s,o){
  $('ota-current').textContent='当前 V'+(o.current_version||s.version||'未知')+' · '+(o.profile||s.usb_profile||'USB');
  $('ota-progress').value=Number(o.progress)||0;
- const state=o.state,working=!!o.busy||['checking','staging-web','downloading','verifying','rebooting','pending-verify'].includes(state);
+ const state=o.state,working=!!o.busy||['checking','staging-web','writing-web','downloading','verifying','rebooting','pending-verify'].includes(state);
+ const elapsed=Number.isFinite(o.phase_seconds)?' · '+Math.floor(o.phase_seconds)+' 秒':'';
  $('ota-check').disabled=working||watching;
  $('ota-install').disabled=working||watching||state!=='available'||o.ota_supported===false||o.ota_trust_ready===false;
  if(o.ota_trust_ready===false&&!pending){$('ota-check').disabled=true;$('ota-message').textContent='本固件未启用无线 OTA，请使用 Windows 烧录工具通过 USB 升级。';return 'disabled';}
@@ -44,8 +45,9 @@ function renderOta(s,o){
  if(state==='available') $('ota-message').textContent='发现 V'+o.latest_version+'，提交 '+(o.commit||'').slice(0,12)+' · 固件 '+fmt(o.size)+' · 网页 '+fmt(o.web_size)+(o.source?' · 来源：'+o.source:'');
  else if(state==='up-to-date') $('ota-message').textContent='当前已是最新已验证版本'+(o.error?'；'+o.error:'')+(o.source?' · 来源：'+o.source:'');
  else if(state==='checking') $('ota-message').textContent='正在检测正式版本和签名…';
- else if(state==='staging-web') $('ota-message').textContent='正在下载、验证并写入备用网页槽…';
- else if(state==='downloading') $('ota-message').textContent='正在下载固件 '+(o.progress||0)+'%';
+ else if(state==='staging-web') $('ota-message').textContent='正在下载并校验网页 '+(o.progress||0)+'%'+elapsed;
+ else if(state==='writing-web') $('ota-message').textContent='正在写入并校验备用网页 '+(o.progress||0)+'%'+elapsed;
+ else if(state==='downloading') $('ota-message').textContent='正在下载并写入固件 '+(o.progress||0)+'%'+elapsed;
  else if(state==='verifying') $('ota-message').textContent='正在校验固件';
  else if(state==='rebooting') $('ota-message').textContent='即将重启，正在等待设备恢复';
  else if(state==='pending-verify') $('ota-message').textContent='新版本等待首次确认';
