@@ -4,14 +4,16 @@ const Cloud=(()=>{
  if(direct){document.querySelectorAll('header nav a[href="/network.html"]').forEach(a=>a.remove());document.querySelector('header nav')?.setAttribute('aria-label','工作台页面');}
  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));const active=new Set();let leaving=false;addEventListener('pagehide',()=>{leaving=true;for(const c of active)c.abort()});addEventListener('pageshow',()=>{leaving=false});
  const $=id=>document.getElementById(id);
+ let snapshot=null, server='';
  async function call(path,options={}){
    if(leaving)throw Error('HUB_PAGE_CLOSED');const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),options.timeout||65000);active.add(ctrl);
+   const abort=()=>ctrl.abort();options.signal?.addEventListener('abort',abort,{once:true});if(options.signal?.aborted)abort();
    try{
      const headers={...(options.body?{'Content-Type':'application/json'}:{}),...(direct?{'Authorization':'Bearer '+token}:options.expectedServer?{'X-Flux-Server':options.expectedServer}:{})};
      const r=await fetch((direct?'/api/':'/api/hub/')+path,{method:options.body?'POST':'GET',headers,body:options.body?JSON.stringify(options.body):undefined,cache:'no-store',signal:ctrl.signal});
      if(!r.ok){let msg=(await r.text()).slice(0,300);const e=Error('HTTP '+r.status+' · '+msg);e.status=r.status;throw e}
      return await r.json();
-   }catch(e){if(e.name==='AbortError'){const err=Error('HUB_TIMEOUT · 请求超时');err.timeout=true;throw err}throw e}finally{clearTimeout(timer);active.delete(ctrl)}
+   }catch(e){if(e.name==='AbortError'&&!options.signal?.aborted){const err=Error('HUB_TIMEOUT · 请求超时');err.timeout=true;throw err}throw e}finally{clearTimeout(timer);active.delete(ctrl);options.signal?.removeEventListener('abort',abort)}
  }
  async function idle(deadline=Date.now()+45000){
    if(direct)return;for(let i=0;i<45&&Date.now()<deadline;i++){if(leaving)throw Error('HUB_PAGE_CLOSED');let st;const c=new AbortController(),t=setTimeout(()=>c.abort(),2500);try{st=await(await fetch('/api/device/status',{cache:'no-store',signal:c.signal})).json()}catch(_){}finally{clearTimeout(t)}if(st?.busy===false)return;if(!st)return;await wait(1000)}throw Error('HUB_BUSY · 设备仍报告传输中，可稍后恢复原任务');
@@ -44,13 +46,39 @@ const Cloud=(()=>{
    if(!first.bulk||!Array.isArray(first.items))throw Error('HUB_VERSION · 请先将虚拟机与 ESP32 更新到配套版本');
    cache.set(key,first);return first;
  }
+ async function index({refresh=false,signal,onProgress=()=>{}}={}){
+   if(!direct){const state=await callDeviceState(signal);if(server!==state.cloud_url){snapshot=null;server=state.cloud_url||''}}
+   if(snapshot&&!refresh){onProgress(snapshot);return snapshot}
+   let part=0,revision='',items=[],total=0,counts={},seen=new Set();
+   for(;;){
+    signal?.throwIfAborted();
+    const r=await safe('resources?view=index&part='+part+(revision?'&revision='+revision:snapshot?'&known_revision='+snapshot.revision:''),{signal,expectedServer:server,timeout:55000});
+    if(r.format!=='fluxscope.catalog.v1'||!/^[a-f0-9]{64}$/.test(r.revision)||!Number.isSafeInteger(r.total)||r.total<0||r.total>100000)throw Error('请更新服务器源码后重启资源服务，当前服务不支持轻量目录');
+    if(r.unchanged){if(!snapshot||snapshot.revision!==r.revision)throw Error('目录缓存不匹配，请重新连接');onProgress(snapshot);return snapshot}
+    if(r.part!==part||!Array.isArray(r.items)||r.items.length>200||(revision&&revision!==r.revision)||(part&&r.total!==total))throw Error('目录分块不一致，请刷新重试');
+    revision=r.revision;total=r.total;counts=r.counts;
+    for(const row of r.items){const key=row.category+':'+row.id;if(!['datasets','models','weights'].includes(row.category)||typeof row.id!=='string'||seen.has(key)||row.files)throw Error('轻量目录内容无效');seen.add(key);items.push(row)}
+    if(items.length>total||part>10000||r.next!==null&&r.next!==part+1)throw Error('目录分块无效');
+    const value={revision,items:items.slice(),total,counts,complete:r.next===null};onProgress(value);
+    if(r.next===null){if(items.length!==total)throw Error('目录不完整，请刷新重试');snapshot=value;return value}
+    if(!r.items.length)throw Error('目录分块为空');part=r.next;
+   }
+ }
+ async function callDeviceState(signal){
+   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),5000),abort=()=>ctrl.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();active.add(ctrl);
+   try{const r=await fetch('/api/device/status',{signal:ctrl.signal,cache:'no-store'});if(!r.ok)throw Error('设备会话失效，请返回首页重新登录');return await r.json()}finally{clearTimeout(timer);active.delete(ctrl);signal?.removeEventListener('abort',abort)}
+ }
+ async function detail(row,revision,signal){
+   const r=await call('resources?view=detail&group='+row.category+'&id='+encodeURIComponent(row.id)+'&revision='+revision,{signal,expectedServer:server});
+   if(r.revision!==revision||r.item?.id!==row.id||!r.item.files)throw Error('资源已变化，请刷新目录');return r.item;
+ }
  function setup(start){
    const panel=$('direct-auth'),link=$('direct-link');
    if(direct){
      if(panel)panel.hidden=false;
      if(link)link.hidden=true;
      $('read-token').addEventListener('keydown',e=>{if(e.key==='Enter')$('auth-load').click()});
-     $('auth-load').onclick=()=>{token=$('read-token').value.trim();if(!token){$('message').textContent='请输入只读访问令牌';return}cache.clear();pages.clear();start()};
+     $('auth-load').onclick=()=>{token=$('read-token').value.trim();snapshot=null;if(!token){$('message').textContent='请输入只读访问令牌';return}cache.clear();pages.clear();start()};
    }else{
      if(panel)panel.hidden=true;
      fetch('/api/device/status',{cache:'no-store'}).then(r=>r.json()).then(s=>{
@@ -73,5 +101,5 @@ const Cloud=(()=>{
      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
    }finally{clearTimeout(timer);active.delete(ctrl)}
  }
- return {direct,call,safe,idle,group,page,setup,download};
+ return {direct,call,safe,idle,group,page,index,detail,setup,download};
 })();

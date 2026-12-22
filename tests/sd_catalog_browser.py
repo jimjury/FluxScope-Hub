@@ -28,7 +28,13 @@ def resource(key,kind,dataset,group=''):
 PAGES={'data':[resource('pan','dataset','first'),resource('lg','dataset','lg'),resource('raw','dataset','lg')],
        'panasonic':[resource('m-pan','model','first','Panasonic · Bottleneck-level')],
        'lgmodels':[resource('m-lg','model','lg','LG · GRU-level')]}
-INDEX=[{'id':key,'kind':'dataset' if key=='data' else 'model','group':items[0]['metadata'].get('collection',''),
+FILES.update({'soh-data':data(3),'soh-model':MODEL})
+PAGES['sohdata']=[resource('soh-data','dataset','soh')]
+PAGES['sohmodels']=[resource('soh-model','model','soh','SOH catalog fixture')]
+for key in ('sohdata','sohmodels'):
+    PAGES[key][0]['metadata'].update(task_profile='soh',dataset_name='SOH fixture')
+INDEX=[{'id':key,'kind':items[0]['kind'],'group':items[0]['metadata'].get('collection',''),
+        **({'task_profile':'soh'} if key.startswith('soh') else {}),
         'path':f'catalogs/{key}/manifest.json','bytes':100,'sha256':'a'*64} for key,items in PAGES.items()]
 state={'ejected':False,'generation':7,'active':None,'reads':0,'fail':False,'changes':[]}
 def ready(page):
@@ -81,6 +87,7 @@ try:
         page.goto(url);page.wait_for_selector('#sdOpen');page.click('#sdOpen')
         ready(page)
         assert page.locator('#sdCollection option').count()==2
+        assert not any(x in ('sohdata','sohmodels') for x in state['changes']),'SOC read SOH-tagged pages'
         assert page.locator('#sdDatasetGroup option').count()==3
         assert '[412dbb]' not in page.locator('#sdModel').inner_text()
         assert page.locator('#sdAvailability,#sdHint,#sdSelection').count()==0
@@ -131,6 +138,15 @@ try:
         page.reload();page.wait_for_function("typeof S!=='undefined'&&S.catalog.weights.some(w=>w.source?.kind==='sd')")
         assert page.evaluate("S.catalog.weights.find(w=>w.source?.kind==='sd').collection")=='Panasonic · Bottleneck-level'
         assert page.evaluate("S.catalog.datasets.some(d=>d.source?.kind==='sd'&&d.dataset_name==='LG HG2')")
+        page.goto(url+'?profile=soh');page.wait_for_selector('#sdOpen');page.click('#sdOpen');ready(page)
+        expect(page.locator('#sdTitle')).to_contain_text('SOH')
+        assert page.locator('#sdTemp,#sdCondition,#sdKind').count()==0,'SOH must not create inapplicable SOC filters'
+        assert page.locator('#sdCollection option').count()==1
+        expect(page.locator('#sdCollection')).to_have_value('SOH catalog fixture')
+        assert 'LG HG2' not in page.locator('#sdDatasetGroup').inner_text()
+        assert 'Panasonic' not in page.locator('#sdDatasetGroup').inner_text()
+        expect(page.locator('#sdModel')).to_have_value('soh-model')
+        assert page.locator('#sdModelType option').count()==2
         assert not errors,errors
         browser.close()
 finally:server.shutdown();server.server_close()

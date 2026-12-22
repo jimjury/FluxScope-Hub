@@ -19,7 +19,8 @@ REQUIRED = {"mobile.html", "mobile.js", "mobile.css", "mobile-history.js", "inde
             "fluxscope/style.css", "fluxscope/bridge.js", "fluxscope/gru-worker.js",
             "fluxscope/parquet-worker.js", "fluxscope/task-context.js", "fluxscope/task-profiles.js",
             "fluxscope/task-profiles.css", "fluxscope/experiment-contract.js", "fluxscope/sohuda-kernel.js",
-            "fluxscope/experiment-tools.js", "fluxscope/experiment-tools.css"}
+            "fluxscope/experiment-tools.js", "fluxscope/experiment-tools.css",
+            "resource-catalog.js", "fluxscope/resource-catalog.js"}
 ASSETS = {"rndis": "FluxScope-Hub-rndis-ota.bin",
           "ncm": "FluxScope-Hub-ncm-ota.bin", "web": "FluxScope-Hub-web.bin"}
 

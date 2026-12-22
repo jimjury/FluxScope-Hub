@@ -27,6 +27,9 @@ with sync_playwright() as p:
    if path=='/api/hub/resources':
     if state['resource_fail']:return r.fulfill(status=400,body='RESOURCE_TEST_ERROR')
     if q.get('group',[''])[0]=='summary':return r.fulfill(json={'counts':{'datasets':25,'models':1,'weights':1}})
+    if q.get('view')==['index']:
+     items=[{'id':'r'+str(i),'name':'资源-'+str(i),'original_id':'r'+str(i),'category':'datasets'} for i in range(25)]+[{'id':'m','name':'GRU model','category':'models'},{'id':'w','name':'GRU · 25°C · HWFET','category':'weights'}]
+     return r.fulfill(json={'format':'fluxscope.catalog.v1','revision':'a'*64,'part':0,'next':None,'total':27,'items':items,'counts':{'datasets':25,'models':1,'weights':1}})
     term=q.get('q',[''])[0];group=q.get('group',['datasets'])[0];n=int(q.get('page',['1'])[0]);items=[] if term else [{'name':'资源-'+str(i),'original_id':'r'+str(i),'files':{}} for i in range((n-1)*24,min(n*24,25))]
     return r.fulfill(json={'paged':True,'group':group,'page':n,'total':0 if term else 25,'items':items,'counts':{'datasets':25,'models':1,'weights':1}})
    if path!='/api/session/heartbeat':calls.append({'path':path,'body':r.request.post_data_json if r.request.post_data else None})
@@ -49,9 +52,10 @@ with sync_playwright() as p:
   before=len(calls);page.once('dialog',lambda d:d.dismiss());page.locator('#'+id).click();expect(page.locator('#message')).to_have_text('已取消');assert len(calls)==before
  page.locator('#url').fill('https://example.test');page.locator('#save').click();expect(page.locator('#message')).to_have_text('操作已完成');page.locator('#test').click();expect(page.locator('#cloudSummary')).to_contain_text('数据 25')
  page.locator('#brightness').fill('35');page.locator('#ledSave').click();expect(page.locator('#message')).to_have_text('操作已完成');page.locator('#diag').click();expect(page.locator('#diagnostics')).to_contain_text('192.0.2.45')
- page.goto('http://192.168.4.1/resources.html');expect(page.locator('#list .resource-row')).to_have_count(12);page.locator('#next').click();expect(page.locator('#page')).to_contain_text('2 / 3');page.locator('#next').click();expect(page.locator('#list .resource-row')).to_have_count(1);page.locator('#prev').click();expect(page.locator('#page')).to_contain_text('2 / 3')
- page.locator('#search').fill('missing');page.locator('#search').press('Enter');expect(page.locator('#list')).to_have_text('没有匹配资源');page.locator('#search').fill('');page.locator('#find').click();expect(page.locator('#list .resource-row')).to_have_count(12)
- state['resource_fail']=True;page.locator('#load').click();expect(page.locator('#message')).to_contain_text('RESOURCE_TEST_ERROR');expect(page.locator('#list .resource-row')).to_have_count(12);state['resource_fail']=False;page.locator('#load').click();expect(page.locator('#message')).to_contain_text('数据 25')
+ page.goto('http://192.168.4.1/resources.html');expect(page.locator('#resource-count')).to_have_text('27 项');page.select_option('#group','datasets');expect(page.locator('#resource-count')).to_have_text('25 项')
+ page.locator('.catalog-row button').first.focus();page.keyboard.press('End');expect(page.locator('.catalog-row').last).to_contain_text('资源-24');assert page.locator('.catalog-row').count()<25
+ page.locator('#search').fill('missing');page.locator('#search').press('Enter');expect(page.locator('#resource-empty')).to_contain_text('没有匹配资源');expect(page.locator('.catalog-row')).to_have_count(0);page.locator('#search').fill('');page.locator('#find').click();expect(page.locator('#resource-count')).to_have_text('25 项')
+ state['resource_fail']=True;page.locator('#load').click();expect(page.locator('#message')).to_contain_text('RESOURCE_TEST_ERROR');expect(page.locator('#resource-count')).to_have_text('25 项');assert page.locator('.catalog-row').count()>0;state['resource_fail']=False;page.locator('#load').click();expect(page.locator('#message')).to_contain_text('目录 27 项')
  for name in ('index.html','network.html','resources.html','compute.html'):
   page.goto('http://192.168.4.1/'+name)
   for w in (320,375,680,768,1024,1440):
@@ -66,4 +70,4 @@ with sync_playwright() as p:
  assert len([x for x in calls if 'password' in x])==4 and not errors,(calls,errors)
  page.screenshot(path=str(OUT/'mobile-login.png'),full_page=True);(OUT/'login-v129.json').write_text(json.dumps({'status':'PASS','login_requests':4,'device_navigation':True,'session_expiry':True,'network_resource_controls':True,'physical_phone':False}))
  browser.close()
-print('PASS mobile 5/6-char boundary, eye, AP setup, login redirect, existing session, expiry re-login, network actions/cancel/retry, resource paging/search/retry, six widths; mocked device APIs')
+print('PASS mobile 5/6-char boundary, eye, AP setup, login redirect, existing session, expiry re-login, network actions/cancel/retry, complete resource index/search/last item/retry, six widths; mocked device APIs')

@@ -6,6 +6,7 @@ from urllib.parse import urlsplit, parse_qs
 from remote_compute import RemoteCompute, JobError
 from browser_assets import lookup as browser_lookup
 import ota_mirror
+from resource_catalog import summaries, chunks
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'cloud'))
 from catalog_store import ROLES,FIELDS,signature,digest,sanitized,canonical,MAX_FILE
@@ -137,6 +138,10 @@ class ReadServer(ThreadingHTTPServer):
         self.compute=RemoteCompute(Path(runtime),self.catalog,ROOT/'private'/'compute-token.txt') if runtime is not None else None
         self.compact={};self.bulk_payload={};self.selection={}
         self.payload=canonical(self.catalog);self.payload_gzip=gzip.compress(self.payload,compresslevel=5,mtime=0)
+        self.catalog_revision=hashlib.sha256(self.payload).hexdigest()
+        self.catalog_summaries=summaries(self.catalog)
+        self.catalog_parts=chunks(self.catalog_summaries,canonical)
+        self.catalog_details={(group,row['id']):row for group,rows in self.catalog.items() for row in rows}
         self.metrics_path=Path(metrics_path) if metrics_path else None;self.metrics_lock=threading.Lock();self.metrics={'pid':os.getpid(),'started':time.time(),'requests':0,'active':0,'bytes_sent':0,'errors':0,'last_status':0,'last_ms':0,'last_route':'','recent':[],'counts':{k:len(v) for k,v in self.catalog.items()}}
         super().__init__(addr,ReadHandler)
         self.publish_metrics()
@@ -195,7 +200,7 @@ class ReadHandler(BaseHTTPRequestHandler):
             data=ota_mirror.response(ROOT/'private'/'ota-mirror',urlsplit(self.path).path)
             return self.reply(200,data,'application/octet-stream') if data is not None else self.reply(404,b'OTA mirror unavailable','text/plain')
         if self.path=='/health' or (self.path=='/' and 'text/html' not in self.headers.get('Accept','')):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True,'pc_workspace':True}))
-        public={'/':'pc.html','/pc.html':'pc.html','/pc.js':'pc.js','/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js','/mobile-history.js':'mobile-history.js'}
+        public={'/':'pc.html','/pc.html':'pc.html','/pc.js':'pc.js','/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js','/mobile-history.js':'mobile-history.js','/resource-catalog.js':'resource-catalog.js','/device-session.js':'device-session.js'}
         if urlsplit(self.path).path in public:
             name=public[urlsplit(self.path).path]
             p=ROOT/'web'/'portal'/name
@@ -203,7 +208,7 @@ class ReadHandler(BaseHTTPRequestHandler):
             return self.reply(200,p.read_bytes(),kind)
         # Public, strictly allowlisted UI assets; no library/config/runs or arbitrary filesystem access.
         studio_path=urlsplit(self.path).path
-        studio_files={'index.html','app.js','bridge.js','workspace-ui.js','device-ui.js','style.css','favicon.svg','gru-worker.js','parquet-worker.js','catalog.json','demo/raw.csv','demo/processed.csv','demo/model.flux.json','task-context.js','task-profiles.js','task-profiles.css','experiment-contract.js','sohuda-kernel.js','sd-client.js','navigation.js','experiment-tools.js','experiment-tools.css'}
+        studio_files={'index.html','app.js','bridge.js','workspace-ui.js','device-ui.js','style.css','favicon.svg','gru-worker.js','parquet-worker.js','catalog.json','demo/raw.csv','demo/processed.csv','demo/model.flux.json','task-context.js','task-profiles.js','task-profiles.css','experiment-contract.js','sohuda-kernel.js','sd-client.js','navigation.js','experiment-tools.js','experiment-tools.css','resource-catalog.js'}
         if studio_path.startswith('/fluxscope/'):
             rel=studio_path[len('/fluxscope/'):] or 'index.html'
             if rel not in studio_files:return self.reply(404,b'Not found','text/plain')
@@ -223,6 +228,21 @@ class ReadHandler(BaseHTTPRequestHandler):
                 return self.reply(200,self.server.payload) # legacy clients
             q=parse_qs(u.query);group=q.get('group',['summary'])[0]
             counts={k:len(v) for k,v in self.server.catalog.items()}
+            view=q.get('view',[''])[0]
+            if view in ('index','detail'):
+                revision=self.server.catalog_revision
+                requested=q.get('revision',[''])[0]
+                if requested and requested!=revision:return self.reply(409,b'{"error":"CATALOG_CHANGED"}')
+                if view=='detail':
+                    item=self.server.catalog_details.get((group,q.get('id',[''])[0]))
+                    if item is None:return self.reply(404,b'{"error":"RESOURCE_MISSING"}')
+                    return self.reply(200,canonical({'revision':revision,'item':item}))
+                base={'format':'fluxscope.catalog.v1','revision':revision,'total':len(self.server.catalog_summaries),'counts':counts}
+                if q.get('known_revision',[''])[0]==revision:return self.reply(200,canonical({**base,'unchanged':True}))
+                try:part=int(q.get('part',['0'])[0])
+                except ValueError:return self.reply(400,b'{"error":"Invalid catalog part"}')
+                if part<0 or part>=len(self.server.catalog_parts):return self.reply(400,b'{"error":"Invalid catalog part"}')
+                return self.reply(200,canonical({**base,'part':part,'next':part+1 if part+1<len(self.server.catalog_parts) else None,'items':self.server.catalog_parts[part]}))
             if group=='summary':return self.reply(200,canonical({'counts':counts,'paged':True,'bulk_catalog':True,'compute_enabled':bool(self.server.compute and self.server.compute.enabled())}))
             if group not in self.server.catalog:return self.reply(400,b'{"error":"Invalid group"}')
             if q.get('all',['0'])[0]=='1' and q.get('view',[''])[0]=='compact':

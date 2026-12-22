@@ -14,6 +14,7 @@ jobs:
         engine: [chromium, firefox, webkit]
     env:
       FLUX_TEST_ENGINE: ${{ matrix.engine }}
+      FLUX_CATALOG_BROWSER: ${{ matrix.engine }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,6 +26,8 @@ jobs:
       - run: node --test runtime/tests/input-validation.cjs
       - run: python tests/soh_workspace_browser.py
       - run: python tests/experiment_tools_browser.py
+      - run: python tools/sync_resource_ui.py --check
+      - run: python tests/catalog_library_browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -32,4 +35,5 @@ jobs:
           path: |
             reports/soh-workspace/**
             reports/experiment-tools/**
+            reports/resource-library/**
           if-no-files-found: warn

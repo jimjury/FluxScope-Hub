@@ -1,6 +1,8 @@
 from pathlib import Path
 import gzip, hashlib, re, shutil
 root=Path(__file__).resolve().parents[1];out=root/'firmware/web_image'
+from sync_resource_ui import sync
+sync(check=True)
 if out.exists():shutil.rmtree(out)
 shutil.copytree(root/'web/portal',out)
 shutil.copytree(root/'runtime/site',out/'fluxscope',ignore=shutil.ignore_patterns('__pycache__','.nojekyll'))
