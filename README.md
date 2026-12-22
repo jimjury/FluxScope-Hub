@@ -2,6 +2,8 @@
 
 当前独立固件V1.2.18的云端/SD资源分类、服务器更新和旧卡目录补丁见 [资源库说明](docs/RESOURCE_LIBRARY_CN.md)。UI通用维护流程见 [变更流程](docs/UI_CHANGE_WORKFLOW_CN.md)。管理器V1.2.6、PC和烧录器V1.2.3保持原版本。
 
+**设计与长期维护：** [通用设计总入口](docs/DESIGN_GUIDE_CN.md) · [设计、变更与验收流程](docs/UI_CHANGE_WORKFLOW_CN.md) · [日常经验索引](docs/DESIGN_KNOWLEDGE_CN.md)。适用于界面、服务、工具和设备协同；新项目复用方法与模板，再填写自己的用户、契约、平台及验收要求。
+
 **新用户 / 第三方模型接入：** [中文图文使用手册](docs/USER_GUIDE_CN.md) · [AI 通用资源准备提示词](docs/AI_ASSET_PREPARATION_PROMPT.md) · [可导入示例](docs/examples/README.md)。
 
 新电脑可以从管理器的“首次部署 / 网络设置”开始：下载源码、准备独立 CPU 环境、下载并验证 Tailscale、登录及配置 IP/端口。详见 [首次部署指南](docs/FIRST_RUN_SETUP.md)。

@@ -17,7 +17,7 @@ RMSE、MAE、CPU、GPU、USB、Wi-Fi、OTA、Flash、PSRAM、CSV、JSON、MiB �
 
 ## 长标识与操作组的实施示例
 
-设备健康中心的固件提交号不应以 40 位 SHA 直接挤占状态卡片。建议卡片显示前 8 位加省略号，并将完整 SHA 放入 title 与 aria-label，既保证布局，也保留排障信息。操作按钮应放在独立的 flex 操作组中，gap 10px；与上方输入至少留 12px，卡片底部保留至少 16px。示例页面为 firmware/main/health.html，对应浏览器几何回归为 tests/device_health_browser.py。
+设备健康中心的固件提交号不应以 40 位 SHA 直接挤占状态卡片。卡片可显示前 8 位加省略号，并提供可操作的复制或详情入口保留完整值；title 与 aria-label 是补充，不能替代手机可见的完整内容入口。操作按钮放在独立的 flex 操作组中，gap 10px；与上方输入至少留 12px，卡片底部保留至少 16px。示例页面为 firmware/main/health.html，对应浏览器几何回归为 tests/device_health_browser.py。这些数值是本项目示例，新项目按自身设计令牌、平台和可访问性要求选定，不直接复制为通用定值。
 
 ## 开发文案与产品文案隔离示例
 
