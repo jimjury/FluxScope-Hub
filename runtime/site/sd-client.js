@@ -77,13 +77,15 @@ async function hashBlob(blob,signal){const h=new SHA256(),reader=blob.stream().g
 function createTransport(nativeFetch){
  const url=path=>new URL('/api/sd/'+path,location.href).href;
  const request=async(path,options={})=>{
-  const timeout=new AbortController(),id=setTimeout(()=>timeout.abort(),30000),signal=options.signal;
+   let expired=false;
+   const timeout=new AbortController(),id=setTimeout(()=>{expired=true;timeout.abort();},30000),signal=options.signal;
   const abort=()=>timeout.abort(signal.reason);signal?.addEventListener('abort',abort,{once:true});
   if(signal?.aborted)abort();
   try{const r=await nativeFetch(url(path),{...options,signal:timeout.signal,cache:'no-store'});if(!r.ok)await error(r);
    const reader=r.body.getReader(),chunks=[];let count=0;
    try{for(;;){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>256*1024)throw Error('设备返回的数据超过传输上限');chunks.push(value);}}finally{reader.releaseLock();}
-   return new Response(new Blob(chunks),{status:r.status,headers:r.headers});}
+    return new Response(new Blob(chunks),{status:r.status,headers:r.headers});}
+   catch(e){if(expired&&!signal?.aborted){const failure=Error('SD 卡响应超时。设备可能仍在结束读取，请稍后刷新目录或弹出。');failure.name='TimeoutError';failure.code='SD_TIMEOUT';throw failure;}throw e;}
   finally{clearTimeout(id);signal?.removeEventListener('abort',abort);}
  };
  return {
@@ -104,7 +106,7 @@ function createTransport(nativeFetch){
       bytes=new Uint8Array(await r.arrayBuffer());
       if(bytes.length!==end-offset+1)throw Error('SD 文件传输不完整');
       break;
-     }catch(e){if(signal.aborted||attempt>=2||!['TypeError','AbortError'].includes(e.name))throw e;await new Promise(r=>setTimeout(r,250*(attempt+1)));}
+      }catch(e){if(signal.aborted||attempt>=2||!['TypeError','AbortError','TimeoutError'].includes(e.name))throw e;await new Promise(r=>setTimeout(r,250*(attempt+1)));}
     }
     h.update(bytes);chunks.push(bytes);offset+=bytes.length;progress(offset,meta.bytes);
    }

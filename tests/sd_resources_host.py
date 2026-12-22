@@ -15,6 +15,10 @@ COMMON=r'''
 #include <string.h>
 #include <assert.h>
 #include <unistd.h>
+#include <sys/stat.h>
+static int resource_stat_calls=0;
+static int host_stat(const char *path,struct stat *info){resource_stat_calls++;return stat(path,info);}
+#define stat(path,info) host_stat(path,info)
 static int flush_failure=0,write_failure=0,read_corruption=0,rename_failure=0,send_failure=0,task_failure=0,async_failure=0,closed_sessions=0;
 static size_t host_fwrite(const void *p,size_t size,size_t count,FILE *stream){return write_failure?0:fwrite(p,size,count,stream);}
 static size_t host_fread(void *p,size_t size,size_t count,FILE *stream){size_t n=fread(p,size,count,stream);if(read_corruption&&n&&size)((unsigned char*)p)[0]^=1;return n;}
@@ -100,7 +104,9 @@ int main(void){
  assert(!safe_path("x/../a.csv"));assert(!safe_path("x//a.csv"));assert(!safe_id("data&other=1"));
  assert(shallow_json(valid,strlen(valid)));assert(!shallow_json("[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]",34));
  f=fopen(ROOT "/manifest.json","wb");assert(f);fputs(valid,f);fclose(f);
- request=(httpd_req_t){0};flux_sd_catalog(&request);assert(request.status==200&&catalog&&!flux_sd_busy());
+  resource_stat_calls=0;
+  request=(httpd_req_t){0};flux_sd_catalog(&request);assert(request.status==200&&catalog&&!flux_sd_busy());
+  assert(resource_stat_calls==0); /* Browsing must not walk the resource files. */
  /* Indexed catalogs: allowlist, exact page hash, stale generation, no nested redirects. */
  mkdir(ROOT "/catalogs",0775);mkdir(ROOT "/catalogs/p001",0775);
  f=fopen(ROOT "/catalogs/p001/manifest.json","wb");assert(f);fputs(valid,f);fclose(f);
@@ -127,6 +133,17 @@ int main(void){
  request=(httpd_req_t){0};flux_sd_catalog(&request);assert(request.status==200&&catalog);
  char query[80];snprintf(query,sizeof(query),"id=data&generation=%"PRIu32,generation);
  request=(httpd_req_t){.query=query,.range="bytes=2-3"};flux_sd_blob(&request);assert(request.status==206&&!strcmp(request.response,"1\n"));
+  /* A missing/changed resource remains rejected at the actual selection boundary. */
+  f=fopen(ROOT "/datasets/a.csv","wb");assert(f);fputs("short",f);fclose(f);
+  request=(httpd_req_t){.query=query,.range="bytes=0-1"};flux_sd_blob(&request);assert(request.status==409&&!catalog&&!flux_sd_busy());
+  f=fopen(ROOT "/datasets/a.csv","wb");assert(f);fputs("a\n1\n2\n",f);fclose(f);
+  request=(httpd_req_t){0};flux_sd_catalog(&request);assert(request.status==200);
+  snprintf(query,sizeof(query),"id=data&generation=%"PRIu32,generation);
+  assert(!unlink(ROOT "/datasets/a.csv"));
+  request=(httpd_req_t){.query=query,.range="bytes=0-1"};flux_sd_blob(&request);assert(request.status==503&&!catalog&&!flux_sd_busy());
+  request=(httpd_req_t){0};flux_sd_catalog(&request);assert(request.status==200); /* Metadata is still readable. */
+  f=fopen(ROOT "/datasets/a.csv","wb");assert(f);fputs("a\n1\n2\n",f);fclose(f);
+  snprintf(query,sizeof(query),"id=data&generation=%"PRIu32,generation);
  send_failure=1;int closed_before=closed_sessions;
  request=(httpd_req_t){.query=query,.range="bytes=0-1"};flux_sd_blob(&request);assert(closed_sessions==closed_before+1&&!flux_sd_busy());send_failure=0;
  for(int i=0;i<100;i++){request=(httpd_req_t){.query=query,.range="bytes=0-1"};flux_sd_blob(&request);assert(request.status==206&&!flux_sd_busy());}

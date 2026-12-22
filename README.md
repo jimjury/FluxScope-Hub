@@ -1,6 +1,6 @@
 # FluxScope Hub · 虚拟机快速部署
 
-当前独立固件V1.2.18的云端/SD资源分类、服务器更新和旧卡目录补丁见 [资源库说明](docs/RESOURCE_LIBRARY_CN.md)。UI通用维护流程见 [变更流程](docs/UI_CHANGE_WORKFLOW_CN.md)。管理器V1.2.6、PC和烧录器V1.2.3保持原版本。
+独立固件V1.2.19的SD目录长时间读取修复见 [实板复现与验收说明](docs/SD_DIRECTORY_FIX_CN.md)；V1.2.18的云端/SD资源分类、服务器更新和旧卡目录补丁见 [资源库说明](docs/RESOURCE_LIBRARY_CN.md)。UI通用维护流程见 [变更流程](docs/UI_CHANGE_WORKFLOW_CN.md)。管理器V1.2.6、PC和烧录器V1.2.3保持原版本。
 
 **设计与长期维护：** [通用设计总入口](docs/DESIGN_GUIDE_CN.md) · [设计、变更与验收流程](docs/UI_CHANGE_WORKFLOW_CN.md) · [日常经验索引](docs/DESIGN_KNOWLEDGE_CN.md)。适用于界面、服务、工具和设备协同；新项目复用方法与模板，再填写自己的用户、契约、平台及验收要求。
 

@@ -2,7 +2,7 @@
 import hashlib,json,re,io,zipfile,csv,time,copy,os,base64
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
-from threading import Thread
+from threading import Thread,Event
 from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
 BROWSER=os.environ.get('FLUX_SD_BROWSER','chromium')
@@ -15,7 +15,8 @@ BAD_MODEL=json.dumps({'format':'fluxscope.gru.fp32.v1','features':['x'],'tensors
 def meta(key,kind,path):
  raw=FILES[key];return {'id':key,'kind':kind,'name':('测试序列.csv' if key=='data' else '测试模型.flux.json'),'path':path,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),**({'input_kind':'normalized'} if kind=='dataset' else {})}
 CAT={'format':'fluxscope.sd.v1','generation':7,'resources':[meta('data','dataset','datasets/data.csv'),{**meta('model','model','models/model.flux.json'),'scaler_id':'scaler'},meta('scaler','scaler','scalers/scaler.json')]}
-state={'reads':0,'bad_hash':False,'write_fail':False,'writes':[],'mounted':False,'mounts':0,'ejected':False,'slow':False,'bad_model':False}
+state={'reads':0,'bad_hash':False,'write_fail':False,'writes':[],'mounted':False,'mounts':0,'ejected':False,'slow':False,'bad_model':False,'catalog_delay':0,'busy_until':0,'busy_eject_calls':0,'eject_calls':0}
+catalog_entered=Event()
 def ready(page):
  expect(page.locator('#sdDialog')).to_have_attribute('aria-busy','false')
  expect(page.locator('#sdLoad')).to_be_enabled()
@@ -32,13 +33,15 @@ class Handler(SimpleHTTPRequestHandler):
   for k,v in (headers or {}).items():self.send_header(k,v)
   self.send_header('Content-Length',str(len(body)));self.end_headers()
   try:self.wfile.write(body)
-  except (BrokenPipeError,ConnectionResetError):pass
+  except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):pass
  def do_GET(self):
   q=urlsplit(self.path)
-  if q.path=='/api/sd/status':return self.send(200,{'mounted':state['mounted'],'ejected':state['ejected'],'busy':False})
+  if q.path=='/api/sd/status':return self.send(200,{'mounted':state['mounted'],'ejected':state['ejected'],'busy':time.monotonic()<state['busy_until']})
   if q.path=='/api/sd/catalog':
    if state['ejected']:return self.send(409,'SD_EJECTED')
    if not state['mounted']:return self.send(409,'SD_NOT_MOUNTED')
+   if state['catalog_delay']:
+    delay=state['catalog_delay'];state['busy_until']=time.monotonic()+delay;catalog_entered.set();time.sleep(delay)
    catalog=copy.deepcopy(CAT)
    if state['bad_model']:catalog['resources'][1].update(bytes=len(BAD_MODEL),sha256=hashlib.sha256(BAD_MODEL).hexdigest())
    self.send(200,catalog)
@@ -62,7 +65,10 @@ class Handler(SimpleHTTPRequestHandler):
    if digest!=self.headers['X-Content-SHA256']:return self.send(400,'SD_RESULT_SIZE_OR_HASH')
    archive=zipfile.ZipFile(io.BytesIO(body));value=json.loads(archive.read('metadata.json'));value['predictions']=list(csv.DictReader(io.StringIO(archive.read('predictions.csv').decode())));value['summary']=json.loads(archive.read('summary.json'));state['writes'].append(value)
    self.send(200,{'ok':True,'sha256':digest,'bytes':len(body),'path':'/fluxscope/results/run-123-abcdef12.zip'})
-  elif self.path=='/api/sd/eject':state['ejected']=True;state['mounted']=False;self.send(200,{'mounted':False})
+  elif self.path=='/api/sd/eject':
+   if time.monotonic()<state['busy_until']:
+    state['busy_eject_calls']+=1;return self.send(409,'SD_BUSY')
+   state['eject_calls']+=1;state['ejected']=True;state['mounted']=False;self.send(200,{'mounted':False})
   elif self.path=='/api/sd/remount':state['ejected']=False;state['mounted']=True;state['mounts']+=1;self.send(200,{'mounted':True})
   else:self.send(200,{'ok':True})
  def log_message(self,*a):pass
@@ -169,6 +175,19 @@ try:
   expect(cancel.locator('#sdClose')).to_be_enabled(timeout=30000)
   assert cancel.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
   state['slow']=False
+  pending_context=browser.new_context();pending=pending_context.new_page();pending.goto(url);pending.wait_for_selector('#sdOpen')
+  state['catalog_delay']=3;catalog_entered.clear();pending.click('#sdOpen');assert catalog_entered.wait(3),'Catalog HTTP request did not enter device worker'
+  pending.click('#sdCancel');expect(pending.locator('#sdStatus')).to_contain_text('仍在结束读取');expect(pending.locator('#sdClose')).to_be_enabled()
+  state['catalog_delay']=0;previous_ejects=state['eject_calls'];previous_mounts=state['mounts']
+  pending.click('#sdEject');expect(pending.locator('#sdStatus')).to_contain_text('SD 卡已弹出',timeout=10000)
+  assert state['eject_calls']==previous_ejects+1 and state['busy_eject_calls']==0,'Eject was sent while device read still owned the card'
+  expect(pending.locator('#sdRefresh')).to_be_disabled();pending.click('#sdClose');pending.click('#sdOpen')
+  expect(pending.locator('#sdStatus')).to_contain_text('已弹出');assert state['mounts']==previous_mounts,'Reopening remounted an explicitly ejected card'
+  pending.click('#sdRemount');ready(pending);assert state['mounts']==previous_mounts+1
+  state['busy_until']=time.monotonic()+10;pending.click('#sdRefresh');expect(pending.locator('#sdStatus')).to_contain_text('正在结束当前读写')
+  pending.click('#sdCancel');expect(pending.locator('#sdClose')).to_be_enabled();expect(pending.locator('#sdStatus')).to_contain_text('仍在结束读取')
+  state['busy_until']=0;pending_context.close()
+  results.append('real HTTP: catalog cancellation reports device still busy; explicit eject waits then runs once; refresh stays ejected; remount is explicit; waiting can be cancelled')
   incompatible=browser.new_context();invalid=incompatible.new_page();state['bad_model']=True
   invalid.goto(url);invalid.wait_for_selector('#sdOpen');invalid.click('#sdOpen')
   ready(invalid);invalid.click('#sdLoad')

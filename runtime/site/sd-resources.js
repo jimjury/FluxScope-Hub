@@ -98,18 +98,38 @@ const start=()=>{
  }
  async function operation(fn){
   if(busy)return;controller=new AbortController();const signal=controller.signal;setBusy(true);el('sdProgress').removeAttribute('value');el('sdSaved').textContent='';
-  try{await fn(signal);}
+   try{await waitForIdle(signal);await fn(signal);}
   catch(e){
    if(['SD_EJECTED','SD_NOT_MOUNTED','SD_UNAVAILABLE','SD_READ'].includes(e.code))connection({mounted:false,ejected:e.code==='SD_EJECTED'});
-   status(e.name==='AbortError'?'操作已取消。':e.message,true);
+    if(e.name==='AbortError'){
+     const check=new AbortController(),timer=setTimeout(()=>check.abort(),1500);
+     try{const state=await transport.state(check.signal);connection(state);status(mode==='save'?'页面操作已取消，保存状态未确认，请检查结果后再重试。':state.busy?'页面加载已取消；设备仍在结束读取，完成后可刷新目录或弹出。':'操作已取消。');}
+     catch{status('页面操作已取消；暂时无法确认设备状态，请恢复连接后刷新目录。');}
+     finally{clearTimeout(timer);}
+    }else status(e.message,true);
   }
   finally{setBusy(false);controller=null;}
  }
+  async function waitForIdle(signal){
+   const started=performance.now();
+   for(;;){
+    signal.throwIfAborted();const state=await transport.state(signal);connection(state);
+    if(!state.busy)return;
+    status('设备正在结束当前读写，请稍候…');
+    if(performance.now()-started>=5000)throw Error('设备当前读写尚未结束。可先关闭窗口，稍后刷新目录或弹出。');
+    await new Promise((resolve,reject)=>{
+     const done=()=>{clearTimeout(timer);signal.removeEventListener('abort',abort);resolve();},abort=()=>{clearTimeout(timer);signal.removeEventListener('abort',abort);reject(signal.reason||new DOMException('已取消','AbortError'));},timer=setTimeout(done,250);
+     signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();
+    });
+   }
+  }
  async function refresh(signal){
   if(!mounted){status(ejected?'SD 卡已弹出。':'SD 卡尚未识别。');return;}
   status('正在读取 SD 卡目录…');index=await transport.catalog(signal);pageCache.clear();
   // Old cards lack task tags on page headers. Inspect metadata only, never the data/weights.
-  for(const p of index.catalogs||[])if(p.kind==='model'&&!p.task_profile){
+   const legacy=(index.catalogs||[]).filter(p=>p.kind==='model'&&!p.task_profile);
+   for(const [i,p] of legacy.entries()){
+    status('正在识别旧版实验目录（'+(i+1)+'/'+legacy.length+'）…');
    const page=await transport.catalog(signal,p.id);pageCache.set(p.id,page);
    const profiles=[...new Set(page.resources.filter(r=>r.kind==='model').map(r=>FC.profile(r)))];
    if(profiles.length===1)p.task_profile=profiles[0];

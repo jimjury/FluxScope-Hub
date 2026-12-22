@@ -48,6 +48,7 @@ if [[ "$v" == "1.2.16" || "$v" == "1.2.17" ]]; then
 fi
 if [[ "$v" == "1.2.17" ]]; then notes="$notes V1.2.17补修浏览器下载本地版入口，原V1.2.16 SD及私有导入包继续使用，无需重复制资源。"; fi
 if [[ "$v" == "1.2.18" ]]; then notes="云端资源新增SOC/SOH及声明任务分类、全目录连续浏览与搜索，轻量索引按版本分块，详情和文件按需读取。SD跟随任务分类并兼容旧索引，原数据、权重和results保留；已有卡可使用同资源对应的目录补丁。请先更新服务器源码并重启，再更新固件。管理器V1.2.6、PC及烧录器V1.2.3不重新发布。私有资源不包含在公共源码和固件中。真实ESP32/SD供电、物理读写及现场网络未验证。使用与迁移：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/RESOURCE_LIBRARY_CN.md"; fi
+if [[ "$v" == "1.2.19" ]]; then notes="修复大SD资源目录长时间停留在读取状态：浏览目录不再逐个访问所有资源文件，实际选择文件时仍核对大小、版本及完整性。旧索引显示逐页进度；取消后核对设备忙碌状态，弹出和重新识别前等待当前读写结束。原资源和V1.2.18目录补丁继续使用，无需重复制数据与权重。只更新ESP32固件和内置网页，管理器V1.2.6、PC和烧录器V1.2.3不变，不要求仅为本次修复更新服务器。实板复现与修复验收边界见：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/SD_DIRECTORY_FIX_CN.md"; fi
 gh release create "$tag" "${assets[@]/#/dist/}" --verify-tag --repo "$GITHUB_REPOSITORY" --title "FluxScope ESP32 V$v" --notes "$notes" --latest=false
 mkdir "$d/download"
 gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*' --dir "$d/download"

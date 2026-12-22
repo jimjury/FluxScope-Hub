@@ -17,7 +17,7 @@
 
 | 编号 / 状态 | 来源与问题 | 适用范围与原则定位 | 可定位的行为证据 |
 |---|---|---|---|
-| EXP-001 / 有效 | 历史沟通：弹出SD后刷新不应自动挂载 | 有明确退出动作的有状态流程；总约束§2显式恢复 | [SD回归](../tests/sd_catalog_browser.py)，[SD指南](SD_CARD_GUIDE_CN.md) |
+| EXP-001 / 有效 | 历史沟通：弹出SD后刷新不应自动挂载；2026-12-22实板暴露取消后设备仍忙 | 有明确退出动作的有状态流程；总约束§2显式恢复，区分页面取消与设备空闲 | [SD回归](../tests/sd_catalog_browser.py)，[实板复现与补测](SD_DIRECTORY_FIX_CN.md)，[SD指南](SD_CARD_GUIDE_CN.md) |
 | EXP-002 / 有效 | 历史沟通：加入SOH后SOC默认和原界面不应被改变 | 新任务/插件接入；总约束§6共享观测台、任务隔离 | [SOH回归](../tests/soh_workspace_browser.py)，[任务契约](EXPERIMENT_PROFILE_CONTRACT.md) |
 | EXP-003 / 有效 | 历史沟通：不能用迁移0/1代替原实验名，长名称也需可识别 | 业务身份与展示；总约束§3原名规则 | [目录回归](../tests/catalog_library_browser.py)，[资源说明](RESOURCE_LIBRARY_CN.md) |
 | EXP-004 / 有效 | 历史沟通：改一处后关联入口漏改 | 共享语义和所有消费方；总约束§1影响矩阵 | [共享源校验](../tools/sync_resource_ui.py)，[分类契约](../tests/test_resource_catalog.py) |
