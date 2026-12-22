@@ -29,15 +29,15 @@ static bool clear_slot(char s){
  while((e=readdir(d))){const char *n=e->d_name;while(*n=='/')n++;if(n[0]==s&&n[1]=='/'){int k=snprintf(path,sizeof(path),"/www/%s",n);if(k<0||k>=sizeof(path)||unlink(path)!=0)ok=false;}}
  closedir(d);return ok;
 }
-static bool read_full(FILE *f,void *p,size_t n){return fread(p,1,n,f)==n;}
+typedef struct {FILE *file;const uint8_t *data;size_t size,pos;} archive_reader_t;
+static bool read_full(archive_reader_t *f,void *p,size_t n){if(n>f->size-f->pos)return false;if(f->file){if(fread(p,1,n,f->file)!=n)return false;}else memcpy(p,f->data+f->pos,n);f->pos+=n;return true;}
 static uint32_t be32(const uint8_t *p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
-esp_err_t web_ota_prepare(const char *version,const char *commit,const char *archive,size_t size){
+static esp_err_t prepare(const char *version,const char *commit,archive_reader_t *f,size_t size,web_ota_progress_fn progress){
  char s=slot(esp_ota_get_next_update_partition(NULL));if(!s||size<12||size>4*1024*1024)return ESP_ERR_INVALID_SIZE;
  nvs_handle_t nv;if(nvs_open("fluxweb",NVS_READWRITE,&nv)!=ESP_OK)return ESP_FAIL;
  char key[8];snprintf(key,sizeof(key),"slot_%c",s);nvs_erase_key(nv,key);if(nvs_commit(nv)!=ESP_OK){nvs_close(nv);return ESP_FAIL;}
  if(!clear_slot(s)){nvs_close(nv);return ESP_FAIL;}
  size_t total=0,used=0;if(esp_spiffs_info("web",&total,&used)!=ESP_OK||used+size+65536>total*3/4){nvs_close(nv);return ESP_ERR_NO_MEM;}
- FILE *f=fopen(archive,"rb");if(!f){nvs_close(nv);return ESP_FAIL;}
  uint8_t head[12],meta[38],digest[32],buf[4096];char rel[61],path[128],base[16],identity[80];esp_err_t err=ESP_FAIL;
  snprintf(base,sizeof(base),"/www/%c",s);
  if(!read_full(f,head,12)||memcmp(head,"FSWEB1\r\n",8))goto done;
@@ -56,13 +56,24 @@ esp_err_t web_ota_prepare(const char *version,const char *commit,const char *arc
   if(!rc){rc=mbedtls_sha256_finish(&sha,digest);}
   mbedtls_sha256_free(&sha);
   if(fclose(out)!=0||rc||remaining||memcmp(digest,meta+6,32))goto done;
+  if(progress)progress(f->pos,size);
  }
- if(fgetc(f)!=EOF||ferror(f)||!files_ok(base))goto done;
+ if(f->pos!=f->size||(f->file&&ferror(f->file))||!files_ok(base))goto done;
  snprintf(identity,sizeof(identity),"%s:%s",version,commit);
  if(nvs_set_str(nv,key,identity)!=ESP_OK||nvs_commit(nv)!=ESP_OK)goto done;
  err=ESP_OK;
 done:
- fclose(f);nvs_close(nv);if(err!=ESP_OK)clear_slot(s);return err;
+ nvs_close(nv);if(err!=ESP_OK)clear_slot(s);return err;
+}
+esp_err_t web_ota_prepare(const char *version,const char *commit,const char *archive,size_t size){
+ FILE *file=fopen(archive,"rb");if(!file)return ESP_FAIL;
+ /* Reject trailing bytes just as the memory path does. */
+ if(fseek(file,0,SEEK_END)||ftell(file)!=(long)size||fseek(file,0,SEEK_SET)){fclose(file);return ESP_FAIL;}
+ archive_reader_t reader={.file=file,.size=size};esp_err_t e=prepare(version,commit,&reader,size,NULL);fclose(file);return e;
+}
+esp_err_t web_ota_prepare_memory(const char *version,const char *commit,const void *archive,size_t size,web_ota_progress_fn progress){
+ if(!archive)return ESP_ERR_INVALID_ARG;
+ archive_reader_t reader={.data=archive,.size=size};return prepare(version,commit,&reader,size,progress);
 }
 esp_err_t web_ota_boot(void){
  const esp_partition_t *p=esp_ota_get_running_partition();char s=slot(p);esp_ota_img_states_t state=ESP_OTA_IMG_UNDEFINED;if(p)esp_ota_get_state_partition(p,&state);

@@ -39,6 +39,9 @@ jobs:
       - run: python tests/navigation_raw_browser.py
         env:
           FLUX_BROWSER: ${{ matrix.browser }}
+      - run: python tests/navigation_transition_browser.py
+        env:
+          FLUX_BROWSER: ${{ matrix.browser }}
       - run: python tests/campus_mobile_browser.py
         env:
           FLUX_BROWSER: ${{ matrix.browser }}
