@@ -140,6 +140,7 @@ try:
         assert page.evaluate("S.catalog.datasets.some(d=>d.source?.kind==='sd'&&d.dataset_name==='LG HG2')")
         page.goto(url+'?profile=soh');page.wait_for_selector('#sdOpen');page.click('#sdOpen');ready(page)
         expect(page.locator('#sdTitle')).to_contain_text('SOH')
+        assert page.locator('#sdTemp,#sdCondition,#sdKind').count()==0,'SOH must not create inapplicable SOC filters'
         assert page.locator('#sdCollection option').count()==1
         expect(page.locator('#sdCollection')).to_have_value('SOH catalog fixture')
         assert 'LG HG2' not in page.locator('#sdDatasetGroup').inner_text()

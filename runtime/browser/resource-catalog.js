@@ -1,7 +1,7 @@
 /* Shared resource semantics. Transport, scoring and task execution stay independent. */
 (()=>{
  'use strict';
- const builtins={soc:{id:'soc',label:'SOC 估计',axisOrigin:1},soh:{id:'soh',label:'SOH 估计',axisOrigin:0,connectSparsePrediction:true}};
+ const builtins={soc:{id:'soc',label:'SOC 估计',axisOrigin:1,resourceFilters:['dataset','temperature','condition','kind']},soh:{id:'soh',label:'SOH 估计',axisOrigin:0,connectSparsePrediction:true,resourceFilters:['dataset']}};
  const text=value=>typeof value==='string'?value:'';
  function profile(value){
   const resource=value&&typeof value==='object'&&['category','kind','original_id','metadata','task_profile'].some(k=>k in value);

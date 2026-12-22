@@ -3,13 +3,17 @@
 'use strict';
 const start=()=>{
  if(!window.FluxSDBridge||!window.FluxSD||!location.pathname.startsWith('/fluxscope/'))return;
+ const FC=window.FluxCatalog,task=window.FLUX_TASK_PROFILE?.id||'soc';
+ const hasFilter=name=>FC.profiles[task]?.resourceFilters.includes(name)===true;
  const transport=FluxSD.createTransport(window.fetch.bind(window)); // absolute URL bypasses bridge's /api mock
  const dialog=document.createElement('dialog');dialog.id='sdDialog';dialog.setAttribute('aria-labelledby','sdTitle');
  dialog.innerHTML='<div class="sd-heading"><h2 id="sdTitle">SD 卡资源</h2><button type="button" class="secondary" id="sdClose">关闭</button></div>'+
   '<div id="sdResourceFields"><div class="sd-filters">'+
   '<label for="sdCollection">实验组<select id="sdCollection"></select></label><label for="sdModelType">模型 / 输入组合<select id="sdModelType"></select></label>'+
-  '<label for="sdDatasetGroup">数据集<select id="sdDatasetGroup"></select></label><label for="sdTemp">数据温度<select id="sdTemp"></select></label>'+
-  '<label for="sdCondition">数据工况<select id="sdCondition"></select></label><label for="sdKind">数据类型<select id="sdKind"><option value="normalized">处理数据</option><option value="raw">原始曲线</option></select></label></div>'+
+  '<label for="sdDatasetGroup">数据集<select id="sdDatasetGroup"></select></label>'+
+  (hasFilter('temperature')?'<label for="sdTemp">数据温度<select id="sdTemp"></select></label>':'')+
+  (hasFilter('condition')?'<label for="sdCondition">数据工况<select id="sdCondition"></select></label>':'')+
+  (hasFilter('kind')?'<label for="sdKind">数据类型<select id="sdKind"><option value="normalized">处理数据</option><option value="raw">原始曲线</option></select></label>':'')+'</div>'+
   '<label for="sdData">测试序列<select id="sdData"></select></label><label for="sdModel">模型权重<select id="sdModel"></select></label>'+
   '</div>'+
   '<progress id="sdProgress" hidden max="100"></progress><p id="sdStatus" role="status" aria-live="polite"></p>'+
@@ -17,7 +21,7 @@ const start=()=>{
   '<button type="button" class="secondary" id="sdEject">弹出 SD 卡</button><button type="button" class="primary" id="sdLoad">加载所选资源</button><button type="button" class="primary" id="sdSaveAgain" hidden>保存结果</button><button type="button" class="secondary" id="sdCancel" hidden>取消</button></div>'+
   '<p id="sdSaved"></p>';
  document.body.append(dialog);
- const el=id=>document.getElementById(id),FC=window.FluxCatalog,task=window.FLUX_TASK_PROFILE?.id||'soc';
+ const el=id=>document.getElementById(id),value=(id,fallback='')=>el(id)?.value||fallback;
  const open=document.createElement('button');open.id='sdOpen';open.type='button';open.className='secondary file-shortcut';open.textContent='SD 卡资源';
  el('chooseLocalData').after(open);
  const save=document.createElement('button');save.id='sdSaveResult';save.type='button';save.className='secondary';save.textContent='保存结果到 SD 卡';
@@ -29,8 +33,8 @@ const start=()=>{
  function setBusy(value){
   busy=value;
   dialog.setAttribute('aria-busy',String(value));
-  for(const id of ['sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel','sdRefresh','sdRemount','sdEject','sdLoad','sdSaveAgain'])el(id).disabled=value;
-  for(const id of ['sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel','sdLoad'])el(id).disabled=value||!mounted||!catalog;
+  for(const id of ['sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel','sdRefresh','sdRemount','sdEject','sdLoad','sdSaveAgain'])if(el(id))el(id).disabled=value;
+  for(const id of ['sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel','sdLoad'])if(el(id))el(id).disabled=value||!mounted||!catalog;
   for(const id of ['sdRefresh','sdEject','sdSaveAgain'])el(id).disabled=value||!mounted;
   el('sdClose').disabled=value;el('sdCancel').hidden=!value;
   el('sdProgress').hidden=!value;
@@ -43,7 +47,7 @@ const start=()=>{
     const m=r.metadata||{};if(FC.profile(r)!==task)return false;
    return kind==='model'?(!el('sdModelType').value||m.model_name===el('sdModelType').value):
     (!el('sdDatasetGroup').value||(m.dataset_name||m.dataset)===el('sdDatasetGroup').value)&&
-    (!el('sdTemp').value||m.temperature===el('sdTemp').value)&&(!el('sdCondition').value||m.condition===el('sdCondition').value)&&r.input_kind===el('sdKind').value;
+    (!value('sdTemp')||m.temperature===value('sdTemp'))&&(!value('sdCondition')||m.condition===value('sdCondition'))&&r.input_kind===value('sdKind','normalized');
   });
  }
  function options(id,kind,previous=''){
@@ -56,14 +60,14 @@ const start=()=>{
   if(!select.value&&select.options.length===2)select.selectedIndex=1;
  }
  function choices(id,values,caption='全部'){
-  const select=el(id),previous=select.value;
+  const select=el(id);if(!select)return;const previous=select.value;
   select.replaceChildren(new Option(caption,''));
   for(const value of [...new Set(values.filter(Boolean))])select.add(new Option(value+(id==='sdTemp'?' °C':''),value));
   if([...select.options].some(o=>o.value===previous))select.value=previous;
   if(id==='sdModelType'&&!select.value&&select.options.length===2)select.selectedIndex=1;
  }
  function updateSelection(){
-  for(const id of ['sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel'])el(id).title=el(id).selectedOptions[0]?.textContent||'';
+  for(const id of ['sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel'])if(el(id))el(id).title=el(id).selectedOptions[0]?.textContent||'';
   const model=catalog?.resources.find(r=>r.id===el('sdModel').value),data=catalog?.resources.find(r=>r.id===el('sdData').value);
   if(model)el('sdModel').title=[model.metadata?.model_name,cleanName(model.name),bytesLabel(model.bytes)].filter(Boolean).join(' · ');
   if(data)el('sdData').title=cleanName(data.name)+' · '+bytesLabel(data.bytes);
@@ -73,8 +77,8 @@ const start=()=>{
   if(level===0){choices('sdModelType',items.filter(r=>r.kind==='model').map(r=>r.metadata?.model_name),'全部模型');choices('sdDatasetGroup',data.map(r=>r.metadata?.dataset_name||r.metadata?.dataset),'全部数据集');}
   const ds=data.filter(r=>!el('sdDatasetGroup').value||(r.metadata?.dataset_name||r.metadata?.dataset)===el('sdDatasetGroup').value);
   if(level<=1)choices('sdTemp',ds.map(r=>r.metadata?.temperature),'全部温度');
-  if(level<=2)choices('sdCondition',ds.filter(r=>!el('sdTemp').value||r.metadata?.temperature===el('sdTemp').value).map(r=>r.metadata?.condition),'全部工况');
-  if(!data.some(r=>r.input_kind===el('sdKind').value)&&data.length)el('sdKind').value=data[0].input_kind;
+  if(level<=2)choices('sdCondition',ds.filter(r=>!value('sdTemp')||r.metadata?.temperature===value('sdTemp')).map(r=>r.metadata?.condition),'全部工况');
+  if(el('sdKind')&&!data.some(r=>r.input_kind===value('sdKind'))&&data.length)el('sdKind').value=data[0].input_kind;
   options('sdData','dataset',oldData);options('sdModel','model',oldModel);updateSelection();
  }
  async function readGroup(signal){
@@ -145,8 +149,8 @@ const start=()=>{
  el('sdCollection').onchange=()=>operation(async signal=>{for(const p of index?.catalogs||[])if(p.kind==='model'&&p.group===el('sdCollection').value)pageCache.delete(p.id);await readGroup(signal);status('');});
  el('sdModelType').onchange=()=>renderFilters(3);
  el('sdDatasetGroup').onchange=()=>renderFilters(1);
- el('sdTemp').onchange=()=>renderFilters(2);
- el('sdCondition').onchange=el('sdKind').onchange=()=>renderFilters(3);
+ if(el('sdTemp'))el('sdTemp').onchange=()=>renderFilters(2);
+ for(const id of ['sdCondition','sdKind'])if(el(id))el(id).onchange=()=>renderFilters(3);
  el('sdData').onchange=el('sdModel').onchange=updateSelection;
  el('sdRemount').onclick=()=>operation(async signal=>{status('正在重新识别 SD 卡…');await transport.action('remount',signal);connection(await transport.state(signal));if(!mounted)throw Error('SD 卡尚未识别。');if(mode==='resources')await refresh(signal);else status('SD 卡已识别。');});
  el('sdEject').onclick=()=>operation(async signal=>{

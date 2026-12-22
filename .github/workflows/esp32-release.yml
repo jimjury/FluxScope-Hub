@@ -9,7 +9,8 @@ permissions:
   contents: read
 concurrency:
   group: esp32-component-${{ github.ref }}
-  cancel-in-progress: false
+  # Keep main publication serialized; a newer branch candidate may stop its superseded validation.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   firmware:
     uses: ./.github/workflows/firmware.yml
