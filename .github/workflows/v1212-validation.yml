@@ -9,6 +9,7 @@ permissions:
 jobs:
   campus-host:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,6 +20,7 @@ jobs:
       - run: python tests/ui_copy_contract.py
   mobile-browser:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -28,8 +30,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install playwright
-      - run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: Install Playwright package
+        timeout-minutes: 5
+        run: python -m pip install playwright
+      - name: Install browser and system dependencies
+        timeout-minutes: 8
+        run: python -m playwright install --with-deps ${{ matrix.browser }}
       - run: python tests/navigation_raw_browser.py
         env:
           FLUX_BROWSER: ${{ matrix.browser }}
