@@ -74,7 +74,12 @@ async function openDetail(row){
   $('detail-status').textContent=$('detail-files').children.length?'':'内置模型定义，没有独立文件。';
  }catch(e){if(serial===detailSerial&&e.name!=='AbortError')$('detail-status').textContent=String(e)+' · 资源变化时请刷新目录。'}
 }
-$('resource-detail').addEventListener('close',()=>{++detailSerial;detailController?.abort();if(lastFocus?.isConnected)lastFocus.focus();else $('search').focus()});$('detail-close').onclick=()=>$('resource-detail').close();
+$('resource-detail').addEventListener('close',()=>{
+ const dialog=$('resource-detail');if(dialog.open)return; // A queued event may belong to a previous opening.
+ ++detailSerial;detailController?.abort();const active=document.activeElement;
+ if(active&&active!==document.body&&!dialog.contains(active)&&active!==lastFocus)return;
+ if(lastFocus?.isConnected)lastFocus.focus();else $('search').focus();
+});$('detail-close').onclick=()=>$('resource-detail').close();
 $('list').addEventListener('scroll',()=>draw(),{passive:true});new ResizeObserver(()=>draw()).observe($('list'));
 $('task').onchange=()=>{choices('collection',FC.options(current?.items||[],r=>r.collection,r=>!$('task').value||FC.profile(r)===$('task').value),'全部实验组');apply()};$('group').onchange=$('collection').onchange=apply;
 $('search').oninput=()=>apply();$('search').onkeydown=e=>{if(e.key==='Escape'){$('search').value='';apply()}};$('find').onclick=apply;$('load').onclick=()=>load(true);$('cancel-load').onclick=()=>loadController?.abort();

@@ -99,6 +99,10 @@ with tempfile.TemporaryDirectory() as tmp:
             path=download.value.path();assert Path(path).read_bytes()==raw
             expect(page.locator('#detail-status')).to_have_text('下载校验通过')
             page.keyboard.press('Escape');expect(page.locator('#resource-detail')).not_to_be_visible()
+            page.locator('#search').focus();page.evaluate("document.getElementById('resource-detail').dispatchEvent(new Event('close'))");expect(page.locator('#search')).to_be_focused()
+            page.evaluate("window.__catalogFetch=window.fetch;window.fetch=(...a)=>String(a[0]).includes('view=detail')?new Promise(r=>setTimeout(r,250)).then(()=>window.__catalogFetch(...a)):window.__catalogFetch(...a)")
+            page.click('.catalog-row button');page.evaluate("document.getElementById('resource-detail').dispatchEvent(new Event('close'))");expect(page.locator('#detail-files a')).to_have_count(1);expect(page.locator('#resource-detail')).to_be_visible();page.click('#detail-close')
+            page.evaluate('window.fetch=window.__catalogFetch;delete window.__catalogFetch')
             page.select_option('#task','rul');page.select_option('#group','');page.fill('#search','');expect(page.locator('#resource-count')).to_have_text('3 项')
             page.select_option('#task','');page.fill('#search','长名称');expect(page.locator('#resource-count')).to_have_text('1 项')
             for width in (320,375,680,768,1024,1440):

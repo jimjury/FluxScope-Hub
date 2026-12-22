@@ -45,7 +45,11 @@ with sync_playwright() as p:
  with page.expect_download() as dl:page.locator('#detail-files a').first.click()
  assert dl.value.path().read_bytes()==payload
  expect(page.locator('#detail-status')).to_contain_text('下载校验通过');page.click('#detail-close')
- page.locator('#group').select_option('weights');expect(page.locator('#resource-count')).to_have_text('756 项');page.locator('.catalog-row button').first.focus();page.keyboard.press('End');expect(page.locator('.catalog-row').last).to_contain_text('权重 755')
+ page.locator('#group').select_option('weights');expect(page.locator('#resource-count')).to_have_text('756 项');page.locator('.catalog-row button').first.focus()
+ # A queued close callback must not steal a newer explicit focus after a category change.
+ page.evaluate("document.getElementById('resource-detail').dispatchEvent(new Event('close'))")
+ expect(page.locator('.catalog-row button').first).to_be_focused()
+ page.keyboard.press('End');expect(page.locator('.catalog-row').last).to_contain_text('权重 755')
  page.locator('#home').click();expect(page.locator('#connection')).to_have_text('服务在线')
  page.get_by_text('打开推理观测台',exact=True).click();page.locator('#read-token').fill('demo-read');page.locator('#auth-load').click();expect(page.locator('#start')).to_be_enabled()
  page.locator('#compute-token').fill('demo-compute');page.locator('#start').click();expect(page.locator('#charts canvas')).to_have_count(2,timeout=20000)
