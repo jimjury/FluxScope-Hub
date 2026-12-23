@@ -74,6 +74,7 @@ class StorageIO(unittest.TestCase):
             before={'stop':False,'label':'原控制文件','payload':list(range(64))}
             after={'stop':True,'label':'更新控制文件','payload':list(range(64,128))}
             storage.write_json(target,before)
+            self.assertTrue(target.is_file(),repr([p.name for p in Path(folder).iterdir()]))
             with storage._open_text(target) as reader:
                 # Keep the actual OS handle open across replacement. There is
                 # no sleep, mock, or reliance on a favorable thread schedule.

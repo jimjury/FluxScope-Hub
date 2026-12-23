@@ -16,6 +16,7 @@ Windows文件替换与共享句柄可能冲突，不能据此让用户更改整�
 - Windows读取使用只读CreateFileW，允许READ／WRITE／DELETE共享；持有旧文件的读取句柄时，写方仍可原子替换路径，读方继续读取完整旧快照，后续读取获得新文件。句柄转交标准库文件对象，关闭路径及构造失败均释放一次。共享标志不授予删除权限、不改ACL；其他系统保持普通只读打开。
 - 普通MoveFileEx即使配合DELETE共享也不能替换仍打开的目标；确定性句柄用例已实测捕获此行为。Windows写方使用[FileRenameInfoEx的POSIX替换语义](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information)，仅申请替换暂存文件本来就需要的DELETE访问。原文件的旧读取继续有效，目标路径直接指向完整新文件。不支持该API的平台或文件系统保留原原子替换及有界失败，不转成直接覆盖。
 - 实测Windows的POSIX替换还可替换带只读属性的目标；实现显式检查目标属性并拒绝，以保留原只读目标保护。未申请绕过ACL的访问或忽略安全检查的标志；只读行为与持续权限失败分别回归。
+- 原生重命名缓冲按UTF-16字节数构造，并在声明的文件名字节后显式保留NUL；不能依赖分配器后续内存恰好为零。Windows Server／Python3.11的中文及非BMP路径用例保留精确目标名断言。
 - 写入先序列化并拒绝NaN，使用同目录独立名称独占创建暂存文件，写完整、flush及fsync后原子替换目标；不同写方不再共用同一个暂存名。替换失败保留旧目标，尽力清理自己的暂存，不覆盖原始异常。
 - 不回退为默认stop=false，不伪造interrupted/completed，不自动重提失败任务。任务状态仍由原worker真实处理结果决定。
 

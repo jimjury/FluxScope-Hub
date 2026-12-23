@@ -77,7 +77,9 @@ def _replace_file(source, target):
     # with SHARE_DELETE. Win10+ POSIX rename keeps old read handles valid.
     name = str(target.absolute()).encode('utf-16-le')
     offset = _RenameInfo.FileName.offset
-    buffer = ctypes.create_string_buffer(max(ctypes.sizeof(_RenameInfo), offset + len(name)))
+    # The Win32 path conversion also needs an explicit UTF-16 NUL beyond the
+    # declared name bytes; do not rely on adjacent allocator memory being zero.
+    buffer = ctypes.create_string_buffer(max(ctypes.sizeof(_RenameInfo), offset + len(name) + 2))
     info = _RenameInfo.from_buffer(buffer)
     info.Flags = 0x3  # REPLACE_IF_EXISTS | POSIX_SEMANTICS
     info.FileNameLength = len(name)
