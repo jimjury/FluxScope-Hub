@@ -50,6 +50,8 @@ jobs:
       - name: Runtime browser workbench end-to-end validation
         run: python runtime/tests/browser_smoke.py
       - run: python tests/multi_node_browser.py
+      - run: python tests/compute_initialization_browser.py
+      - run: python tests/queue_preparation_browser.py
       - run: python tests/portal_hub5_browser.py
       - run: python tests/catalog_library_browser.py
       - run: python tests/catalog_snapshot_browser.py

@@ -1,5 +1,8 @@
 /* Browser history represents views and dialogs; inference state stays in the original app. */
 (()=>{'use strict';
+// A failed core script leaves the loading error visible; do not install history
+// hooks against globals which were never created.
+if(typeof S==='undefined'||typeof showTab!=='function')return;
 const key='fluxscopeNavigation',valid=['studio','raw','assets','history','guide'];let applying=false,leaving=false,traversal=null,timer,depth=0,past=[],serial=0,initializing=!!document.getElementById('workbenchLoading');
 const opened=[],show=HTMLDialogElement.prototype.showModal,close=HTMLDialogElement.prototype.close,tab=showTab;
 function snapshot(){return {tab:S.tab||'studio',view:document.body.dataset.mobileView||'chart',dialogs:opened.filter(d=>d.open&&d.isConnected).map(d=>d.id)}}

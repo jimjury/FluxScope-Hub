@@ -1,5 +1,7 @@
 # FluxScope Hub · 虚拟机快速部署
 
+ESP32 V1.2.22集中修复启动依赖、SOH权重名称、队列失败策略、查询初始化、SD空选和跨页面令牌保存六类问题，见[集中修复与验收](docs/V1.2.22-ACCEPTANCE_CN.md)及[检查点](docs/V1.2.22-CHECKPOINT.md)。新镜像实体OTA须在用户同步云端后单独验证。V1.2.21已完成真实OTA及本轮实板测试，详细证据与发现的问题见[实板记录](docs/LIVE_ACCEPTANCE_V1.2.21_CN.md)。
+
 ESP32 V1.2.21已正式发布；实板审计修复、目录有界快照及服务器同步步骤见[版本检查点](docs/V1.2.21-CHECKPOINT.md)。板上安装和OTA测试需在用户同步镜像后执行。
 
 Windows云端停止任务时的control.json访问冲突已补充修复，使用既有独立源码更新通道；无需重新下载未变的EXE或复制SD资源。根因、测试和更新顺序见[控制文件并发修复](docs/WINDOWS_CONTROL_IO_CN.md)。

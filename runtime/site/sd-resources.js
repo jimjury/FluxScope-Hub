@@ -36,6 +36,7 @@ const start=()=>{
   for(const id of ['sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel','sdRefresh','sdRemount','sdEject','sdLoad','sdSaveAgain'])if(el(id))el(id).disabled=value;
   for(const id of ['sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel','sdLoad'])if(el(id))el(id).disabled=value||!mounted||!catalog;
   for(const id of ['sdRefresh','sdEject','sdSaveAgain'])el(id).disabled=value||!mounted;
+  el('sdLoad').disabled=value||!selectionReady();
   el('sdClose').disabled=value;el('sdCancel').hidden=!value;
   el('sdProgress').hidden=!value;
   open.disabled=value;save.disabled=value;
@@ -66,7 +67,9 @@ const start=()=>{
   if([...select.options].some(o=>o.value===previous))select.value=previous;
   if(id==='sdModelType'&&!select.value&&select.options.length===2)select.selectedIndex=1;
  }
+ function selectionReady(){return !!(mounted&&catalog&&(el('sdData').value||el('sdModel').value));}
  function updateSelection(){
+  el('sdLoad').disabled=busy||!selectionReady();
   for(const id of ['sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel'])if(el(id))el(id).title=el(id).selectedOptions[0]?.textContent||'';
   const model=catalog?.resources.find(r=>r.id===el('sdModel').value),data=catalog?.resources.find(r=>r.id===el('sdData').value);
   if(model)el('sdModel').title=[model.metadata?.model_name,cleanName(model.name),bytesLabel(model.bytes)].filter(Boolean).join(' · ');
