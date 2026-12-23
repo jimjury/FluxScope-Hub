@@ -2,12 +2,15 @@ name: Hardware acceptance tooling (offline only)
 on:
   push:
     branches: [main]
-    paths: ['tools/hardware_acceptance/**', 'tools/run_hardware_acceptance.py', 'tests/test_hardware_acceptance.py', 'tests/hardware_acceptance_browser.py', '.github/workflows/hardware-acceptance-tools.yml']
+    paths: ['tools/hardware_acceptance/**', 'tools/run_hardware_acceptance.py', 'tests/test_hardware_acceptance.py', 'tests/hardware_acceptance_browser.py', '.github/workflows/hardware-acceptance-tools.yml', 'runtime/site/**', 'runtime/browser/**', 'web/portal/**', 'firmware/main/health.html', 'firmware/main/main.c', 'firmware/main/sd*.c', 'firmware/main/ota.c', 'firmware/main/web_ota.c', 'tools/ota_package.py']
   pull_request:
-    paths: ['tools/hardware_acceptance/**', 'tools/run_hardware_acceptance.py', 'tests/test_hardware_acceptance.py', 'tests/hardware_acceptance_browser.py', '.github/workflows/hardware-acceptance-tools.yml']
+    paths: ['tools/hardware_acceptance/**', 'tools/run_hardware_acceptance.py', 'tests/test_hardware_acceptance.py', 'tests/hardware_acceptance_browser.py', '.github/workflows/hardware-acceptance-tools.yml', 'runtime/site/**', 'runtime/browser/**', 'web/portal/**', 'firmware/main/health.html', 'firmware/main/main.c', 'firmware/main/sd*.c', 'firmware/main/ota.c', 'firmware/main/web_ota.c', 'tools/ota_package.py']
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: hardware-acceptance-tools-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   contracts:
     strategy:
