@@ -1,10 +1,10 @@
 name: Tested server source update
 on:
   pull_request:
-    paths: ['runtime/app/**', 'runtime/models/**', 'runtime/tests/test_storage_io.py', 'tools/share_vm.py', 'tools/remote_compute.py', 'tools/resource_catalog.py', 'tools/prepare_cache.py', 'tools/cache_io.py', 'tools/browser_assets.py', 'tools/source_release.py', 'tests/test_source_release.py', '.github/workflows/source-only-release.yml']
+    paths: ['runtime/app/**', 'runtime/models/**', 'runtime/tests/test_storage_io.py', 'tools/share_vm.py', 'tools/remote_compute.py', 'tools/resource_catalog.py', 'tools/prepare_cache.py', 'tools/cache_io.py', 'tools/browser_assets.py', 'tools/source_release.py', 'tests/test_source_release.py', 'tests/test_storage_windows.py', '.github/workflows/source-only-release.yml']
   push:
     branches: [main]
-    paths: ['runtime/app/**', 'runtime/models/**', 'runtime/tests/test_storage_io.py', 'tools/share_vm.py', 'tools/remote_compute.py', 'tools/resource_catalog.py', 'tools/prepare_cache.py', 'tools/cache_io.py', 'tools/browser_assets.py', 'tools/source_release.py', 'tests/test_source_release.py', '.github/workflows/source-only-release.yml']
+    paths: ['runtime/app/**', 'runtime/models/**', 'runtime/tests/test_storage_io.py', 'tools/share_vm.py', 'tools/remote_compute.py', 'tools/resource_catalog.py', 'tools/prepare_cache.py', 'tools/cache_io.py', 'tools/browser_assets.py', 'tools/source_release.py', 'tests/test_source_release.py', 'tests/test_storage_windows.py', '.github/workflows/source-only-release.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,6 +27,8 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest discover -s runtime/tests -p test_storage_io.py -v
+      - if: matrix.os == 'windows-latest'
+        run: python -m unittest discover -s tests -p test_storage_windows.py -v
       - run: python -m unittest discover -s tests -p test_source_release.py -v
   publish:
     if: github.ref == 'refs/heads/main'

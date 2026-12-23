@@ -27,20 +27,20 @@ class StorageIO(unittest.TestCase):
 
     def test_transient_read_permission_retains_real_control_values(self):
         values=[PermissionError(errno.EACCES,'sharing'),PermissionError(errno.EACCES,'sharing'),' {"stop": true, "paused": false}']
-        with patch.object(Path,'read_text',side_effect=values) as read,patch.object(storage.time,'sleep') as sleep:
+        with patch.object(storage,'_read_text',side_effect=values) as read,patch.object(storage.time,'sleep') as sleep:
             self.assertEqual(storage.read_json('control.json',{}),{'stop':True,'paused':False})
             self.assertEqual(read.call_count,3)
             self.assertEqual(sleep.call_count,2)
 
     def test_persistent_permission_and_other_io_failures_are_not_hidden(self):
         for error,expected in ((PermissionError(errno.EACCES,'persistent'),7),(OSError(errno.EIO,'disk failure'),1)):
-            with patch.object(Path,'read_text',side_effect=error) as read,patch.object(storage.time,'sleep') as sleep:
+            with patch.object(storage,'_read_text',side_effect=error) as read,patch.object(storage.time,'sleep') as sleep:
                 with self.assertRaises(type(error)):storage.read_json('control.json',{'stop':False})
                 self.assertEqual(read.call_count,expected)
                 self.assertEqual(sleep.call_count,expected-1)
 
     def test_transient_replace_retries_complete_staged_bytes(self):
-        original=Path.replace
+        original=storage._replace_file
         with tempfile.TemporaryDirectory() as folder:
             target=Path(folder)/'control.json';storage.write_json(target,{'stop':False})
             calls=[]
@@ -48,7 +48,7 @@ class StorageIO(unittest.TestCase):
                 calls.append((path,destination))
                 if len(calls)<3:raise PermissionError(errno.EACCES,'sharing')
                 return original(path,destination)
-            with patch.object(Path,'replace',replace),patch.object(storage.time,'sleep'):
+            with patch.object(storage,'_replace_file',replace),patch.object(storage.time,'sleep'):
                 storage.write_json(target,{'stop':True,'label':'已停止'})
             self.assertEqual(storage.read_json(target),{'stop':True,'label':'已停止'})
             self.assertEqual(len(calls),3)
@@ -59,7 +59,7 @@ class StorageIO(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             target=Path(folder)/'control.json';storage.write_json(target,{'version':1})
             original=target.read_bytes()
-            with patch.object(Path,'replace',side_effect=PermissionError(errno.EACCES,'persistent')) as replace,patch.object(storage.time,'sleep'):
+            with patch.object(storage,'_replace_file',side_effect=PermissionError(errno.EACCES,'persistent')) as replace,patch.object(storage.time,'sleep'):
                 with self.assertRaises(PermissionError):storage.write_json(target,{'version':2})
                 self.assertEqual(replace.call_count,7)
             self.assertEqual(target.read_bytes(),original)
@@ -67,6 +67,21 @@ class StorageIO(unittest.TestCase):
             with self.assertRaises(ValueError):storage.write_json(target,{'bad':float('nan')})
             self.assertEqual(target.read_bytes(),original)
             self.assertEqual(list(Path(folder).glob('*.tmp')),[])
+
+    def test_live_reader_allows_replace_and_retains_complete_old_snapshot(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target=Path(folder)/'片段控制🚗.json'
+            before={'stop':False,'label':'原控制文件','payload':list(range(64))}
+            after={'stop':True,'label':'更新控制文件','payload':list(range(64,128))}
+            storage.write_json(target,before)
+            self.assertTrue(target.is_file(),repr([p.name for p in Path(folder).iterdir()]))
+            with storage._open_text(target) as reader:
+                # Keep the actual OS handle open across replacement. There is
+                # no sleep, mock, or reliance on a favorable thread schedule.
+                first=reader.read(1)
+                storage.write_json(target,after)
+                self.assertEqual(json.loads(first+reader.read()),before)
+                self.assertEqual(storage.read_json(target),after)
 
     def test_actual_readers_and_two_atomic_writers_never_observe_torn_control(self):
         errors=[];counts={'reads':0,'a':0,'b':0};done=threading.Event()
