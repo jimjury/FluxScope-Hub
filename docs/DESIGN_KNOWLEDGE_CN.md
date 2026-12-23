@@ -20,13 +20,16 @@
 | EXP-001 / 有效 | 历史沟通：弹出SD后刷新不应自动挂载；2026-12-22实板暴露取消后设备仍忙 | 有明确退出动作的有状态流程；总约束§2显式恢复，区分页面取消与设备空闲 | [SD回归](../tests/sd_catalog_browser.py)，[实板复现与补测](SD_DIRECTORY_FIX_CN.md)，[SD指南](SD_CARD_GUIDE_CN.md) |
 | EXP-002 / 有效 | 历史沟通：加入SOH后SOC默认和原界面不应被改变 | 新任务/插件接入；总约束§6共享观测台、任务隔离 | [SOH回归](../tests/soh_workspace_browser.py)，[任务契约](EXPERIMENT_PROFILE_CONTRACT.md) |
 | EXP-003 / 有效 | 历史沟通：不能用迁移0/1代替原实验名，长名称也需可识别 | 业务身份与展示；总约束§3原名规则 | [目录回归](../tests/catalog_library_browser.py)，[资源说明](RESOURCE_LIBRARY_CN.md) |
-| EXP-004 / 有效 | 历史沟通：改一处后关联入口漏改 | 共享语义和所有消费方；总约束§1影响矩阵 | [共享源校验](../tools/sync_resource_ui.py)，[分类契约](../tests/test_resource_catalog.py) |
-| EXP-005 / 有效 | 历史沟通：只核对按钮和截图不够，要构造数据完整演示 | 可操作功能；总约束§2、§5行为证据 | [实验工具行为链](../tests/experiment_tools_browser.py)，[真实HTTP推理](../tests/remote_soh_e2e.py) |
-| EXP-006 / 有效 | 历史修复：脚本副本一致但入口静态路由遗漏；旧关闭事件抢新焦点 | 打包入口、异步操作上下文；总约束§1、§2 | [静态路由](../tests/native_asset_routes.py)，[目录焦点回归](../tests/catalog_library_browser.py) |
+| EXP-004 / 有效 | 历史沟通：改一处后关联入口漏改；2026-12-23实测不同配置入口对同址空值含义不一致 | 共享语义和所有消费方；总约束§1影响矩阵；敏感字段的未提供、保留、清除及替换应明确 | [共享源校验](../tools/sync_resource_ui.py)，[分类契约](../tests/test_resource_catalog.py)，[配置契约](../tests/cloud_config_host.py)，[本轮记录](design-records/2026-12-23-integrated-validation.md) |
+| EXP-005 / 有效 | 历史沟通：只核对按钮和截图不够，要构造数据完整演示；2026-12-23实测补充状态交错、原始规模和测试器自身前提 | 可操作功能；总约束§2、§5行为证据；可控延迟及真实部署分层验证，夹具修正保留有效业务断言 | [实验工具行为链](../tests/experiment_tools_browser.py)，[真实HTTP推理](../tests/remote_soh_e2e.py)，[共性方法](INTEGRATED_SYSTEM_DESIGN_CN.md) |
+| EXP-006 / 有效 | 历史修复：脚本副本一致但入口静态路由遗漏；旧关闭事件抢新焦点；2026-12-23补充冷启动依赖失败及安装后消费方验证 | 打包入口、异步操作上下文及最终产物；总约束§1、§2、§5；依赖未就绪不误报成功 | [静态路由](../tests/native_asset_routes.py)，[目录焦点回归](../tests/catalog_library_browser.py)，[冷启动](../tests/mobile_first_render_browser.py)，[本轮记录](design-records/2026-12-23-integrated-validation.md) |
 | EXP-007 / 有效 | 2026-12-22沟通：先借鉴规范和经验，再适配项目；不要盲目搭建 | 新设计及有行为影响的变更；总约束§1研究适配 | [执行步骤与研究模板](UI_CHANGE_WORKFLOW_CN.md)，[本次记录](design-records/2026-12-22-governance.md) |
 | EXP-008 / 有效 | 2026-12-22补充：不能一直防御性回答和试错 | 方案定位、验证及沟通；总约束§1有目的验证与直接沟通 | 本次记录的需求R4、流程中的决策与失败处理 |
 | EXP-009 / 有效 | 2026-12-22沟通：日常精准积累、不重复、可定位、可回看，新项目复用 | 知识维护及启动；总约束§1知识整理 | 本文件维护流程、[总入口](DESIGN_GUIDE_CN.md)、本次记录 |
 | EXP-010 / 有效 | 2026-12-22发布记录：依赖安装长时间占用任务，未设置显式超时 | 外部依赖与交付门禁；按既有流程定义时间边界、故障分类及有限恢复，基础设施失败不冒充产品测试结论 | [CI运行环境记录](design-records/2026-12-22-ci-runtime.md)、.github/workflows/v1212-validation.yml |
+| EXP-011 / 有效 | 2026-12-23实测：初始化前可查询、恢复未完整就清除提示、缺资源被误报断网 | 总约束§2状态与异步上下文、§4异常；细化为操作级准入、完成证据、确定失败/未知提交及独立恢复策略 | [初始化](../tests/compute_initialization_browser.py)、[队列](../tests/queue_preparation_browser.py)、[恢复](../tests/device_reconnect_browser.py)，[操作契约表](INTEGRATED_SYSTEM_DESIGN_CN.md) |
+
+本轮没有把每个缺陷各写成新规则：SD取消/弹出归EXP-001，历史原名归EXP-003，跨入口空值归EXP-004，行为与夹具归EXP-005，路由/产物与冷启动归EXP-006；EXP-011仅登记跨流程共用的操作生命周期方法。网络拓扑、文件并发和实际更新链路作为[通用方法](INTEGRATED_SYSTEM_DESIGN_CN.md)的设计检查项，适用时填入原流程及证据，不新增产品固定参数。
 
 ## 新条目字段
 
