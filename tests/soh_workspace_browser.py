@@ -85,6 +85,8 @@ def main():
             # History must reconstruct complete display without running a worker.
             page.locator('.nav[data-tab="history"]').click();page.wait_for_selector('[data-load-run="'+first_run+'"]');page.locator('[data-load-run="'+first_run+'"]').click();page.wait_for_function('(id)=>S.run===id&&S.points.length===41',arg=first_run)
             assert page.evaluate('sohProfile.state.received.length')==9;checks.append('history restores full display with original keys without new inference')
+            expect(page.locator('#weightSelect option:checked')).to_have_text(CATALOG['weights'][0]['name'])
+            assert page.evaluate('sohProfile.state.canRun') is True,'registered native/browser resources stay executable after history restore'
             # Actual SD button, model validation, persistence, result ZIP and explicit remount.
             page.locator('#sdOpen').click();expect(page.locator('#sdLoad')).to_be_enabled();page.locator('#sdEject').click();expect(page.locator('#sdRefresh')).to_be_disabled();mounts=state['mounts'];page.locator('#sdClose').click();page.locator('#sdOpen').click();assert state['mounts']==mounts
             page.locator('#sdRemount').click();expect(page.locator('#sdLoad')).to_be_enabled();page.locator('#sdLoad').click();expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)

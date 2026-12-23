@@ -31,6 +31,7 @@ def main():
     sys.path.insert(0,str(ROOT/'tests'));from soh_fixture import fixture
     from playwright.sync_api import sync_playwright,expect
     model,packet,catalog=fixture();out=ROOT/'reports/remote-soh';out.mkdir(parents=True,exist_ok=True)
+    catalog['weights'][0]['name']='构造迁移实验 · SourceMaterial25 · Cell 5 → TargetMaterial45 · Cell 3 · 原始权重名称'
     with tempfile.TemporaryDirectory(prefix='fluxscope-soh-e2e-') as d:
         stage=Path(d)
         for folder in ['tools','cloud','web']:shutil.copytree(ROOT/folder,stage/folder,ignore=shutil.ignore_patterns('__pycache__'))
@@ -59,6 +60,10 @@ def main():
                 else:raise AssertionError(page.locator('body').inner_text())
                 assert page.evaluate('()=>S.points.length')==41;assert page.evaluate('()=>[...sohProfile.state.results.keys()]')==['2','7'];expect(page.locator('#startBtn')).to_be_disabled()
                 assert page.evaluate('()=>S.catalog.models.length')==0,'cloud viewing must not expose private models anonymously'
+                expect(page.locator('#weightSelect option:checked')).to_have_text(catalog['weights'][0]['name'])
+                expect(page.locator('#weightSelect')).to_have_attribute('title',catalog['weights'][0]['name'])
+                assert page.evaluate('()=>S.catalog.weights.length')==0,'a display option must not register private weights'
+                assert page.evaluate('()=>sohProfile.state.canRun') is False
                 assert page.evaluate('()=>sohProfile.state.stats.mean>=0');page.screenshot(path=str(out/'cloud-complete.png'))
                 for reload_attempt in range(2):
                     page.reload()
@@ -67,8 +72,24 @@ def main():
                         page.wait_for_timeout(100)
                     else:raise AssertionError('saved experiment did not restore after reload')
                     assert not errors,errors
+                    expect(page.locator('#weightSelect option:checked')).to_have_text(catalog['weights'][0]['name'])
+                    assert page.locator('#weightSelect option[data-run-context]').count()==1,'reload must not accumulate metadata options'
                 assert page.evaluate('()=>S.points.length')==41
                 assert len(list((stage/'runtime/runs').glob('RUN_*')))==1,'reloading saved result must never start inference'
+                # Enter on a fresh mobile browser context through the actual
+                # existing cloud job, not a desktop page resized after setup.
+                remote_id=page.evaluate('S.run').removeprefix('RUN_remote_')
+                mobile_context=browser.new_context(viewport={'width':375,'height':812},has_touch=True)
+                mobile=mobile_context.new_page();mobile.on('pageerror',lambda e:errors.append(str(e)));mobile.on('dialog',lambda d:d.accept())
+                mobile.goto(base+'/compute.html?job='+remote_id);mobile.locator('#compute-token').fill('c'*48);mobile.locator('#connect-compute').click();expect(mobile.locator('#resume')).to_be_enabled(timeout=30000);mobile.locator('#resume').click()
+                mobile.wait_for_url('**/fluxscope/?run=**',timeout=90000);mobile.wait_for_function('window.sohProfile?.state?.received?.length===18')
+                mobile.locator('.mobile-head-actions button',has_text='参数').click()
+                expect(mobile.locator('#weightSelect option:checked')).to_have_text(catalog['weights'][0]['name'])
+                expect(mobile.locator('#weightSelect')).to_have_attribute('title',catalog['weights'][0]['name'])
+                assert mobile.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                expect(mobile.locator('#startBtn')).to_be_disabled();assert mobile.evaluate('S.catalog.weights.length')==0
+                mobile.screenshot(path=str(out/'cloud-mobile-context.png'));mobile_context.close()
+                assert len(list((stage/'runtime/runs').glob('RUN_*')))==1,'mobile result viewing must not start inference'
                 page.select_option('#taskProfile','soc');page.locator('#workbenchLoading').wait_for(state='detached');assert page.locator('#taskProfile').input_value()=='soc';assert not errors,errors
                 # Native UI: actual quality subprocess, transient HTTP failure and
                 # a paused server worker surviving a full page reload.

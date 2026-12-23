@@ -48,6 +48,14 @@
    const tests=new Map(segments.map(g=>[g.id,{id:g.id,rows:[]} ]));
    for(const r of packet.reference||[]){const original=packet.data.find(row=>row.segment===r.group&&row.Cycle===r.sample_key);if(original)tests.get(r.group)?.rows.push({x:r.sample_key,features:packet.features.map(f=>original[f]),pred:r.prediction,true:r.truth})}
    P.packet=packet;P.weight=weight;P.model=model;P.dataset=dataset;P.task={id:packet.experiment_id||weight.id,label:packet.name||weight.name,features:packet.features,segments};P.testSegments=tests;P.sid=segments[0].id;P.reference=true;P.results.clear();P.stats=null;
+   // A saved result carries names without making private weights executable.
+   // Reuse the existing selector for that context, keeping the real catalog and
+   // P.canRun unchanged. Remove only stale context / empty placeholder options.
+   const weightSelect=get('weightSelect'),weightId=String(weight.id??'');
+   for(const option of [...weightSelect.options])if(option.dataset.runContext||!option.value)option.remove();
+   const weightName=label(weight.name||P.task.label||'已保存权重');
+   if(![...weightSelect.options].some(option=>option.value===weightId)){const option=new Option(weightName,weightId);option.dataset.runContext='true';weightSelect.add(option)}
+   weightSelect.value=weightId;weightSelect.title=weightName;
    P.selected=new Set(P.mode==='single'?[P.sid]:segments.map(s=>s.id));get('modelSelect').innerHTML='<option value="'+esc(model.id)+'">'+esc(model.name||model.architecture)+'</option>';
    get('dataSelect').innerHTML=segments.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.label)+' · '+volts(s)+'</option>').join('');subset();show();
  }
@@ -98,7 +106,7 @@
   if(P.active&&P.job!==id)throw Error('请先结束当前推理');const info=await api('/api/run?id='+encodeURIComponent(id)),req=info.request;
   if(req.model?.task_profile?.id!=='soh')throw Error('请切换到对应的任务工作区查看此记录');
   const context=info.experiment_context||await api('/api/experiment-context',{run_id:id});
-  const w=P.catalog.find(w=>w.id===req.weight_id)||{id:req.weight_id,name:info.remote_source?.weight||'已保存权重'},d=S.catalog.datasets.find(d=>d.id===req.dataset_id)||{id:req.dataset_id};bindContext(context,w,req.model,d);
+  const w=P.catalog.find(w=>w.id===req.weight_id)||{id:req.weight_id,name:info.remote_source?.weight||context.name||'已保存权重'},d=S.catalog.datasets.find(d=>d.id===req.dataset_id)||{id:req.dataset_id};bindContext(context,w,req.model,d);
    P.selected=new Set(req.group_selection||[]);FluxExperiment.select(P.packet,[...P.selected]);P.mode=P.selected.size===1?'single':'multi';P.sid=[...P.selected][0];get('sohMode').value=P.mode;get('dataSelect').value=P.sid;P.results.clear();P.received=[];P.reference=false;S.run=id;P.job=id;subset();show();
   let offset=0;for(;;){const page=await api('/api/events?id='+encodeURIComponent(id)+'&offset='+offset);offset=page.offset;
    for(const p of page.points||[]){const original=P.packet.data.find(r=>r.segment===p.group&&r.Cycle===p.sample_key);if(!original||original.display_index!==p.display_row||!P.selected.has(p.group))throw Error('历史结果与原实验样本不匹配');let group=P.results.get(p.group);if(!group){group={id:p.group,rows:[]};P.results.set(p.group,group)}group.rows.push({x:p.sample_key,pred:p.prediction/100,true:p.truth==null?null:p.truth/100,features:p.features});P.received.push(p)}

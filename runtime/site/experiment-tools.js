@@ -129,7 +129,10 @@
   if(state.queue||S.active)throw Error('请先结束当前推理。');if(state.jobs.some(j=>j.uncertain))throw Error('请先核对运行档案，再移出提交结果未确认的队列项。');state.stop=false;state.paused=false;queueLock(true);
   try{for(const job of state.jobs){
    if(state.stop)break;if(!['waiting','interrupted'].includes(job.status))continue;queueJob=job;
-   if(!job.run){const request=planRequest(job.snapshot,job.weight),model=S.catalog.models.find(m=>m.id===request.model_id),weight=S.catalog.weights.find(w=>w.id===job.weight);if((model.imported||weight.imported)&&model.adapter!=='builtin'&&!get('trustedModel')?.checked)throw Error('请先在原观测台确认信任导入的模型。');job.status='running';persistQueue();
+    if(!job.run){let request,model,weight;
+     try{request=planRequest(job.snapshot,job.weight);model=S.catalog.models.find(m=>m.id===request.model_id);weight=S.catalog.weights.find(w=>w.id===job.weight);if((model.imported||weight.imported)&&model.adapter!=='builtin'&&!get('trustedModel')?.checked)throw Error('请先在原观测台确认信任导入的模型。');}
+     catch(e){job.status='failed';job.error=e.message;persistQueue();if(get('queuePolicy').value==='stop')break;continue;}
+     job.status='running';persistQueue();
     try{const response=await api('/api/start',{...request,python:python(),trusted_model:model.adapter==='builtin'||!!get('trustedModel')?.checked});job.run=response.id;persistQueue()}catch(e){job.uncertain=e instanceof TypeError||e.status>=500;job.status=job.uncertain?'interrupted':'failed';job.error=job.uncertain?'提交结果未知，请先检查运行档案。':e.message;persistQueue();if(get('queuePolicy').value==='stop'||job.uncertain)break;continue}
    }
    job.status='running';const frozen=planRequest(job.snapshot,job.weight);queueRecord={id:'@current',sourceRun:job.run,request:{...frozen,model:S.catalog.models.find(m=>m.id===frozen.model_id)},points:[]};let offset=0,processed=0;for(;;){const page=await api('/api/events?id='+encodeURIComponent(job.run)+'&offset='+offset);offset=page.offset;processed+=page.points?.length||0;queueRecord.points.push(...(page.points||[]));job.progress=page.runtime?.total?Math.min(page.summary?100:99,100*(page.summary?.processed??processed)/page.runtime.total):0;

@@ -19,6 +19,7 @@ with sync_playwright() as pw:
    name=path[len('/fluxscope/'):] or 'index.html'
    if name=='app.js':
     if mode['fail']:return r.fulfill(status=503,body='Synthetic unavailable script')
+    if mode.get('ready'):return r.fulfill(body=(ROOT/'runtime/site/app.js').read_bytes(),content_type='text/javascript')
     pending.append(r);return
    f=ROOT/'runtime/site'/name
    if not f.is_file():return r.fulfill(status=404,body='Unknown')
@@ -45,14 +46,24 @@ with sync_playwright() as pw:
   rows.append({'width':width,'held_app_ms':200,'loading_and_ready':'PASS','seconds_to_ready_with_fixture':round(time.monotonic()-start,3)})
   page.close()
  mode['fail']=True
+ failed_errors=[]
  page=browser.new_page(viewport={'width':375,'height':812});page.route('**/*',route)
+ page.on('pageerror',lambda e:failed_errors.append(str(e)))
  page.clock.install()
  page.goto('http://device.test/fluxscope/',wait_until='domcontentloaded')
  expect(page.locator('#workbenchLoading')).to_contain_text('加载失败')
  page.clock.fast_forward(16000)
  expect(page.locator('#workbenchLoading')).to_contain_text('加载失败')
  page.screenshot(path=str(OUT/'first-load-failure.png'))
- rows.append({'width':375,'synthetic_script_503':'explicit failure, never false ready'})
+ assert not failed_errors,failed_errors
+ page.evaluate('sessionStorage.setItem("startup-recovery-marker","retained")')
+ mode.update(fail=False,ready=True);page.reload(wait_until='domcontentloaded')
+ expect(page.locator('#workbenchLoading')).to_have_count(0)
+ page.wait_for_function("typeof S!=='undefined'&&typeof showTab==='function'")
+ assert page.evaluate('sessionStorage.getItem("startup-recovery-marker")')=='retained'
+ assert not failed_errors,failed_errors
+ page.screenshot(path=str(OUT/'first-load-recovered.png'))
+ rows.append({'width':375,'synthetic_script_503':'explicit failure, no cascading global errors, never false ready; normal reload recovers and keeps storage'})
  page.close();browser.close()
 (OUT/'first-render-v127.json').write_text(json.dumps({'status':'PASS','scope':'Actual bundled DOM and JS with artificial delayed JS; not measured ESP32 Wi-Fi throughput','cases':rows},indent=2))
 print('PASS first-frame loading coverage and complete mobile/desktop initialization under delayed app JS')

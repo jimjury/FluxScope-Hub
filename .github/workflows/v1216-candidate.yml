@@ -1,7 +1,7 @@
 name: ESP32 component candidate
 on:
   push:
-    branches: [integrate-soh-workspace, fix-v1217-download, resource-library-v1218, sd-directory-v1219, fix-live-acceptance-v1221]
+    branches: [integrate-soh-workspace, fix-v1217-download, resource-library-v1218, sd-directory-v1219, fix-live-acceptance-v1221, fix-device-ui-v1222]
 permissions:
   contents: read
 jobs:

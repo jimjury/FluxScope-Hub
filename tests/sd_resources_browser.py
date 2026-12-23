@@ -82,6 +82,13 @@ try:
   url=f'http://127.0.0.1:{server.server_port}/fluxscope/'
   page.goto(url);page.wait_for_function("typeof S!=='undefined' && !!window.FluxSDBridge && !!document.getElementById('sdOpen') && !document.documentElement.classList.contains('workbench-loading')")
   page.click('#sdOpen');ready(page)
+  # Explicitly selecting neither resource must disable load; either single role remains supported.
+  chosen_data=page.locator('#sdData').input_value();chosen_model=page.locator('#sdModel').input_value()
+  page.select_option('#sdData','');page.select_option('#sdModel','');expect(page.locator('#sdLoad')).to_be_disabled()
+  page.select_option('#sdData',chosen_data);expect(page.locator('#sdLoad')).to_be_enabled()
+  page.select_option('#sdData','');page.select_option('#sdModel',chosen_model);expect(page.locator('#sdLoad')).to_be_enabled()
+  page.select_option('#sdData',chosen_data);expect(page.locator('#sdLoad')).to_be_enabled()
+
   assert state['mounts']==1,'First open should recognize an uninitialized card once'
   for _ in range(3):page.click('#sdRefresh');ready(page)
   assert state['mounts']==1,'Refresh must not reinitialize SPI/card'
