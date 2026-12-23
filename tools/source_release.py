@@ -1,0 +1,56 @@
+"""Scope gate for the existing independently tested source update channel.
+
+Server-only fixes may advance source-stable after regressions and verification of
+the unchanged published firmware bytes. Firmware/UI/desktop input changes require
+their component release instead. This module does not move refs or publish assets.
+"""
+import argparse
+import json
+from pathlib import PurePosixPath
+import re
+import subprocess
+
+PRODUCT_FILES={'tools/share_vm.py','tools/remote_compute.py','tools/resource_catalog.py',
+               'tools/prepare_cache.py','tools/cache_io.py','tools/browser_assets.py'}
+SUPPORT_FILES={'README.md','CHANGELOG.md','AGENTS.md','tools/source_release.py',
+               '.github/workflows/source-only-release.yml'}
+
+
+def validate_paths(paths):
+    product=False
+    for path in paths:
+        parts=path.split('/')
+        if not path or PurePosixPath(path).is_absolute() or '\\' in path or any(p in ('','.','..') for p in parts):
+            raise ValueError('Invalid source path: '+path)
+        backend=path.endswith('.py') and path.startswith(('runtime/app/','runtime/models/'))
+        if backend or path in PRODUCT_FILES:
+            product=True
+        elif path in SUPPORT_FILES or path.startswith(('tests/','runtime/tests/','docs/')):
+            continue
+        else:
+            raise ValueError('Requires component release, not source-only publication: '+path)
+    return product
+
+
+def verify(baseline,commit):
+    for value in (baseline,commit):
+        if not re.fullmatch('[a-f0-9]{40}',value):raise ValueError('Expected exact commit SHA')
+    subprocess.run(['git','merge-base','--is-ancestor',baseline,commit],check=True)
+    raw=subprocess.check_output(['git','diff','--name-only','--no-renames','-z',baseline,commit])
+    paths=[p for p in raw.decode('utf-8').split('\0') if p]
+    # Do not let a new symlink masquerade as a Python source file.
+    for path in paths:
+        entry=subprocess.check_output(['git','ls-tree',commit,'--',path]).decode('utf-8').strip()
+        if entry and entry.split()[0] not in ('100644','100755'):raise ValueError('Not a regular source file: '+path)
+    changed=validate_paths(paths)
+    return {'baseline':baseline,'commit':commit,'source_changed':changed,'paths':paths}
+
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument('baseline');parser.add_argument('commit')
+    args=parser.parse_args()
+    print(json.dumps(verify(args.baseline,args.commit),ensure_ascii=False,indent=2))
+
+
+if __name__=='__main__':main()

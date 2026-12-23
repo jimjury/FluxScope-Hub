@@ -1,6 +1,8 @@
 # FluxScope Hub · 虚拟机快速部署
 
-ESP32 V1.2.21候选的实板审计修复、目录有界快照及服务器同步步骤见[版本检查点](docs/V1.2.21-CHECKPOINT.md)。正式发布与实际安装状态分开记录。
+ESP32 V1.2.21已正式发布；实板审计修复、目录有界快照及服务器同步步骤见[版本检查点](docs/V1.2.21-CHECKPOINT.md)。板上安装和OTA测试需在用户同步镜像后执行。
+
+Windows云端停止任务时的control.json访问冲突已补充修复，使用既有独立源码更新通道；无需重新下载未变的EXE或复制SD资源。根因、测试和更新顺序见[控制文件并发修复](docs/WINDOWS_CONTROL_IO_CN.md)。
 
 ESP32 V1.2.20的SD弹窗导航竞态、OTA网页准备优化、测试与Android Clash热点说明见 [版本检查点](docs/V1.2.20-CHECKPOINT.md)。
 
