@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "cases": [
+    {"id":"F01", "method":"startup", "requirement":"F01", "name":"核心脚本失败与普通刷新恢复", "allow":[]},
+    {"id":"F03", "method":"queue", "requirement":"F03", "name":"合成GRU真实计算与缺资源队列停止/继续", "allow":[]},
+    {"id":"F04-init", "method":"initialization", "requirement":"F04", "name":"首次和刷新期间操作锁", "allow":[]},
+    {"id":"F04-query", "method":"cloud_query", "requirement":"F04", "name":"原节点授权恢复后只读查询原任务", "allow":[], "config":"cloud.soc_job"},
+    {"id":"F02-reconnect", "method":"soh_history", "requirement":"F02", "name":"原SOH名称、完整结果及真实网络重连", "allow":[], "config":"cloud.soh_job"},
+    {"id":"F05", "method":"sd_state", "requirement":"F05", "name":"SD空选、弹出、刷新与显式恢复", "allow":["sd-state"]},
+    {"id":"SD-import", "method":"sd_import", "requirement":"SD-import", "name":"分别导入指定SD数据/模型与独立指标", "allow":["sd-state"], "config":"sd.data_id"},
+    {"id":"SD-write", "method":"sd_write", "requirement":"SD-write", "name":"两次实际写卡逐请求校验和唯一名称", "allow":["sd-state","sd-write"]},
+    {"id":"F06", "method":"configuration", "requirement":"F06", "name":"临时节点跨入口空值保存与原配置恢复", "allow":["server-config"]},
+    {"id":"ASSETS", "method":"assets", "requirement":"ASSETS", "name":"实际网页内容与可信包摘要一致", "allow":[], "config":"assets"},
+    {"id":"RESTART", "method":"restart", "requirement":"RESTART", "name":"原浏览器跨正常重启及三次普通刷新", "allow":["restart"]},
+    {"id":"OTA", "method":"ota", "requirement":"OTA", "name":"单次可信OTA、旧浏览器刷新与配置保留", "allow":["ota"], "config":"ota.version"}
+  ]
+}

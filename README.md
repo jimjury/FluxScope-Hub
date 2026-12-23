@@ -12,7 +12,7 @@ ESP32 V1.2.20的SD弹窗导航竞态、OTA网页准备优化、测试与Android 
 
 独立固件V1.2.19的SD目录长时间读取修复见 [实板复现与验收说明](docs/SD_DIRECTORY_FIX_CN.md)；V1.2.18的云端/SD资源分类、服务器更新和旧卡目录补丁见 [资源库说明](docs/RESOURCE_LIBRARY_CN.md)。UI通用维护流程见 [变更流程](docs/UI_CHANGE_WORKFLOW_CN.md)。管理器V1.2.6、PC和烧录器V1.2.3保持原版本。
 
-**设计与长期维护：** [通用设计总入口](docs/DESIGN_GUIDE_CN.md) · [设计、变更与验收流程](docs/UI_CHANGE_WORKFLOW_CN.md) · [日常经验索引](docs/DESIGN_KNOWLEDGE_CN.md)。适用于界面、服务、工具和设备协同；新项目复用方法与模板，再填写自己的用户、契约、平台及验收要求。
+**设计与长期维护：** [通用设计总入口](docs/DESIGN_GUIDE_CN.md) · [设计、变更与验收流程](docs/UI_CHANGE_WORKFLOW_CN.md) · [日常经验索引](docs/DESIGN_KNOWLEDGE_CN.md) · [可重复实板验收](docs/HARDWARE_ACCEPTANCE_CN.md)。适用于界面、服务、工具和设备协同；新项目复用方法与模板，再填写自己的用户、契约、平台及验收要求。
 
 **新用户 / 第三方模型接入：** [中文图文使用手册](docs/USER_GUIDE_CN.md) · [AI 通用资源准备提示词](docs/AI_ASSET_PREPARATION_PROMPT.md) · [可导入示例](docs/examples/README.md)。
 
