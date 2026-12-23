@@ -36,6 +36,7 @@ jobs:
       - run: python -m pip install playwright
       - run: python -m playwright install --with-deps chromium
       - run: python tests/android_mobile_browser.py
+      - run: python tests/device_reconnect_browser.py
       - run: python tests/mobile_usability_browser.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -43,6 +44,7 @@ jobs:
           name: mobile-release-validation
           path: |
             reports/android-mobile/*
+            reports/device-reconnect/**
             reports/v129-usability/*
           if-no-files-found: warn
   legacy-flasher:
