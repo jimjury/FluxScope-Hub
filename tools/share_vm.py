@@ -6,7 +6,7 @@ from urllib.parse import urlsplit, parse_qs
 from remote_compute import RemoteCompute, JobError
 from browser_assets import lookup as browser_lookup
 import ota_mirror
-from resource_catalog import summaries, chunks
+from resource_catalog import summaries, chunks, bounded_snapshot
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'cloud'))
 from catalog_store import ROLES,FIELDS,signature,digest,sanitized,canonical,MAX_FILE
@@ -140,11 +140,29 @@ class ReadServer(ThreadingHTTPServer):
         self.payload=canonical(self.catalog);self.payload_gzip=gzip.compress(self.payload,compresslevel=5,mtime=0)
         self.catalog_revision=hashlib.sha256(self.payload).hexdigest()
         self.catalog_summaries=summaries(self.catalog)
-        self.catalog_parts=chunks(self.catalog_summaries,canonical)
+        self._catalog_index=None
+        self.index_generation()
         self.catalog_details={(group,row['id']):row for group,rows in self.catalog.items() for row in rows}
         self.metrics_path=Path(metrics_path) if metrics_path else None;self.metrics_lock=threading.Lock();self.metrics={'pid':os.getpid(),'started':time.time(),'requests':0,'active':0,'bytes_sent':0,'errors':0,'last_status':0,'last_ms':0,'last_route':'','recent':[],'counts':{k:len(v) for k,v in self.catalog.items()}}
         super().__init__(addr,ReadHandler)
         self.publish_metrics()
+    def index_generation(self):
+        current=self._catalog_index
+        revision=self.catalog_revision
+        if current is not None and current['revision']==revision:return current
+        base={'format':'fluxscope.catalog.v1','revision':revision,'total':len(self.catalog_summaries),'counts':{k:len(v) for k,v in self.catalog.items()}}
+        parts=chunks(self.catalog_summaries,canonical)
+        raw=bounded_snapshot(self.catalog_summaries,base,canonical)
+        # Publish one coherent generation; no reader sees a half-rebuilt cache.
+        current={'revision':revision,'base':base,'parts':parts,'snapshot':raw,'gzip':gzip.compress(raw,compresslevel=5,mtime=0) if raw is not None else None}
+        self._catalog_index=current
+        return current
+    @property
+    def catalog_parts(self):return self.index_generation()['parts']
+    @property
+    def catalog_snapshot(self):return self.index_generation()['snapshot']
+    @property
+    def catalog_snapshot_gzip(self):return self.index_generation()['gzip']
     def compact_group(self,group):
         if group not in self.compact:
             keys=('id','original_id','name','collection','dataset_name','temperature','condition','kind','mode','data_kind','files','version','transport_reason','browser_status','model_id','model_signature','signature','features','columns','target','target_factor','time','warmup','adapter','architecture','outputs','output_name','output_unit','output_factor','dataset','rows','task_profile','dataset_id','experiment_id','groups')
@@ -230,19 +248,22 @@ class ReadHandler(BaseHTTPRequestHandler):
             counts={k:len(v) for k,v in self.server.catalog.items()}
             view=q.get('view',[''])[0]
             if view in ('index','detail'):
-                revision=self.server.catalog_revision
+                generation=self.server.index_generation();revision=generation['revision']
                 requested=q.get('revision',[''])[0]
                 if requested and requested!=revision:return self.reply(409,b'{"error":"CATALOG_CHANGED"}')
                 if view=='detail':
                     item=self.server.catalog_details.get((group,q.get('id',[''])[0]))
                     if item is None:return self.reply(404,b'{"error":"RESOURCE_MISSING"}')
                     return self.reply(200,canonical({'revision':revision,'item':item}))
-                base={'format':'fluxscope.catalog.v1','revision':revision,'total':len(self.server.catalog_summaries),'counts':counts}
+                base=generation['base']
                 if q.get('known_revision',[''])[0]==revision:return self.reply(200,canonical({**base,'unchanged':True}))
                 try:part=int(q.get('part',['0'])[0])
                 except ValueError:return self.reply(400,b'{"error":"Invalid catalog part"}')
-                if part<0 or part>=len(self.server.catalog_parts):return self.reply(400,b'{"error":"Invalid catalog part"}')
-                return self.reply(200,canonical({**base,'part':part,'next':part+1 if part+1<len(self.server.catalog_parts) else None,'items':self.server.catalog_parts[part]}))
+                if part<0 or part>=len(generation['parts']):return self.reply(400,b'{"error":"Invalid catalog part"}')
+                if part==0 and q.get('bulk',['0'])[0]=='1' and generation['snapshot'] is not None:
+                    if 'gzip' in self.headers.get('Accept-Encoding',''):return self.reply(200,generation['gzip'],encoded=True)
+                    return self.reply(200,generation['snapshot'])
+                return self.reply(200,canonical({**base,'part':part,'next':part+1 if part+1<len(generation['parts']) else None,'items':generation['parts'][part]}))
             if group=='summary':return self.reply(200,canonical({'counts':counts,'paged':True,'bulk_catalog':True,'compute_enabled':bool(self.server.compute and self.server.compute.enabled())}))
             if group not in self.server.catalog:return self.reply(400,b'{"error":"Invalid group"}')
             if q.get('all',['0'])[0]=='1' and q.get('view',[''])[0]=='compact':

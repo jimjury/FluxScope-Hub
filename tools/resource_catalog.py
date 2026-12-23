@@ -2,6 +2,25 @@
 import re
 
 
+def bounded_snapshot(rows, metadata, encode, item_limit=5000, byte_limit=1024*1024):
+    """Optional complete index, bounded before allocation; otherwise use chunks.
+
+    encode is the compact canonical JSON encoder used by the resource server.
+    Only the existing summary rows enter this payload, never file manifests.
+    """
+    if len(rows) > item_limit:
+        return None
+    payload = {**metadata, 'part': 0, 'next': None, 'bulk': True, 'items': []}
+    size = len(encode(payload))
+    for i, row in enumerate(rows):
+        size += len(encode(row)) + (1 if i else 0)
+        if size > byte_limit:
+            return None
+    payload['items'] = rows
+    raw = encode(payload)
+    return raw if len(raw) <= byte_limit else None
+
+
 def profile(value):
     metadata = value.get('metadata')
     raw = value['task_profile'] if 'task_profile' in value else metadata.get('task_profile') if isinstance(metadata, dict) else None

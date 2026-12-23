@@ -1,6 +1,10 @@
 # FluxScope Hub · 虚拟机快速部署
 
+ESP32 V1.2.21候选的实板审计修复、目录有界快照及服务器同步步骤见[版本检查点](docs/V1.2.21-CHECKPOINT.md)。正式发布与实际安装状态分开记录。
+
 ESP32 V1.2.20的SD弹窗导航竞态、OTA网页准备优化、测试与Android Clash热点说明见 [版本检查点](docs/V1.2.20-CHECKPOINT.md)。
+
+2026-12-23的实际板卡完整流程审计及已发现问题见[实板验收记录](docs/LIVE_ACCEPTANCE_V1.2.20_CN.md)；进行中的记录不代表全项目已经验收通过。
 
 独立固件V1.2.19的SD目录长时间读取修复见 [实板复现与验收说明](docs/SD_DIRECTORY_FIX_CN.md)；V1.2.18的云端/SD资源分类、服务器更新和旧卡目录补丁见 [资源库说明](docs/RESOURCE_LIBRARY_CN.md)。UI通用维护流程见 [变更流程](docs/UI_CHANGE_WORKFLOW_CN.md)。管理器V1.2.6、PC和烧录器V1.2.3保持原版本。
 

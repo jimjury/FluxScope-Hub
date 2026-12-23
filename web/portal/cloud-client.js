@@ -52,10 +52,11 @@ const Cloud=(()=>{
    let part=0,revision='',items=[],total=0,counts={},seen=new Set();
    for(;;){
     signal?.throwIfAborted();
-    const r=await safe('resources?view=index&part='+part+(revision?'&revision='+revision:snapshot?'&known_revision='+snapshot.revision:''),{signal,expectedServer:server,timeout:55000});
+    const r=await safe('resources?view=index&part='+part+(part===0?'&bulk=1':'')+(revision?'&revision='+revision:snapshot?'&known_revision='+snapshot.revision:''),{signal,expectedServer:server,timeout:55000});
     if(r.format!=='fluxscope.catalog.v1'||!/^[a-f0-9]{64}$/.test(r.revision)||!Number.isSafeInteger(r.total)||r.total<0||r.total>100000)throw Error('请更新服务器源码后重启资源服务，当前服务不支持轻量目录');
     if(r.unchanged){if(!snapshot||snapshot.revision!==r.revision)throw Error('目录缓存不匹配，请重新连接');onProgress(snapshot);return snapshot}
-    if(r.part!==part||!Array.isArray(r.items)||r.items.length>200||(revision&&revision!==r.revision)||(part&&r.total!==total))throw Error('目录分块不一致，请刷新重试');
+    const bulk=r.bulk===true;
+    if(r.part!==part||!Array.isArray(r.items)||r.items.length>(bulk?5000:200)||bulk&&(part!==0||r.next!==null||r.items.length!==r.total)||(r.bulk!==undefined&&typeof r.bulk!=='boolean')||(revision&&revision!==r.revision)||(part&&r.total!==total))throw Error('目录分块不一致，请刷新重试');
     revision=r.revision;total=r.total;counts=r.counts;
     for(const row of r.items){const key=row.category+':'+row.id;if(!['datasets','models','weights'].includes(row.category)||typeof row.id!=='string'||seen.has(key)||row.files)throw Error('轻量目录内容无效');seen.add(key);items.push(row)}
     if(items.length>total||part>10000||r.next!==null&&r.next!==part+1)throw Error('目录分块无效');
