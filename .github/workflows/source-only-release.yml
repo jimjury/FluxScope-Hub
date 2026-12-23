@@ -1,0 +1,80 @@
+name: Tested server source update
+on:
+  pull_request:
+    paths: ['runtime/app/**', 'runtime/models/**', 'runtime/tests/test_storage_io.py', 'tools/share_vm.py', 'tools/remote_compute.py', 'tools/resource_catalog.py', 'tools/prepare_cache.py', 'tools/cache_io.py', 'tools/browser_assets.py', 'tools/source_release.py', 'tests/test_source_release.py', '.github/workflows/source-only-release.yml']
+  push:
+    branches: [main]
+    paths: ['runtime/app/**', 'runtime/models/**', 'runtime/tests/test_storage_io.py', 'tools/share_vm.py', 'tools/remote_compute.py', 'tools/resource_catalog.py', 'tools/prepare_cache.py', 'tools/cache_io.py', 'tools/browser_assets.py', 'tools/source_release.py', 'tests/test_source_release.py', '.github/workflows/source-only-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tested-server-source-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  regression:
+    uses: ./.github/workflows/hub3-tests.yml
+  storage:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s runtime/tests -p test_storage_io.py -v
+      - run: python -m unittest discover -s tests -p test_source_release.py -v
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [regression, storage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install cryptography
+      - name: Verify unchanged released firmware and server-only scope
+        id: scope
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OTA_PUBLIC: ${{ vars.FLUXSCOPE_OTA_PUBLIC_KEY_PEM }}
+        run: |
+          set -euo pipefail
+          tag=$(curl --fail --silent --show-error "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/esp32-ota-stable/firmware-release.txt")
+          [[ "$tag" =~ ^hub-fw-[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir -p source-baseline
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir source-baseline
+          version=$(python -c 'import json; print(json.load(open("source-baseline/firmware-usb-manifest.json"))["version"])')
+          baseline=$(python -c 'import json; print(json.load(open("source-baseline/firmware-usb-manifest.json"))["commit"])')
+          [[ "$baseline" =~ ^[0-9a-f]{40}$ ]]
+          test "$version" = "$(cat firmware/VERSION)"
+          test -n "$OTA_PUBLIC"
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$OTA_PUBLIC" > "$key"
+          python tools/firmware_release.py source-baseline "$version" "$baseline" "$key"
+          python tools/source_release.py "$baseline" "$GITHUB_SHA" > source-scope.json
+          changed=$(python -c 'import json; print(str(json.load(open("source-scope.json"))["source_changed"]).lower())')
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+      - name: Advance existing tested source index only
+        if: steps.scope.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/publish_source_index.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-only-scope
+          path: source-scope.json
+          if-no-files-found: warn

@@ -1,6 +1,9 @@
 import hashlib
 import json
 import shutil
+import os
+import time
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -12,17 +15,48 @@ def uid():
     return datetime.now().strftime('%Y%m%d_%H%M%S_%f')
 
 
+def _retry_permission(operation):
+    # Windows may briefly deny opens/replaces while another process closes a
+    # shared file. Bound the wait; persistent denial and bad JSON remain errors.
+    for delay in (.005, .01, .02, .04, .08, .1):
+        try:
+            return operation()
+        except PermissionError:
+            time.sleep(delay)
+    return operation()
+
+
 def read_json(path, default=None):
     p = Path(path)
-    return json.loads(p.read_text(encoding='utf-8-sig')) if p.exists() else default
+    try:
+        text = _retry_permission(lambda: p.read_text(encoding='utf-8-sig'))
+    except FileNotFoundError:
+        return default
+    return json.loads(text)
 
 
 def write_json(path, value):
     p = Path(path)
+    text = json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False)
     p.parent.mkdir(parents=True, exist_ok=True)
-    temp = p.with_suffix(p.suffix + '.tmp')
-    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8')
-    temp.replace(p)
+    temp = p.with_name('.' + p.name + '.' + uuid.uuid4().hex + '.tmp')
+    created = False
+    try:
+        # Exclusive creation retains normal open()/umask permissions and cannot
+        # overwrite another writer's staging file.
+        with temp.open('x', encoding='utf-8') as stream:
+            created = True
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        _retry_permission(lambda: temp.replace(p))
+    finally:
+        if created:
+            try:
+                _retry_permission(lambda: temp.unlink(missing_ok=True))
+            except OSError:
+                # Cleanup must not replace the original write/replace failure.
+                pass
 
 
 def local(relative):
