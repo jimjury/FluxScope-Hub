@@ -45,8 +45,8 @@ class Mirror(unittest.TestCase):
             with self.assertRaises(ValueError):mirror.sync(cache,lambda u,l:b'hub-fw-1.2.3')
     def test_firmware_contract(self):
         code=(ROOT/'firmware/main/ota.c').read_text();page=(ROOT/'firmware/main/health.html').read_text()
-        self.assertIn('fetch_release_from(index,base,&mirror)',code)
-        self.assertIn('fetch_release_from(OTA_INDEX_URL,OTA_RELEASE_BASE,release)',code)
+        self.assertIn('fetch_release_from(session,index,base,&mirror)',code)
+        self.assertIn('fetch_release_from(session,OTA_INDEX_URL,OTA_RELEASE_BASE,release)',code)
         self.assertIn('alternate_source()',code)
         self.assertIn('signature_ok(buffer,ctx.received,sig,sc.received)',code)
         self.assertNotIn('V1.2.1 首次启用 OTA',page)
