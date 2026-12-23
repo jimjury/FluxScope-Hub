@@ -54,7 +54,7 @@ def main():
             page.evaluate('async()=>{try{await fetch(new URL("/api/device/status",location.href).href)}catch{}}')
             notice = page.locator('.connection-feedback')
             expect(notice).to_be_visible()
-            retry = notice.get_by_role('button', name='重新连接', exact=True)
+            retry = notice.get_by_role('button', name='重新连接', exact=True, include_hidden=True)
             for _ in range(2):
                 retry.click()
                 expect(retry).to_be_enabled()
@@ -69,10 +69,35 @@ def main():
                 expect(notice).to_be_visible()
             report['checks'].append('HTTP 503 and invalid HTTP 200 device responses retain the error and results')
             state['mode'] = 'valid'
+            # Deterministically pause the real local event-response delivery. The
+            # connection notice may disappear as soon as that response arrives,
+            # before the awaiting history restoration has consumed it. No device
+            # response or prediction value is replaced by this scheduling gate.
+            page.evaluate('''()=>{
+                window.reconnectFixtureFetch=window.fetch.bind(window);
+                window.reconnectFixturePending=false;
+                window.fetch=async(...args)=>{
+                    const response=await window.reconnectFixtureFetch(...args);
+                    const path=new URL(typeof args[0]==='string'?args[0]:args[0].url,location.href).pathname;
+                    if(path==='/api/events'){
+                        window.reconnectFixturePending=true;
+                        await new Promise(resolve=>{window.reconnectFixtureRelease=resolve});
+                    }
+                    return response;
+                };
+            }''')
             retry.click()
+            page.wait_for_function('window.reconnectFixturePending')
+            expect(notice).to_be_visible()
+            expect(retry).to_be_disabled()
+            page.evaluate('window.reconnectFixtureRelease()')
+            expect(retry).to_be_enabled()
             expect(notice).not_to_be_visible()
             after = page.evaluate('({run:S.run,points:S.points,received:sohProfile.state.received})')
+            if after != before:
+                (out / 'snapshots-failure.json').write_text(json.dumps({'before':before,'after':after},indent=2),encoding='utf-8')
             assert after == before
+            page.evaluate('window.fetch=window.reconnectFixtureFetch;delete window.reconnectFixtureFetch')
             assert not page.evaluate('S.active||sohProfile.state.active')
             report['checks'].append('explicit valid device recovery preserves the original run and complete points without recomputation')
             assert not errors, errors
