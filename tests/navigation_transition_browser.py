@@ -36,12 +36,20 @@ try:
                 assert download.value.suggested_filename=='asset.txt' and '/asset.txt' not in p.url
                 assert not errors,errors;p.close();continue
             if case=='cancel-leave':
-                seen=[];p.on('dialog',lambda d:(seen.append(d.type),d.dismiss()))
+                seen=[]
+                def cancel_dialog(dialog):
+                    seen.append(dialog.type)
+                    dialog.dismiss()
+                    p.evaluate('window.testDialogDismissed=true')
+                p.on('dialog',cancel_dialog)
                 # Establish prior user activation before arming beforeunload.
                 p.click('#open');p.wait_for_function('history.state.fluxscopeNavigation.dialogs.length===1')
                 p.click('#close');p.wait_for_function('history.state.fluxscopeNavigation.dialogs.length===0')
                 p.evaluate('()=>{window.onbeforeunload=e=>{e.preventDefault();e.returnValue=""}}')
                 with p.expect_event('dialog',timeout=5000):p.click('#health')
+                # Dialog events arrive before a callback finishes dismissing them.
+                # Confirm dismissal before attempting the explicit retry navigation.
+                p.wait_for_function('window.testDialogDismissed===true')
                 p.wait_for_function('location.pathname==="/"')
                 assert seen==['beforeunload'],seen
                 p.evaluate('window.onbeforeunload=null');p.click('#health');p.wait_for_url('**/health')
