@@ -1,0 +1,47 @@
+name: Hardware acceptance tooling (offline only)
+on:
+  push:
+    branches: [main]
+    paths: ['tools/hardware_acceptance/**', 'tools/run_hardware_acceptance.py', 'tests/test_hardware_acceptance.py', 'tests/hardware_acceptance_browser.py', '.github/workflows/hardware-acceptance-tools.yml']
+  pull_request:
+    paths: ['tools/hardware_acceptance/**', 'tools/run_hardware_acceptance.py', 'tests/test_hardware_acceptance.py', 'tests/hardware_acceptance_browser.py', '.github/workflows/hardware-acceptance-tools.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p test_hardware_acceptance.py -v
+      - run: python tools/run_hardware_acceptance.py --out reports/hardware-acceptance/ci-plan
+  browser-fixtures:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      FLUX_TEST_ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps ${{ matrix.engine }}
+      - run: python tests/hardware_acceptance_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-hardware-tool-fixture-${{ matrix.engine }}
+          path: reports/hardware-acceptance/fixture-*/**
+          if-no-files-found: warn

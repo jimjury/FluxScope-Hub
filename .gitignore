@@ -20,3 +20,7 @@ cloud/store/
 *.dmp
 
 private/
+
+# Local hardware evidence and operator-specific task metadata.
+/reports/hardware-acceptance/
+/hardware-acceptance.local.json
