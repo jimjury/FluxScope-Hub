@@ -4,6 +4,16 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 
 
+def wait_received(page,count=18,timeout=15):
+    # Read through Playwright's inspector, without an in-page eval polling loop.
+    # The gateway deliberately disallows unsafe-eval; do not relax its CSP for tests.
+    deadline=time.monotonic()+timeout
+    while time.monotonic()<deadline:
+        if page.evaluate('(count)=>window.sohProfile?.state?.received?.length===count',count):return
+        page.wait_for_timeout(100)
+    raise AssertionError('saved experiment did not restore the expected original inference points')
+
+
 def serve(stage):
     sys.path[:0]=[str(stage/'tools'),str(stage/'cloud')]
     from share_vm import ReadServer,index
@@ -54,10 +64,7 @@ def main():
                 page.select_option('#task-profile','soh');page.locator('#compute-token').fill('c'*48);page.locator('#connect-compute').click();page.wait_for_selector('#soh-scope input[value="19"]');expect(page.locator('#start')).to_be_enabled()
                 page.locator('#soh-scope input[value="1"]').uncheck();page.locator('#soh-scope input[value="2"]').check();page.locator('#soh-scope input[value="7"]').check();page.locator('#start').click()
                 page.wait_for_url('**/fluxscope/?run=**',timeout=90000);assert 'profile=soh' in page.url
-                for _ in range(150):
-                    if page.evaluate('()=>window.sohProfile?.state.received?.length===18'):break
-                    page.wait_for_timeout(100)
-                else:raise AssertionError(page.locator('body').inner_text())
+                wait_received(page)
                 assert page.evaluate('()=>S.points.length')==41;assert page.evaluate('()=>[...sohProfile.state.results.keys()]')==['2','7'];expect(page.locator('#startBtn')).to_be_disabled()
                 assert page.evaluate('()=>S.catalog.models.length')==0,'cloud viewing must not expose private models anonymously'
                 expect(page.locator('#weightSelect option:checked')).to_have_text(catalog['weights'][0]['name'])
@@ -67,10 +74,7 @@ def main():
                 assert page.evaluate('()=>sohProfile.state.stats.mean>=0');page.screenshot(path=str(out/'cloud-complete.png'))
                 for reload_attempt in range(2):
                     page.reload()
-                    for _ in range(150):
-                        if page.evaluate('()=>window.sohProfile?.state.received?.length===18'):break
-                        page.wait_for_timeout(100)
-                    else:raise AssertionError('saved experiment did not restore after reload')
+                    wait_received(page)
                     assert not errors,errors
                     expect(page.locator('#weightSelect option:checked')).to_have_text(catalog['weights'][0]['name'])
                     assert page.locator('#weightSelect option[data-run-context]').count()==1,'reload must not accumulate metadata options'
@@ -80,9 +84,11 @@ def main():
                 # existing cloud job, not a desktop page resized after setup.
                 remote_id=page.evaluate('S.run').removeprefix('RUN_remote_')
                 mobile_context=browser.new_context(viewport={'width':375,'height':812},has_touch=True)
-                mobile=mobile_context.new_page();mobile.on('pageerror',lambda e:errors.append(str(e)));mobile.on('dialog',lambda d:d.accept())
+                mobile=mobile_context.new_page();mobile_csp=[];mobile.on('pageerror',lambda e:errors.append(str(e)));mobile.on('dialog',lambda d:d.accept())
+                mobile.on('response',lambda r:mobile_csp.append(r.headers.get('content-security-policy','')) if '/fluxscope/' in r.url and 'text/html' in r.headers.get('content-type','') else None)
                 mobile.goto(base+'/compute.html?job='+remote_id);mobile.locator('#compute-token').fill('c'*48);mobile.locator('#connect-compute').click();expect(mobile.locator('#resume')).to_be_enabled(timeout=30000);mobile.locator('#resume').click()
-                mobile.wait_for_url('**/fluxscope/?run=**',timeout=90000);mobile.wait_for_function('window.sohProfile?.state?.received?.length===18')
+                mobile.wait_for_url('**/fluxscope/?run=**',timeout=90000);wait_received(mobile,timeout=30)
+                assert mobile_csp and all("script-src 'self'" in policy and "'unsafe-eval'" not in policy for policy in mobile_csp),'mobile cloud viewing must retain gateway CSP'
                 mobile.locator('.mobile-head-actions button',has_text='参数').click()
                 expect(mobile.locator('#weightSelect option:checked')).to_have_text(catalog['weights'][0]['name'])
                 expect(mobile.locator('#weightSelect')).to_have_attribute('title',catalog['weights'][0]['name'])
