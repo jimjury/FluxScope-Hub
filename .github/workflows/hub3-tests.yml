@@ -23,6 +23,7 @@ jobs:
       - run: python tests/release_workflow_smoke.py
       - run: python tests/hub3_share_smoke.py
       - run: python -m unittest discover -s tests -p test_resource_catalog.py -v
+      - run: python -m unittest discover -s tests -p test_catalog_snapshot.py -v
       - run: python -m unittest discover -s tests -p test_sd_index_upgrade.py -v
       - run: python tools/sync_resource_ui.py --check
       - run: python tests/native_asset_routes.py
@@ -51,6 +52,7 @@ jobs:
       - run: python tests/multi_node_browser.py
       - run: python tests/portal_hub5_browser.py
       - run: python tests/catalog_library_browser.py
+      - run: python tests/catalog_snapshot_browser.py
       - run: python tests/soh_workspace_browser.py
       - run: python tests/experiment_tools_browser.py
       - run: python tests/remote_soh_e2e.py
@@ -70,6 +72,7 @@ jobs:
       - run: python tests/full_cloud_studio_version_browser.py
       - run: python tests/compute_only_sample_browser.py
       - run: python tests/device_health_browser.py
+      - run: python tests/device_reconnect_browser.py
       - run: python tests/android_mobile_browser.py
       - run: python tests/mobile_first_render_browser.py
       - run: node --check runtime/site/app.js && node --check runtime/web/app.js

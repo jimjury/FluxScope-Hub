@@ -59,7 +59,11 @@ with tempfile.TemporaryDirectory() as tmp:
                     state['retry']=False;return send(429,{'error':'test busy'})
                 if state['delay'] and 'part=1' in self.path:time.sleep(2)
                 try:
-                    with urlopen(Request(origin+'/api/resources?'+urlsplit(self.path).query,headers={'Authorization':'Bearer '+TOKEN}),timeout=10) as r:return send(200,r.read())
+                    query=urlsplit(self.path).query
+                    # Cancellation here deliberately exercises an incomplete legacy
+                    # transfer; a complete bounded snapshot has no second part.
+                    if state['delay']:query='&'.join(p for p in query.split('&') if not p.startswith('bulk='))
+                    with urlopen(Request(origin+'/api/resources?'+query,headers={'Authorization':'Bearer '+TOKEN}),timeout=10) as r:return send(200,r.read())
                 except HTTPError as e:return send(e.code,e.read())
             if path=='/api/hub/blob':return send(200,raw,'application/octet-stream',{'Content-Disposition':'attachment; filename=weight.flux.json'})
             p=ROOT/'web/portal'/path.lstrip('/')
