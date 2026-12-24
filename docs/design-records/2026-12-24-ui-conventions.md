@@ -43,3 +43,10 @@ SD关联回归确定性发现旧局部样式min-height:44px把新40px宽关闭�
 
 
 首轮Firefox检查在“Tab后再用脚本focus”的:focus-visible断言失败，Chromium/WebKit通过；原失败日志ci-first-firefox.log保留。补查[MDN :focus-visible](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible)（2026-12-24）：是否显示由用户代理的输入方式启发式决定，程序聚焦不等于真实键盘遍历。改为先确定起点，再通过真实Shift+Tab/Tab重新进入关闭键，仍要求activeElement正确且:focus-visible为真，没有移除断言或扩大等待；最终Firefox行为以新提交检查为准。Windows本地Firefox诊断启动未返回有效结果，停止该探针，不能冒称本机Firefox通过；Linux Firefox在CI执行。Chromium相同真实遍历检查本地通过。
+
+
+## 用户确认预览R2并授权发布
+
+用户已明确确认当前本地预览，解除先前暂停同步的限制，授权同步GitHub、发布新固件和本地/OTA镜像。以该预览为最终视觉：单向圆形刷新；右上无框16px叉号、48px点击区，滚动后可关闭；通用操作16px图形/28px可见边框，详情与曲线/报告/删除同组。紧凑档案底部12px为用户确认的局部例外，触控次要操作至少44px，视觉间距与点击框分开测量。完整原名/编号和全部指标仍在详情，不更改科研数据或行为。
+
+本地预览24组布局、六宽度/明暗/新触控上下文、200%缩放、下载/删除取消确认/查看曲线、三类弹窗角落/滚动关闭已验证；来源及证据reports/ui_preview_revision_20261224.md。研发规范已归并原条款。实际发布前以最终提交CI、打包网页及签名产物检查为准，原候选和暂停记录保留历史。

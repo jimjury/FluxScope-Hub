@@ -21,14 +21,15 @@ def sync(check=False):
             if check:
                 if not path.is_file() or path.read_bytes()!=raw:raise ValueError('Shared UI differs: '+target)
             else:path.write_bytes(raw)
-    begin='/* Shared close controls: begin */';end='/* Shared close controls: end */'
     source=(ROOT/'runtime/site/style.css').read_text(encoding='utf-8')
-    fragment=source[source.index(begin):source.index(end)+len(end)]
     path=ROOT/'web/portal/portal.css';text=path.read_text(encoding='utf-8')
-    actual=text[text.index(begin):text.index(end)+len(end)]
-    if check:
-        if actual!=fragment:raise ValueError('Shared close control styles differ: web/portal/portal.css')
-    else:path.write_bytes(text.replace(actual,fragment).encode('utf-8'))
+    for begin,end in [('/* Shared close controls: begin */','/* Shared close controls: end */'),('/* Approved shared controls: begin */','/* Approved shared controls: end */')]:
+        fragment=source[source.index(begin):source.index(end)+len(end)]
+        actual=text[text.index(begin):text.index(end)+len(end)]
+        if check:
+            if actual!=fragment:raise ValueError('Shared control styles differ: web/portal/portal.css')
+        else:text=text.replace(actual,fragment)
+    if not check:path.write_bytes(text.encode('utf-8'))
 
 if __name__=='__main__':
     sync('--check' in sys.argv)

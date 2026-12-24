@@ -18,7 +18,7 @@ const start=()=>{
   '<label class="sd-pair-mode" for="sdIndependent"><input type="checkbox" id="sdIndependent">独立选择数据和权重</label><p id="sdPairStatus" role="status" aria-live="polite"></p>'+
   '<details id="sdResourceDetails" hidden><summary>所选资源详情</summary><p id="sdSelectedDataName"></p><p id="sdSelectedModelName"></p></details></div>'+
   '<progress id="sdProgress" hidden max="100"></progress><p id="sdStatus" role="status" aria-live="polite"></p>'+
-  '<div class="sd-actions"><button type="button" class="symbol-button" id="sdRefresh" aria-label="刷新目录" title="刷新目录"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.6 7a7 7 0 0 1 11.7-2L20 8M4 16l2.7 3A7 7 0 0 0 18.4 17"/></svg></button><button type="button" class="secondary" id="sdRemount">重新识别</button>'+
+  '<div class="sd-actions"><button type="button" class="symbol-button symbol-refresh" id="sdRefresh" aria-label="刷新目录" title="刷新目录"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 9a8.5 8.5 0 1 0 .8 5M20 3v6h-6"/></svg></button><button type="button" class="secondary" id="sdRemount">重新识别</button>'+
   '<button type="button" class="secondary" id="sdEject">弹出 SD 卡</button><button type="button" class="primary" id="sdLoad">加载所选资源</button><button type="button" class="primary" id="sdSaveAgain" hidden>保存结果</button><button type="button" class="secondary" id="sdCancel" hidden>取消</button></div>'+
   '<p id="sdSaved"></p>';
  document.body.append(dialog);

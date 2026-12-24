@@ -867,3 +867,57 @@ button.symbol-button.pending::after{width:16px;height:16px;right:calc(50% - 8px)
 }
 
 .saved-run-choice{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin-top:5px}.saved-run-choice>*{min-width:0}
+
+/* Approved shared controls: begin */
+/* Local review refinement: visual icon and pointer target have separate sizes. */
+button.symbol-refresh{border-radius:50%}
+button.dialog-close{width:48px;height:48px;min-width:48px;min-height:48px;padding:16px;border:0;border-radius:50%;background:transparent;color:var(--muted);line-height:1}
+button.dialog-close svg{width:16px;height:16px;stroke-width:1.8}
+button.dialog-close:hover{background:transparent;color:var(--ink);opacity:1}
+button.dialog-close:focus-visible{outline:2px solid var(--accent);outline-offset:-10px}
+dialog{--close-pad:24px}
+#signalDialog{--close-pad:clamp(10px,2vw,24px)}
+dialog.experiment-tools{--close-pad:20px}
+dialog.mobile-sheet{--close-pad:16px}
+dialog>.modal-head,dialog>.mobile-sheet-head,#sdDialog>.sd-heading,.resource-library dialog>.catalog-detail-head{box-sizing:border-box;position:sticky;top:calc(-1 * var(--close-pad));z-index:5;display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:12px;min-height:56px;margin:calc(-1 * var(--close-pad)) calc(-1 * var(--close-pad)) 16px;padding:16px 60px 12px var(--close-pad);background:var(--panel)}
+dialog>.modal-head h2,dialog>.mobile-sheet-head h2,#sdDialog>.sd-heading h2,.resource-library dialog>.catalog-detail-head h2{min-width:0;margin:0;overflow-wrap:anywhere}
+dialog button.dialog-close{position:absolute;top:0;right:0;margin:0}
+dialog>.modal-head .tool-actions{margin:0}
+@media(max-width:950px){dialog.experiment-tools{--close-pad:14px}}
+@media(max-width:760px){.resource-library dialog{--close-pad:16px}}
+@media(max-width:679px){#historyDetailsDialog{--close-pad:16px}}
+@media(max-width:480px){#sdDialog{--close-pad:16px}}
+
+/* Initial review focus lands on the static heading; interactive controls keep focus rings. */
+dialog h2[tabindex="-1"]:focus{outline:none}
+dialog .secondary:disabled,dialog .primary:disabled{background:var(--panel);color:var(--muted);border:1px solid var(--line)}
+
+/* Compact action visuals; touch targets remain independent from the drawn frame. */
+button.symbol-button{position:relative;isolation:isolate;border:0;background:transparent;padding:0}
+button.symbol-button::before{content:"";position:absolute;left:50%;top:50%;width:28px;height:28px;transform:translate(-50%,-50%);box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--panel);pointer-events:none;z-index:0}
+button.symbol-button svg{position:relative;z-index:1;width:16px;height:16px}
+button.symbol-button:hover{background:transparent}
+button.symbol-button:hover::before{background:var(--accent-soft)}
+button.symbol-button.danger-btn:hover::before{border-color:var(--danger,#b93632)}
+button.symbol-button:focus-visible{outline:none}
+button.symbol-button:focus-visible::before{outline:2px solid var(--accent);outline-offset:1px}
+button.symbol-button.pending::after{z-index:1}
+button.symbol-refresh::before{width:32px;height:32px;border-radius:50%}
+
+/* Approved shared controls: end */
+
+/* Identity gets the full card width; details joins the related action group. */
+.history-row{grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:12px;padding:12px 16px}
+.history-heading{margin-bottom:4px}
+.history-side{gap:8px}
+.history-actions{gap:2px}
+.history-row .history-actions button{padding:0}
+@media(max-width:679px){
+ .history-row{grid-template-columns:minmax(0,1fr);gap:8px;padding:12px 14px}
+ .history-side{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center}
+ .history-state-line{display:contents}
+ .history-summary{grid-column:1/-1;grid-row:1;text-align:left}
+ .history-status{grid-column:1;grid-row:2;max-width:100%;align-self:center}
+ .history-row .history-actions{grid-column:2;grid-row:2;gap:2px}
+ .history-row .history-actions button{width:44px;height:44px;min-width:44px;min-height:44px;padding:0;margin:0}
+}

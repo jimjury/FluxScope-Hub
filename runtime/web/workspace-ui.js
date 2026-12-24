@@ -1,8 +1,8 @@
 'use strict';
-const actionSymbols={'delete': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/>', 'chart': '<path d="M4 4v16h16M7 14l4-5 4 3 5-7"/>', 'report': '<path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M12 10v7m-3-3 3 3 3-3"/>', 'info': '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/>', 'copy': '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>', 'refresh': '<path d="M20 7v5h-5M4 17v-5h5M5.6 7a7 7 0 0 1 11.7-2L20 8M4 16l2.7 3A7 7 0 0 0 18.4 17"/>', 'remove': '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>', 'up': '<path d="m6 12 6-6 6 6M12 6v14"/>'};
+const actionSymbols={'delete': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/>', 'chart': '<path d="M4 4v16h16M7 14l4-5 4 3 5-7"/>', 'report': '<path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M12 10v7m-3-3 3 3 3-3"/>', 'info': '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/>', 'copy': '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>', 'refresh': '<path d="M20 9a8.5 8.5 0 1 0 .8 5M20 3v6h-6"/>', 'remove': '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>', 'up': '<path d="m6 12 6-6 6 6M12 6v14"/>'};
 function symbolButton(id,label,kind){
  const button=document.createElement('button');button.type='button';button.className='symbol-button';
- if(id)button.id=id;button.setAttribute('aria-label',label);button.title=label;
+ if(id)button.id=id;if(kind==='refresh')button.classList.add('symbol-refresh');button.setAttribute('aria-label',label);button.title=label;
  button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+actionSymbols[kind]+'</svg>';return button;
 }
 

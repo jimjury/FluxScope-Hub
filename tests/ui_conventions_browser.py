@@ -47,12 +47,12 @@ def geometry(page):
   if(document.documentElement.scrollWidth>innerWidth+1)errors.push('document overflow');
   for(const row of document.querySelectorAll('.history-row')){
    if(row.scrollWidth>row.clientWidth+1||row.scrollHeight>row.clientHeight+1)errors.push('card overflow');
-   for(const el of row.querySelectorAll('.history-info,.history-heading,.history-resources,.history-side,.history-state-line,.history-summary,.history-status,.history-actions,button'))if(!inside(rect(el),rect(row)))errors.push('outside card '+el.className);
+   for(const el of row.querySelectorAll('.history-info,.history-heading,.history-resources,.history-side,.history-summary,.history-status,.history-actions,button'))if(!inside(rect(el),rect(row)))errors.push('outside card '+el.className);
    const buttons=[...row.querySelectorAll('.history-actions button')].map(rect);
    if(buttons.some(b=>Math.abs(b.top-buttons[0].top)>1))errors.push('split action row');
-   for(let i=1;i<buttons.length;i++)if(buttons[i].left-buttons[i-1].right<7.5)errors.push('action gap');
-   const group=rect(row.querySelector('.history-actions')),line=rect(row.querySelector('.history-state-line'));
-   if(group.top-line.bottom<11.5)errors.push('action top gap');if(rect(row).bottom-group.bottom<15.5)errors.push('bottom padding');
+   for(let i=1;i<buttons.length;i++){if(buttons[i].left<buttons[i-1].right-.5)errors.push('target overlap');const gap=buttons[i].left+(buttons[i].width-28)/2-(buttons[i-1].right-(buttons[i-1].width-28)/2);if(gap<7.5)errors.push('visual gap');}
+   const group=rect(row.querySelector('.history-actions')),line=rect(row.querySelector(innerWidth<=679?'.history-summary':'.history-state-line'));
+   if(group.top-line.bottom<(innerWidth<=679?3.5:7.5))errors.push('action top gap');if(rect(row).bottom-group.bottom<11.5)errors.push('bottom padding');
   }return errors;
  }''')
 
@@ -61,9 +61,13 @@ def close_geometry(page,dialog):
  assert close.inner_text().strip()=='',close.inner_text();assert close.locator('svg').count()==1
  assert close.get_attribute('aria-label').startswith('关闭')
  box=close.bounding_box();outer=dialog.bounding_box();assert box and outer
- minimum=48 if page.viewport_size['width']<=950 else 44
+ minimum=48
  assert box['width']>=minimum-1 and box['height']>=minimum-1,(minimum,box)
  assert abs(box['width']-box['height'])<1,box
+ assert close.locator('svg').evaluate('e=>e.getBoundingClientRect().width')==16
+ assert close.evaluate('e=>getComputedStyle(e).borderWidth')=='0px'
+ assert abs(outer['x']+outer['width']-box['x']-box['width'])<=2
+ assert abs(box['y']-outer['y'])<=2
  assert outer['x']<=box['x'] and box['x']+box['width']<=outer['x']+outer['width']+1
  # Set the starting point, then acquire the close control through real keyboard
  # traversal. Script focus after Tab can inherit pointer focus heuristics in Firefox.
@@ -77,7 +81,7 @@ with sync_playwright() as pw:
   for edition in ('site','web'):
    state.update(rows=json.loads(json.dumps(ROWS)),loaded=[],downloads=[],deleted=[],controls=[])
    server=ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=str(ROOT/'runtime'/edition)));Thread(target=server.serve_forever,daemon=True).start()
-   page=browser.new_page(viewport={'width':1440,'height':900},accept_downloads=True);page.context.tracing.start(screenshots=True,snapshots=True,sources=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page=browser.new_page(viewport={'width':375,'height':812},has_touch=True,accept_downloads=True);page.context.tracing.start(screenshots=True,snapshots=True,sources=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    try:
     page.goto('http://127.0.0.1:'+str(server.server_port)+'/');page.wait_for_function("typeof S!=='undefined'&&!!S.overviewZoom&&!!$('warmupCurve').onclick")
     if edition=='site':
@@ -91,9 +95,15 @@ with sync_playwright() as pw:
      for width in (320,375,680,768,1024,1440):
       page.set_viewport_size({'width':width,'height':900});page.wait_for_function('()=>!window.matchMedia("(max-width:950px)").matches||document.body.classList.contains("mobile-layout")')
       assert not geometry(page),(edition,theme,width,geometry(page))
+      refresh=page.locator('#refreshHistory');assert refresh.evaluate('e=>getComputedStyle(e,"::before").borderRadius')=='50%'
+      assert '8.5' in refresh.locator('path').get_attribute('d')
+      if width<=375:assert page.locator('[data-run-details="'+RUN+'"]').evaluate('e=>e.closest(".history-row").getBoundingClientRect().height')<=185
       for attribute,label in [('data-load-run','查看曲线'),('data-run-report','下载报告'),('data-delete-run','删除'),('data-run-details','运行详情')]:
        button=page.locator('['+attribute+'="'+RUN+'"]');assert button.inner_text().strip()=='' and button.get_attribute('aria-label')==label and button.locator('svg').count()==1
-       box=button.bounding_box();assert abs(box['width']-box['height'])<1 and min(box['width'],box['height'])>=(48 if width<=950 else 44)-1,(width,label,box)
+       box=button.bounding_box();assert min(box['width'],box['height'])>=43,(width,label,box)
+       assert button.locator('svg').evaluate('e=>e.getBoundingClientRect().width')==16
+       assert button.evaluate('e=>getComputedStyle(e,"::before").width')=='28px'
+       assert button.evaluate('e=>getComputedStyle(e,"::before").height')=='28px'
       page.locator('[data-run-details="'+RUN+'"]').click();dialog=page.locator('#historyDetailsDialog');expect(dialog).to_be_visible()
       assert MODEL in dialog.inner_text() and DATA in dialog.inner_text() and RUN in dialog.inner_text()
       close=close_geometry(page,dialog);close.click();expect(dialog).not_to_be_visible()
