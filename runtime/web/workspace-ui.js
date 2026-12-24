@@ -1,4 +1,18 @@
 'use strict';
+const actionSymbols={'delete': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/>', 'chart': '<path d="M4 4v16h16M7 14l4-5 4 3 5-7"/>', 'report': '<path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M12 10v7m-3-3 3 3 3-3"/>', 'info': '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/>', 'copy': '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>', 'refresh': '<path d="M20 7v5h-5M4 17v-5h5M5.6 7a7 7 0 0 1 11.7-2L20 8M4 16l2.7 3A7 7 0 0 0 18.4 17"/>', 'remove': '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>', 'up': '<path d="m6 12 6-6 6 6M12 6v14"/>'};
+function symbolButton(id,label,kind){
+ const button=document.createElement('button');button.type='button';button.className='symbol-button';
+ if(id)button.id=id;button.setAttribute('aria-label',label);button.title=label;
+ button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+actionSymbols[kind]+'</svg>';return button;
+}
+
+// Shared modal close control; callers keep their existing close/cancel action.
+function dialogCloseButton(id,label='关闭'){
+ const button=document.createElement('button');button.type='button';button.className='dialog-close';
+ if(id)button.id=id;button.setAttribute('aria-label',label);button.title=label;
+ button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>';return button;
+}
+
 function signalPageCapacity(){
   const available=innerWidth/(parseFloat(getComputedStyle(document.documentElement).zoom)||1);
   if(available<600)return 1;
@@ -12,12 +26,12 @@ function initWorkspaceLayout(){
   // Tab visibility changes the available width without a window resize event.
   let featureFrame=0;const featureResize=new ResizeObserver(()=>{if(!featureFrame)featureFrame=requestAnimationFrame(()=>{featureFrame=0;refreshCapacity();});});featureResize.observe($('featureCharts'));
   const targets=document.createElement('dialog');targets.id='otherTargetsDialog';
-  targets.innerHTML='<div class="modal-head"><h2>其他预测目标</h2><button id="closeOtherTargets" class="icon-btn" aria-label="关闭">×</button></div>';
+  targets.innerHTML='<div class="modal-head"><h2>其他预测目标</h2><button type="button" class="dialog-close" id="closeOtherTargets" aria-label="关闭" title="关闭"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>';
   document.body.append(targets);targets.append($('targetPages'),$('extraTargets'));
   const more=document.createElement('button');more.id='openOtherTargets';more.type='button';more.className='secondary';more.textContent='查看其他目标';
   $('targetNavigation').append(more);more.onclick=()=>{targets.showModal();scheduleDraw();};$('closeOtherTargets').onclick=()=>targets.close();
   const columns=document.createElement('dialog');columns.id='rawColumnsDialog';
-  columns.innerHTML='<div class="modal-head"><h2>显示哪些数据列</h2><button id="closeRawColumns" class="icon-btn" aria-label="关闭">×</button></div><div class="column-actions"><button id="rawSelectAll" class="secondary">全部显示</button><button id="rawSelectNone" class="secondary">全部隐藏</button></div><div id="rawColumnChecks"></div>';
+  columns.innerHTML='<div class="modal-head"><h2>显示哪些数据列</h2><button type="button" class="dialog-close" id="closeRawColumns" aria-label="关闭" title="关闭"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="column-actions"><button id="rawSelectAll" class="secondary">全部显示</button><button id="rawSelectNone" class="secondary">全部隐藏</button></div><div id="rawColumnChecks"></div>';
   document.body.append(columns);
   const choose=document.createElement('button');choose.id='chooseRawColumns';choose.className='secondary';choose.textContent='选择数据列';
   $('rawTools').append(choose);choose.onclick=()=>{renderRawColumnChoices();columns.showModal();};$('closeRawColumns').onclick=()=>columns.close();

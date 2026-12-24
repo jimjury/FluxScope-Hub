@@ -7,7 +7,7 @@ const start=()=>{
  const hasFilter=name=>FC.profiles[task]?.resourceFilters.includes(name)===true;
  const transport=FluxSD.createTransport(window.fetch.bind(window)); // absolute URL bypasses bridge's /api mock
  const dialog=document.createElement('dialog');dialog.id='sdDialog';dialog.setAttribute('aria-labelledby','sdTitle');
- dialog.innerHTML='<div class="sd-heading"><h2 id="sdTitle">SD 卡资源</h2><button type="button" class="secondary" id="sdClose">关闭</button></div>'+
+ dialog.innerHTML='<div class="sd-heading"><h2 id="sdTitle">SD 卡资源</h2><button type="button" class="dialog-close" id="sdClose" aria-label="关闭" title="关闭"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>'+
   '<div id="sdResourceFields"><div class="sd-filters">'+
   '<label for="sdCollection">实验组<select id="sdCollection"></select></label><label for="sdModelType">模型 / 输入组合<select id="sdModelType"></select></label>'+
   '<label for="sdDatasetGroup">数据集<select id="sdDatasetGroup"></select></label>'+
@@ -18,7 +18,7 @@ const start=()=>{
   '<label class="sd-pair-mode" for="sdIndependent"><input type="checkbox" id="sdIndependent">独立选择数据和权重</label><p id="sdPairStatus" role="status" aria-live="polite"></p>'+
   '<details id="sdResourceDetails" hidden><summary>所选资源详情</summary><p id="sdSelectedDataName"></p><p id="sdSelectedModelName"></p></details></div>'+
   '<progress id="sdProgress" hidden max="100"></progress><p id="sdStatus" role="status" aria-live="polite"></p>'+
-  '<div class="sd-actions"><button type="button" class="secondary" id="sdRefresh">刷新目录</button><button type="button" class="secondary" id="sdRemount">重新识别</button>'+
+  '<div class="sd-actions"><button type="button" class="symbol-button" id="sdRefresh" aria-label="刷新目录" title="刷新目录"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.6 7a7 7 0 0 1 11.7-2L20 8M4 16l2.7 3A7 7 0 0 0 18.4 17"/></svg></button><button type="button" class="secondary" id="sdRemount">重新识别</button>'+
   '<button type="button" class="secondary" id="sdEject">弹出 SD 卡</button><button type="button" class="primary" id="sdLoad">加载所选资源</button><button type="button" class="primary" id="sdSaveAgain" hidden>保存结果</button><button type="button" class="secondary" id="sdCancel" hidden>取消</button></div>'+
   '<p id="sdSaved"></p>';
  document.body.append(dialog);
