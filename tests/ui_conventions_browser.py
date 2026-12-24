@@ -153,6 +153,38 @@ with sync_playwright() as pw:
      assert '另28个目标' in page.locator('.history-summary').first.inner_text()
      page.locator('[data-run-details]').first.click();dialog=page.locator('#historyDetailsDialog');expect(dialog).to_contain_text(output_specs[-1]['label']);expect(dialog).to_contain_text('29.123456789');dialog.locator('.dialog-close').click()
      results.append({'edition':edition,'history_cards':100,'targets_each':30,'all_metrics_in_details':True,'observed_render_and_detail_ms':page.evaluate('performance.now()-archiveMeasureStart'),'scope':'synthetic archive HTTP round trip + render + detail interactions; not inference'})
+    # New controls are exercised through actual task entries, without importing or running a model.
+    page.set_viewport_size({'width':1440,'height':900})
+    theme=page.locator('#themeToggle');assert theme.locator('svg').count()==1
+    old=page.evaluate('document.documentElement.dataset.theme');theme.click()
+    assert page.evaluate('document.documentElement.dataset.theme')!=old
+    assert theme.get_attribute('data-action-icon') in ('sun','moon');theme.click()
+    for width in (375,1440):
+     page.set_viewport_size({'width':width,'height':900});page.locator('[data-tab="assets"]').click()
+     page.locator('#importDataFile').set_input_files([{'name':'数据文件长名称_1.csv','mimeType':'text/csv','buffer':b'V,y\n1,2\n'},{'name':'data_2.csv','mimeType':'text/csv','buffer':b'V,y\n3,4\n'}])
+     expect(page.locator('#dataQueue li')).to_have_count(2)
+     remove=page.locator('#dataQueue button').first;assert remove.inner_text().strip()=='' and remove.locator('svg').count()==1
+     box=remove.bounding_box();assert min(box['width'],box['height'])>=43
+     remove.click();expect(page.locator('#dataQueue li')).to_have_count(1);expect(page.locator('#dataQueue')).to_contain_text('data_2.csv')
+     page.locator('#dataQueue button').click();expect(page.locator('#dataQueue li')).to_have_count(0)
+     picker=page.locator('#pickDataFile');assert picker.inner_text()=='选择文件' and picker.locator('svg').count()==1
+     with page.expect_file_chooser() as chooser:picker.click()
+     assert chooser.value.is_multiple(),'Original multi-file picker contract changed'
+     if edition=='web':
+      page.locator('#newImportDefinition').click();add=page.locator('#addOutput');assert add.locator('svg').count()==1 and add.inner_text()==''
+      before=page.locator('#outputRows .output-row').count();add.click();expect(page.locator('#outputRows .output-row')).to_have_count(before+1)
+      assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+      box=page.locator('#outputRows .output-row button').last.bounding_box();assert min(box['width'],box['height'])>=43
+      page.locator('#outputRows .output-row button').last.click();expect(page.locator('#outputRows .output-row')).to_have_count(before)
+     else:expect(page.locator('#newImportDefinition')).to_be_disabled()
+     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+     page.screenshot(path=str(OUT/f'{edition}-imports-{width}.png'),full_page=True)
+     if width==375:page.get_by_role('button',name='更多',exact=True).click()
+     page.get_by_role('button',name='实验工具',exact=True).click();dialog=page.locator('#experimentTools');expect(dialog).to_be_visible()
+     present=page.get_by_role('button',name='展示模式',exact=True);assert present.locator('svg').count()==1;present.click()
+     expect(page.locator('body')).to_have_class(__import__('re').compile('.*presentation-mode.*'))
+     page.get_by_role('button',name='退出展示',exact=True).click();assert not page.locator('body').evaluate('e=>e.classList.contains("presentation-mode")')
+    results.append({'edition':edition,'theme_pointer_toggle':'PASS','real_multi_file_picker_remove_reselect':'PASS','output_add_remove':'PASS' if edition=='web' else 'N/A: browser model definitions remain read-only','presentation_enter_exit':'PASS','widths':[375,1440]})
     assert not errors,errors
    except BaseException:
     page.screenshot(path=str(OUT/f'{edition}-failure.png'),full_page=True);(OUT/f'{edition}-failure.json').write_text(json.dumps({'url':page.url,'errors':errors,'geometry':geometry(page)},ensure_ascii=False),encoding='utf-8');page.context.tracing.stop(path=str(OUT/f'{edition}-failure-trace.zip'));raise

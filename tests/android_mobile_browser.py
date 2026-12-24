@@ -66,7 +66,7 @@ with sync_playwright() as p:
  page.locator('#password').fill('wrong6');page.locator('#submit').click();expect(page.locator('#message')).to_contain_text('密码不正确')
  state['fail_login']=True;page.locator('#password').fill('abc123');page.locator('#submit').click();expect(page.locator('#message')).to_contain_text('DEVICE_ORIGIN');state['fail_login']=False;page.locator('#submit').click();page.wait_for_url('http://192.0.2.44/');expect(page.get_by_role('link',name='打开网络管理')).to_be_visible();expect(page.locator('#submit')).to_have_count(0)
  page.goto('http://192.0.2.44/mobile.html');page.wait_for_url('http://192.0.2.44/');expect(page.get_by_role('link',name='打开网络管理')).to_be_visible();expect(page.locator('#submit')).to_have_count(0)
- state['authenticated']=False;state['fail_state']=True;page.goto('http://192.0.2.44/mobile.html');expect(page.locator('#retry-state')).to_be_visible();state['fail_state']=False;page.locator('#retry-state').click();expect(page.locator('#submit')).to_be_enabled()
+ state['authenticated']=False;state['fail_state']=True;page.goto('http://192.0.2.44/mobile.html');expect(page.locator('#retry-state')).to_be_visible();assert page.locator('#retry-state svg').count()==1;state['fail_state']=False;page.locator('#retry-state').click();expect(page.locator('#submit')).to_be_enabled()
  assert len([x for x in calls if 'password' in x])==4 and not errors,(calls,errors)
  page.screenshot(path=str(OUT/'mobile-login.png'),full_page=True);(OUT/'login-v129.json').write_text(json.dumps({'status':'PASS','login_requests':4,'device_navigation':True,'session_expiry':True,'network_resource_controls':True,'physical_phone':False}))
  browser.close()

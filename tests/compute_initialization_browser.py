@@ -42,7 +42,15 @@ def main():
    gate.clear();entered.clear();before=len(actions);p.reload(wait_until='domcontentloaded');assert entered.wait(5)
    expect(p.locator('#resume')).to_be_disabled();expect(p.locator('#forget-compute')).to_be_disabled();assert len(actions)==before
    gate.set();expect(p.locator('#compute-token')).to_have_value('fixture-compute-token');expect(p.locator('#resume')).to_be_enabled(timeout=15000);p.click('#resume');p.wait_for_function('!!result&&!polling&&!busy',timeout=15000)
-   assert actions.count('status')==4 and actions.count('result')==2 and not any(x in actions for x in ('start','cancel','recover'));assert '请切换原节点' not in p.locator('#message').inner_text();assert not errors,errors;browser.close()
+   assert actions.count('status')==4 and actions.count('result')==2 and not any(x in actions for x in ('start','cancel','recover'));assert '请切换原节点' not in p.locator('#message').inner_text();assert not errors,errors
+   # These decorative/history helpers may fail together; the main existing entry remains independent.
+   p.route('**/action-icons.js',lambda r:r.fulfill(status=503,body='Synthetic icon outage'))
+   p.route('**/mobile-history.js',lambda r:r.fulfill(status=503,body='Synthetic history helper outage'))
+   p.reload(wait_until='domcontentloaded');expect(p.locator('#start')).to_be_enabled(timeout=15000)
+   expect(p.locator('#save-local')).to_have_text('下载本地完整结果');assert p.locator('#save-local svg').count()==0
+   p.click('#resume');p.wait_for_function('!!result&&!polling&&!busy',timeout=15000)
+   assert actions.count('status')==6 and actions.count('result')==3 and not any(x in actions for x in ('start','cancel','recover'))
+   assert not errors,errors;browser.close()
  finally:gate.set();server.shutdown();server.server_close()
  print('PASS: delayed initial status and reload keep actions disabled until original node/token restored; exact original job queried, never resubmitted')
 if __name__=='__main__':main()

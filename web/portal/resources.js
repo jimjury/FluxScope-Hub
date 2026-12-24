@@ -1,3 +1,6 @@
+/* Shared icon fallback: begin */
+if(typeof setActionIcon!=='function')window.setActionIcon=function(e,k,l,v=''){if(!e)return e;e.textContent=v||({search:'搜索',files:'查看文件',download:'下载',refresh:'刷新',next:'下一页'}[k]||l);e.setAttribute('aria-label',l);return e};
+/* Shared icon fallback: end */
 /* Complete lightweight index, bounded rendering and explicit downloads. */
 'use strict';
 const $=id=>document.getElementById(id), FC=window.FluxCatalog;
@@ -36,13 +39,13 @@ function draw(reset=false){
    const info=document.createElement('div');info.className='catalog-info';
    const title=document.createElement('strong');info.append(title);
    const meta=document.createElement('span');meta.className='catalog-meta';info.append(meta);node.append(info);
-   const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='查看文件';button.onclick=()=>openDetail(node.resource);
+   const button=document.createElement('button');button.type='button';setActionIcon(button,'files','查看文件');button.onclick=()=>openDetail(node.resource);
    button.onkeydown=e=>{if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;e.preventDefault();const at=filtered.findIndex(r=>r.category+':'+r.id===key),next=e.key==='Home'?0:e.key==='End'?filtered.length-1:Math.max(0,Math.min(filtered.length-1,at+(e.key==='ArrowDown'?1:-1)));$('list').scrollTop=next*rowHeight;draw();visible.get(filtered[next].category+':'+filtered[next].id)?.querySelector('button').focus()};
    node.append(button);body.append(node);visible.set(key,node);
   }
   node.resource=row;const title=node.querySelector('strong'),meta=node.querySelector('.catalog-meta'),button=node.querySelector('button');
   const name=FC.clean(row.name)||row.original_id,description=[FC.label(FC.profile(row),row),categories[row.category],row.kind==='raw'?'原始数据':row.kind==='normalized'?'处理数据':row.kind,compatibility(row),row.model_name,row.collection,row.temperature!==undefined?row.temperature+'°C':'',row.condition].filter(Boolean).join(' · ');
-  if(title.textContent!==name)title.textContent=name;if(meta.textContent!==description)meta.textContent=description;button.setAttribute('aria-label','查看文件：'+name);
+  if(title.textContent!==name)title.textContent=name;if(meta.textContent!==description)meta.textContent=description;button.setAttribute('aria-label','查看文件：'+name);button.title='查看文件：'+name;
   node.style.top=i*rowHeight+'px';node.setAttribute('aria-posinset',String(i+1));node.setAttribute('aria-setsize',String(filtered.length));
  }
  for(const [key,node] of visible)if(!keep.has(key)&&(node!==focused||!filtered.some(r=>r.category+':'+r.id===key))){node.remove();visible.delete(key)}
@@ -67,7 +70,7 @@ async function openDetail(row){
   for(const [role,file] of Object.entries(item.files||{})){
    if(!/^[a-f0-9]{64}$/.test(file.sha256)||!Number.isSafeInteger(file.size)||file.size<1||typeof file.name!=='string')throw Error('文件声明无效，请刷新目录');
    const line=document.createElement('div');line.className='catalog-file';const label=document.createElement('span');label.textContent=(role==='path'?(row.category==='weights'?'权重':row.category==='datasets'?'数据文件':'文件'):roles[role]||role)+' · '+file.name+' · '+fmt(file.size);line.append(label);
-   const a=document.createElement('a');a.className='btn secondary';a.href=Cloud.direct?'#':'/api/hub/blob?sha='+file.sha256;a.download=file.name;a.textContent='下载';a.setAttribute('aria-label','下载 '+file.name);
+   const a=document.createElement('a');a.className='btn secondary';a.href=Cloud.direct?'#':'/api/hub/blob?sha='+file.sha256;a.download=file.name;setActionIcon(a,'download','下载 '+file.name);
    a.onclick=async e=>{
     if(downloadBusy){e.preventDefault();return}
     if(Cloud.direct){e.preventDefault();downloadBusy=true;$('detail-status').textContent='正在下载并校验 '+file.name;
@@ -78,6 +81,7 @@ async function openDetail(row){
   $('detail-status').textContent=$('detail-files').children.length?'':'内置模型定义，没有独立文件。';
  }catch(e){if(serial===detailSerial&&e.name!=='AbortError')$('detail-status').textContent=String(e)+' · 资源变化时请刷新目录。'}
 }
+setActionIcon($('find'),'search','搜索');
 $('resource-detail').addEventListener('close',()=>{
  const dialog=$('resource-detail');if(dialog.open)return; // A queued event may belong to a previous opening.
  ++detailSerial;detailController?.abort();const active=document.activeElement;

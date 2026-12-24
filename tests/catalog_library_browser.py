@@ -82,6 +82,11 @@ with tempfile.TemporaryDirectory() as tmp:
             page.on('dialog',lambda d:d.accept())
             started=time.monotonic();page.goto(origin+'/resources.html');page.fill('#read-token',TOKEN);page.click('#auth-load')
             expect(page.locator('#resource-count')).to_have_text(str(TOTAL)+' 项',timeout=15000)
+            # Pure actions retain their accessible task names and real link semantics.
+            for selector,label in [('#find','搜索'),('.catalog-row button','查看文件')]:
+                b=page.locator(selector).first;assert b.inner_text().strip()=='' and b.locator('svg').count()==1
+                assert b.get_attribute('aria-label').startswith(label)
+            page.get_by_role('button',name='搜索',exact=True).click()
             cold=time.monotonic()-started
             before=server.metrics['requests'];assert server.metrics['last_route']=='catalog'
             assert page.locator('.catalog-row').count()<30
@@ -116,6 +121,12 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),width
                 page.click('.catalog-row button');expect(page.locator('#detail-files a')).to_have_count(1)
                 assert page.locator('#resource-detail').evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width
+                for selector in ('#find','#load','#detail-files a'):
+                    icon=page.locator(selector).first;assert icon.inner_text().strip()=='' and icon.locator('svg').count()==1
+                    box=icon.bounding_box();assert min(box['width'],box['height'])>=43,(width,selector,box)
+                    assert icon.locator('svg').evaluate('e=>e.getBoundingClientRect().width')==16
+                assert page.locator('#detail-files a').get_attribute('download'), 'Download must remain a real file link'
+                assert page.locator('#detail-files a').evaluate('e=>{let a=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return a.left>=p.left&&a.right<=p.right+1&&a.top>=p.top&&a.bottom<=p.bottom+1}')
                 close=page.locator('#detail-close');assert close.inner_text().strip()=='' and close.get_attribute('aria-label')=='关闭' and close.locator('svg').count()==1
                 box=close.bounding_box();assert abs(box['width']-box['height'])<1 and min(box['width'],box['height'])>=47
                 if width in (375,1440):page.screenshot(path=str(OUT/f'library-{width}.png'),full_page=True)
@@ -154,7 +165,19 @@ with tempfile.TemporaryDirectory() as tmp:
             state['server']='https://changed.test';page.click('.catalog-row button');expect(page.locator('#detail-status')).to_contain_text('HTTP 409');expect(page.locator('#detail-files a')).to_have_count(0);page.click('#detail-close')
             page.click('#load');expect(page.locator('#message')).to_contain_text('目录 '+str(TOTAL)+' 项',timeout=20000)
             assert not errors,errors
-            browser.close()
-        (OUT/'result.json').write_text(json.dumps({'status':'PASS','engine':ENGINE,'resources':TOTAL,'cold_seconds':cold,'checks':['authenticated complete index','330 SOH weights and inherited classification','future task','bounded DOM and keyboard last item','local full search without requests','real selected download and hash','six widths and 200%','detail revision conflict','unchanged index short response','failed re-auth clears prior data','real HTTP device forwarder and 429 retry','503 preserves complete catalog','cancel then explicit refresh','changed device server rejected'],'hardware_verified':False},ensure_ascii=False,indent=2),encoding='utf-8')
+            # A decorative-helper outage must preserve usable named actions and downloads.
+            fallback=browser.new_page(viewport={'width':375,'height':812});fallback_errors=[]
+            fallback.on('pageerror',lambda e:fallback_errors.append(str(e)))
+            fallback.route('**/action-icons.js',lambda r:r.fulfill(status=503,body='Synthetic icon helper outage'))
+            fallback.on('dialog',lambda d:d.accept());fallback.goto(origin+'/resources.html')
+            fallback.fill('#read-token',TOKEN);fallback.click('#auth-load');expect(fallback.locator('#resource-count')).to_have_text(str(TOTAL)+' 项')
+            expect(fallback.get_by_role('button',name='搜索',exact=True)).to_have_text('搜索')
+            fallback.select_option('#group','weights');fallback.fill('#search',soh_names[-1]);fallback.click('#find');expect(fallback.locator('#resource-count')).to_have_text('1 项')
+            fallback.locator('.catalog-row button').click();expect(fallback.locator('#detail-files a')).to_have_count(1)
+            with fallback.expect_download() as download:fallback.locator('#detail-files a').click()
+            assert Path(download.value.path()).read_bytes()==raw and not fallback_errors,fallback_errors
+            assert fallback.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+            fallback.close();browser.close()
+        (OUT/'result.json').write_text(json.dumps({'status':'PASS','engine':ENGINE,'resources':TOTAL,'cold_seconds':cold,'checks':['authenticated complete index','330 SOH weights and inherited classification','future task','bounded DOM and keyboard last item','local full search without requests','real selected download and hash','six widths and 200%','detail revision conflict','unchanged index short response','failed re-auth clears prior data','real HTTP device forwarder and 429 retry','503 preserves complete catalog','cancel then explicit refresh','changed device server rejected','symbol geometry and accessible link download semantics','strict CSP icon helper 503 preserves named search/detail and actual download'],'hardware_verified':False},ensure_ascii=False,indent=2),encoding='utf-8')
         print('PASS real catalog HTTP/browser:',ENGINE,TOTAL)
     finally:proxy.shutdown();proxy.server_close();server.shutdown();server.server_close()

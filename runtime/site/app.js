@@ -739,7 +739,7 @@ function renderTargets(specs, known=!!(S.runOutputs||selectedModel())){
     const card=document.createElement('article');card.className='card target-card';
     const u=presentation(o).unit,heading=targetTitle(o)+(u?' · '+u:'');
     card.innerHTML='<div class="card-head"><h3>'+esc(heading)+'</h3><div class="target-actions">'+
-      '<button class="secondary target-activate" type="button">设为主图</button><button class="icon-btn target-save" type="button" title="保存曲线 PNG">↓</button></div></div>'+
+      '<button class="secondary target-activate" type="button">设为主图</button><button class="symbol-button target-save" type="button" aria-label="保存曲线 PNG" title="保存曲线 PNG">'+actionIconMarkup('image')+'</button></div></div>'+
       '<div class="target-meta"><span class="legend pred"></span><span class="legend truth" id="targetTruthLegend'+i+'">真实值</span>'+
       '<span class="target-source" id="targetSource'+i+'"></span></div>'+
       '<canvas id="targetCanvas'+i+'" tabindex="0" data-target-index="'+i+'" aria-label="'+esc(o.label)+' 的预测轨迹"></canvas>'+
@@ -1209,7 +1209,7 @@ function renderImportQueue(kind){
   for(const [i,name] of labels.entries()){
     const row=document.createElement('li'),label=document.createElement('span'),remove=document.createElement('button');
     label.textContent=name;
-    remove.type='button';remove.className='secondary';remove.textContent='移除';
+    remove.type='button';setActionIcon(remove,'remove','移除 '+name);
     remove.setAttribute('aria-label','移除 '+name);
     remove.disabled=!!S.importing;
     remove.onclick=()=>{
@@ -1815,7 +1815,7 @@ function bind(){
     catch(error){S.ending=false;if(S.active)$('pauseBtn').disabled=$('stopBtn').disabled=false;throw error;}
   }));
   $('speedRange').oninput=guard(async()=>{$('speedLabel').textContent=speed()==='max'?'最大':speed()+'×';if(!S.ending&&!S.replay)await control({speed:speed()});});
-  $('themeToggle').onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';scheduleDraw();};
+  $('themeToggle').onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';setActionIcon($('themeToggle'),document.documentElement.dataset.theme==='dark'?'sun':'moon','切换主题');scheduleDraw();};
   const more=$('plotMore'),group=$('plotExtras');
   const closeMore=()=>more.setAttribute('aria-expanded','false');
   more.onclick=()=>more.setAttribute('aria-expanded',String(more.getAttribute('aria-expanded')!=='true'));
@@ -1976,7 +1976,7 @@ guard(boot)();
   lower.hidden=mobile&&selected==='chart';studio.querySelector('.observatory').hidden=mobile&&selected==='inputs';
   for(const [key,button] of buttons){button.setAttribute('aria-pressed',String(key===selected));button.tabIndex=0;}
   document.body.dataset.mobileView=selected;
-  if(S.browserEdition){downloadButton.textContent='下载本地版';if(mobile)downloadButton.remove();else if(!downloadButton.isConnected)downloadHome.after(downloadButton);$('themeToggle').textContent=mobile?'切换主题':'◐';}
+  if(S.browserEdition){downloadButton.textContent='下载本地版';if(mobile)downloadButton.remove();else if(!downloadButton.isConnected)downloadHome.after(downloadButton);setActionIcon($('themeToggle'),document.documentElement.dataset.theme==='dark'?'sun':'moon','切换主题');}
   if(S.remoteSource){$('demoCard').classList.add('hidden');$('flowData').textContent=S.remoteSource.dataset||'服务器数据';$('flowModel').textContent=S.remoteSource.model||'服务器模型';}
   if(mobile&&selected==='chart'&&chart.offsetParent){const wrap=chart.querySelector('.chart-wrap'),r=chart.getBoundingClientRect(),w=wrap.getBoundingClientRect(),footer=bar.getBoundingClientRect().height/zoom;const size=Math.max(landscape?120:160,Math.min(300,Math.floor(height-footer-12-Math.max(0,r.top/zoom)-(r.height-w.height)/zoom)));const value=size+'px';if(root.style.getPropertyValue('--mobile-chart-space')!==value)root.style.setProperty('--mobile-chart-space',value);}
   if(!capacityFrame){capacityFrame=true;requestAnimationFrame(()=>{capacityFrame=false;if(S.signalView&&S.tab==='studio'&&!inputs.hidden&&S.signalView.pageSize!==signalPageCapacity())renderSignalBrowser();});}

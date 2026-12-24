@@ -1,3 +1,6 @@
+/* Shared icon fallback: begin */
+if(typeof setActionIcon!=='function')window.setActionIcon=function(e,k,l,v=''){if(!e)return e;e.textContent=v||({search:'搜索',files:'查看文件',download:'下载',refresh:'刷新',next:'下一页'}[k]||l);e.setAttribute('aria-label',l);return e};
+/* Shared icon fallback: end */
 addEventListener('DOMContentLoaded',function(){
  var field=document.getElementById('job-id');if(!field)return;
  var box=document.createElement('section');box.className='panel';
@@ -5,8 +8,8 @@ addEventListener('DOMContentLoaded',function(){
  var label=document.createElement('label');label.htmlFor='server-job-list';label.textContent='选择任务';
  var list=document.createElement('select');list.id='server-job-list';list.append(new Option('先加载服务器任务',''));
  var actions=document.createElement('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:10px;margin-top:14px';
- var refresh=document.createElement('button');refresh.textContent='加载 / 刷新任务';
- var next=document.createElement('button');next.textContent='下一页';next.disabled=true;
+ var refresh=document.createElement('button');setActionIcon(refresh,'refresh','加载 / 刷新任务');
+ var next=document.createElement('button');setActionIcon(next,'next','下一页');next.disabled=true;
  var open=document.createElement('button');open.textContent='查询选中任务';open.disabled=true;
  var message=document.createElement('p');message.setAttribute('role','status');message.style.overflowWrap='anywhere';
  actions.append(refresh,next,open);box.append(heading,label,list,actions,message);field.closest('section').after(box);

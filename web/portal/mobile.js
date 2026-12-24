@@ -1,3 +1,7 @@
+/* Shared icon fallback: begin */
+if(typeof setActionIcon!=='function')window.setActionIcon=function(e,k,l,v=''){if(!e)return e;e.textContent=v||({search:'搜索',files:'查看文件',download:'下载',refresh:'刷新',next:'下一页'}[k]||l);e.setAttribute('aria-label',l);return e};
+/* Shared icon fallback: end */
+setActionIcon(document.getElementById('retry-state'),'refresh','重新检测');
 (function(){'use strict';var $=function(id){return document.getElementById(id);},busy=false,device=null;
 function visibility(show){$('password').type=show?'text':'password';$('toggle-password').setAttribute('aria-pressed',String(show));$('toggle-password').setAttribute('aria-label',show?'隐藏密码':'显示密码');}
 $('toggle-password').onclick=function(){visibility($('password').type==='password');};

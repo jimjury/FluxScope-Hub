@@ -650,7 +650,9 @@ def batch_import(browser, port, errors):
     ensure_mobile_control(page,'#importDataBtn')
     page.locator('#importDataBtn').click()
     expect(page.locator('#importDataResult')).to_contain_text('已登记 3 个文件，1 个未登记')
-    expect(page.locator('#dataQueue li')).to_have_text('bad.json移除')
+    expect(page.locator('#dataQueue li>span')).to_have_text('bad.json')
+    expect(page.get_by_role('button',name='移除 bad.json',exact=True)).to_be_visible()
+    assert page.get_by_role('button',name='移除 bad.json',exact=True).locator('svg').count()==1
     expect(page.locator('#dataSelect option')).to_have_text(['first.csv','second.csv','from-another-folder.csv'])
     page.get_by_role('button',name='移除 bad.json').click()
     expect(page.locator('#dataQueue li')).to_have_count(0)
@@ -982,7 +984,7 @@ def parquet_import(browser,port,errors):
         # Measure all four boxes in one frame, after fonts/layout settle; do not mix modes.
         page.evaluate('async()=>{await document.fonts.ready;await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame)}')
         for container, caption in (('#importDataCard .dropzone','#dataFileCaption'),('#importModelCard .dropzone','#modelFileCaption')):
-            box,lbl,btn,txt=page.locator(container).evaluate('(e,caption)=>[e,e.querySelector(caption),e.querySelector(".picker-row button"),e.querySelector(".picker-row span")].map(n=>{const r=n.getBoundingClientRect();return {x:r.x,width:r.width}})',caption)
+            box,lbl,btn,txt=page.locator(container).evaluate('(e,caption)=>[e,e.querySelector(caption),e.querySelector(".picker-row button"),e.querySelector(".picker-row>span")].map(n=>{const r=n.getBoundingClientRect();return {x:r.x,width:r.width}})',caption)
             assert abs((btn['x']+txt['x']+txt['width'])/2-(box['x']+box['width']/2))<1.5
             assert abs(lbl['x']+lbl['width']/2-(box['x']+box['width']/2))<1.5
     assert not any(x.endswith('/parquet-worker.js') for x in requested)

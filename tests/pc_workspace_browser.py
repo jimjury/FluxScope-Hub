@@ -35,7 +35,7 @@ with sync_playwright() as p:
     return r.fulfill(json={'status':'completed','full_rows':3,'warmup':1,'chart_stride':1,'outputs':[{'id':'prediction','label':'SOC'}],'features':['V'],'points':[[i,i,99-i,100-i,1] for i in range(3)],'metrics':{'RMSE':1,'MAE':1}})
    return r.fulfill(status=404)
   name=u.path.lstrip('/') or 'pc.html'
-  if name not in ('pc.html','pc.js','portal.css','resources.html','resources.js','resource-catalog.js','device-session.js','compute.html','compute.js','cloud-client.js'):return r.fulfill(status=404)
+  if name not in ('pc.html','pc.js','portal.css','resources.html','resources.js','resource-catalog.js','device-session.js','compute.html','compute.js','cloud-client.js','action-icons.js','mobile-history.js'):return r.fulfill(status=404)
   mime='text/html' if name.endswith('.html') else 'text/css' if name.endswith('.css') else 'application/javascript'
   return r.fulfill(body=(ROOT/name).read_bytes(),content_type=mime)
  page.route('https://pc.test/**',handle);page.goto('https://pc.test/')

@@ -53,14 +53,14 @@ input[type=range]{display:block;margin-inline:0;max-width:100%}
 @media(max-width:760px){.resource-library #list{--resource-row-height:128}.resource-library .catalog-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;column-gap:8px;row-gap:6px}.resource-library .catalog-info{display:contents}.resource-library .catalog-info strong{grid-column:1/-1;line-height:1.4}.resource-library .catalog-meta{grid-column:1;min-width:0;margin-top:0}.resource-library .catalog-row button{grid-column:2;grid-row:2}}
 
 /* Shared close controls: begin */
-button.dialog-close,button.symbol-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:44px;height:44px;min-width:44px;min-height:44px;padding:8px;margin:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text,var(--ink));line-height:1;cursor:pointer;touch-action:manipulation}
-button.dialog-close svg,button.symbol-button svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-button.dialog-close:hover,button.symbol-button:hover{background:var(--accent-soft)}
-button.dialog-close:focus-visible,button.symbol-button:focus-visible{outline:2px solid var(--accent);outline-offset:-4px}
-@media(max-width:950px),(pointer:coarse){button.dialog-close,button.symbol-button{width:48px;height:48px;min-width:48px;min-height:48px}}
-button.symbol-button.danger-btn{color:var(--danger,#b93632);border-color:var(--danger,#b93632)}
-button.symbol-button.pending svg{visibility:hidden}
-button.symbol-button.pending::after{width:16px;height:16px;right:calc(50% - 8px);top:calc(50% - 8px);box-sizing:border-box}
+button.dialog-close,:is(button,a).symbol-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:44px;height:44px;min-width:44px;min-height:44px;padding:8px;margin:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text,var(--ink));line-height:1;cursor:pointer;touch-action:manipulation}
+button.dialog-close svg,:is(button,a).symbol-button svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+button.dialog-close:hover,:is(button,a).symbol-button:hover{background:var(--accent-soft)}
+button.dialog-close:focus-visible,:is(button,a).symbol-button:focus-visible{outline:2px solid var(--accent);outline-offset:-4px}
+@media(max-width:950px),(pointer:coarse){button.dialog-close,:is(button,a).symbol-button{width:48px;height:48px;min-width:48px;min-height:48px}}
+:is(button,a).symbol-button.danger-btn{color:var(--danger,#b93632);border-color:var(--danger,#b93632)}
+:is(button,a).symbol-button.pending svg{visibility:hidden}
+:is(button,a).symbol-button.pending::after{width:16px;height:16px;right:calc(50% - 8px);top:calc(50% - 8px);box-sizing:border-box}
 /* Shared close controls: end */
 
 /* Approved shared controls: begin */
@@ -88,15 +88,22 @@ dialog h2[tabindex="-1"]:focus{outline:none}
 dialog .secondary:disabled,dialog .primary:disabled{background:var(--panel);color:var(--muted);border:1px solid var(--line)}
 
 /* Compact action visuals; touch targets remain independent from the drawn frame. */
-button.symbol-button{position:relative;isolation:isolate;border:0;background:transparent;padding:0}
-button.symbol-button::before{content:"";position:absolute;left:50%;top:50%;width:28px;height:28px;transform:translate(-50%,-50%);box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--panel);pointer-events:none;z-index:0}
-button.symbol-button svg{position:relative;z-index:1;width:16px;height:16px}
-button.symbol-button:hover{background:transparent}
-button.symbol-button:hover::before{background:var(--accent-soft)}
-button.symbol-button.danger-btn:hover::before{border-color:var(--danger,#b93632)}
-button.symbol-button:focus-visible{outline:none}
-button.symbol-button:focus-visible::before{outline:2px solid var(--accent);outline-offset:1px}
-button.symbol-button.pending::after{z-index:1}
+:is(button,a).symbol-button{position:relative;isolation:isolate;border:0;background:transparent;padding:0}
+:is(button,a).symbol-button::before{content:"";position:absolute;left:50%;top:50%;width:28px;height:28px;transform:translate(-50%,-50%);box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--panel);pointer-events:none;z-index:0}
+:is(button,a).symbol-button svg{position:relative;z-index:1;width:16px;height:16px}
+:is(button,a).symbol-button:hover{background:transparent}
+:is(button,a).symbol-button:hover::before{background:var(--accent-soft)}
+:is(button,a).symbol-button.danger-btn:hover::before{border-color:var(--danger,#b93632)}
+:is(button,a).symbol-button:focus-visible{outline:none}
+:is(button,a).symbol-button:focus-visible::before{outline:2px solid var(--accent);outline-offset:1px}
+:is(button,a).symbol-button.pending::after{z-index:1}
 button.symbol-refresh::before{width:32px;height:32px;border-radius:50%}
 
+
+/* Shared labeled icons: begin */
+.icon-label-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;vertical-align:middle}
+.icon-label-button>svg{display:block;flex:0 0 auto;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.icon-label-button>span{min-width:0}
+/* Shared labeled icons: end */
+a.symbol-button{text-decoration:none}
 /* Approved shared controls: end */

@@ -1,3 +1,7 @@
+/* Shared icon fallback: begin */
+if(typeof setActionIcon!=='function')window.setActionIcon=function(e,k,l,v=''){if(!e)return e;e.textContent=v||({search:'搜索',files:'查看文件',download:'下载',refresh:'刷新',next:'下一页'}[k]||l);e.setAttribute('aria-label',l);return e};
+/* Shared icon fallback: end */
+for(const [id,kind,label] of [['save-local','download','下载本地完整结果'],['save','download','保存当前轨迹预览 JSON']])setActionIcon(document.getElementById(id),kind,label,label);
 async function setupNodes(status){
  if(Cloud.direct||!Number.isInteger(status?.server_count)||status.server_count<1)return;
  try{
