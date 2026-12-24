@@ -1,0 +1,118 @@
+"""Actual observatory/SD controls; synthetic catalog only, no physical SD or model execution."""
+import hashlib,json,os,time
+from pathlib import Path
+from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
+from threading import Thread
+from urllib.parse import urlsplit,parse_qs
+from playwright.sync_api import sync_playwright,expect
+ROOT=Path(__file__).resolve().parents[1]
+BROWSER=os.environ.get('FLUX_SD_BROWSER','chromium')
+OUT=ROOT/'reports/sd-pairing'/BROWSER;OUT.mkdir(parents=True,exist_ok=True)
+state={'reads':0,'ambiguous':False,'fail':False,'delay':0}
+def resource(ident,kind,experiment,task='soc'):
+ meta={'task_profile':task,'experiment_id':experiment,'dataset':'domain-'+experiment,'dataset_name':'���ݼ� '+experiment,'temperature':'25','condition':'HWFET'}
+ if kind=='model':meta.update(collection='ѵ��ʵ����',model_name='GRU �� V / I')
+ return {'id':task+'-'+ident,'name':'�����Ǩ�� ԭʼʵ������ Դ���ϵ�Ŀ����� �������뼰ԭѵ����� '+ident+' ������'*5,'kind':kind,'path':('models/' if kind=='model' else 'datasets/')+task+'-'+ident+('.flux.json' if kind=='model' else '.csv'),'bytes':128,'sha256':'a'*64,'metadata':meta,**({'input_kind':'normalized'} if kind=='dataset' else {})}
+def resources(task):
+ rows=[resource('da','dataset','a',task),resource('db','dataset','b',task),resource('dc','dataset','c',task),resource('wa','model','a',task),resource('wb','model','b',task)]
+ raw=resource('raw','dataset','raw-only',task);raw['input_kind']='raw'
+ if task=='soc':rows.append(raw)
+ if state['ambiguous']:rows.append(resource('wa2','model','a',task))
+ return rows
+class Handler(SimpleHTTPRequestHandler):
+ def translate_path(self,path):
+  path=urlsplit(path).path
+  if path.startswith('/fluxscope/'):return str(ROOT/'runtime/site'/path[len('/fluxscope/'):])
+  return super().translate_path(path)
+ def send(self,status,body):
+  if not isinstance(body,bytes):body=json.dumps(body,ensure_ascii=False).encode()
+  self.send_response(status);self.send_header('Content-Length',str(len(body)));self.end_headers()
+  try:self.wfile.write(body)
+  except (BrokenPipeError,ConnectionResetError):pass
+ def do_GET(self):
+  q=urlsplit(self.path)
+  if q.path=='/api/sd/status':return self.send(200,{'mounted':True,'busy':False})
+  if q.path=='/api/sd/catalog':
+   if state['delay']:time.sleep(state['delay'])
+   if state['fail']:return self.send(503,b'SD_READ')
+   key=parse_qs(q.query).get('catalog',[''])[0]
+   if key:return self.send(200,{'format':'fluxscope.sd.v1','generation':1,'resources':resources(key)})
+   return self.send(200,{'format':'fluxscope.sd.v1','generation':1,'resources':resources('soc')[:1],'catalogs':[{'id':t,'kind':'model','group':'ѵ��ʵ����','task_profile':t,'path':'catalogs/'+t+'/manifest.json','bytes':128,'sha256':'a'*64} for t in ('soc','soh')]})
+  if q.path=='/api/sd/blob':state['reads']+=1;return self.send(500,b'Unexpected asset download')
+  super().do_GET()
+ def do_POST(self):
+  if self.path=='/api/sd/remount':return self.send(200,{'mounted':True})
+  self.send(404,b'Unexpected action')
+ def log_message(self,*args):pass
+server=ThreadingHTTPServer(('127.0.0.1',0),Handler);Thread(target=server.serve_forever,daemon=True).start()
+results=[]
+try:
+ with sync_playwright() as pw:
+  options={}
+  if os.environ.get('FLUX_TEST_BROWSER_PATH'):options['executable_path']=os.environ['FLUX_TEST_BROWSER_PATH']
+  browser=getattr(pw,BROWSER).launch(**options)
+  for task in ('soc','soh'):
+   state.update(ambiguous=False,fail=False,delay=0)
+   page=browser.new_page(viewport={'width':1440,'height':900});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.goto(f'http://127.0.0.1:{server.server_port}/fluxscope/'+('?profile=soh' if task=='soh' else ''))
+   page.wait_for_selector('#sdOpen');page.click('#sdOpen');expect(page.locator('#sdDialog')).to_have_attribute('aria-busy','false')
+   assert not page.is_checked('#sdIndependent')
+   assert page.is_enabled('#sdData'),{'status':page.inner_text('#sdStatus'),'errors':errors}
+   # Every expectation names the fixture's original experiment identity, not the implementation output.
+   page.select_option('#sdData',task+'-da');expect(page.locator('#sdModel')).to_have_value(task+'-wa')
+   page.select_option('#sdData',task+'-db');expect(page.locator('#sdModel')).to_have_value(task+'-wb')
+   page.select_option('#sdDatasetGroup','���ݼ� a');expect(page.locator('#sdData')).to_have_value(task+'-da');expect(page.locator('#sdModel')).to_have_value(task+'-wa')
+   results.append({'task':task,'test':'data and directory forward association','status':'passed'})
+   page.select_option('#sdModel',task+'-wb');expect(page.locator('#sdData')).to_have_value(task+'-db');expect(page.locator('#sdDatasetGroup')).to_have_value('���ݼ� b')
+   page.select_option('#sdData','');expect(page.locator('#sdModel')).to_have_value(task+'-wb')
+   page.select_option('#sdModel',task+'-wa');expect(page.locator('#sdData')).to_have_value(task+'-da')
+   results.append({'task':task,'test':'reverse association updates visible data filters','status':'passed'})
+   if task=='soc':
+    page.select_option('#sdDatasetGroup','���ݼ� raw-only');expect(page.locator('#sdData')).to_have_value('');expect(page.locator('#sdModel')).to_have_value('');expect(page.locator('#sdDatasetGroup')).to_have_value('���ݼ� raw-only')
+    page.select_option('#sdDatasetGroup','���ݼ� a');expect(page.locator('#sdModel')).to_have_value(task+'-wa')
+    results.append({'task':task,'test':'empty filtered data cannot restore old weight or reverse user filters','status':'passed'})
+   page.select_option('#sdDatasetGroup','���ݼ� c');expect(page.locator('#sdModel')).to_have_value('');expect(page.locator('#sdPairStatus')).to_contain_text('δ�ҵ�')
+   page.locator('#sdIndependent').check();page.select_option('#sdModel',task+'-wb');expect(page.locator('#sdData')).to_have_value(task+'-dc')
+   page.locator('#sdIndependent').uncheck();expect(page.locator('#sdModel')).to_have_value('');expect(page.locator('#sdData')).to_have_value(task+'-dc')
+   results.append({'task':task,'test':'no match clears stale model; explicit independent choice; explicit return to pairing','status':'passed'})
+   state['ambiguous']=True;page.select_option('#sdModel',task+'-wb')
+   page.click('#sdRefresh');expect(page.locator('#sdDialog')).to_have_attribute('aria-busy','false')
+   page.select_option('#sdDatasetGroup','���ݼ� a');expect(page.locator('#sdModel')).to_have_value('');expect(page.locator('#sdPairStatus')).to_contain_text('2 ����ӦȨ��')
+   page.select_option('#sdModel',task+'-wa2');expect(page.locator('#sdData')).to_have_value(task+'-da')
+   page.click('#sdRefresh');expect(page.locator('#sdDialog')).to_have_attribute('aria-busy','false');expect(page.locator('#sdModel')).to_have_value(task+'-wa2')
+   page.click('#sdClose');page.click('#sdOpen');expect(page.locator('#sdDialog')).to_have_attribute('aria-busy','false');expect(page.locator('#sdModel')).to_have_value(task+'-wa2')
+   results.append({'task':task,'test':'ambiguity does not choose first; valid explicit choice survives refresh/reopen','status':'passed'})
+   # Pure observation must not read blobs. Both empty and either role remain meaningful.
+   page.select_option('#sdModel','');expect(page.locator('#sdLoad')).to_be_enabled()
+   page.select_option('#sdData','');expect(page.locator('#sdLoad')).to_be_disabled()
+   page.select_option('#sdModel',task+'-wb');page.select_option('#sdData','');expect(page.locator('#sdLoad')).to_be_enabled()
+   assert state['reads']==0
+   results.append({'task':task,'test':'data-only/model-only/empty and no automatic downloads','status':'passed'})
+   state['fail']=True;page.click('#sdRefresh');expect(page.locator('#sdStatus')).to_contain_text('��ȡʧ��');expect(page.locator('#sdLoad')).to_be_disabled()
+   state['fail']=False;page.click('#sdRemount');expect(page.locator('#sdDialog')).to_have_attribute('aria-busy','false');page.select_option('#sdDatasetGroup','���ݼ� b');expect(page.locator('#sdModel')).to_have_value(task+'-wb')
+   results.append({'task':task,'test':'catalog failure cannot load stale resources; explicit retry recovers','status':'passed'})
+   for width in (320,375,680,768,1024,1440):
+    page.set_viewport_size({'width':width,'height':900})
+    page.locator('#sdSelectionDetails summary').click()
+    expect(page.locator('#sdSelectedDataName')).to_have_text('�������У�'+resource('db','dataset','b',task)['name'])
+    expect(page.locator('#sdSelectedModelName')).to_have_text('ģ��Ȩ�أ�'+resource('wb','model','b',task)['name'])
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+    assert page.locator('#sdDialog').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+    assert page.locator('#sdSelectedDataName,#sdSelectedModelName').evaluate_all('es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)')
+    assert page.locator('label[for="sdIndependent"]').evaluate('e=>e.getBoundingClientRect().height>=44')
+    assert page.locator('#sdIndependent').evaluate('e=>e.labels.length===1')
+    for selector in ('#sdData','#sdModel'):
+     assert page.locator(selector).evaluate('e=>e.getBoundingClientRect().height>=44&&parseFloat(getComputedStyle(e).fontSize)>=16')
+    if width in (375,1440):page.screenshot(path=str(OUT/f'{task}-{width}.png'))
+    page.locator('#sdSelectionDetails summary').click()
+   page.evaluate("document.documentElement.style.zoom='2'");assert page.locator('#sdDialog').evaluate('e=>e.scrollWidth<=e.clientWidth+1');page.evaluate("document.documentElement.style.zoom='1'")
+   # Exercise a fresh narrow-screen entry, rather than only resizing the desktop dialog.
+   page.close();mobile=browser.new_page(viewport={'width':375,'height':812})
+   mobile.goto(f'http://127.0.0.1:{server.server_port}/fluxscope/'+('?profile=soh' if task=='soh' else ''));mobile.wait_for_selector('#sdOpen',state='attached');mobile.get_by_role('button',name='����',exact=True).click();mobile.click('#sdOpen');expect(mobile.locator('#sdDialog')).to_have_attribute('aria-busy','false')
+   mobile.select_option('#sdData',task+'-db');expect(mobile.locator('#sdModel')).to_have_value(task+'-wb');mobile.close()
+   assert not errors,errors
+   results.append({'task':task,'test':'all widths, long original names, 200% zoom, fresh mobile SD entry','status':'passed'})
+  browser.close()
+finally:server.shutdown()
+(OUT/'result.json').write_text(json.dumps({'environment':'Actual browser and original observatory; synthetic SD HTTP only; no physical hardware/inference','cases':results,'blob_downloads':state['reads']},ensure_ascii=False,indent=2),encoding='utf-8')
+print('PASS:',BROWSER,len(results),'SD pairing behavior groups')
