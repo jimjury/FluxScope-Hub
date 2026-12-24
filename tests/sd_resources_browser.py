@@ -7,13 +7,13 @@ from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
 BROWSER=os.environ.get('FLUX_SD_BROWSER','chromium')
 ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'reports/sd-resources'/BROWSER;OUT.mkdir(parents=True,exist_ok=True)
-DATA=('���� A,���� B,target,time\n'+''.join(f'{i/20},{i/40},{i},0\n' for i in range(40))).encode()
+DATA=('特征 A,特征 B,target,time\n'+''.join(f'{i/20},{i/40},{i},0\n' for i in range(40))).encode()
 MODEL=b'\xef\xbb\xbf'+(ROOT/'runtime/site/demo/model.flux.json').read_bytes()
-SCALER=b'\xef\xbb\xbf'+json.dumps({'offset':{'���� A':0,'���� B':0},'scale':{'���� A':1,'���� B':1}},ensure_ascii=False).encode()
+SCALER=b'\xef\xbb\xbf'+json.dumps({'offset':{'特征 A':0,'特征 B':0},'scale':{'特征 A':1,'特征 B':1}},ensure_ascii=False).encode()
 FILES={'data':DATA,'model':MODEL,'scaler':SCALER}
 BAD_MODEL=json.dumps({'format':'fluxscope.gru.fp32.v1','features':['x'],'tensors':{}}).encode()
 def meta(key,kind,path):
- raw=FILES[key];return {'id':key,'kind':kind,'name':('��������.csv' if key=='data' else '����ģ��.flux.json'),'path':path,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'metadata':{'experiment_id':'synthetic-sd-gru','task_profile':'soc'},**({'input_kind':'normalized'} if kind=='dataset' else {})}
+ raw=FILES[key];return {'id':key,'kind':kind,'name':('测试序列.csv' if key=='data' else '测试模型.flux.json'),'path':path,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'metadata':{'experiment_id':'synthetic-sd-gru','task_profile':'soc'},**({'input_kind':'normalized'} if kind=='dataset' else {})}
 CAT={'format':'fluxscope.sd.v1','generation':7,'resources':[meta('data','dataset','datasets/data.csv'),{**meta('model','model','models/model.flux.json'),'scaler_id':'scaler'},meta('scaler','scaler','scalers/scaler.json')]}
 state={'reads':0,'bad_hash':False,'write_fail':False,'writes':[],'mounted':False,'mounts':0,'ejected':False,'slow':False,'bad_model':False,'catalog_delay':0,'busy_until':0,'busy_eject_calls':0,'eject_calls':0}
 catalog_entered=Event()
@@ -93,16 +93,16 @@ try:
   for _ in range(3):page.click('#sdRefresh');ready(page)
   assert state['mounts']==1,'Refresh must not reinitialize SPI/card'
   assert page.locator('#sdHint,#sdAvailability,#sdSelection').count()==0
-  page.click('#sdEject');expect(page.locator('#sdStatus')).to_contain_text('�ѵ���')
+  page.click('#sdEject');expect(page.locator('#sdStatus')).to_contain_text('已弹出')
   expect(page.locator('#sdRefresh')).to_be_disabled();expect(page.locator('#sdLoad')).to_be_disabled()
   assert page.evaluate("async()=>{const r=await fetch(new URL('/api/sd/catalog',location.href).href);return r.status}")==409
   page.click('#sdClose');page.reload();page.wait_for_selector('#sdOpen');page.click('#sdOpen')
-  expect(page.locator('#sdStatus')).to_contain_text('�ѵ���');assert state['mounts']==1
+  expect(page.locator('#sdStatus')).to_contain_text('已弹出');assert state['mounts']==1
   expect(page.locator('#sdRefresh')).to_be_disabled()
   page.click('#sdRemount');ready(page);assert state['mounts']==2
   # Another browser/device can eject the same card; a refresh must notice rather than remount.
   page.evaluate("async()=>await fetch(new URL('/api/sd/eject',location.href).href,{method:'POST'})")
-  page.click('#sdRefresh');expect(page.locator('#sdStatus')).to_contain_text('�ѵ���')
+  page.click('#sdRefresh');expect(page.locator('#sdStatus')).to_contain_text('已弹出')
   expect(page.locator('#sdRefresh')).to_be_disabled();assert state['mounts']==2
   page.click('#sdRemount');ready(page);assert state['mounts']==3
   for width in (320,375,680,768,1024,1440):
@@ -140,7 +140,7 @@ try:
   page.set_viewport_size({'width':1440,'height':900})
   # Independent Worker path: same file bytes, same kernel, real arithmetic.
   reference=page.evaluate("""async ({dataText,model}) => {
-   const rows=dataText.trim().split('\\n').slice(1).map(s=>{const a=s.split(',');return {'���� A':a[0],'���� B':a[1]};});
+   const rows=dataText.trim().split('\\n').slice(1).map(s=>{const a=s.split(',');return {'特征 A':a[0],'特征 B':a[1]};});
    return await new Promise((resolve,reject)=>{let out=[];const w=new Worker('./gru-worker.js');
     w.onmessage=({data})=>{if(data.type==='points')out.push(...data.points.map(p=>p.prediction));if(data.type==='summary'){w.terminate();resolve(out);}if(data.type==='error')reject(Error(data.error));};
     w.postMessage({type:'start',request:{model,data:rows,speed:'max',sample_interval:1}});
@@ -157,18 +157,18 @@ try:
    page.evaluate("document.documentElement.dataset.theme='dark'")
    print('SD_PREVIEW_SAVE:'+base64.b64encode(page.locator('#sdDialog').screenshot(type='jpeg',quality=65)).decode(),flush=True)
    page.evaluate("document.documentElement.dataset.theme='light'")
-  page.click('#sdEject');expect(page.locator('#sdStatus')).to_contain_text('����ȡ��')
+  page.click('#sdEject');expect(page.locator('#sdStatus')).to_contain_text('可以取卡')
   assert state['ejected'];page.click('#sdClose')
   state['write_fail']=True
-  page.click('#sdSaveResult');expect(page.locator('#sdStatus')).to_contain_text('�ѵ���');expect(page.locator('#sdSaveAgain')).to_be_disabled()
-  page.click('#sdRemount');expect(page.locator('#sdStatus')).to_contain_text('��ʶ��');page.click('#sdSaveAgain');expect(page.locator('#sdStatus')).to_contain_text('�޷�д��',timeout=30000)
+  page.click('#sdSaveResult');expect(page.locator('#sdStatus')).to_contain_text('已弹出');expect(page.locator('#sdSaveAgain')).to_be_disabled()
+  page.click('#sdRemount');expect(page.locator('#sdStatus')).to_contain_text('已识别');page.click('#sdSaveAgain');expect(page.locator('#sdStatus')).to_contain_text('无法写入',timeout=30000)
   state['write_fail']=False;page.click('#sdClose')
   page.reload();page.wait_for_function("typeof S!=='undefined' && S.catalog?.weights.some(w=>w.source?.kind==='sd')")
   assert page.evaluate('S.catalog.datasets.filter(d=>d.source?.kind==="sd").length')==1
   results.append('SD load; dedup/cache; actual GRU parity; result/provenance; eject; write failure; persistence')
   bad=browser.new_context();tab=bad.new_page();state['bad_hash']=True
   tab.goto(url);tab.wait_for_selector('#sdOpen');tab.click('#sdOpen');ready(tab)
-  tab.click('#sdLoad');expect(tab.locator('#sdStatus')).to_contain_text('У��ʧ��',timeout=30000)
+  tab.click('#sdLoad');expect(tab.locator('#sdStatus')).to_contain_text('校验失败',timeout=30000)
   assert tab.evaluate('S.catalog.datasets.length')==0
   assert tab.evaluate('S.catalog.weights.length')==0
   state['bad_hash']=False
@@ -178,33 +178,33 @@ try:
   cancelled=browser.new_context();cancel=cancelled.new_page();cancel.goto(url);cancel.wait_for_selector('#sdOpen')
   cancel.click('#sdOpen');ready(cancel)
   state['slow']=True;cancel.click('#sdLoad');cancel.click('#sdCancel')
-  expect(cancel.locator('#sdStatus')).to_contain_text('ȡ��',timeout=30000)
+  expect(cancel.locator('#sdStatus')).to_contain_text('取消',timeout=30000)
   expect(cancel.locator('#sdClose')).to_be_enabled(timeout=30000)
   assert cancel.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
   state['slow']=False
   pending_context=browser.new_context();pending=pending_context.new_page();pending.goto(url);pending.wait_for_selector('#sdOpen')
   state['catalog_delay']=3;catalog_entered.clear();pending.click('#sdOpen');assert catalog_entered.wait(3),'Catalog HTTP request did not enter device worker'
-  pending.click('#sdCancel');expect(pending.locator('#sdStatus')).to_contain_text('���ڽ�����ȡ');expect(pending.locator('#sdClose')).to_be_enabled()
+  pending.click('#sdCancel');expect(pending.locator('#sdStatus')).to_contain_text('仍在结束读取');expect(pending.locator('#sdClose')).to_be_enabled()
   state['catalog_delay']=0;previous_ejects=state['eject_calls'];previous_mounts=state['mounts']
-  pending.click('#sdEject');expect(pending.locator('#sdStatus')).to_contain_text('SD ���ѵ���',timeout=10000)
+  pending.click('#sdEject');expect(pending.locator('#sdStatus')).to_contain_text('SD 卡已弹出',timeout=10000)
   assert state['eject_calls']==previous_ejects+1 and state['busy_eject_calls']==0,'Eject was sent while device read still owned the card'
   expect(pending.locator('#sdRefresh')).to_be_disabled();pending.click('#sdClose');pending.click('#sdOpen')
-  expect(pending.locator('#sdStatus')).to_contain_text('�ѵ���');assert state['mounts']==previous_mounts,'Reopening remounted an explicitly ejected card'
+  expect(pending.locator('#sdStatus')).to_contain_text('已弹出');assert state['mounts']==previous_mounts,'Reopening remounted an explicitly ejected card'
   pending.click('#sdRemount');ready(pending);assert state['mounts']==previous_mounts+1
-  state['busy_until']=time.monotonic()+10;pending.click('#sdRefresh');expect(pending.locator('#sdStatus')).to_contain_text('���ڽ�����ǰ��д')
-  pending.click('#sdCancel');expect(pending.locator('#sdClose')).to_be_enabled();expect(pending.locator('#sdStatus')).to_contain_text('���ڽ�����ȡ')
+  state['busy_until']=time.monotonic()+10;pending.click('#sdRefresh');expect(pending.locator('#sdStatus')).to_contain_text('正在结束当前读写')
+  pending.click('#sdCancel');expect(pending.locator('#sdClose')).to_be_enabled();expect(pending.locator('#sdStatus')).to_contain_text('仍在结束读取')
   state['busy_until']=0;pending_context.close()
   results.append('real HTTP: catalog cancellation reports device still busy; explicit eject waits then runs once; refresh stays ejected; remount is explicit; waiting can be cancelled')
   incompatible=browser.new_context();invalid=incompatible.new_page();state['bad_model']=True
   invalid.goto(url);invalid.wait_for_selector('#sdOpen');invalid.click('#sdOpen')
   ready(invalid);invalid.click('#sdLoad')
-  expect(invalid.locator('#sdStatus')).to_contain_text('����ά��',timeout=30000)
+  expect(invalid.locator('#sdStatus')).to_contain_text('隐藏维数',timeout=30000)
   assert invalid.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
   state['bad_model']=False
   quota=browser.new_context();q=quota.new_page();q.goto(url);q.wait_for_selector('#sdOpen')
   q.evaluate("() => {window.sdPutCount=0;window.originalPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(){if(this.name==='resources'&&++sdPutCount===2)throw new DOMException('quota','QuotaExceededError');return originalPut.apply(this,arguments)};}")
   q.click('#sdOpen');ready(q);q.click('#sdLoad')
-  expect(q.locator('#sdStatus')).to_contain_text('������ռ䲻��',timeout=30000)
+  expect(q.locator('#sdStatus')).to_contain_text('浏览器空间不足',timeout=30000)
   assert q.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
   assert q.evaluate("""async()=>await new Promise((resolve,reject)=>{
    const request=indexedDB.open('FluxScope-browser',2);

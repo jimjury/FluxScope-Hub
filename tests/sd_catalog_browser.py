@@ -19,15 +19,15 @@ FILES={'pan':data(0),'lg':data(0),'raw':data(2),'m-pan':MODEL,'m-lg':MODEL}
 def resource(key,kind,dataset,group=''):
     ismodel=kind=='model';raw=FILES[key]
     meta={'dataset':dataset,'dataset_name':'LG HG2' if dataset=='lg' else 'Panasonic','temperature':'25','condition':'HWFET'}
-    if ismodel:meta.update(collection=group,model_name='GRU �� '+' / '.join(FEATURES),weight_name=group+' �� 25��C �� HWFET',warmup=0)
+    if ismodel:meta.update(collection=group,model_name='GRU · '+' / '.join(FEATURES),weight_name=group+' · 25°C · HWFET',warmup=0)
     else:meta.update(target='SOC',target_factor=100,time='time',warmup=0)
-    return {'id':key,'name':group+' [412dbb].flux.json' if ismodel else meta['dataset_name']+' �� 25��C �� HWFET',
+    return {'id':key,'name':group+' [412dbb].flux.json' if ismodel else meta['dataset_name']+' · 25°C · HWFET',
             'kind':kind,'path':('models/'+key+'.flux.json' if ismodel else 'datasets/'+key+'.csv'),
             'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'metadata':meta,
             **({} if ismodel else {'input_kind':'raw' if key=='raw' else 'normalized'})}
 PAGES={'data':[resource('pan','dataset','first'),resource('lg','dataset','lg'),resource('raw','dataset','lg')],
-       'panasonic':[resource('m-pan','model','first','Panasonic �� Bottleneck-level')],
-       'lgmodels':[resource('m-lg','model','lg','LG �� GRU-level')]}
+       'panasonic':[resource('m-pan','model','first','Panasonic · Bottleneck-level')],
+       'lgmodels':[resource('m-lg','model','lg','LG · GRU-level')]}
 FILES.update({'soh-data':data(3),'soh-model':MODEL})
 PAGES['sohdata']=[resource('soh-data','dataset','soh')]
 PAGES['sohmodels']=[resource('soh-model','model','soh','SOH catalog fixture')]
@@ -63,7 +63,7 @@ class Handler(SimpleHTTPRequestHandler):
             state['generation']+=1;state['active']=page;state['changes'].append(page)
             return self.send(200,{'format':'fluxscope.sd.v1','generation':state['generation'],
                                  'resources':PAGES.get(page,PAGES['data'][:1]+PAGES['panasonic']),
-                                 **({} if page else {'catalogs':INDEX,'browser_note':'LSTM �ȼܹ�ʹ�õ���רҵ�档'})})
+                                 **({} if page else {'catalogs':INDEX,'browser_note':'LSTM 等架构使用电脑专业版。'})})
         if q.path=='/api/sd/blob':
             key=query['id'][0]
             if query.get('generation')!=[str(state['generation'])]:return self.send(409,'SD_CHANGED')
@@ -93,14 +93,14 @@ try:
         assert page.locator('#sdDatasetGroup option').count()==3
         assert '[412dbb]' not in page.locator('#sdModel').inner_text()
         assert page.locator('#sdAvailability,#sdHint,#sdSelection').count()==0
-        assert 'LSTM �ȼܹ�ʹ�õ���רҵ�档' not in page.locator('#sdDialog').inner_text()
+        assert 'LSTM 等架构使用电脑专业版。' not in page.locator('#sdDialog').inner_text()
         # A failed group switch must not leave the previous group's resources loadable.
-        state['fail']=True;page.select_option('#sdCollection','LG �� GRU-level')
-        expect(page.locator('#sdStatus')).to_contain_text('��ȡʧ��')
+        state['fail']=True;page.select_option('#sdCollection','LG · GRU-level')
+        expect(page.locator('#sdStatus')).to_contain_text('读取失败')
         assert page.locator('#sdModel option').count()==1
         state['fail']=False;page.click('#sdRemount');ready(page)
         expect(page.locator('#sdModel')).to_have_value('m-lg')
-        page.select_option('#sdCollection','Panasonic �� Bottleneck-level');ready(page)
+        page.select_option('#sdCollection','Panasonic · Bottleneck-level');ready(page)
         page.select_option('#sdDatasetGroup','LG HG2');page.select_option('#sdTemp','25');page.select_option('#sdCondition','HWFET')
         expect(page.locator('#sdData')).to_have_value('lg');expect(page.locator('#sdModel')).to_have_value('m-pan')
         page.select_option('#sdKind','raw');expect(page.locator('#sdData')).to_have_value('raw');page.select_option('#sdKind','normalized')
@@ -118,8 +118,8 @@ try:
         page.click('#sdLoad');expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)
         assert page.evaluate('selectedData().dataset')=='lg','Weight import changed selected test dataset'
         assert page.evaluate('selectedWeight().dataset')=='first'
-        assert page.evaluate('selectedWeight().collection')=='Panasonic �� Bottleneck-level'
-        assert page.evaluate('selectedModel().name').startswith('GRU �� ')
+        assert page.evaluate('selectedWeight().collection')=='Panasonic · Bottleneck-level'
+        assert page.evaluate('selectedModel().name').startswith('GRU · ')
         assert page.evaluate('selectedData().target_factor')==100
         assert page.evaluate('currentTargets().SOC.factor')==100
         page.locator('#trustedModel').check();page.evaluate("$('speedRange').value='6';$('speedRange').dispatchEvent(new Event('input'))")
@@ -138,7 +138,7 @@ try:
         expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)
         assert page.evaluate("S.catalog.datasets.filter(d=>d.source?.kind==='sd').length")==2,'Equal bytes must preserve distinct dataset configurations'
         page.reload();page.wait_for_function("typeof S!=='undefined'&&S.catalog.weights.some(w=>w.source?.kind==='sd')")
-        assert page.evaluate("S.catalog.weights.find(w=>w.source?.kind==='sd').collection")=='Panasonic �� Bottleneck-level'
+        assert page.evaluate("S.catalog.weights.find(w=>w.source?.kind==='sd').collection")=='Panasonic · Bottleneck-level'
         assert page.evaluate("S.catalog.datasets.some(d=>d.source?.kind==='sd'&&d.dataset_name==='LG HG2')")
         page.goto(url+'?profile=soh');page.wait_for_selector('#sdOpen');page.click('#sdOpen');ready(page)
         expect(page.locator('#sdTitle')).to_contain_text('SOH')
