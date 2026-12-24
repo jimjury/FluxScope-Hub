@@ -38,6 +38,7 @@ class Handler(SimpleHTTPRequestHandler):
   q=urlsplit(self.path)
   if q.path=='/api/sd/status':return self.send(200,{'mounted':state['mounted'],'ejected':state['ejected'],'busy':time.monotonic()<state['busy_until']})
   if q.path=='/api/sd/catalog':
+   if parse_qs(q.query).get('catalog',[''])[0]:return self.send(404,'SD_CATALOG_MISSING')
    if state['ejected']:return self.send(409,'SD_EJECTED')
    if not state['mounted']:return self.send(409,'SD_NOT_MOUNTED')
    if state['catalog_delay']:
@@ -82,6 +83,7 @@ try:
   url=f'http://127.0.0.1:{server.server_port}/fluxscope/'
   page.goto(url);page.wait_for_function("typeof S!=='undefined' && !!window.FluxSDBridge && !!document.getElementById('sdOpen') && !document.documentElement.classList.contains('workbench-loading')")
   page.click('#sdOpen');ready(page)
+  assert page.evaluate("async()=>{const r=await fetch(new URL('/api/sd/catalog?catalog=unknown',location.href).href);return r.status}")==404,'A legacy flat catalog must reject unknown page IDs'
   # Explicitly selecting neither resource must disable load; either single role remains supported.
   chosen_data=page.locator('#sdData').input_value();chosen_model=page.locator('#sdModel').input_value()
   page.select_option('#sdData','');page.select_option('#sdModel','');expect(page.locator('#sdLoad')).to_be_disabled()

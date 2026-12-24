@@ -36,6 +36,7 @@ class Handler(SimpleHTTPRequestHandler):
    if state['delay']:time.sleep(state['delay'])
    if state['fail']:return self.send(503,b'SD_READ')
    key=parse_qs(q.query).get('catalog',[''])[0]
+   if key and key not in ('soc','soh'):return self.send(404,b'SD_CATALOG_MISSING')
    if key:return self.send(200,{'format':'fluxscope.sd.v1','generation':1,'resources':resources(key)})
    return self.send(200,{'format':'fluxscope.sd.v1','generation':1,'resources':resources('soc')[:1],'catalogs':[{'id':t,'kind':'model','group':'训练实验组','task_profile':t,'path':'catalogs/'+t+'/manifest.json','bytes':128,'sha256':'a'*64} for t in ('soc','soh')]})
   if q.path=='/api/sd/blob':state['reads']+=1;return self.send(500,b'Unexpected asset download')
@@ -58,6 +59,7 @@ try:
    page.wait_for_selector('#sdOpen');page.click('#sdOpen');expect(page.locator('#sdDialog')).to_have_attribute('aria-busy','false')
    assert not page.is_checked('#sdIndependent')
    assert page.is_enabled('#sdData'),{'status':page.inner_text('#sdStatus'),'errors':errors}
+   assert page.evaluate("async()=>{const r=await fetch(new URL('/api/sd/catalog?catalog=unknown',location.href).href);return r.status}")==404
    # Every expectation names the fixture's original experiment identity, not the implementation output.
    page.select_option('#sdData',task+'-da');expect(page.locator('#sdModel')).to_have_value(task+'-wa')
    page.select_option('#sdData',task+'-db');expect(page.locator('#sdModel')).to_have_value(task+'-wb')
