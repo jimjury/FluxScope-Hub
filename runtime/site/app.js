@@ -1058,16 +1058,41 @@ function renderLibrary(){
 async function refreshRemoteRuns(){
   if(!S.browserEdition)return;
   let wrap=$('remoteRunPicker');
-  if(!wrap){wrap=document.createElement('div');wrap.id='remoteRunPicker';wrap.className='field';const label=document.createElement('label');label.textContent='已保存的云端结果';label.htmlFor='remoteRunSelect';const select=document.createElement('select');select.id='remoteRunSelect';const del=document.createElement('button');del.id='remoteDelete';del.className='secondary full';del.textContent='删除选中记录';const local=document.createElement('button');local.id='remoteLocal';local.className='secondary full';local.textContent='新建本地推理';wrap.append(label,select,del,local);document.querySelector('.config-panel').prepend(wrap);select.onchange=guard(async()=>{if(select.value)await loadRun(select.value);else clearRemoteView()});del.onclick=guard(()=>deleteRemoteRun(select.value));local.onclick=()=>clearRemoteView()}
+  if(!wrap){wrap=document.createElement('div');wrap.id='remoteRunPicker';wrap.className='field';const label=document.createElement('label');label.textContent='已保存的云端结果';label.htmlFor='remoteRunSelect';const select=document.createElement('select');select.id='remoteRunSelect';const del=symbolButton('remoteDelete','删除选中记录','delete');del.classList.add('danger-btn');const local=document.createElement('button');local.id='remoteLocal';local.className='secondary full';local.textContent='新建本地推理';const choice=document.createElement('div');choice.className='saved-run-choice';choice.append(select,del);wrap.append(label,choice,local);document.querySelector('.config-panel').prepend(wrap);select.onchange=guard(async()=>{if(select.value)await loadRun(select.value);else clearRemoteView()});del.onclick=guard(()=>deleteRemoteRun(select.value));local.onclick=()=>clearRemoteView()}
   const select=$('remoteRunSelect'),rows=await api('/api/history');select.replaceChildren(new Option('选择本地云端运行记录',''));
   for(const r of rows.filter(r=>r.remote_source)){const label=[r.remote_source.model,r.remote_source.weight,r.remote_source.dataset,r.display_sample?'抽样 '+r.display_sample.stride+' 点间隔':'全量',r.id.slice(11,19)].filter(Boolean).join(' · ');select.append(new Option(label,r.id))}
   select.value=[...select.options].some(o=>o.value===S.run)?S.run:'';syncReplayButton();
 }
-async function loadHistory(){
-  const rows=await api('/api/history');
-  if(S.browserEdition)await refreshRemoteRuns();
-  $('historyList').innerHTML=rows.length?rows.map(r=>'<article class="card history-row"><div><h3>'+esc(r.id)+'</h3><p>'+esc(displayName(r.model))+' · '+esc(r.dataset_id)+' · '+esc(r.status)+'</p></div><div><span class="history-summary">RMSE '+esc(r.summary?.outputs?.length>1?r.summary.outputs.map(o=>o.label+': '+num(r.summary.target_metrics?.[o.id]?.RMSE)).join(' / '):num(r.summary?.RMSE)+' / MAE '+num(r.summary?.MAE))+'</span><button class="secondary" data-load-run="'+esc(r.id)+'">查看曲线</button><button class="secondary" data-run-report="'+esc(r.id)+'">报告 ↗</button><button class="secondary danger-btn" data-delete-run="'+esc(r.id)+'">删除</button></div></article>').join(''):'<div class="card form-card"><p>还没有运行记录。开始第一次观测后，记录会保存在这里。</p></div>';
+let historyLoadSerial=0;
+let historyRowsById=new Map();
+function historyShort(value,limit=64){const text=String(value??''),chars=Array.from(text),tail=Math.min(14,Math.floor((limit-1)/3));return chars.length>limit?chars.slice(0,limit-tail-1).join('')+'…'+chars.slice(-tail).join(''):text;}
+function historyAction(kind,label,attribute,id){const b=symbolButton('',label,kind);b.setAttribute(attribute,id);if(kind==='delete')b.classList.add('danger-btn');if(kind==='info')b.classList.add('history-details');return b.outerHTML;}
+function historyStatus(value){return ({completed:'已完成',running:'运行中',paused:'已暂停',stopped:'已停止',failed:'失败',interrupted:'已中断',queued:'排队中',loading:'加载中',finalizing:'正在保存'})[value]||String(value||'未知');}
+function historyDatasetName(row){return S.catalog?.datasets?.find(d=>d.id===row.dataset_id)?.name||row.remote_source?.dataset||row.dataset_id||'—';}
+function showHistoryDetails(id){
+ const row=historyRowsById.get(id);if(!row)return;
+ let dialog=$('historyDetailsDialog');
+ if(!dialog){dialog=document.createElement('dialog');dialog.id='historyDetailsDialog';dialog.setAttribute('aria-labelledby','historyDetailsTitle');
+  const head=document.createElement('div');head.className='modal-head';const title=document.createElement('h2');title.id='historyDetailsTitle';title.textContent='运行详情';const close=dialogCloseButton('closeHistoryDetails');close.onclick=()=>dialog.close();head.append(title,close);dialog.append(head,document.createElement('dl'));document.body.append(dialog);}
+ const list=dialog.querySelector('dl');list.replaceChildren();
+ const fields=[['运行编号',row.id],['模型',row.model||'—'],['数据名称',historyDatasetName(row)],['数据编号',row.dataset_id||'—'],['状态',historyStatus(row.status)]];
+ if(row.summary?.outputs?.length>1){for(const output of row.summary.outputs){const metrics=row.summary.target_metrics?.[output.id];for(const key of ['RMSE','MAE'])fields.push([key+' · '+(output.label||output.id),metrics?.[key]??'—']);}}
+ else for(const key of ['RMSE','MAE'])fields.push([key,row.summary?.[key]??'—']);
+ for(const [label,value] of fields){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=String(value);list.append(dt,dd);}
+ dialog.showModal();
 }
+async function loadHistory(){
+ const serial=++historyLoadSerial,rows=await api('/api/history');
+ if(S.browserEdition)await refreshRemoteRuns();
+ if(serial!==historyLoadSerial)return;
+ historyRowsById=new Map(rows.map(row=>[row.id,row]));
+ $('historyList').innerHTML=rows.length?rows.map(r=>{
+  const model=String(r.model||'—'),dataset=String(historyDatasetName(r));
+  const metrics=r.summary?.outputs?.length>1?'RMSE '+r.summary.outputs.slice(0,2).map(o=>historyShort(o.label||o.id,12)+': '+num(r.summary.target_metrics?.[o.id]?.RMSE)).join(' / ')+(r.summary.outputs.length>2?' · 另'+(r.summary.outputs.length-2)+'个目标':''):'RMSE '+num(r.summary?.RMSE)+' / MAE '+num(r.summary?.MAE);
+  return '<article class="card history-row"><div class="history-info"><div class="history-heading"><h3 aria-label="'+esc(r.id)+'">'+esc(historyShort(r.id,52))+'</h3></div><p class="history-resources"><span class="history-model" aria-label="'+esc(model)+'">'+esc(historyShort(model,96))+'</span><span class="history-dataset" aria-label="'+esc(dataset)+'">'+esc(historyShort(dataset,96))+'</span></p></div><div class="history-side"><div class="history-state-line"><span class="history-status">'+esc(historyStatus(r.status))+'</span><span class="history-summary">'+esc(metrics)+'</span></div><div class="history-actions" role="group" aria-label="运行操作">'+historyAction('info','运行详情','data-run-details',r.id)+historyAction('chart','查看曲线','data-load-run',r.id)+historyAction('report','下载报告','data-run-report',r.id)+historyAction('delete','删除','data-delete-run',r.id)+'</div></div></article>';
+ }).join(''):'<div class="card form-card"><p>还没有运行记录。开始第一次观测后，记录会保存在这里。</p></div>';
+}
+
 async function loadRun(id){
   if(S.active||S.starting||S.loadingRun)throw new Error('请先结束当前运行，再查看历史曲线。');
   S.loadingRun=true;syncReplayButton();if($('remoteRunSelect'))$('remoteRunSelect').disabled=true;
@@ -1318,7 +1343,7 @@ function addOutput(){
   const row=document.createElement('div');row.className='output-row';
   row.innerHTML='<label>目标 ID<input data-out="id" placeholder="例如 SOH"></label><label>名称<input data-out="label" placeholder="可选"></label>'+
     '<label>单位<input data-out="unit" placeholder="可选"></label><label>倍率<input data-out="factor" type="number" step="any" value="1"></label>'+
-    '<button type="button" class="secondary" aria-label="移除此目标">移除</button>';
+    '<button type="button" class="symbol-button" aria-label="移除此目标" title="移除此目标"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg></button>';
   row.querySelector('button').onclick=()=>row.remove();
   $('outputRows').append(row);row.querySelector('input').focus();
 }
@@ -1712,7 +1737,7 @@ function bind(){
   $('modelSelect').parentElement.before($('collectionSelect').parentElement);
   document.querySelectorAll('.section-label>span:first-child').forEach(el=>{el.textContent=el.textContent.replace('01 /','01 ·').replace('02 /','02 ·');});
   const advanced=document.createElement('dialog');advanced.id='advancedDialog';
-  advanced.innerHTML='<div class="modal-head"><h2>数据映射与运行环境</h2><button class="icon-btn" id="closeAdvanced" aria-label="关闭">×</button></div><div id="advancedBody"></div>';
+  advanced.innerHTML='<div class="modal-head"><h2>数据映射与运行环境</h2><button type="button" class="dialog-close" id="closeAdvanced" aria-label="关闭" title="关闭"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="advancedBody"></div>';
   document.body.append(advanced);
   const button=document.createElement('button');button.className='secondary full';button.id='openAdvanced';button.textContent='数据映射 / Python环境 ⚙';
   document.querySelector('.config-panel').append(button);
@@ -1725,7 +1750,7 @@ function bind(){
   $('mappingStatus').before(mappingIntro);
   button.onclick=()=>$('advancedDialog').showModal();$('closeAdvanced').onclick=()=>$('advancedDialog').close();
   const results=document.createElement('dialog');results.id='resultsDialog';
-  results.innerHTML='<div class="modal-head"><h2>结果导出与运行诊断</h2><button class="icon-btn" id="closeResults" aria-label="关闭">×</button></div>';
+  results.innerHTML='<div class="modal-head"><h2>结果导出与运行诊断</h2><button type="button" class="dialog-close" id="closeResults" aria-label="关闭" title="关闭"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>';
   document.body.append(results);results.append($('resultActions'),document.querySelector('.event-card'));
   const resultButton=document.createElement('button');resultButton.className='secondary';resultButton.id='openResults';resultButton.textContent='结果 / 日志';
   $('themeToggle').before(resultButton);resultButton.onclick=()=>$('resultsDialog').showModal();$('closeResults').onclick=()=>results.close();
@@ -1820,7 +1845,9 @@ function bind(){
   $('closeStats').onclick=()=>$('statsDialog').close();
   $('importDataBtn').onclick=guard(importData);$('importModelBtn').onclick=guard(importModel);
   $('refreshHistory').onclick=guard(loadHistory);
+  $('closeEndRun').onclick=()=>$('endRunDialog').close('cancel');
   $('historyList').onclick=guard(async e=>{
+    const details=e.target.closest('[data-run-details]');if(details){showHistoryDetails(details.dataset.runDetails);return;}
     if(e.target.dataset.deleteRun){
       const id=e.target.dataset.deleteRun;
       if(S.active||S.starting||S.loadingRun)throw Error('请先结束当前运行。');
@@ -1917,7 +1944,7 @@ guard(boot)();
 (()=>{
  const root=document.documentElement,rail=document.querySelector('.rail'),brand=rail.querySelector('.brand'),panel=rail.querySelector('.config-panel'),actions=document.querySelector('.top-actions'),studio=$('studioPage'),bar=$('transport');
  const home=document.createComment('configuration position'),brandHome=document.createComment('brand position'),actionHome=document.createComment('tools position');panel.before(home);brand.before(brandHome);actions.before(actionHome);
- function sheet(title){const d=document.createElement('dialog');d.className='mobile-sheet';d.setAttribute('aria-label',title);const h=document.createElement('div');h.className='mobile-sheet-head';const t=document.createElement('h2');t.textContent=title;const close=document.createElement('button');close.className='secondary';close.type='button';close.textContent='关闭';close.onclick=()=>d.close();h.append(t,close);d.append(h);document.body.append(d);d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});return d;}
+ function sheet(title){const d=document.createElement('dialog');d.className='mobile-sheet';d.setAttribute('aria-label',title);const h=document.createElement('div');h.className='mobile-sheet-head';const t=document.createElement('h2');t.textContent=title;const close=dialogCloseButton('');close.onclick=()=>d.close();h.append(t,close);d.append(h);document.body.append(d);d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});return d;}
  const downloadHome=document.createComment('desktop download'),downloadButton=$('exportPackage');downloadButton.before(downloadHome);
  const config=sheet('参数与连接'),tools=sheet('更多操作'),head=document.createElement('div');head.className='mobile-head';
  const command=document.createElement('div');command.className='mobile-head-actions';

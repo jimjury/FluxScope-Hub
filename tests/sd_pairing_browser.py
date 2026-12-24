@@ -105,6 +105,8 @@ try:
     expect(page.locator('#sdSelectedModelName')).to_have_text('模型权重：'+resource('wb','model','b',task)['name'])
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
     assert page.locator('#sdDialog').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+    close=page.locator('#sdClose');assert close.inner_text().strip()=='' and close.get_attribute('aria-label')=='关闭' and close.locator('svg').count()==1
+    box=close.bounding_box();assert abs(box['width']-box['height'])<1 and min(box['width'],box['height'])>=47
     assert page.locator('#sdSelectedDataName,#sdSelectedModelName').evaluate_all('es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)')
     assert page.locator('label[for="sdIndependent"]').evaluate('e=>e.getBoundingClientRect().height>=44')
     assert page.locator('#sdIndependent').evaluate('e=>e.labels.length===1')
