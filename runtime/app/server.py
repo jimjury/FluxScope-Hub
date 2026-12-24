@@ -86,22 +86,35 @@ def child_env():
 
 
 def run_info(run_id):
+    # Readers share the queue/spawn/reaper transaction, including reentrant callers.
+    with LOCK:
+        return _run_info_locked(run_id)
+
+
+def _run_info_locked(run_id):
     if Path(run_id).name != run_id or not run_id.startswith('RUN_'):
         raise ValueError('Invalid run id')
     folder = local('runs/' + run_id)
     if not folder.is_dir():
         raise ValueError('Run not found')
+    job = JOBS.get(run_id)
+    exit_code = job['process'].poll() if job is not None else None
+    alive = (job is not None and exit_code is None) or held(folder / '.worker.lock')
+    # A dead worker has already persisted its terminal files. Read after checking
+    # ownership so a just-written summary/failure cannot be mistaken for a crash.
     info = read_json(folder / 'runtime.json', {})
     summary = read_json(folder / 'summary.json')
     failure = read_json(folder / 'failure.json')
-    job = JOBS.get(run_id)
-    alive = (job is not None and job['process'].poll() is None) or held(folder / '.worker.lock')
     if failure:
         status = 'failed'
     elif summary and alive:
         status = 'finalizing'
     elif summary:
         status = summary['status']
+    elif job is not None and exit_code == 75:
+        # The reaper will persist queued under LOCK; this observation must not
+        # transiently report interruption or start another worker itself.
+        status = 'queued'
     elif not alive and info.get('status')=='queued':
         status = 'queued'
     elif alive:

@@ -200,6 +200,19 @@ def test():
    assert not stop_dir.exists() and (rt/deleted['archive']).is_dir()
    assert stop_id not in [x['id'] for x in local_api('/api/history')]
    print('PASS: local worker pause/resume, speed change, graceful stop, partial-result save and recoverable record deletion',flush=True)
+  except BaseException:
+   # Preserve bounded synthetic-run diagnostics before TemporaryDirectory removes
+   # the evidence; never export checkpoint weights, input data or environment.
+   diagnostic={}
+   for folder in (rt/'runs').glob('RUN_*'):
+    files={}
+    for name in ('runtime.json','control.json','summary.json','failure.json','worker.log'):
+     path=folder/name
+     if path.is_file():files[name]=path.read_bytes()[-16384:].decode('utf-8','replace')
+    diagnostic[folder.name]=files
+   output=ROOT/'reports/remote-gru-failure.json';output.parent.mkdir(exist_ok=True)
+   output.write_text(json.dumps({'synthetic_fixture_only':True,'runs':diagnostic},ensure_ascii=False,indent=2),encoding='utf-8')
+   raise
   finally:
    server.shutdown();server.server_close();local.terminate()
    try:local.wait(timeout=10)

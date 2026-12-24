@@ -22,6 +22,12 @@ with sync_playwright() as p:
  page.locator('#forget-compute').click();expect(page.locator('#server-job-list option')).to_have_count(1);expect(page.get_by_role('button',name='查询选中任务')).to_be_disabled()
  page.locator('#compute-token').fill('good-token');page.get_by_role('button',name='加载 / 刷新任务').click();expect(page.locator('#server-job-list option')).to_have_count(2)
  # An old request must not repopulate a list after its credentials are forgotten.
+ # The original load function performs only synchronous generation/DOM work after awaiting call().
+ # A task queued from that call's finally runs after the consumer's microtask checkpoint.
+ page.evaluate("""()=>{const original=call;window.oldHistoryConsumed=false;call=async(...args)=>{
+   const tracked=args[0]==='history';try{return await original(...args)}finally{
+    if(tracked)setTimeout(()=>{window.oldHistoryConsumed=true},0);
+   }};}""")
  held=[]
  page.route('**/api/jobs',lambda r:held.append(r) if r.request.post_data_json['action']=='history' else r.fallback())
  page.get_by_role('button',name='加载 / 刷新任务').click()
@@ -29,7 +35,7 @@ with sync_playwright() as p:
  assert len(held)==1
  page.locator('#forget-compute').click()
  held[0].fulfill(json={'items':[{'job':'b'*32,'status':'running','model':'GRU'}],'total':1,'next_offset':1})
- page.wait_for_timeout(150)
+ page.wait_for_function('window.oldHistoryConsumed===true')
  expect(page.locator('#server-job-list option')).to_have_count(1)
  expect(page.get_by_role('button',name='查询选中任务')).to_be_disabled()
  expect(page.get_by_role('button',name='加载 / 刷新任务')).to_be_enabled()

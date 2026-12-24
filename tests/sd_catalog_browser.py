@@ -59,10 +59,11 @@ class Handler(SimpleHTTPRequestHandler):
         if q.path=='/api/sd/status':return self.send(200,{'mounted':not state['ejected'],'ejected':state['ejected'],'busy':False})
         if q.path=='/api/sd/catalog':
             page=query.get('catalog',[None])[0]
+            if page is not None and page not in PAGES:return self.send(404,'SD_CATALOG_MISSING')
             if state['fail'] and page=='lgmodels':return self.send(503,'SD_READ')
             state['generation']+=1;state['active']=page;state['changes'].append(page)
             return self.send(200,{'format':'fluxscope.sd.v1','generation':state['generation'],
-                                 'resources':PAGES.get(page,PAGES['data'][:1]+PAGES['panasonic']),
+                                 'resources':PAGES[page] if page is not None else PAGES['data'][:1]+PAGES['panasonic'],
                                  **({} if page else {'catalogs':INDEX,'browser_note':'LSTM 等架构使用电脑专业版。'})})
         if q.path=='/api/sd/blob':
             key=query['id'][0]
@@ -86,6 +87,7 @@ try:
         url=f'http://127.0.0.1:{server.server_port}/fluxscope/'
         page.goto(url);page.wait_for_selector('#sdOpen');page.click('#sdOpen')
         ready(page)
+        assert page.evaluate("async()=>{const r=await fetch(new URL('/api/sd/catalog?catalog=unknown',location.href).href);return r.status}")==404,'Unknown catalog cannot masquerade as a valid default page'
         # This existing regression intentionally combines a Panasonic weight with LG test data.
         page.locator('#sdIndependent').check()
         assert page.locator('#sdCollection option').count()==2
