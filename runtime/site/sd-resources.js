@@ -16,7 +16,7 @@ const start=()=>{
   (hasFilter('kind')?'<label for="sdKind">数据类型<select id="sdKind"><option value="normalized">处理数据</option><option value="raw">原始曲线</option></select></label>':'')+'</div>'+
   '<label for="sdData">测试序列<select id="sdData"></select></label><label for="sdModel">模型权重<select id="sdModel"></select></label>'+
   '<label class="sd-pair-mode" for="sdIndependent"><input type="checkbox" id="sdIndependent">独立选择数据和权重</label><p id="sdPairStatus" role="status" aria-live="polite"></p>'+
-  '<details id="sdSelectionDetails" hidden><summary>所选资源详情</summary><p id="sdSelectedDataName"></p><p id="sdSelectedModelName"></p></details></div>'+
+  '<details id="sdResourceDetails" hidden><summary>所选资源详情</summary><p id="sdSelectedDataName"></p><p id="sdSelectedModelName"></p></details></div>'+
   '<progress id="sdProgress" hidden max="100"></progress><p id="sdStatus" role="status" aria-live="polite"></p>'+
   '<div class="sd-actions"><button type="button" class="secondary" id="sdRefresh">刷新目录</button><button type="button" class="secondary" id="sdRemount">重新识别</button>'+
   '<button type="button" class="secondary" id="sdEject">弹出 SD 卡</button><button type="button" class="primary" id="sdLoad">加载所选资源</button><button type="button" class="primary" id="sdSaveAgain" hidden>保存结果</button><button type="button" class="secondary" id="sdCancel" hidden>取消</button></div>'+
@@ -73,7 +73,7 @@ const start=()=>{
   el('sdLoad').disabled=busy||!selectionReady();
   for(const id of ['sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel'])if(el(id))el(id).title=el(id).selectedOptions[0]?.textContent||'';
   const model=catalog?.resources.find(r=>r.id===el('sdModel').value),data=catalog?.resources.find(r=>r.id===el('sdData').value);
-  el('sdSelectionDetails').hidden=!model&&!data;
+  el('sdResourceDetails').hidden=!model&&!data;
   el('sdSelectedDataName').textContent=data?'测试序列：'+data.name:'';
   el('sdSelectedModelName').textContent=model?'模型权重：'+model.name:'';
   if(model)el('sdModel').title=[model.metadata?.model_name,cleanName(model.name),bytesLabel(model.bytes)].filter(Boolean).join(' · ');
@@ -181,7 +181,7 @@ const start=()=>{
  }
  function connection(value){
   mounted=value.mounted===true;ejected=value.ejected===true;
-  if(!mounted){catalog=null;index=null;options('sdData','dataset');options('sdModel','model');el('sdPairStatus').textContent='';el('sdSelectionDetails').hidden=true;el('sdSelectedDataName').textContent=el('sdSelectedModelName').textContent='';}
+  if(!mounted){catalog=null;index=null;options('sdData','dataset');options('sdModel','model');el('sdPairStatus').textContent='';el('sdResourceDetails').hidden=true;el('sdSelectedDataName').textContent=el('sdSelectedModelName').textContent='';}
  }
  async function connectOnOpen(signal){
   connection(await transport.state(signal));

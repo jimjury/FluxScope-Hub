@@ -95,7 +95,7 @@ try:
    results.append({'task':task,'test':'catalog failure cannot load stale resources; explicit retry recovers','status':'passed'})
    for width in (320,375,680,768,1024,1440):
     page.set_viewport_size({'width':width,'height':900})
-    page.locator('#sdSelectionDetails summary').click()
+    page.locator('#sdResourceDetails summary').click()
     expect(page.locator('#sdSelectedDataName')).to_have_text('测试序列：'+resource('db','dataset','b',task)['name'])
     expect(page.locator('#sdSelectedModelName')).to_have_text('模型权重：'+resource('wb','model','b',task)['name'])
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
@@ -106,7 +106,7 @@ try:
     for selector in ('#sdData','#sdModel'):
      assert page.locator(selector).evaluate('e=>e.getBoundingClientRect().height>=44&&parseFloat(getComputedStyle(e).fontSize)>=16')
     if width in (375,1440):page.screenshot(path=str(OUT/f'{task}-{width}.png'))
-    page.locator('#sdSelectionDetails summary').click()
+    page.locator('#sdResourceDetails summary').click()
    page.evaluate("document.documentElement.style.zoom='2'");assert page.locator('#sdDialog').evaluate('e=>e.scrollWidth<=e.clientWidth+1');page.evaluate("document.documentElement.style.zoom='1'")
    # Exercise a fresh narrow-screen entry, rather than only resizing the desktop dialog.
    page.close();mobile=browser.new_page(viewport={'width':375,'height':812})
