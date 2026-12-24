@@ -61,11 +61,14 @@ def close_geometry(page,dialog):
  assert close.inner_text().strip()=='',close.inner_text();assert close.locator('svg').count()==1
  assert close.get_attribute('aria-label').startswith('关闭')
  box=close.bounding_box();outer=dialog.bounding_box();assert box and outer
- minimum=48 if page.viewport_size['width']<=950 else 40
+ minimum=48 if page.viewport_size['width']<=950 else 44
  assert box['width']>=minimum-1 and box['height']>=minimum-1,(minimum,box)
  assert abs(box['width']-box['height'])<1,box
  assert outer['x']<=box['x'] and box['x']+box['width']<=outer['x']+outer['width']+1
- page.keyboard.press('Tab');close.focus();assert close.evaluate('e=>e.matches(":focus-visible")')
+ # Set the starting point, then acquire the close control through real keyboard
+ # traversal. Script focus after Tab can inherit pointer focus heuristics in Firefox.
+ close.focus();page.keyboard.press('Shift+Tab');page.keyboard.press('Tab')
+ assert close.evaluate('e=>document.activeElement===e&&e.matches(":focus-visible")'),close.evaluate('e=>({active:document.activeElement?.outerHTML,visible:e.matches(":focus-visible"),outline:getComputedStyle(e).outline})')
  return close
 
 with sync_playwright() as pw:
@@ -90,7 +93,7 @@ with sync_playwright() as pw:
       assert not geometry(page),(edition,theme,width,geometry(page))
       for attribute,label in [('data-load-run','查看曲线'),('data-run-report','下载报告'),('data-delete-run','删除'),('data-run-details','运行详情')]:
        button=page.locator('['+attribute+'="'+RUN+'"]');assert button.inner_text().strip()=='' and button.get_attribute('aria-label')==label and button.locator('svg').count()==1
-       box=button.bounding_box();assert abs(box['width']-box['height'])<1 and min(box['width'],box['height'])>=(48 if width<=950 else 40)-1,(width,label,box)
+       box=button.bounding_box();assert abs(box['width']-box['height'])<1 and min(box['width'],box['height'])>=(48 if width<=950 else 44)-1,(width,label,box)
       page.locator('[data-run-details="'+RUN+'"]').click();dialog=page.locator('#historyDetailsDialog');expect(dialog).to_be_visible()
       assert MODEL in dialog.inner_text() and DATA in dialog.inner_text() and RUN in dialog.inner_text()
       close=close_geometry(page,dialog);close.click();expect(dialog).not_to_be_visible()

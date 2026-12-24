@@ -826,7 +826,7 @@ body.mobile-layout #transport select#mobileSpeed:focus{outline:2px solid var(--a
 @media(min-width:951px) and (max-height:700px){.compact-studio .readout-card{row-gap:1px;grid-template-rows:auto minmax(54px,.65fr) minmax(32px,1fr) auto}.compact-studio .readout-card .readout-stats{row-gap:1px}.compact-studio .readout-card .readout-stats>div{padding:1px 0;gap:1px}.compact-studio .readout-card .readout-stats span,.compact-studio .readout-card .readout-stats b{line-height:1.2}}
 
 /* Shared close controls: begin */
-button.dialog-close,button.symbol-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:40px;height:40px;min-width:40px;min-height:40px;padding:8px;margin:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text,var(--ink));line-height:1;cursor:pointer;touch-action:manipulation}
+button.dialog-close,button.symbol-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:44px;height:44px;min-width:44px;min-height:44px;padding:8px;margin:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text,var(--ink));line-height:1;cursor:pointer;touch-action:manipulation}
 button.dialog-close svg,button.symbol-button svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 button.dialog-close:hover,button.symbol-button:hover{background:var(--accent-soft)}
 button.dialog-close:focus-visible,button.symbol-button:focus-visible{outline:2px solid var(--accent);outline-offset:-4px}

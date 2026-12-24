@@ -117,7 +117,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.click('.catalog-row button');expect(page.locator('#detail-files a')).to_have_count(1)
                 assert page.locator('#resource-detail').evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width
                 close=page.locator('#detail-close');assert close.inner_text().strip()=='' and close.get_attribute('aria-label')=='关闭' and close.locator('svg').count()==1
-                box=close.bounding_box();assert abs(box['width']-box['height'])<1 and min(box['width'],box['height'])>=(48 if width<=950 else 40)-1
+                box=close.bounding_box();assert abs(box['width']-box['height'])<1 and min(box['width'],box['height'])>=(48 if width<=950 else 44)-1
                 if width in (375,1440):page.screenshot(path=str(OUT/f'library-{width}.png'),full_page=True)
                 page.click('#detail-close')
             page.evaluate("document.documentElement.style.zoom='2'");page.wait_for_timeout(100)
