@@ -33,7 +33,7 @@
 
 ## 新条目字段
 
-2026-12-24补充EXP-005/006的证据：导航测试的不同目的页误返回同一HTML，造成稳定目标URL与文档身份不一致；云端跳转及异步回归须核对真实任务和消费完成态。[导航及同类验收闭环](design-records/2026-12-24-navigation-validation.md)、[导航回归](../tests/navigation_transition_browser.py)、[URL契约](../tests/test_browser_navigation.py)。沿用AGENTS第1/2/5节，不新增重复总约束；未修改产品源，不提升产品版本。
+2026-12-24补充EXP-005/006的证据：导航测试的不同目的页误返回同一HTML，造成稳定目标URL与文档身份不一致；云端跳转及异步回归须核对真实任务和消费完成态。[导航及同类验收闭环](design-records/2026-12-24-navigation-validation.md)、[导航回归](../tests/navigation_transition_browser.py)、[URL契约](../tests/test_browser_navigation.py)。沿用AGENTS第1/2/5节，不新增重复总约束；扩展CI另复现原生服务状态查询与启动登记竞态，采用同一RLock只读快照并保留真实中断；[定序回归](../tests/test_run_snapshot.py)。服务源码候选独立记录，固件/EXE及发布文件不变。
 
 EXP-011 / 有效（2026-12-24）：用户反馈SD选测试目录后未带出已对应训练权重，且与本地/云端入口联动不一致。合并到AGENTS.md第6节“资源对应关系”条款，补充现有来源独立和影响矩阵规则的具体边界；对应只依据明确身份或唯一完整领域条件，保留显式跨域选择，禁止保留失效旧关联。回归：[身份契约](../tests/sd_pairing.mjs)、[SD真实入口及手机回归](../tests/sd_pairing_browser.py)、[原跨域导入/推理回归](../tests/sd_catalog_browser.py)。实施和未修改入口见[记录](design-records/2026-12-23-resource-pairing.md)。本条不替代EXP-004；EXP-004负责通用影响矩阵，本条记录资源配对契约。最后核查：2026-12-24。
 

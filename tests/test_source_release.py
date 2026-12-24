@@ -18,9 +18,10 @@ class SourceOnlyScope(unittest.TestCase):
     def test_support_only_is_not_a_product_release(self):
         self.assertFalse(module.validate_paths(['docs/guide.md','README.md','tests/test_x.py']))
         self.assertFalse(module.validate_paths([]))
+        self.assertFalse(module.validate_paths(['.github/workflows/hub3-tests.yml','.github/workflows/v1212-validation.yml']))
 
     def test_firmware_frontends_binaries_versions_and_unknown_changes_are_rejected(self):
-        for path in ('firmware/VERSION','firmware/main/main.c','runtime/site/app.js','runtime/web/app.js','runtime/browser/bridge.js','web/portal/compute.js','desktop/manager.py','desktop/versions/manager','VERSION','runtime/models/private.pt','config/secret.json'):
+        for path in ('firmware/VERSION','firmware/main/main.c','runtime/site/app.js','runtime/web/app.js','runtime/browser/bridge.js','web/portal/compute.js','desktop/manager.py','desktop/versions/manager','VERSION','runtime/models/private.pt','config/secret.json','.github/workflows/esp32-release.yml','.github/workflows/publish-hub.yml'):
             with self.subTest(path=path),self.assertRaises(ValueError):module.validate_paths([path])
 
     def test_path_aliases_do_not_bypass_scope(self):

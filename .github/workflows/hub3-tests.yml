@@ -20,6 +20,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_version_policy.py -v
       - run: python -m unittest discover -s tests -p test_source_publication.py -v
       - run: python -m unittest discover -s tests -p test_run_lock.py -v
+      - run: python -m unittest discover -s tests -p test_run_snapshot.py -v
       - run: python tests/release_workflow_smoke.py
       - run: python tests/hub3_share_smoke.py
       - run: python -m unittest discover -s tests -p test_resource_catalog.py -v
@@ -68,6 +69,7 @@ jobs:
           path: |
             reports/workspace_state*.json
             reports/workspace_state*.png
+            reports/remote-gru-failure.json
       - run: node --check web/portal/pc.js
       - run: python tests/pc_workspace_browser.py
       - run: python tests/full_cloud_studio_browser.py
