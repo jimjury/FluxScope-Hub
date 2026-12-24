@@ -1,6 +1,7 @@
 """Synthetic CNN through real authorized cloud HTTP, native worker and shared UI."""
 import os,sys,json,shutil,subprocess,time,socket,tempfile,threading,urllib.request
 from pathlib import Path
+from browser_navigation import wait_for_saved_run
 ROOT=Path(__file__).resolve().parents[1]
 
 
@@ -63,7 +64,7 @@ def main():
                 channel=os.environ.get('FLUX_TEST_BROWSER');browser=getattr(pw,os.environ.get('FLUX_TEST_ENGINE','chromium')).launch(**({'channel':channel} if channel and os.environ.get('FLUX_TEST_ENGINE','chromium')=='chromium' else {}));page=browser.new_page(viewport={'width':1440,'height':900});page.on('pageerror',lambda e:errors.append(e.stack or str(e)));page.on('dialog',lambda d:d.accept());page.goto(base+'/compute.html')
                 page.select_option('#task-profile','soh');page.locator('#compute-token').fill('c'*48);page.locator('#connect-compute').click();page.wait_for_selector('#soh-scope input[value="19"]');expect(page.locator('#start')).to_be_enabled()
                 page.locator('#soh-scope input[value="1"]').uncheck();page.locator('#soh-scope input[value="2"]').check();page.locator('#soh-scope input[value="7"]').check();page.locator('#start').click()
-                page.wait_for_url('**/fluxscope/?run=**',timeout=90000);assert 'profile=soh' in page.url
+                wait_for_saved_run(page,origin=base,profile='soh',timeout=90000);assert 'profile=soh' in page.url
                 wait_received(page)
                 assert page.evaluate('()=>S.points.length')==41;assert page.evaluate('()=>[...sohProfile.state.results.keys()]')==['2','7'];expect(page.locator('#startBtn')).to_be_disabled()
                 assert page.evaluate('()=>S.catalog.models.length')==0,'cloud viewing must not expose private models anonymously'
@@ -87,7 +88,7 @@ def main():
                 mobile=mobile_context.new_page();mobile_csp=[];mobile.on('pageerror',lambda e:errors.append(str(e)));mobile.on('dialog',lambda d:d.accept())
                 mobile.on('response',lambda r:mobile_csp.append(r.headers.get('content-security-policy','')) if '/fluxscope/' in r.url and 'text/html' in r.headers.get('content-type','') else None)
                 mobile.goto(base+'/compute.html?job='+remote_id);mobile.locator('#compute-token').fill('c'*48);mobile.locator('#connect-compute').click();expect(mobile.locator('#resume')).to_be_enabled(timeout=30000);mobile.locator('#resume').click()
-                mobile.wait_for_url('**/fluxscope/?run=**',timeout=90000);wait_received(mobile,timeout=30)
+                wait_for_saved_run(mobile,origin=base,profile='soh',timeout=90000);wait_received(mobile,timeout=30)
                 assert mobile_csp and all("script-src 'self'" in policy and "'unsafe-eval'" not in policy for policy in mobile_csp),'mobile cloud viewing must retain gateway CSP'
                 mobile.locator('.mobile-head-actions button',has_text='参数').click()
                 expect(mobile.locator('#weightSelect option:checked')).to_have_text(catalog['weights'][0]['name'])

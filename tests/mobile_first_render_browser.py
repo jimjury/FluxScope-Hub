@@ -27,8 +27,11 @@ with sync_playwright() as pw:
   page.route('**/*',route);start=time.monotonic();page.goto('http://device.test/fluxscope/',wait_until='commit')
   expect(page.locator('#workbenchLoading')).to_be_visible()
   page.wait_for_function("document.querySelector('script[src*=\"app.js\"]')!==null")
-  page.wait_for_timeout(200)
-  assert pending
+  # Pump driver messages until the actual held app.js route is captured; a fixed
+  # sleep is neither a request-start signal nor proof that the consumer is ready.
+  request_deadline=time.monotonic()+5
+  while not pending and time.monotonic()<request_deadline:page.wait_for_timeout(10)
+  assert pending,'app.js request was not captured before the loading-state check'
   if width==375:
    page.clock.fast_forward(16000)
    expect(page.locator('#workbenchLoading')).to_contain_text('加载时间较长')
@@ -43,7 +46,7 @@ with sync_playwright() as pw:
   if width==375:assert page.locator('body').evaluate('e=>e.classList.contains("mobile-layout")')
   assert not errors,errors
   page.screenshot(path=str(OUT/('ready-'+str(width)+'.png')))
-  rows.append({'width':width,'held_app_ms':200,'loading_and_ready':'PASS','seconds_to_ready_with_fixture':round(time.monotonic()-start,3)})
+  rows.append({'width':width,'held_until':'actual app.js request captured; released only after loading-state checks','loading_and_ready':'PASS','seconds_to_ready_with_fixture':round(time.monotonic()-start,3)})
   page.close()
  mode['fail']=True
  failed_errors=[]
