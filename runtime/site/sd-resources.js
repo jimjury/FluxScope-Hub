@@ -15,7 +15,8 @@ const start=()=>{
   (hasFilter('condition')?'<label for="sdCondition">数据工况<select id="sdCondition"></select></label>':'')+
   (hasFilter('kind')?'<label for="sdKind">数据类型<select id="sdKind"><option value="normalized">处理数据</option><option value="raw">原始曲线</option></select></label>':'')+'</div>'+
   '<label for="sdData">测试序列<select id="sdData"></select></label><label for="sdModel">模型权重<select id="sdModel"></select></label>'+
-  '</div>'+
+  '<label class="sd-pair-mode" for="sdIndependent"><input type="checkbox" id="sdIndependent">独立选择数据和权重</label><p id="sdPairStatus" role="status" aria-live="polite"></p>'+
+  '<details id="sdResourceDetails" hidden><summary>所选资源详情</summary><p id="sdSelectedDataName"></p><p id="sdSelectedModelName"></p></details></div>'+
   '<progress id="sdProgress" hidden max="100"></progress><p id="sdStatus" role="status" aria-live="polite"></p>'+
   '<div class="sd-actions"><button type="button" class="secondary" id="sdRefresh">刷新目录</button><button type="button" class="secondary" id="sdRemount">重新识别</button>'+
   '<button type="button" class="secondary" id="sdEject">弹出 SD 卡</button><button type="button" class="primary" id="sdLoad">加载所选资源</button><button type="button" class="primary" id="sdSaveAgain" hidden>保存结果</button><button type="button" class="secondary" id="sdCancel" hidden>取消</button></div>'+
@@ -28,12 +29,13 @@ const start=()=>{
  el('downloadSummary').after(save);
  let catalog=null,index=null,controller=null,busy=false,mounted=false,ejected=false,lastFocus=null,mode='resources';
  const pageCache=new Map();
+ const omitted=new Set(); // Explicit single-role loading survives observational refresh/reopen.
  const scoped=items=>items.filter(r=>FC.profile(r)===task);
  function status(text,error=false){el('sdStatus').textContent=text;el('sdStatus').classList.toggle('sd-error',error);}
  function setBusy(value){
   busy=value;
   dialog.setAttribute('aria-busy',String(value));
-  for(const id of ['sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel','sdRefresh','sdRemount','sdEject','sdLoad','sdSaveAgain'])if(el(id))el(id).disabled=value;
+  for(const id of ['sdIndependent','sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel','sdRefresh','sdRemount','sdEject','sdLoad','sdSaveAgain'])if(el(id))el(id).disabled=value;
   for(const id of ['sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel','sdLoad'])if(el(id))el(id).disabled=value||!mounted||!catalog;
   for(const id of ['sdRefresh','sdEject','sdSaveAgain'])el(id).disabled=value||!mounted;
   el('sdLoad').disabled=value||!selectionReady();
@@ -58,7 +60,7 @@ const start=()=>{
    select.add(new Option(cleanName(item.name)+role,item.id));
   }
   if([...select.options].some(o=>o.value===previous))select.value=previous;
-  if(!select.value&&select.options.length===2)select.selectedIndex=1;
+  if(!select.value&&select.options.length===2&&!omitted.has(kind))select.selectedIndex=1;
  }
  function choices(id,values,caption='全部'){
   const select=el(id);if(!select)return;const previous=select.value;
@@ -72,17 +74,51 @@ const start=()=>{
   el('sdLoad').disabled=busy||!selectionReady();
   for(const id of ['sdCollection','sdModelType','sdDatasetGroup','sdTemp','sdCondition','sdKind','sdData','sdModel'])if(el(id))el(id).title=el(id).selectedOptions[0]?.textContent||'';
   const model=catalog?.resources.find(r=>r.id===el('sdModel').value),data=catalog?.resources.find(r=>r.id===el('sdData').value);
+  el('sdResourceDetails').hidden=!model&&!data;
+  el('sdSelectedDataName').textContent=data?'测试序列：'+data.name:'';
+  el('sdSelectedModelName').textContent=model?'模型权重：'+model.name:'';
   if(model)el('sdModel').title=[model.metadata?.model_name,cleanName(model.name),bytesLabel(model.bytes)].filter(Boolean).join(' · ');
   if(data)el('sdData').title=cleanName(data.name)+' · '+bytesLabel(data.bytes);
  }
- function renderFilters(level=0){
+ function pairSelection(origin='data'){
+  const message=el('sdPairStatus');message.textContent='';
+  if(el('sdIndependent').checked)return;
+  const reverse=origin==='model',source=catalog?.resources.find(r=>r.id===el(reverse?'sdModel':'sdData').value);
+  if(!source)return; // Clearing one role explicitly preserves loading only the other role.
+  if(omitted.has(reverse?'dataset':'model')){el(reverse?'sdData':'sdModel').value='';return;}
+  const candidates=reverse?scoped(catalog.resources).filter(r=>r.kind==='dataset'&&r.input_kind===value('sdKind','normalized')):filtered('model');
+  const matches=candidates.filter(r=>reverse?FC.pairBasis(r,source):FC.pairBasis(source,r));
+  const target=el(reverse?'sdData':'sdModel');
+  const choice=matches.find(r=>r.id===target.value)||(matches.length===1?matches[0]:null);
+  if(reverse&&choice){
+   const m=choice.metadata||{};
+   el('sdDatasetGroup').value=m.dataset_name||m.dataset||'';
+   if(el('sdTemp'))el('sdTemp').value='';
+   if(el('sdCondition'))el('sdCondition').value='';
+   renderFilters(1,false);
+   if(el('sdTemp'))el('sdTemp').value=m.temperature??'';
+   renderFilters(2,false);
+   if(el('sdCondition'))el('sdCondition').value=m.condition??'';
+   renderFilters(3,false);
+  }
+  target.value=choice?.id||'';
+  const role=reverse?'测试序列':'权重';
+  message.textContent=choice?'已选择对应'+role+'。':matches.length?'找到 '+matches.length+' 个对应'+role+'，请选择。':'未找到明确对应的'+role+'；可启用独立选择。';
+ }
+ function renderFilters(level=0,pair=true){
   const oldData=el('sdData').value,oldModel=el('sdModel').value,items=scoped(catalog?.resources||[]),data=items.filter(r=>r.kind==='dataset');
   if(level===0){choices('sdModelType',items.filter(r=>r.kind==='model').map(r=>r.metadata?.model_name),'全部模型');choices('sdDatasetGroup',data.map(r=>r.metadata?.dataset_name||r.metadata?.dataset),'全部数据集');}
   const ds=data.filter(r=>!el('sdDatasetGroup').value||(r.metadata?.dataset_name||r.metadata?.dataset)===el('sdDatasetGroup').value);
   if(level<=1)choices('sdTemp',ds.map(r=>r.metadata?.temperature),'全部温度');
   if(level<=2)choices('sdCondition',ds.filter(r=>!value('sdTemp')||r.metadata?.temperature===value('sdTemp')).map(r=>r.metadata?.condition),'全部工况');
   if(el('sdKind')&&!data.some(r=>r.input_kind===value('sdKind'))&&data.length)el('sdKind').value=data[0].input_kind;
-  options('sdData','dataset',oldData);options('sdModel','model',oldModel);updateSelection();
+  options('sdData','dataset',oldData);options('sdModel','model',oldModel);
+  if(pair){
+   if(level>0&&!el('sdData').value&&!el('sdIndependent').checked){
+    el('sdModel').value='';el('sdPairStatus').textContent='当前筛选没有测试序列；可调整筛选或启用独立选择。';
+   }else pairSelection(el('sdData').value?'data':'model');
+  }
+  updateSelection();
  }
  async function readGroup(signal){
   const previousData=el('sdData').value,previousModel=el('sdModel').value;
@@ -97,7 +133,7 @@ const start=()=>{
     items.set(r.id,{...r,_catalog:p.id});
    }
   }
-  catalog={resources:[...items.values()]};renderFilters();options('sdData','dataset',previousData);options('sdModel','model',previousModel);updateSelection();
+  catalog={resources:[...items.values()]};renderFilters(0,false);options('sdData','dataset',previousData);options('sdModel','model',previousModel);pairSelection(el('sdData').value?'data':'model');updateSelection();
  }
  async function operation(fn){
   if(busy)return;controller=new AbortController();const signal=controller.signal;setBusy(true);el('sdProgress').removeAttribute('value');el('sdSaved').textContent='';
@@ -147,7 +183,7 @@ const start=()=>{
  }
  function connection(value){
   mounted=value.mounted===true;ejected=value.ejected===true;
-  if(!mounted){catalog=null;index=null;options('sdData','dataset');options('sdModel','model');}
+  if(!mounted){catalog=null;index=null;options('sdData','dataset');options('sdModel','model');el('sdPairStatus').textContent='';el('sdResourceDetails').hidden=true;el('sdSelectedDataName').textContent=el('sdSelectedModelName').textContent='';}
  }
  async function connectOnOpen(signal){
   connection(await transport.state(signal));
@@ -169,12 +205,15 @@ const start=()=>{
  dialog.addEventListener('cancel',e=>{if(busy){e.preventDefault();controller?.abort();status('正在取消…');}});
  el('sdCancel').onclick=()=>{controller?.abort();status('正在取消…');};
  el('sdRefresh').onclick=()=>operation(refresh);
- el('sdCollection').onchange=()=>operation(async signal=>{for(const p of index?.catalogs||[])if(p.kind==='model'&&p.group===el('sdCollection').value)pageCache.delete(p.id);await readGroup(signal);status('');});
- el('sdModelType').onchange=()=>renderFilters(3);
- el('sdDatasetGroup').onchange=()=>renderFilters(1);
- if(el('sdTemp'))el('sdTemp').onchange=()=>renderFilters(2);
- for(const id of ['sdCondition','sdKind'])if(el(id))el(id).onchange=()=>renderFilters(3);
- el('sdData').onchange=el('sdModel').onchange=updateSelection;
+ el('sdCollection').onchange=()=>operation(async signal=>{omitted.clear();for(const p of index?.catalogs||[])if(p.kind==='model'&&p.group===el('sdCollection').value)pageCache.delete(p.id);await readGroup(signal);status('');});
+ const changeFilter=level=>{omitted.clear();renderFilters(level);};
+ el('sdModelType').onchange=()=>changeFilter(3);
+ el('sdDatasetGroup').onchange=()=>changeFilter(1);
+ if(el('sdTemp'))el('sdTemp').onchange=()=>changeFilter(2);
+ for(const id of ['sdCondition','sdKind'])if(el(id))el(id).onchange=()=>changeFilter(3);
+ el('sdData').onchange=()=>{if(el('sdData').value)omitted.clear();else omitted.add('dataset');pairSelection('data');updateSelection();};
+ el('sdModel').onchange=()=>{if(el('sdModel').value)omitted.clear();else omitted.add('model');pairSelection('model');updateSelection();};
+ el('sdIndependent').onchange=()=>{omitted.clear();pairSelection(el('sdData').value?'data':'model');updateSelection();};
  el('sdRemount').onclick=()=>operation(async signal=>{status('正在重新识别 SD 卡…');await transport.action('remount',signal);connection(await transport.state(signal));if(!mounted)throw Error('SD 卡尚未识别。');if(mode==='resources')await refresh(signal);else status('SD 卡已识别。');});
  el('sdEject').onclick=()=>operation(async signal=>{
   status('正在释放 SD 卡…');await transport.action('eject',signal);connection({mounted:false,ejected:true});status('SD 卡已弹出，可以取卡。');

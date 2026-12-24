@@ -22,6 +22,7 @@ jobs:
       - run: python tests/sd_resources_host.py
       - run: python tests/web_ota_memory_host.py
       - run: node tests/sd_client.mjs
+      - run: node tests/sd_pairing.mjs
       - run: python -m unittest discover -s tests -p test_sd_pack.py -v
       - run: python -m unittest discover -s tests -p test_sd_catalogs.py -v
       - run: python -m pip install playwright
@@ -31,6 +32,13 @@ jobs:
         env:
           FLUX_SD_BROWSER: firefox
       - run: python tests/sd_resources_browser.py
+        env:
+          FLUX_SD_BROWSER: webkit
+      - run: python tests/sd_pairing_browser.py
+      - run: python tests/sd_pairing_browser.py
+        env:
+          FLUX_SD_BROWSER: firefox
+      - run: python tests/sd_pairing_browser.py
         env:
           FLUX_SD_BROWSER: webkit
       - run: python tests/sd_scale_browser.py
@@ -48,4 +56,5 @@ jobs:
           path: |
             reports/sd-resources/*
             reports/sd-catalog/*
+            reports/sd-pairing/**
           if-no-files-found: warn

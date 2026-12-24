@@ -19,3 +19,10 @@
 @media(max-width:480px){#sdDialog{padding:16px}#sdDialog .sd-actions button{flex:1 1 auto}}
 
 #sdDialog [hidden]{display:none!important}
+
+#sdDialog label.sd-pair-mode{flex-direction:row;align-items:center;gap:8px;min-height:44px}
+#sdIndependent{width:20px;height:20px;flex:0 0 20px}
+#sdPairStatus{margin:8px 0 0}
+#sdResourceDetails{margin-top:8px}
+#sdResourceDetails summary{min-height:44px;padding:12px 0;cursor:pointer}
+#sdResourceDetails p{margin:8px 0;overflow-wrap:anywhere}

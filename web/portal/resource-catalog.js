@@ -16,5 +16,19 @@
   return (!task||profile(row)===task)&&(!category||row.category===category)&&(!collection||row.collection===collection)&&
    query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean).every(q=>[row.name,row.original_id,row.collection,row.dataset_name,row.temperature,row.condition,row.kind,row.model_name,label(profile(row),row)].join(' ').toLocaleLowerCase().includes(q));
  }
- window.FluxCatalog=Object.freeze({profile,label,clean,options,matches,profiles:Object.freeze(builtins)});
+ // Resource identity is independent of filenames and transport. Missing identity is not a match.
+ function pairBasis(data,model){
+  if(!data||!model||profile(data)!==profile(model)||profile(data)==='unclassified')return '';
+  const d=data.metadata||data,m=model.metadata||model;
+  if(Array.isArray(m.features)&&Array.isArray(d.columns)&&!m.features.every(f=>d.columns.includes(f)))return '';
+  if(d.preprocessing_id&&m.preprocessing_id&&d.preprocessing_id!==m.preprocessing_id)return '';
+  if(m.dataset_id&&m.dataset_id!==data.id&&m.dataset_id!==d.dataset_id)return '';
+  if(d.experiment_id||m.experiment_id)return d.experiment_id&&d.experiment_id===m.experiment_id?'experiment':'';
+  if(m.dataset_id)return m.dataset_id===data.id||m.dataset_id===d.dataset_id?'dataset':'';
+  const declared=v=>v!==undefined&&v!==null&&String(v)!=='';
+  if(!['dataset','temperature','condition'].every(k=>declared(d[k])&&declared(m[k])))return '';
+  if(d.dataset==='custom'||m.dataset==='custom')return '';
+  return ['dataset','temperature','condition'].every(k=>String(d[k])===String(m[k]))?'domain':'';
+ }
+ window.FluxCatalog=Object.freeze({profile,label,clean,options,matches,pairBasis,profiles:Object.freeze(builtins)});
 })();

@@ -13,7 +13,7 @@ SCALER=b'\xef\xbb\xbf'+json.dumps({'offset':{'特征 A':0,'特征 B':0},'scale':
 FILES={'data':DATA,'model':MODEL,'scaler':SCALER}
 BAD_MODEL=json.dumps({'format':'fluxscope.gru.fp32.v1','features':['x'],'tensors':{}}).encode()
 def meta(key,kind,path):
- raw=FILES[key];return {'id':key,'kind':kind,'name':('测试序列.csv' if key=='data' else '测试模型.flux.json'),'path':path,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),**({'input_kind':'normalized'} if kind=='dataset' else {})}
+ raw=FILES[key];return {'id':key,'kind':kind,'name':('测试序列.csv' if key=='data' else '测试模型.flux.json'),'path':path,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'metadata':{'experiment_id':'synthetic-sd-gru','task_profile':'soc'},**({'input_kind':'normalized'} if kind=='dataset' else {})}
 CAT={'format':'fluxscope.sd.v1','generation':7,'resources':[meta('data','dataset','datasets/data.csv'),{**meta('model','model','models/model.flux.json'),'scaler_id':'scaler'},meta('scaler','scaler','scalers/scaler.json')]}
 state={'reads':0,'bad_hash':False,'write_fail':False,'writes':[],'mounted':False,'mounts':0,'ejected':False,'slow':False,'bad_model':False,'catalog_delay':0,'busy_until':0,'busy_eject_calls':0,'eject_calls':0}
 catalog_entered=Event()

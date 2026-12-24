@@ -86,6 +86,8 @@ try:
         url=f'http://127.0.0.1:{server.server_port}/fluxscope/'
         page.goto(url);page.wait_for_selector('#sdOpen');page.click('#sdOpen')
         ready(page)
+        # This existing regression intentionally combines a Panasonic weight with LG test data.
+        page.locator('#sdIndependent').check()
         assert page.locator('#sdCollection option').count()==2
         assert not any(x in ('sohdata','sohmodels') for x in state['changes']),'SOC read SOH-tagged pages'
         assert page.locator('#sdDatasetGroup option').count()==3
