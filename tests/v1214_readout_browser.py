@@ -62,6 +62,8 @@ try:
     assert page.locator('#lcdValue').evaluate("e=>{const a=e.getBoundingClientRect(),b=e.closest('.crystal').getBoundingClientRect();return a.top>=b.top&&a.bottom<=b.bottom}"),'prediction clipped'
     assert page.locator('#pointLatency').evaluate('e=>e.scrollWidth<=e.clientWidth+1'),'point latency overflow'
     if width>950:
+     for links in page.locator('.topbar .device-nav-links').all():expect(links).not_to_be_visible()
+     expect(page.locator('.config-panel a[href="/resources.html"]').first).to_be_visible()
      assert page.evaluate("['.readout-card','.inputs-card','.metric-grid'].every(s=>document.querySelector(s).getBoundingClientRect().bottom<=$('transport').getBoundingClientRect().top+2)"),'desktop overview no longer fits'
      assert page.locator('#pointLatency').evaluate('e=>e.parentElement.getBoundingClientRect().width')>=page.locator('.readout-stats').bounding_box()['width']*.9
     if width==1440 and height==900:assert page.locator('.crystal').bounding_box()['height']<=132,'oversized prediction panel'
