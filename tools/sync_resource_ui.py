@@ -29,7 +29,7 @@ def sync(check=False):
     # Keep a small non-inline fallback in existing script entries under strict CSP.
     fallback=(ROOT/'runtime/browser/action-icons-fallback.js').read_text(encoding='utf-8')
     begin,end='/* Shared icon fallback: begin */','/* Shared icon fallback: end */'
-    for name in ('resources','mobile-history','mobile'):
+    for name in ('resources','mobile-history','mobile','compute'):
         entry=ROOT/'web/portal'/(name+'.js');content=entry.read_text(encoding='utf-8')
         actual=content[content.index(begin):content.index(end)+len(end)]
         expected=begin+'\n'+fallback+end
