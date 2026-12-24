@@ -86,8 +86,11 @@ try:
    results.append({'task':task,'test':'ambiguity does not choose first; valid explicit choice survives refresh/reopen','status':'passed'})
    # Pure observation must not read blobs. Both empty and either role remain meaningful.
    page.select_option('#sdModel','');expect(page.locator('#sdLoad')).to_be_enabled()
+   page.click('#sdRefresh');expect(page.locator('#sdDialog')).to_have_attribute('aria-busy','false');expect(page.locator('#sdModel')).to_have_value('');expect(page.locator('#sdData')).to_have_value(task+'-da')
    page.select_option('#sdData','');expect(page.locator('#sdLoad')).to_be_disabled()
+   page.click('#sdRefresh');expect(page.locator('#sdDialog')).to_have_attribute('aria-busy','false');expect(page.locator('#sdLoad')).to_be_disabled()
    page.select_option('#sdModel',task+'-wb');page.select_option('#sdData','');expect(page.locator('#sdLoad')).to_be_enabled()
+   page.click('#sdRefresh');expect(page.locator('#sdDialog')).to_have_attribute('aria-busy','false');expect(page.locator('#sdData')).to_have_value('');expect(page.locator('#sdModel')).to_have_value(task+'-wb')
    assert state['reads']==0
    results.append({'task':task,'test':'data-only/model-only/empty and no automatic downloads','status':'passed'})
    state['fail']=True;page.click('#sdRefresh');expect(page.locator('#sdStatus')).to_contain_text('读取失败');expect(page.locator('#sdLoad')).to_be_disabled()

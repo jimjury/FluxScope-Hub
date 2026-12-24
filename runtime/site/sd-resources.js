@@ -29,6 +29,7 @@ const start=()=>{
  el('downloadSummary').after(save);
  let catalog=null,index=null,controller=null,busy=false,mounted=false,ejected=false,lastFocus=null,mode='resources';
  const pageCache=new Map();
+ const omitted=new Set(); // Explicit single-role loading survives observational refresh/reopen.
  const scoped=items=>items.filter(r=>FC.profile(r)===task);
  function status(text,error=false){el('sdStatus').textContent=text;el('sdStatus').classList.toggle('sd-error',error);}
  function setBusy(value){
@@ -59,7 +60,7 @@ const start=()=>{
    select.add(new Option(cleanName(item.name)+role,item.id));
   }
   if([...select.options].some(o=>o.value===previous))select.value=previous;
-  if(!select.value&&select.options.length===2)select.selectedIndex=1;
+  if(!select.value&&select.options.length===2&&!omitted.has(kind))select.selectedIndex=1;
  }
  function choices(id,values,caption='全部'){
   const select=el(id);if(!select)return;const previous=select.value;
@@ -84,6 +85,7 @@ const start=()=>{
   if(el('sdIndependent').checked)return;
   const reverse=origin==='model',source=catalog?.resources.find(r=>r.id===el(reverse?'sdModel':'sdData').value);
   if(!source)return; // Clearing one role explicitly preserves loading only the other role.
+  if(omitted.has(reverse?'dataset':'model')){el(reverse?'sdData':'sdModel').value='';return;}
   const candidates=reverse?scoped(catalog.resources).filter(r=>r.kind==='dataset'&&r.input_kind===value('sdKind','normalized')):filtered('model');
   const matches=candidates.filter(r=>reverse?FC.pairBasis(r,source):FC.pairBasis(source,r));
   const target=el(reverse?'sdData':'sdModel');
@@ -203,14 +205,15 @@ const start=()=>{
  dialog.addEventListener('cancel',e=>{if(busy){e.preventDefault();controller?.abort();status('正在取消…');}});
  el('sdCancel').onclick=()=>{controller?.abort();status('正在取消…');};
  el('sdRefresh').onclick=()=>operation(refresh);
- el('sdCollection').onchange=()=>operation(async signal=>{for(const p of index?.catalogs||[])if(p.kind==='model'&&p.group===el('sdCollection').value)pageCache.delete(p.id);await readGroup(signal);status('');});
- el('sdModelType').onchange=()=>renderFilters(3);
- el('sdDatasetGroup').onchange=()=>renderFilters(1);
- if(el('sdTemp'))el('sdTemp').onchange=()=>renderFilters(2);
- for(const id of ['sdCondition','sdKind'])if(el(id))el(id).onchange=()=>renderFilters(3);
- el('sdData').onchange=()=>{pairSelection('data');updateSelection();};
- el('sdModel').onchange=()=>{pairSelection('model');updateSelection();};
- el('sdIndependent').onchange=()=>{pairSelection(el('sdData').value?'data':'model');updateSelection();};
+ el('sdCollection').onchange=()=>operation(async signal=>{omitted.clear();for(const p of index?.catalogs||[])if(p.kind==='model'&&p.group===el('sdCollection').value)pageCache.delete(p.id);await readGroup(signal);status('');});
+ const changeFilter=level=>{omitted.clear();renderFilters(level);};
+ el('sdModelType').onchange=()=>changeFilter(3);
+ el('sdDatasetGroup').onchange=()=>changeFilter(1);
+ if(el('sdTemp'))el('sdTemp').onchange=()=>changeFilter(2);
+ for(const id of ['sdCondition','sdKind'])if(el(id))el(id).onchange=()=>changeFilter(3);
+ el('sdData').onchange=()=>{if(el('sdData').value)omitted.clear();else omitted.add('dataset');pairSelection('data');updateSelection();};
+ el('sdModel').onchange=()=>{if(el('sdModel').value)omitted.clear();else omitted.add('model');pairSelection('model');updateSelection();};
+ el('sdIndependent').onchange=()=>{omitted.clear();pairSelection(el('sdData').value?'data':'model');updateSelection();};
  el('sdRemount').onclick=()=>operation(async signal=>{status('正在重新识别 SD 卡…');await transport.action('remount',signal);connection(await transport.state(signal));if(!mounted)throw Error('SD 卡尚未识别。');if(mode==='resources')await refresh(signal);else status('SD 卡已识别。');});
  el('sdEject').onclick=()=>operation(async signal=>{
   status('正在释放 SD 卡…');await transport.action('eject',signal);connection({mounted:false,ejected:true});status('SD 卡已弹出，可以取卡。');
