@@ -21,6 +21,21 @@ def sync(check=False):
             if check:
                 if not path.is_file() or path.read_bytes()!=raw:raise ValueError('Shared UI differs: '+target)
             else:path.write_bytes(raw)
+    helpers=(ROOT/'runtime/site/workspace-ui.js').read_text(encoding='utf-8').split('/* Shared action helpers: end */',1)[0]
+    helper_path=ROOT/'web/portal/action-icons.js'
+    if check:
+        if not helper_path.is_file() or helper_path.read_bytes()!=helpers.encode('utf-8'):raise ValueError('Shared action helpers differ')
+    else:helper_path.write_bytes(helpers.encode('utf-8'))
+    # Keep a small non-inline fallback in existing script entries under strict CSP.
+    fallback=(ROOT/'runtime/browser/action-icons-fallback.js').read_text(encoding='utf-8')
+    begin,end='/* Shared icon fallback: begin */','/* Shared icon fallback: end */'
+    for name in ('resources','mobile-history','mobile'):
+        entry=ROOT/'web/portal'/(name+'.js');content=entry.read_text(encoding='utf-8')
+        actual=content[content.index(begin):content.index(end)+len(end)]
+        expected=begin+'\n'+fallback+end
+        if check:
+            if actual!=expected:raise ValueError('Portal fallback differs: '+name)
+        else:entry.write_bytes(content.replace(actual,expected).encode('utf-8'))
     source=(ROOT/'runtime/site/style.css').read_text(encoding='utf-8')
     path=ROOT/'web/portal/portal.css';text=path.read_text(encoding='utf-8')
     for begin,end in [('/* Shared close controls: begin */','/* Shared close controls: end */'),('/* Approved shared controls: begin */','/* Approved shared controls: end */')]:
@@ -30,6 +45,17 @@ def sync(check=False):
             if actual!=fragment:raise ValueError('Shared control styles differ: web/portal/portal.css')
         else:text=text.replace(actual,fragment)
     if not check:path.write_bytes(text.encode('utf-8'))
+    # Recovery/OTA health must remain usable when the filesystem web slot fails.
+    health=ROOT/'firmware/main/health.html';content=health.read_text(encoding='utf-8')
+    labeled=source[source.index('/* Shared labeled icons: begin */'):source.index('/* Shared labeled icons: end */')+len('/* Shared labeled icons: end */')]
+    for begin,end,payload in [('/* Embedded shared action helpers: begin */','/* Embedded shared action helpers: end */',helpers),('/* Embedded labeled icon styles: begin */','/* Embedded labeled icon styles: end */',labeled)]:
+        actual=content[content.index(begin):content.index(end)+len(end)]
+        expected=begin+'\n'+payload+'\n'+end
+        if check:
+            if actual!=expected:raise ValueError('Embedded health helpers differ')
+        else:content=content.replace(actual,expected)
+    if not check:health.write_bytes(content.encode('utf-8'))
+
 
 if __name__=='__main__':
     sync('--check' in sys.argv)

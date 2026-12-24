@@ -91,6 +91,8 @@ with sync_playwright() as pw:
          subnetLabel:document.querySelector('label[for="subnet"]')?.textContent||''
        };
      }""")
+     assert page.locator('.icon-label-button svg').count()==4
+     assert page.locator('.icon-label-button svg').evaluate_all('es=>es.every(e=>{let r=e.getBoundingClientRect();return r.width===16&&r.height===16})')
      assert m['pageOverflow']<=1, f"{width}px page horizontal overflow: {m}"
      assert m['cardOverflow']<=1, f"{width}px device card overflow: {m}"
      assert m['deviceIdInside'], f"{width}px device ID bounds: {m}"

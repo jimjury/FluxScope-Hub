@@ -218,7 +218,7 @@ class ReadHandler(BaseHTTPRequestHandler):
             data=ota_mirror.response(ROOT/'private'/'ota-mirror',urlsplit(self.path).path)
             return self.reply(200,data,'application/octet-stream') if data is not None else self.reply(404,b'OTA mirror unavailable','text/plain')
         if self.path=='/health' or (self.path=='/' and 'text/html' not in self.headers.get('Accept','')):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True,'pc_workspace':True}))
-        public={'/':'pc.html','/pc.html':'pc.html','/pc.js':'pc.js','/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js','/mobile-history.js':'mobile-history.js','/resource-catalog.js':'resource-catalog.js','/device-session.js':'device-session.js'}
+        public={'/action-icons.js':'action-icons.js','/':'pc.html','/pc.html':'pc.html','/pc.js':'pc.js','/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js','/mobile-history.js':'mobile-history.js','/resource-catalog.js':'resource-catalog.js','/device-session.js':'device-session.js'}
         if urlsplit(self.path).path in public:
             name=public[urlsplit(self.path).path]
             p=ROOT/'web'/'portal'/name

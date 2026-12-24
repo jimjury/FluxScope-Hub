@@ -45,6 +45,9 @@ jobs:
       - run: python tests/ui_conventions_browser.py
         env:
           FLUX_BROWSER: ${{ matrix.browser }}
+      - run: python tests/catalog_library_browser.py
+        env:
+          FLUX_CATALOG_BROWSER: ${{ matrix.browser }}
       - run: python tests/campus_mobile_browser.py
         env:
           FLUX_BROWSER: ${{ matrix.browser }}
@@ -64,4 +67,5 @@ jobs:
             reports/v1215/
             reports/navigation-transitions/**
             reports/ui-conventions/**
+            reports/resource-library/**
           if-no-files-found: warn

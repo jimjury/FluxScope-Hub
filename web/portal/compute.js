@@ -1,3 +1,4 @@
+for(const [id,kind,label] of [['save-local','download','下载本地完整结果'],['save','download','保存当前轨迹预览 JSON']])setActionIcon(document.getElementById(id),kind,label,label);
 async function setupNodes(status){
  if(Cloud.direct||!Number.isInteger(status?.server_count)||status.server_count<1)return;
  try{
