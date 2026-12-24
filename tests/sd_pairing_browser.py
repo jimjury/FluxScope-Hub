@@ -61,6 +61,8 @@ try:
    # Every expectation names the fixture's original experiment identity, not the implementation output.
    page.select_option('#sdData',task+'-da');expect(page.locator('#sdModel')).to_have_value(task+'-wa')
    page.select_option('#sdData',task+'-db');expect(page.locator('#sdModel')).to_have_value(task+'-wb')
+   page.locator('#sdIndependent').focus();page.keyboard.press('Space');expect(page.locator('#sdIndependent')).to_be_checked()
+   page.keyboard.press('Space');expect(page.locator('#sdIndependent')).not_to_be_checked();expect(page.locator('#sdModel')).to_have_value(task+'-wb')
    page.select_option('#sdDatasetGroup','数据集 a');expect(page.locator('#sdData')).to_have_value(task+'-da');expect(page.locator('#sdModel')).to_have_value(task+'-wa')
    results.append({'task':task,'test':'data and directory forward association','status':'passed'})
    page.select_option('#sdModel',task+'-wb');expect(page.locator('#sdData')).to_have_value(task+'-db');expect(page.locator('#sdDatasetGroup')).to_have_value('数据集 b')

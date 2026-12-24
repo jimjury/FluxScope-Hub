@@ -16,6 +16,7 @@ assert.equal(pair({...d,metadata:{...d.metadata,experiment_id:'a'}},{metadata:{.
 assert.equal(pair({...d,metadata:{...d.metadata,experiment_id:'a'}},{metadata:{...m.metadata,experiment_id:'a'}}),'experiment');
 assert.equal(pair(d,{metadata:{...m.metadata,dataset_id:'d'}}),'dataset');
 assert.equal(pair(d,{metadata:{...m.metadata,dataset_id:'other'}}),'');
+assert.equal(pair({...d,metadata:{...d.metadata,experiment_id:'a'}},{metadata:{...m.metadata,experiment_id:'a',dataset_id:'other'}}),'');
 assert.equal(pair({...d,metadata:{...d.metadata,columns:['V']}},{metadata:{...m.metadata,features:['V','I']}}),'');
 assert.equal(pair({...d,metadata:{...d.metadata,preprocessing_id:'a'}},{metadata:{...m.metadata,preprocessing_id:'b'}}),'');
 assert.equal(pair({...d,metadata:{...d.metadata,dataset:'custom'}},{metadata:{...m.metadata,dataset:'custom'}}),'');

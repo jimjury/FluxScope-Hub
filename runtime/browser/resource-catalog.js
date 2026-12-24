@@ -22,6 +22,7 @@
   const d=data.metadata||data,m=model.metadata||model;
   if(Array.isArray(m.features)&&Array.isArray(d.columns)&&!m.features.every(f=>d.columns.includes(f)))return '';
   if(d.preprocessing_id&&m.preprocessing_id&&d.preprocessing_id!==m.preprocessing_id)return '';
+  if(m.dataset_id&&m.dataset_id!==data.id&&m.dataset_id!==d.dataset_id)return '';
   if(d.experiment_id||m.experiment_id)return d.experiment_id&&d.experiment_id===m.experiment_id?'experiment':'';
   if(m.dataset_id)return m.dataset_id===data.id||m.dataset_id===d.dataset_id?'dataset':'';
   const declared=v=>v!==undefined&&v!==null&&String(v)!=='';
