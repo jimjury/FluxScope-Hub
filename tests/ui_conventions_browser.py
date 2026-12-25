@@ -47,12 +47,12 @@ def geometry(page):
   if(document.documentElement.scrollWidth>innerWidth+1)errors.push('document overflow');
   for(const row of document.querySelectorAll('.history-row')){
    if(row.scrollWidth>row.clientWidth+1||row.scrollHeight>row.clientHeight+1)errors.push('card overflow');
-   for(const el of row.querySelectorAll('.history-info,.history-heading,.history-resources,.history-side,.history-summary,.history-status,.history-actions,button'))if(!inside(rect(el),rect(row)))errors.push('outside card '+el.className);
+   for(const el of row.querySelectorAll('.history-info,.history-heading,.history-resources,.history-side,.history-summary,.history-status,.history-actions,button'))if(el.getClientRects().length&&!inside(rect(el),rect(row)))errors.push('outside card '+el.className);
    const buttons=[...row.querySelectorAll('.history-actions button')].map(rect);
    if(buttons.some(b=>Math.abs(b.top-buttons[0].top)>1))errors.push('split action row');
    for(let i=1;i<buttons.length;i++){if(buttons[i].left<buttons[i-1].right-.5)errors.push('target overlap');const gap=buttons[i].left+(buttons[i].width-28)/2-(buttons[i-1].right-(buttons[i-1].width-28)/2);if(gap<7.5)errors.push('visual gap');}
    const group=rect(row.querySelector('.history-actions')),line=rect(row.querySelector(innerWidth<=679?'.history-summary':'.history-state-line'));
-   if(group.top-line.bottom<(innerWidth<=679?3.5:7.5))errors.push('action top gap');if(rect(row).bottom-group.bottom<11.5)errors.push('bottom padding');
+   if(group.left<line.right&&group.top-line.bottom<(innerWidth<=679?3.5:7.5))errors.push('action top gap');if(rect(row).bottom-group.bottom<11.5)errors.push('bottom padding');
   }return errors;
  }''')
 
@@ -93,10 +93,18 @@ with sync_playwright() as pw:
     for theme in ('light','dark'):
      page.evaluate('(t)=>document.documentElement.dataset.theme=t',theme)
      for width in (320,375,680,768,1024,1440):
+      page.get_by_role('button',name='卡片',exact=True).click()
       page.set_viewport_size({'width':width,'height':900});page.wait_for_function('()=>!window.matchMedia("(max-width:950px)").matches||document.body.classList.contains("mobile-layout")')
       assert not geometry(page),(edition,theme,width,geometry(page))
       refresh=page.locator('#refreshHistory');assert refresh.evaluate('e=>getComputedStyle(e,"::before").borderRadius')=='50%'
       assert '8.5' in refresh.locator('path').get_attribute('d')
+      # Actual held mouse and touch release must not paint a target-sized halo.
+      refresh.scroll_into_view_if_needed();box=refresh.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']/2
+      page.mouse.move(x,y);page.mouse.down()
+      assert refresh.evaluate("e=>[e,e.querySelector('svg')].every(n=>getComputedStyle(n).outlineStyle==='none')&&getComputedStyle(e,'::before').outlineStyle==='none'&&getComputedStyle(e).boxShadow==='none'")
+      page.mouse.up();refresh.tap()
+      assert refresh.evaluate("e=>document.documentElement.dataset.inputModality==='pointer'&&getComputedStyle(e).outlineStyle==='none'&&getComputedStyle(e.querySelector('svg')).outlineStyle==='none'")
+
       if width<=375:assert page.locator('[data-run-details="'+RUN+'"]').evaluate('e=>e.closest(".history-row").getBoundingClientRect().height')<=185
       for attribute,label in [('data-load-run','查看曲线'),('data-run-report','下载报告'),('data-delete-run','删除'),('data-run-details','运行详情')]:
        button=page.locator('['+attribute+'="'+RUN+'"]');assert button.inner_text().strip()=='' and button.get_attribute('aria-label')==label and button.locator('svg').count()==1
@@ -104,6 +112,10 @@ with sync_playwright() as pw:
        assert button.locator('svg').evaluate('e=>e.getBoundingClientRect().width')==16
        assert button.evaluate('e=>getComputedStyle(e,"::before").width')=='28px'
        assert button.evaluate('e=>getComputedStyle(e,"::before").height')=='28px'
+      card_height=page.locator('.history-row').first.bounding_box()['height']
+      page.get_by_role('button',name='列表',exact=True).click();assert not geometry(page),(edition,width,geometry(page))
+      if width<=375:assert card_height-page.locator('.history-row').first.bounding_box()['height']>=30
+      page.get_by_role('button',name='卡片',exact=True).click()
       page.locator('[data-run-details="'+RUN+'"]').click();dialog=page.locator('#historyDetailsDialog');expect(dialog).to_be_visible()
       assert MODEL in dialog.inner_text() and DATA in dialog.inner_text() and RUN in dialog.inner_text()
       close=close_geometry(page,dialog);close.click();expect(dialog).not_to_be_visible()
@@ -171,7 +183,7 @@ with sync_playwright() as pw:
      with page.expect_file_chooser() as chooser:picker.click()
      assert chooser.value.is_multiple(),'Original multi-file picker contract changed'
      if edition=='web':
-      page.locator('#newImportDefinition').click();add=page.locator('#addOutput');assert add.locator('svg').count()==1 and add.inner_text()==''
+      page.locator('#newImportDefinition').click();add=page.locator('#addOutput');assert add.locator('svg').count()==1 and add.inner_text()=='添加输出'
       before=page.locator('#outputRows .output-row').count();add.click();expect(page.locator('#outputRows .output-row')).to_have_count(before+1)
       assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
       box=page.locator('#outputRows .output-row button').last.bounding_box();assert min(box['width'],box['height'])>=43
@@ -181,9 +193,24 @@ with sync_playwright() as pw:
      page.screenshot(path=str(OUT/f'{edition}-imports-{width}.png'),full_page=True)
      if width==375:page.get_by_role('button',name='更多',exact=True).click()
      page.get_by_role('button',name='实验工具',exact=True).click();dialog=page.locator('#experimentTools');expect(dialog).to_be_visible()
-     present=page.get_by_role('button',name='展示模式',exact=True);assert present.locator('svg').count()==1;present.click()
+     present=page.get_by_role('button',name='展示观测台',exact=True);assert present.locator('svg').count()==1;present.click()
      expect(page.locator('body')).to_have_class(__import__('re').compile('.*presentation-mode.*'))
      page.get_by_role('button',name='退出展示',exact=True).click();assert not page.locator('body').evaluate('e=>e.classList.contains("presentation-mode")')
+    # Fresh parameter entry, actual groups and import navigation; preserve nodes
+    # and current values across mobile -> desktop -> mobile.
+    page.set_viewport_size({'width':375,'height':812});page.locator('[data-tab="studio"]').click()
+    page.get_by_role('button',name='参数',exact=True).click();params=page.get_by_role('dialog',name='参数与连接',exact=True)
+    groups=params.get_by_role('group',name='参数分组');groups.get_by_role('button',name='模型',exact=True).click()
+    expect(page.locator('#modelSelect')).to_be_visible();expect(page.locator('#weightSelect')).to_be_visible()
+    groups.get_by_role('button',name='数据',exact=True).click();expect(page.locator('#dataSelect')).to_be_visible()
+    page.locator('#chooseLocalData').click();expect(params).not_to_be_visible();expect(page.locator('body')).to_have_attribute('data-page','assets')
+    page.locator('[data-tab="studio"]').click();page.get_by_role('button',name='参数',exact=True).click()
+    groups.get_by_role('button',name='设置',exact=True).click();page.locator('#inputKind').select_option('normalized')
+    expect(page.locator('#openAdvanced')).to_be_visible();page.locator('#openAdvanced').click();expect(page.locator('#advancedDialog')).to_be_visible();page.locator('#closeAdvanced').click();page.locator('#inputKind').select_option('raw')
+    page.evaluate('window.fixtureModelNode=document.getElementById("modelSelect")')
+    page.set_viewport_size({'width':1440,'height':900});expect(page.locator('#inputKind')).to_have_value('raw');expect(page.locator('#modelSelect')).not_to_be_visible()
+    page.locator('#inputKind').select_option('normalized');expect(page.locator('#modelSelect')).to_be_visible();expect(page.locator('#dataSelect')).to_be_visible();assert page.evaluate('fixtureModelNode===document.getElementById("modelSelect")');page.locator('#inputKind').select_option('raw')
+    page.set_viewport_size({'width':375,'height':812});page.get_by_role('button',name='参数',exact=True).click();groups.get_by_role('button',name='设置',exact=True).click();expect(page.locator('#inputKind')).to_have_value('raw');params.get_by_role('button',name='关闭',exact=True).click()
     results.append({'edition':edition,'theme_pointer_toggle':'PASS','real_multi_file_picker_remove_reselect':'PASS','output_add_remove':'PASS' if edition=='web' else 'N/A: browser model definitions remain read-only','presentation_enter_exit':'PASS','widths':[375,1440]})
     assert not errors,errors
    except BaseException:

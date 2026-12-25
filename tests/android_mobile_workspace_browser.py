@@ -21,7 +21,7 @@ def check_mobile(page,direct):
     expect(page.locator('#featureCharts canvas')).to_have_count(1)
     page.locator('#signalNext').click();page.wait_for_function('S.signalView.page===1');page.locator('#signalPrev').click();page.wait_for_function('S.signalView.page===0')
   page.get_by_role('button',name='轨迹',exact=True).click()
-  page.get_by_role('button',name='参数',exact=True).click();dialog=page.get_by_role('dialog',name='参数与连接',exact=True);expect(dialog).to_be_visible();expect(page.locator('#inputKind')).to_be_visible()
+  page.get_by_role('button',name='参数',exact=True).click();dialog=page.get_by_role('dialog',name='参数与连接',exact=True);expect(dialog).to_be_visible();dialog.get_by_role('group',name='参数分组').get_by_role('button',name='设置',exact=True).click();expect(page.locator('#inputKind')).to_be_visible()
   assert dialog.evaluate('e=>e.scrollWidth<=e.clientWidth'),(width,'params')
   if width in (375,812):page.screenshot(path=str(OUT/f'parameters-{width}.png'),full_page=True)
   dialog.get_by_role('button',name='关闭',exact=True).click()

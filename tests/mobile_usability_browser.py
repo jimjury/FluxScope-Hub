@@ -69,7 +69,7 @@ with sync_playwright() as pw:
       if w==375:page.screenshot(path=str(OUT/f'mobile-{name}.png'),full_page=True,animations="disabled")
       d.get_by_role('button',name='关闭',exact=True).click();expect(d).not_to_be_visible()
      if w==375:
-      page.get_by_role('button',name='参数',exact=True).click();page.locator('#openAdvanced').click()
+      page.get_by_role('button',name='参数',exact=True).click();page.get_by_role('group',name='参数分组').get_by_role('button',name='设置',exact=True).click();page.locator('#openAdvanced').click()
       expect(page.locator('#advancedDialog')).to_be_visible();geometry(page,'advanced');controls(page,'advanced')
       assert page.locator('#pythonPath').count()==0 and page.locator('#envSelect').count()==0
       page.locator('#closeAdvanced').click();page.get_by_role('dialog',name='参数与连接',exact=True).get_by_role('button',name='关闭',exact=True).click()

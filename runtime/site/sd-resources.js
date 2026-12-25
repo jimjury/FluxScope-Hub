@@ -23,7 +23,7 @@ const start=()=>{
   '<p id="sdSaved"></p>';
  document.body.append(dialog);
  const el=id=>document.getElementById(id),value=(id,fallback='')=>el(id)?.value||fallback;
- for(const [id,kind,label] of [['sdRemount','refresh','重新识别'],['sdEject','eject','弹出 SD 卡']])setActionIcon(document.getElementById(id),kind,label,label);
+ for(const [id,kind,label] of [['sdRemount','recognize','重新识别'],['sdEject','eject','弹出 SD 卡']])setActionIcon(document.getElementById(id),kind,label,label);
  const open=document.createElement('button');open.id='sdOpen';open.type='button';open.className='secondary file-shortcut';open.textContent='SD 卡资源';
  el('chooseLocalData').after(open);
  const save=document.createElement('button');save.id='sdSaveResult';save.type='button';save.className='secondary';save.textContent='保存结果到 SD 卡';

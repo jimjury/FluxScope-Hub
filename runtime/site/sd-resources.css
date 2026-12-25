@@ -26,3 +26,6 @@
 #sdResourceDetails{margin-top:8px}
 #sdResourceDetails summary{min-height:44px;padding:12px 0;cursor:pointer}
 #sdResourceDetails p{margin:8px 0;overflow-wrap:anywhere}
+
+#sdDialog .sd-actions .icon-label-button{border-radius:6px;min-height:44px;flex:0 1 auto}
+@media(max-width:480px){#sdDialog .sd-actions{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr);gap:8px}#sdDialog .sd-actions #sdLoad,#sdDialog .sd-actions #sdSaveAgain,#sdDialog .sd-actions #sdCancel{grid-column:1/-1}#sdDialog .sd-actions button{margin:0}}

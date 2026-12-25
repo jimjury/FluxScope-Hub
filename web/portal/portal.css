@@ -69,7 +69,7 @@ button.symbol-refresh{border-radius:50%}
 button.dialog-close{width:48px;height:48px;min-width:48px;min-height:48px;padding:16px;border:0;border-radius:50%;background:transparent;color:var(--muted);line-height:1}
 button.dialog-close svg{width:16px;height:16px;stroke-width:1.8}
 button.dialog-close:hover{background:transparent;color:var(--ink);opacity:1}
-button.dialog-close:focus-visible{outline:2px solid var(--accent);outline-offset:-10px}
+button.dialog-close{position:relative;isolation:isolate}button.dialog-close::before{content:'';position:absolute;inset:12px;border-radius:5px;pointer-events:none}button.dialog-close:hover::before{background:var(--accent-soft)}button.dialog-close svg{position:relative;z-index:1}button.dialog-close:focus-visible{outline:none}button.dialog-close:focus-visible::before{outline:2px solid var(--accent);outline-offset:0}
 dialog{--close-pad:24px}
 #signalDialog{--close-pad:clamp(10px,2vw,24px)}
 dialog.experiment-tools{--close-pad:20px}
@@ -106,4 +106,37 @@ button.symbol-refresh::before{width:32px;height:32px;border-radius:50%}
 .icon-label-button>span{min-width:0}
 /* Shared labeled icons: end */
 a.symbol-button{text-decoration:none}
+
+/* No pointer/tap focus halo; a small rectangle identifies keyboard focus only. */
+:is(button,a).symbol-button,button.dialog-close,button.icon-label-button,button.plot-icon{-webkit-tap-highlight-color:transparent}
+:is(button,a).symbol-button:focus,:is(button,a).symbol-button:active,button.dialog-close:focus,button.dialog-close:active{outline:none;box-shadow:none}
+:is(button,a).symbol-button:focus-visible::before,button.dialog-close:focus-visible::before{outline:none;box-shadow:none}
+button.dialog-close:hover::before{background:transparent}
+html:not([data-input-modality=pointer]) :is(button,a).symbol-button:focus-visible>svg,html:not([data-input-modality=pointer]) button.dialog-close:focus-visible>svg{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px}
+html[data-input-modality=pointer] :is(button,a).symbol-button>svg,html[data-input-modality=pointer] button.dialog-close>svg{outline:none;box-shadow:none}
+html[data-input-modality=pointer] button.icon-label-button:focus{outline:none;box-shadow:none}
 /* Approved shared controls: end */
+
+/* R2: virtualized cards and compact list share the same resource objects. */
+:root{--accent-soft:var(--soft)}
+.catalog-view-controls{display:flex;gap:3px;padding:2px;border:1px solid var(--line);border-radius:7px;align-items:center}
+.catalog-view-controls button{border:0;background:transparent;padding:6px 8px;min-height:40px;margin:0}
+.catalog-view-controls button[aria-pressed=true]{background:var(--accent-soft);color:var(--ink)}
+.resource-library #list{scrollbar-gutter:stable}
+.resource-library #list[data-layout=grid]{border:0;margin-top:8px}
+.resource-library #list[data-layout=grid] .catalog-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto;align-items:start;align-content:start;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);gap:8px;height:auto;min-height:0}
+.resource-library #list[data-layout=grid] .catalog-info{display:block;grid-column:1;min-width:0}
+.resource-library #list[data-layout=grid] .catalog-info strong{-webkit-line-clamp:2}
+.resource-library #list[data-layout=grid] .catalog-meta{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:normal;line-height:1.5;margin-top:8px}
+.resource-library #list[data-layout=grid] .catalog-row button{grid-column:2;grid-row:1;align-self:start;justify-self:end}
+.resource-library #list[data-layout=list] .catalog-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;gap:4px 10px}
+.resource-library #list[data-layout=list] .catalog-info{display:contents}
+.resource-library #list[data-layout=list] .catalog-info strong{grid-column:1;grid-row:1;-webkit-line-clamp:2}
+.resource-library #list[data-layout=list] .catalog-meta{grid-column:1;grid-row:2;margin:0}
+.resource-library #list[data-layout=list] .catalog-row button{grid-column:2;grid-row:1/3;align-self:center}
+@media(max-width:760px){
+ .catalog-actions{gap:8px}.catalog-actions>div{gap:4px}.catalog-view-controls button{min-height:44px;padding:6px}
+ .resource-library #list{--resource-row-height:96}
+ .resource-library #list[data-layout=list] .catalog-row{padding:10px 4px}
+ .resource-library #list[data-layout=grid] .catalog-info strong{font-size:15px}
+}

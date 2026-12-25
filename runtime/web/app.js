@@ -543,7 +543,7 @@ function renderRawCharts(){
     detail.setAttribute('aria-label','放大 '+name);detail.title='放大 '+name;detail.disabled=!points.some(p=>Number.isFinite(p.features[0]));
     detail.onclick=()=>openSignalDetail({i:0,exportIndex:i,raw:true},name,points,state.note+(shown<rows?' · 文件前 '+shown+' 行':''));
     const canvas=document.createElement('canvas');canvas.id='rawCanvas'+i;canvas.setAttribute('aria-label',name);
-    const close=document.createElement('button');close.type='button';close.className='plot-icon raw-close';close.textContent='×';
+    const close=document.createElement('button');close.type='button';close.className='plot-icon raw-close';setActionIcon(close,'eyeOff','隐藏 '+name);
     close.setAttribute('aria-label','隐藏 '+name);close.title='隐藏此曲线（可从选择数据列恢复）';
     close.onclick=()=>{state.hidden.add(name);renderRawCharts();};
     header.append(label,detail,close);card.append(header,canvas);
@@ -1039,7 +1039,7 @@ function renderLibrary(){
       $('importOutputFactor').value=m.output_factor??1;
       $('importOutputUnit').value=m.output_unit||'';$('importOutputName').value=m.output_name||'';
     };
-    const archiveButton=document.createElement('button');archiveButton.id='archiveImportedWeight';archiveButton.className='secondary';archiveButton.textContent=S.browserEdition?'移除左侧选中的用户模型 / 权重':'归档左侧选中的用户权重';
+    const archiveButton=document.createElement('button');archiveButton.id='archiveImportedWeight';archiveButton.className='secondary';archiveButton.textContent=S.browserEdition?'移除所选模型 / 权重':'归档所选权重';archiveButton.setAttribute('aria-label',S.browserEdition?'移除左侧选中的用户模型和权重':'归档左侧选中的用户权重');
     $('clearBrowserResources').before(archiveButton);
     archiveButton.onclick=guard(async()=>{
       const w=selectedWeight();if(!w?.imported)throw new Error('请先在左侧选择一条用户导入的权重配置。内置正式配置保持只读。');
@@ -1086,10 +1086,11 @@ async function loadHistory(){
  if(S.browserEdition)await refreshRemoteRuns();
  if(serial!==historyLoadSerial)return;
  historyRowsById=new Map(rows.map(row=>[row.id,row]));
+ if($('historyCount'))$('historyCount').textContent=rows.length+' 条记录';
  $('historyList').innerHTML=rows.length?rows.map(r=>{
   const model=String(r.model||'—'),dataset=String(historyDatasetName(r));
   const metrics=r.summary?.outputs?.length>1?'RMSE '+r.summary.outputs.slice(0,2).map(o=>historyShort(o.label||o.id,12)+': '+num(r.summary.target_metrics?.[o.id]?.RMSE)).join(' / ')+(r.summary.outputs.length>2?' · 另'+(r.summary.outputs.length-2)+'个目标':''):'RMSE '+num(r.summary?.RMSE)+' / MAE '+num(r.summary?.MAE);
-  return '<article class="card history-row"><div class="history-info"><div class="history-heading"><h3 aria-label="'+esc(r.id)+'">'+esc(historyShort(r.id,52))+'</h3></div><p class="history-resources"><span class="history-model" aria-label="'+esc(model)+'">'+esc(historyShort(model,96))+'</span><span class="history-dataset" aria-label="'+esc(dataset)+'">'+esc(historyShort(dataset,96))+'</span></p></div><div class="history-side"><div class="history-state-line"><span class="history-status">'+esc(historyStatus(r.status))+'</span><span class="history-summary">'+esc(metrics)+'</span></div><div class="history-actions" role="group" aria-label="运行操作">'+historyAction('info','运行详情','data-run-details',r.id)+historyAction('chart','查看曲线','data-load-run',r.id)+historyAction('report','下载报告','data-run-report',r.id)+historyAction('delete','删除','data-delete-run',r.id)+'</div></div></article>';
+  return '<article class="card history-row"><div class="history-info"><div class="history-heading"><h3 aria-label="'+esc(model+' · '+r.id)+'"><span class="history-desktop-id">'+esc(historyShort(r.id,52))+'</span><span class="history-mobile-model">'+esc(historyShort(window.FluxCatalog?.clean(model)||model,96))+'</span></h3></div><p class="history-resources"><span class="history-model" aria-label="'+esc(model)+'">'+esc(historyShort(model,96))+'</span><span class="history-dataset" aria-label="'+esc(dataset)+'">'+esc(historyShort(dataset,96))+'</span></p></div><div class="history-side"><div class="history-state-line"><span class="history-status">'+esc(historyStatus(r.status))+'</span><span class="history-summary">'+esc(metrics)+'</span></div><div class="history-actions" role="group" aria-label="运行操作">'+historyAction('info','运行详情','data-run-details',r.id)+historyAction('chart','查看曲线','data-load-run',r.id)+historyAction('report','下载报告','data-run-report',r.id)+historyAction('delete','删除','data-delete-run',r.id)+'</div></div></article>';
  }).join(''):'<div class="card form-card"><p>还没有运行记录。开始第一次观测后，记录会保存在这里。</p></div>';
 }
 
@@ -1341,9 +1342,11 @@ async function importData(){
 }
 function addOutput(){
   const row=document.createElement('div');row.className='output-row';
-  row.innerHTML='<label>目标 ID<input data-out="id" placeholder="例如 SOH"></label><label>名称<input data-out="label" placeholder="可选"></label>'+
+  row.innerHTML='<div class="output-heading"><span>预测目标</span><button type="button" class="symbol-button output-remove" aria-label="移除此目标" title="移除此目标">'+actionIconMarkup('remove')+'</button></div><div class="output-fields"><label>目标 ID<input data-out="id" placeholder="例如 SOH"></label><label>名称<input data-out="label" placeholder="可选"></label>'+
     '<label>单位<input data-out="unit" placeholder="可选"></label><label>倍率<input data-out="factor" type="number" step="any" value="1"></label>'+
-    '<button type="button" class="symbol-button" aria-label="移除此目标" title="移除此目标"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg></button>';
+    '</div>';
+  const identify=()=>{const name=row.querySelector('[data-out="label"]').value.trim()||row.querySelector('[data-out="id"]').value.trim()||'预测目标';row.querySelector('.output-heading span').textContent=name;row.querySelector('button').setAttribute('aria-label','移除 '+name)};
+  row.addEventListener('input',identify);
   row.querySelector('button').onclick=()=>row.remove();
   $('outputRows').append(row);row.querySelector('input').focus();
 }
@@ -1844,6 +1847,7 @@ function bind(){
   $('detailsToggle').onclick=()=>{$('statsContent').innerHTML='<table>'+Object.entries(S.summary||{status:'暂无完整统计，请先运行',received:S.points.length}).map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+esc(displayName(typeof v==='object'?JSON.stringify(v):v))+'</td></tr>').join('')+'</table>';$('statsDialog').showModal();};
   $('closeStats').onclick=()=>$('statsDialog').close();
   $('importDataBtn').onclick=guard(importData);$('importModelBtn').onclick=guard(importModel);
+  initArchivePresentation();
   $('refreshHistory').onclick=guard(loadHistory);
   $('closeEndRun').onclick=()=>$('endRunDialog').close('cancel');
   $('historyList').onclick=guard(async e=>{
@@ -1908,6 +1912,7 @@ function bind(){
   $('extraTargets').addEventListener('keydown',keys);
   $('mainChart').tabIndex=0;
   initWorkspaceLayout();
+  initSpatialLayout();
 }
 async function boot(){
  try{
@@ -1918,6 +1923,8 @@ async function boot(){
   $('pythonPath').value=$('envSelect').value;
   if(S.browserEdition){
     $('openAdvanced').textContent='数据映射与运行环境';
+    $('advancedBody').prepend($('environmentInfo'));
+    for(const heading of document.querySelectorAll('.config-panel .section-label>span:first-child'))if(heading.textContent==='执行环境')heading.textContent='映射与评分';
     $('envSelect').parentElement.remove();$('scanEnvs').remove();$('pythonPath').closest('details').remove();$('openAdvanced').textContent='列映射与评分';$('advancedDialog').querySelector('h2').textContent='列映射与评分';
     $('environmentInfo').textContent='计算在当前浏览器运行，导入资源保存在当前设备。';
     $('clearBrowserResources').classList.remove('hidden');
@@ -1946,6 +1953,7 @@ guard(boot)();
  const home=document.createComment('configuration position'),brandHome=document.createComment('brand position'),actionHome=document.createComment('tools position');panel.before(home);brand.before(brandHome);actions.before(actionHome);
  function sheet(title){const d=document.createElement('dialog');d.className='mobile-sheet';d.setAttribute('aria-label',title);const h=document.createElement('div');h.className='mobile-sheet-head';const t=document.createElement('h2');t.textContent=title;const close=dialogCloseButton('');close.onclick=()=>d.close();h.append(t,close);d.append(h);document.body.append(d);d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});return d;}
  const downloadHome=document.createComment('desktop download'),downloadButton=$('exportPackage');downloadButton.before(downloadHome);
+ initParameterSections();
  const config=sheet('参数与连接'),tools=sheet('更多操作'),head=document.createElement('div');head.className='mobile-head';
  const command=document.createElement('div');command.className='mobile-head-actions';
  for(const [label,dialog] of [['参数',config],['更多',tools]]){const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=label;button.onclick=()=>dialog.showModal();command.append(button);}head.append(command);
@@ -2005,3 +2013,63 @@ if(bar){const value=Math.ceil(bar.getBoundingClientRect().height/zoom+24)+'px';i
  new MutationObserver(sync).observe(range,{attributes:true,attributeFilter:['disabled']});
  sync();
 })();
+
+// Presentation changes reuse original archive actions and form controls.
+function initArchivePresentation(){
+ const page=$('historyPage'),heading=page.querySelector('h1'),toolbar=page.querySelector('.history-toolbar');
+ const head=document.createElement('div');head.className='archive-heading';heading.before(head);head.append(heading,toolbar);
+ const count=document.createElement('span');count.id='historyCount';count.setAttribute('role','status');heading.after(count);
+ const modes=document.createElement('div');modes.className='archive-modes';modes.setAttribute('role','group');modes.setAttribute('aria-label','档案显示方式');
+ toolbar.prepend(modes);const key='fluxscope.archive.layout.'+(window.FLUX_TASK_PROFILE?.id||'soc')+'.'+(document.body.classList.contains('browser-edition')?'browser':'local');
+ let layout='grid';try{layout=localStorage.getItem(key)||layout}catch{}
+ const apply=value=>{layout=['grid','list'].includes(value)?value:'grid';$('historyList').dataset.layout=layout;for(const b of modes.children)b.setAttribute('aria-pressed',String(b.dataset.layout===layout));try{localStorage.setItem(key,layout)}catch{}};
+ for(const [value,kind,label] of [['grid','grid','卡片'],['list','list','列表']]){const b=document.createElement('button');b.type='button';b.className='secondary';b.dataset.layout=value;setActionIcon(b,kind,label,label);b.onclick=()=>apply(value);modes.append(b);}
+ apply(layout);
+}
+function initParameterSections(){
+ const panel=document.querySelector('.config-panel');if(!panel||panel.querySelector('.parameter-sections'))return;
+ const nav=document.createElement('div');nav.className='parameter-sections';nav.setAttribute('role','group');nav.setAttribute('aria-label','参数分组');
+ const sections={};for(const [id,label] of [['model','模型'],['data','数据'],['settings','设置']]){const section=document.createElement('section');section.className='parameter-section';section.dataset.parameter=id;section.id='parameter-'+id;section.setAttribute('aria-label',label+'参数');sections[id]=section;}
+ const entries=[];let current='model';for(const child of [...panel.children]){
+  let group=current;
+  if(child.id==='openAdvanced'||child.classList.contains('data-view-control'))group='settings';
+  else if(child.classList.contains('prediction-config'))group='model';
+  else if(child.classList.contains('section-label'))group=current=child.textContent.includes('数据输入')?'data':child.textContent.includes('模型配置')?'model':'settings';
+  const home=document.createComment('parameter control position');child.before(home);entries.push({child,home,group});
+ }
+ const media=matchMedia('(max-width:950px)');
+ function fitSections(){
+  // A task adapter can replace the entire panel. Its controls own the new
+  // lifecycle; an old breakpoint callback must never reinsert detached fields.
+  if(!entries.some(e=>e.home.parentNode===panel)){media.removeEventListener('change',fitSections);return;}
+  if(media.matches){
+   panel.prepend(nav);for(const section of Object.values(sections))panel.append(section);
+   for(const {child,group} of entries)sections[group].append(child);
+  }else{
+   // Controls added by another adapter, such as the SD entry, keep their real order.
+   for(const [group,section] of Object.entries(sections)){let previous=null;for(const child of [...section.children]){
+    let entry=entries.find(e=>e.child===child);if(!entry){const home=document.createComment('additional parameter control position');if(previous)previous.home.after(home);else panel.append(home);entry={child,home,group};entries.push(entry)}previous=entry;
+   }}
+   for(const {child,home} of entries)home.after(child);
+   nav.remove();for(const section of Object.values(sections))section.remove();
+  }
+ }
+ media.addEventListener('change',fitSections);fitSections();
+ const choose=id=>{for(const s of Object.values(sections))s.dataset.active=String(s.dataset.parameter===id);for(const b of nav.children)b.setAttribute('aria-pressed',String(b.dataset.parameter===id));};
+ for(const [id,label] of [['model','模型'],['data','数据'],['settings','设置']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.parameter=id;b.setAttribute('aria-controls','parameter-'+id);b.onclick=()=>choose(id);nav.append(b);}
+ choose('model');
+ panel.addEventListener('click',e=>{if(e.target.closest('#chooseLocalModel,#chooseLocalData,#goImport'))panel.closest('dialog[open]')?.close();});
+}
+
+function initSpatialLayout(){
+ const body=$('advancedBody'),environment=$('pythonPath').closest('details'),mapping=$('mappingDetails');
+ environment.classList.add('environment-section');mapping.classList.add('mapping-section');body.prepend(environment);
+ const left=document.createElement('div'),right=document.createElement('div'),picker=document.createElement('div');
+ left.className='environment-selection';right.className='environment-execution';picker.className='environment-picker';
+ picker.append($('envSelect').parentElement,$('scanEnvs'));left.append(picker,$('environmentInfo'),$('pythonPath').parentElement);
+ right.append($('deviceSelect').closest('.two'),$('probeBtn'),$('probeResult'));const columns=document.createElement('div');columns.className='environment-content';columns.append(left,right);environment.append(columns);
+ const timing=document.createElement('div');timing.className='mapping-timing';const pair=$('warmup').closest('.two');
+ $('timeColumn').parentElement.before(timing);timing.append($('timeColumn').parentElement,$('warmup').parentElement,$('maxPoints').parentElement,$('sampleInterval').parentElement);pair.remove();
+ const footer=document.createElement('div');footer.className='mapping-actions';mapping.append(footer);footer.append($('previewBtn'));
+ const legend=$('outputSchema').querySelector('legend'),caption=document.createElement('span');caption.textContent=legend.textContent;legend.replaceChildren(caption,$('addOutput'));setActionIcon($('addOutput'),'plus','添加输出','添加输出');
+}

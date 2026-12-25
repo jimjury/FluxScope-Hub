@@ -88,6 +88,40 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert b.get_attribute('aria-label').startswith(label)
             page.get_by_role('button',name='搜索',exact=True).click()
             cold=time.monotonic()-started
+            # Content-measured cards: actual bounds, interior whitespace and virtual
+            # offsets, not just a changed view attribute. No resources are fetched.
+            layout_requests=server.metrics['requests']
+            for width in (320,375,680,768,1024,1440):
+                page.set_viewport_size({'width':width,'height':900})
+                for mode in ('卡片','列表'):
+                    page.get_by_role('button',name=mode,exact=True).click();page.wait_for_timeout(120)
+                    report=page.evaluate('''()=>{
+                      const list=document.getElementById('list'),cards=[...document.querySelectorAll('.catalog-row')],bad=[],r=e=>e.getBoundingClientRect();
+                      if(document.documentElement.scrollWidth>innerWidth+1)bad.push('document overflow');
+                      for(const card of cards){const b=r(card),info=card.querySelector('.catalog-info'),button=card.querySelector('button'),a=r(button);
+                        if(card.scrollWidth>card.clientWidth+1||card.scrollHeight>card.clientHeight+1)bad.push('card overflow');
+                        if(a.left<b.left||a.right>b.right+1||a.bottom>b.bottom+1||a.top<b.top)bad.push('action outside');
+                        if(Math.min(a.width,a.height)<43)bad.push('small target');
+                        if(list.dataset.layout==='grid'&&b.bottom-Math.max(r(info).bottom,a.bottom)>14)bad.push('empty card interior');
+                      }
+                      for(let i=0;i<cards.length;i++)for(let j=i+1;j<cards.length;j++){const a=r(cards[i]),b=r(cards[j]);if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)bad.push('virtual overlap')}
+                      return {bad,count:cards.length,heights:cards.map(e=>e.offsetHeight)};
+                    }''')
+                    assert not report['bad'],(width,mode,report)
+                    assert report['count']<45,report
+                    page.locator('.catalog-row button').first.focus();page.keyboard.press('End')
+                    expect(page.locator('.catalog-row[aria-posinset="'+str(TOTAL)+'"]')).to_have_count(1)
+                    assert page.locator('.catalog-row').evaluate_all("es=>es.every((e,i)=>!i||+es[i-1].getAttribute('aria-posinset')<+e.getAttribute('aria-posinset'))"),'Virtual DOM order diverged from resource order'
+                    assert page.evaluate("document.activeElement.closest('.catalog-row').getAttribute('aria-posinset')")==str(TOTAL)
+                    page.keyboard.press('Shift+Tab');assert page.evaluate("document.activeElement.closest('.catalog-row').getAttribute('aria-posinset')")==str(TOTAL-1)
+                    page.keyboard.press('Home');expect(page.locator('.catalog-row[aria-posinset="1"]')).to_have_count(1)
+                    if width in (375,1440):page.screenshot(path=str(OUT/f'content-{mode}-{width}.png'),full_page=True)
+            assert server.metrics['requests']==layout_requests,'Display changes fetched resources'
+            page.locator('.catalog-row button').first.focus()
+            for width in (375,1440,375):
+                page.set_viewport_size({'width':width,'height':900});page.wait_for_timeout(100)
+                assert page.evaluate("document.activeElement.closest('.catalog-row')?.getAttribute('aria-posinset')")== '1','Resize lost the active resource'
+            page.get_by_role('button',name='列表',exact=True).click()
             before=server.metrics['requests'];assert server.metrics['last_route']=='catalog'
             assert page.locator('.catalog-row').count()<30
             page.select_option('#task','soh');expect(page.locator('#resource-count')).to_have_text('661 项')
