@@ -111,9 +111,16 @@ with tempfile.TemporaryDirectory() as tmp:
                     assert report['count']<45,report
                     page.locator('.catalog-row button').first.focus();page.keyboard.press('End')
                     expect(page.locator('.catalog-row[aria-posinset="'+str(TOTAL)+'"]')).to_have_count(1)
+                    assert page.locator('.catalog-row').evaluate_all("es=>es.every((e,i)=>!i||+es[i-1].getAttribute('aria-posinset')<+e.getAttribute('aria-posinset'))"),'Virtual DOM order diverged from resource order'
+                    assert page.evaluate("document.activeElement.closest('.catalog-row').getAttribute('aria-posinset')")==str(TOTAL)
+                    page.keyboard.press('Shift+Tab');assert page.evaluate("document.activeElement.closest('.catalog-row').getAttribute('aria-posinset')")==str(TOTAL-1)
                     page.keyboard.press('Home');expect(page.locator('.catalog-row[aria-posinset="1"]')).to_have_count(1)
                     if width in (375,1440):page.screenshot(path=str(OUT/f'content-{mode}-{width}.png'),full_page=True)
             assert server.metrics['requests']==layout_requests,'Display changes fetched resources'
+            page.locator('.catalog-row button').first.focus()
+            for width in (375,1440,375):
+                page.set_viewport_size({'width':width,'height':900});page.wait_for_timeout(100)
+                assert page.evaluate("document.activeElement.closest('.catalog-row')?.getAttribute('aria-posinset')")== '1','Resize lost the active resource'
             page.get_by_role('button',name='列表',exact=True).click()
             before=server.metrics['requests'];assert server.metrics['last_route']=='catalog'
             assert page.locator('.catalog-row').count()<30

@@ -85,6 +85,11 @@ function draw(reset=false){
   for(const node of visible.values())node.style.top=rowOffsets[Math.floor((Number(node.getAttribute('aria-posinset'))-1)/cols)]+'px';
   pane.scrollTop=wasBottom?pane.scrollHeight-pane.clientHeight:(rowOffsets[anchorRow]||0)+anchorOffset;
  }
+ // Measurement can add an earlier row in a later pass. Keep DOM/Tab order in
+ // resource order, moving siblings around the active row without detaching it.
+ const ordered=[...visible.values()].sort((a,b)=>Number(a.getAttribute('aria-posinset'))-Number(b.getAttribute('aria-posinset')));
+ let next=null;for(let i=ordered.length-1;i>=0;i--){const node=ordered[i];if(node!==focused&&node.nextElementSibling!==next)body.insertBefore(node,next);next=node;}
+ if(reset&&focused&&!focused.isConnected&&document.activeElement===document.body)visible.get(focused.dataset.key)?.querySelector('button').focus({preventScroll:true});
 }
 function initCatalogViews(){
  const group=document.createElement('div');group.className='catalog-view-controls';group.setAttribute('role','group');group.setAttribute('aria-label','资源显示方式');
