@@ -206,8 +206,10 @@ with sync_playwright() as pw:
     page.locator('#chooseLocalData').click();expect(params).not_to_be_visible();expect(page.locator('body')).to_have_attribute('data-page','assets')
     page.locator('[data-tab="studio"]').click();page.get_by_role('button',name='参数',exact=True).click()
     groups.get_by_role('button',name='设置',exact=True).click();page.locator('#inputKind').select_option('normalized')
-    expect(page.locator('#openAdvanced')).to_be_visible();page.locator('#openAdvanced').click();expect(page.locator('#advancedDialog')).to_be_visible();page.locator('#closeAdvanced').click()
-    page.set_viewport_size({'width':1440,'height':900});expect(page.locator('#modelSelect')).to_be_visible();expect(page.locator('#dataSelect')).to_be_visible();expect(page.locator('#inputKind')).to_have_value('raw')
+    expect(page.locator('#openAdvanced')).to_be_visible();page.locator('#openAdvanced').click();expect(page.locator('#advancedDialog')).to_be_visible();page.locator('#closeAdvanced').click();page.locator('#inputKind').select_option('raw')
+    page.evaluate('window.fixtureModelNode=document.getElementById("modelSelect")')
+    page.set_viewport_size({'width':1440,'height':900});expect(page.locator('#inputKind')).to_have_value('raw');expect(page.locator('#modelSelect')).not_to_be_visible()
+    page.locator('#inputKind').select_option('normalized');expect(page.locator('#modelSelect')).to_be_visible();expect(page.locator('#dataSelect')).to_be_visible();assert page.evaluate('fixtureModelNode===document.getElementById("modelSelect")');page.locator('#inputKind').select_option('raw')
     page.set_viewport_size({'width':375,'height':812});page.get_by_role('button',name='参数',exact=True).click();groups.get_by_role('button',name='设置',exact=True).click();expect(page.locator('#inputKind')).to_have_value('raw');params.get_by_role('button',name='关闭',exact=True).click()
     results.append({'edition':edition,'theme_pointer_toggle':'PASS','real_multi_file_picker_remove_reselect':'PASS','output_add_remove':'PASS' if edition=='web' else 'N/A: browser model definitions remain read-only','presentation_enter_exit':'PASS','widths':[375,1440]})
     assert not errors,errors

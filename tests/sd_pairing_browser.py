@@ -115,6 +115,13 @@ try:
     if width in (375,1440):page.screenshot(path=str(OUT/f'{task}-{width}.png'))
     page.locator('#sdResourceDetails summary').click()
    page.evaluate("document.documentElement.style.zoom='2'");assert page.locator('#sdDialog').evaluate('e=>e.scrollWidth<=e.clientWidth+1');page.evaluate("document.documentElement.style.zoom='1'")
+   # The SOH adapter replaces the original panel. An earlier responsive listener
+   # must not resurrect SOC controls or duplicate IDs on a later breakpoint.
+   if task=='soh':
+    page.click('#sdClose');selected=page.locator('#weightSelect').input_value()
+    for width in (375,1440,375,1440):
+     page.set_viewport_size({'width':width,'height':900});page.wait_for_timeout(60)
+     expect(page.locator('#weightSelect')).to_have_count(1);expect(page.locator('#sohMode')).to_have_count(1);expect(page.locator('#collectionSelect')).to_have_count(1);expect(page.locator('#weightSelect')).to_have_value(selected)
    # Exercise a fresh narrow-screen entry, rather than only resizing the desktop dialog.
    page.close();mobile=browser.new_page(viewport={'width':375,'height':812})
    mobile.goto(f'http://127.0.0.1:{server.server_port}/fluxscope/'+('?profile=soh' if task=='soh' else ''));mobile.wait_for_selector('#sdOpen',state='attached');mobile.get_by_role('button',name='参数',exact=True).click();(mobile.get_by_role('group',name='参数分组').get_by_role('button',name='数据',exact=True).click() if task=='soc' else None);mobile.click('#sdOpen');expect(mobile.locator('#sdDialog')).to_have_attribute('aria-busy','false')

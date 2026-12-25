@@ -2039,6 +2039,9 @@ function initParameterSections(){
  }
  const media=matchMedia('(max-width:950px)');
  function fitSections(){
+  // A task adapter can replace the entire panel. Its controls own the new
+  // lifecycle; an old breakpoint callback must never reinsert detached fields.
+  if(!entries.some(e=>e.home.parentNode===panel)){media.removeEventListener('change',fitSections);return;}
   if(media.matches){
    panel.prepend(nav);for(const section of Object.values(sections))panel.append(section);
    for(const {child,group} of entries)sections[group].append(child);
