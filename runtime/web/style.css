@@ -874,7 +874,7 @@ button.symbol-refresh{border-radius:50%}
 button.dialog-close{width:48px;height:48px;min-width:48px;min-height:48px;padding:16px;border:0;border-radius:50%;background:transparent;color:var(--muted);line-height:1}
 button.dialog-close svg{width:16px;height:16px;stroke-width:1.8}
 button.dialog-close:hover{background:transparent;color:var(--ink);opacity:1}
-button.dialog-close:focus-visible{outline:2px solid var(--accent);outline-offset:-10px}
+button.dialog-close{position:relative;isolation:isolate}button.dialog-close::before{content:'';position:absolute;inset:12px;border-radius:5px;pointer-events:none}button.dialog-close:hover::before{background:var(--accent-soft)}button.dialog-close svg{position:relative;z-index:1}button.dialog-close:focus-visible{outline:none}button.dialog-close:focus-visible::before{outline:2px solid var(--accent);outline-offset:0}
 dialog{--close-pad:24px}
 #signalDialog{--close-pad:clamp(10px,2vw,24px)}
 dialog.experiment-tools{--close-pad:20px}
@@ -911,6 +911,15 @@ button.symbol-refresh::before{width:32px;height:32px;border-radius:50%}
 .icon-label-button>span{min-width:0}
 /* Shared labeled icons: end */
 a.symbol-button{text-decoration:none}
+
+/* No pointer/tap focus halo; a small rectangle identifies keyboard focus only. */
+:is(button,a).symbol-button,button.dialog-close,button.icon-label-button,button.plot-icon{-webkit-tap-highlight-color:transparent}
+:is(button,a).symbol-button:focus,:is(button,a).symbol-button:active,button.dialog-close:focus,button.dialog-close:active{outline:none;box-shadow:none}
+:is(button,a).symbol-button:focus-visible::before,button.dialog-close:focus-visible::before{outline:none;box-shadow:none}
+button.dialog-close:hover::before{background:transparent}
+html:not([data-input-modality=pointer]) :is(button,a).symbol-button:focus-visible>svg,html:not([data-input-modality=pointer]) button.dialog-close:focus-visible>svg{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px}
+html[data-input-modality=pointer] :is(button,a).symbol-button>svg,html[data-input-modality=pointer] button.dialog-close>svg{outline:none;box-shadow:none}
+html[data-input-modality=pointer] button.icon-label-button:focus{outline:none;box-shadow:none}
 /* Approved shared controls: end */
 
 /* Identity gets the full card width; details joins the related action group. */
@@ -931,3 +940,175 @@ a.symbol-button{text-decoration:none}
 
 /* These links belong to the mobile More sheet; desktop retains its existing rail links. */
 .topbar .device-nav-links{display:none}
+
+/* Local layout review: one object toolbar, alternate views, preserved actions. */
+.archive-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.archive-heading h1{margin:0}.archive-heading #historyCount{color:var(--muted);font-size:12px}
+.archive-heading .history-toolbar{margin:0 0 0 auto;gap:10px;flex-wrap:nowrap}
+.archive-modes{display:flex;gap:4px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.archive-modes button{min-height:36px;padding:6px 10px;margin:0;border:0;background:transparent;gap:6px}
+.archive-modes button[aria-pressed=true]{background:var(--accent-soft);color:var(--ink)}
+#historyPage>.page-intro{margin:0 0 16px}
+#historyList[data-layout=grid]{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px;align-items:start}
+#historyList[data-layout=grid] .history-row{grid-template-columns:minmax(0,1fr);gap:8px;padding:14px 16px;margin:0}
+#historyList[data-layout=grid] .history-side{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center}
+#historyList[data-layout=grid] .history-state-line{display:contents}
+#historyList[data-layout=grid] .history-summary{grid-column:1/-1;grid-row:1;text-align:left}
+#historyList[data-layout=grid] .history-status{grid-column:1;grid-row:2;max-width:100%}
+#historyList[data-layout=grid] .history-actions{grid-column:2;grid-row:2;gap:2px}
+#historyList[data-layout=grid] .history-actions button{width:44px;height:44px;min-width:44px;min-height:44px}
+.parameter-sections{display:none}
+.tool-navigation{display:flex;align-items:center;gap:12px;margin:0 0 12px;min-width:0}
+.tool-navigation .tool-tabs{flex:1;min-width:0;padding-bottom:4px}
+.tool-navigation>#presentMode{flex:none;margin:0;min-height:44px}
+.experiment-tools .tool-navigation #presentMode{border-radius:6px}
+@media(max-width:950px){
+ .mobile-sheet[aria-label="参数与连接"]>.flowbar{margin:0 0 12px;padding:10px;gap:6px 12px;background:var(--bg);box-shadow:none;border:1px solid var(--line)}
+ .mobile-sheet[aria-label="参数与连接"]>.flowbar .flow-step{padding:0;min-height:0}
+ .mobile-sheet[aria-label="参数与连接"] .config-panel{display:block;padding:0;gap:0}
+ .parameter-sections{display:flex;gap:4px;padding:3px;background:var(--bg);border:1px solid var(--line);border-radius:8px;margin-bottom:16px}
+ .parameter-sections button{flex:1;min-width:0;min-height:48px;margin:0;padding:8px;font-size:16px;background:transparent;border:0;border-radius:5px;color:var(--muted)}
+ .parameter-sections [aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px #0001}
+ .parameter-section[data-active=false]{display:none}
+ .mobile-sheet .parameter-section,.mobile-sheet .parameter-section .prediction-config{display:block;min-width:0}
+ .mobile-sheet .parameter-section[data-active=false]{display:none}
+ .mobile-sheet .parameter-section label{display:flex;flex-direction:column;gap:6px;margin:0 0 14px;font-size:14px;line-height:1.5}
+ .mobile-sheet .parameter-section .section-label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px;padding:0;font:600 15px/1.5 var(--font);min-height:24px}
+ .mobile-sheet .parameter-section .section-label>span{font-size:inherit}
+ .mobile-sheet .parameter-section .section-label #assetCount:empty{display:none}
+ .mobile-sheet .parameter-section .file-shortcut,.mobile-sheet .parameter-section #openAdvanced{width:100%;min-height:48px;font-size:16px;margin:0 0 10px}
+ .mobile-sheet .parameter-section .model-note,.mobile-sheet .parameter-section .data-note{margin:0 0 12px;padding:8px 10px;font-size:13px;line-height:1.5}
+ .mobile-sheet .parameter-section .section-label .text-btn{font-size:14px;min-height:44px}
+ .tool-navigation{align-items:stretch;flex-direction:column;gap:6px;margin-bottom:8px}
+ .tool-navigation>#presentMode{align-self:flex-end;order:-1}
+ .tool-navigation .tool-tabs{width:100%;box-sizing:border-box}
+ .archive-modes button{min-height:44px;padding:6px 8px}
+}
+@media(max-width:679px){
+ .archive-heading{gap:4px 8px}.archive-heading h1{font-size:24px}.archive-heading #historyCount{font-size:11px}
+ .archive-heading .history-toolbar{gap:0}.archive-modes{padding:1px}.archive-modes button{padding:6px}.archive-modes svg{display:none}
+ .archive-heading .history-toolbar #refreshHistory{width:44px;min-width:44px}
+ #historyList[data-layout=grid]{grid-template-columns:minmax(0,1fr)}
+ #historyList[data-layout=list] .history-row{padding:10px 12px;gap:4px}
+}
+
+/* Resource forms use page scrolling; wrapping labels must not offset peer inputs. */
+#assetsPage .asset-grid{align-items:start}
+#assetsPage .import-details,#assetsPage .import-details[open]{max-height:none;overflow:visible}
+#assetsPage .import-details summary{min-height:44px;display:flex;align-items:center;gap:8px}
+#assetsPage .import-details summary::before{content:'›';font-size:18px;flex:none;transform:rotate(0deg)}
+#assetsPage .import-details[open] summary::before{transform:rotate(90deg)}
+#assetsPage .import-details .two,#assetsPage .output-row{align-items:end}
+#assetsPage .import-details label{min-width:0;overflow-wrap:anywhere}
+#assetsPage .import-details label input,#assetsPage .import-details label select{display:block;max-width:100%}
+#assetsPage .import-details label input:not([type=file]),#assetsPage .import-details label select{height:44px}
+#assetsPage .import-details fieldset{min-width:0;max-width:100%}
+@media(max-width:950px){
+ #assetsPage .asset-grid{grid-template-columns:minmax(0,1fr)}
+ #assetsPage .form-card{padding:16px}
+ #assetsPage .import-lead{display:grid;grid-template-rows:auto auto auto;gap:10px}
+ #assetsPage .import-lead>.import-heading{height:auto;min-height:0;flex-wrap:wrap;align-content:start;gap:8px}
+ #assetsPage .import-lead>.import-help,#assetsPage .import-lead>.quiet-help{height:auto;min-height:0}
+ #assetsPage .import-lead>.dropzone{height:auto;min-height:100px;max-height:none}
+ #assetsPage .form-card input,#assetsPage .form-card select{font-size:16px;min-height:48px}
+ #assetsPage .form-card input::placeholder{font-size:14px}
+ #assetsPage .form-card label{font-size:14px;line-height:1.5}
+ #assetsPage .import-details{padding:10px 12px}
+ #assetsPage .import-details summary{font-size:14px}
+ #assetsPage .import-queue{max-height:none;overflow:visible}
+}
+@media(max-width:600px){
+ #assetsPage :is(#dataImportOptions,#newModelDetails) .two,#assetsPage #legacyOutputFields,#assetsPage .output-row{grid-template-columns:minmax(0,1fr)}
+ #assetsPage .output-row{grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:12px;border-bottom:1px solid var(--line)}
+ #assetsPage .output-row>label:nth-child(-n+2){grid-column:1/-1}
+ #assetsPage .output-row>button{grid-column:2;justify-self:end}
+ #assetsPage .import-details .two{gap:0}
+ #assetsPage .model-mode-buttons{display:flex;flex-wrap:wrap;gap:8px}
+ #assetsPage .model-mode-buttons button{margin:0;min-height:44px}
+}
+
+/* R2: spatial groups follow the task and native mobile information priorities. */
+#advancedBody{display:block}
+#advancedBody>.environment-section{display:block;margin:0 0 18px;padding:0 0 18px;border-bottom:1px solid var(--line)}
+.environment-content{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(220px,.8fr);gap:20px}
+.environment-selection,.environment-execution{min-width:0}
+.environment-picker{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:end}
+#advancedBody .environment-picker label{margin:0}
+#advancedBody .environment-execution>.two{grid-template-columns:minmax(110px,1fr) minmax(75px,.6fr);align-items:end;margin:0}
+#advancedBody .environment-execution label{margin-top:0}
+#advancedBody .environment-execution #probeBtn{width:auto;max-width:100%;margin-top:16px}
+#advancedBody .environment-info{margin:8px 0 12px}
+#advancedBody label input,#advancedBody label select{min-height:40px}
+.mapping-timing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px;align-items:end}
+#advancedBody .mapping-timing label{margin:0}
+.mapping-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.mapping-actions #previewBtn{width:auto;max-width:100%;margin:0}
+.comparison-toolbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:12px;margin:12px 0 14px}
+.comparison-toolbar .tool-fields{flex:1;max-width:720px;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.comparison-toolbar .tool-actions{margin:0;flex:none;align-self:end}
+.comparison-toolbar label{margin:0}
+.comparison-toolbar select{width:100%;min-height:40px}
+.comparison-toolbar>button{margin:0;min-height:40px;justify-self:start}
+[data-tool-panel=compare]:not(.has-records) .tool-columns{display:block}
+[data-tool-panel=compare]:not(.has-records) #comparisonRecords{display:none}
+.comparison-result{min-width:0}
+#compareMessage{margin:8px 0 12px}
+#compareCanvas[hidden]{display:none}
+#outputSchema legend{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:0}
+#outputSchema legend>span{min-width:0}
+#outputSchema legend>#addOutput{flex:none;margin:0}
+#outputSchema .output-row{display:block;border:1px solid var(--line);border-radius:7px;padding:10px 12px;margin:12px 0}
+.output-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.output-heading>span{min-width:0;overflow-wrap:anywhere;font-size:13px;color:var(--muted)}
+.output-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;align-items:end}
+.output-heading .output-remove::before{border:0;background:transparent}
+.output-heading .output-remove:hover::before{background:var(--accent-soft)}
+.history-mobile-model{display:none}
+@media(max-width:950px){
+ .environment-content{grid-template-columns:minmax(0,1fr);gap:12px}
+ .environment-picker{grid-template-columns:minmax(0,1fr) 44px}
+ #advancedBody label input,#advancedBody label select{min-height:48px}
+ #advancedBody .environment-execution>.two{grid-template-columns:minmax(0,1fr) minmax(80px,.65fr)}
+ .mapping-timing{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .mapping-timing label:first-child,.mapping-timing label:last-child{grid-column:1/-1}
+ .comparison-toolbar{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+ .comparison-toolbar .tool-fields{width:100%;max-width:none}
+ .comparison-toolbar .tool-actions{justify-content:flex-start}
+ #assetsPage .resource-head{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+ #assetsPage .resource-actions{justify-content:flex-start;margin:0;gap:8px}
+ #assetsPage .resource-head h2{margin:0}
+ #assetsPage .resource-head button{min-height:44px;margin:0}
+ #assetsPage .library-stats{justify-content:flex-start;gap:24px;margin-top:16px}
+ #assetsPage :is(#pickDataFile,#pickModelFile){position:relative;isolation:isolate;min-height:44px;height:44px;padding:6px 10px;background:transparent;border:0;font-size:14px}
+ #assetsPage :is(#pickDataFile,#pickModelFile)::before{content:'';position:absolute;left:0;right:0;top:50%;height:32px;transform:translateY(-50%);border:1px solid var(--line);border-radius:5px;background:var(--panel);pointer-events:none;z-index:-1}
+ #assetsPage .import-lead>.dropzone{min-height:0;padding:10px;align-items:stretch;text-align:left}
+ #assetsPage .dropzone strong{font-size:13px}
+ #assetsPage .picker-row{justify-content:flex-start;gap:8px}
+ #assetsPage .picker-row>span{font-size:13px}
+}
+@media(max-width:679px){
+ #historyList .history-desktop-id{display:none}
+ #historyList .history-mobile-model{display:block;overflow:hidden;text-overflow:ellipsis;font:600 15px/1.5 var(--font);letter-spacing:0}
+ #historyList .history-heading h3{white-space:normal}
+ #historyList .history-resources .history-model{display:none}
+ #historyList[data-layout=grid] .history-mobile-model{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+ #historyList[data-layout=grid] .history-dataset{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;line-height:1.5}
+ #historyList[data-layout=grid] .history-row{padding:14px;gap:10px}
+ #historyList[data-layout=grid] .history-summary{font-size:12px;line-height:1.6}
+ #historyList[data-layout=list]{gap:0;background:var(--panel);border:1px solid var(--line);border-radius:9px;overflow:hidden}
+ #historyList[data-layout=list] .history-row{border:0;border-radius:0;box-shadow:none;border-bottom:1px solid var(--line);padding:12px;gap:4px;background:transparent}
+ #historyList[data-layout=list] .history-row:last-child{border-bottom:0}
+ #historyList[data-layout=list] .history-mobile-model{white-space:nowrap;font-size:14px}
+ #historyList[data-layout=list] .history-resources{display:none}
+ #historyList[data-layout=list] .history-side{grid-template-columns:minmax(0,1fr) auto;gap:0 4px}
+ #historyList[data-layout=list] .history-summary{grid-column:1;grid-row:1;align-self:end;font-size:11px;line-height:1.45}
+ #historyList[data-layout=list] .history-status{grid-column:1;grid-row:2;font-size:12px;align-self:start}
+ #historyList[data-layout=list] .history-actions{grid-column:2;grid-row:1/3}
+ #historyList[data-layout=list] .history-actions button{width:44px;height:44px;min-width:44px;min-height:44px}
+}
+@media(max-width:480px){.comparison-toolbar .tool-fields{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){
+ .output-fields>label:nth-child(-n+2){grid-column:1/-1}
+ #outputSchema legend{align-items:center;gap:8px;font-size:13px}
+ #outputSchema legend>#addOutput{font-size:13px;padding:6px 8px}
+}

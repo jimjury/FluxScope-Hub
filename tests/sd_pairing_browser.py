@@ -117,7 +117,7 @@ try:
    page.evaluate("document.documentElement.style.zoom='2'");assert page.locator('#sdDialog').evaluate('e=>e.scrollWidth<=e.clientWidth+1');page.evaluate("document.documentElement.style.zoom='1'")
    # Exercise a fresh narrow-screen entry, rather than only resizing the desktop dialog.
    page.close();mobile=browser.new_page(viewport={'width':375,'height':812})
-   mobile.goto(f'http://127.0.0.1:{server.server_port}/fluxscope/'+('?profile=soh' if task=='soh' else ''));mobile.wait_for_selector('#sdOpen',state='attached');mobile.get_by_role('button',name='参数',exact=True).click();mobile.click('#sdOpen');expect(mobile.locator('#sdDialog')).to_have_attribute('aria-busy','false')
+   mobile.goto(f'http://127.0.0.1:{server.server_port}/fluxscope/'+('?profile=soh' if task=='soh' else ''));mobile.wait_for_selector('#sdOpen',state='attached');mobile.get_by_role('button',name='参数',exact=True).click();(mobile.get_by_role('group',name='参数分组').get_by_role('button',name='数据',exact=True).click() if task=='soc' else None);mobile.click('#sdOpen');expect(mobile.locator('#sdDialog')).to_have_attribute('aria-busy','false')
    mobile.select_option('#sdData',task+'-db');expect(mobile.locator('#sdModel')).to_have_value(task+'-wb');mobile.close()
    assert not errors,errors
    results.append({'task':task,'test':'all widths, long original names, 200% zoom, fresh mobile SD entry','status':'passed'})

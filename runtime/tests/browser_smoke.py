@@ -31,7 +31,11 @@ def ensure_mobile_control(page,selector):
         page.get_by_role('button',name='输入',exact=True).click()
     if target.is_visible():return
     if owner:
-        page.get_by_role('button',name={'参数与连接':'参数','更多操作':'更多','图表工具':'图表工具'}[owner],exact=True).click()
+        if not page.get_by_role('dialog',name=owner,exact=True).is_visible():
+            page.get_by_role('button',name={'参数与连接':'参数','更多操作':'更多','图表工具':'图表工具'}[owner],exact=True).click()
+        group=target.evaluate("e=>e.closest('.parameter-section')?.dataset.parameter||''")
+        if group:
+            page.get_by_role('group',name='参数分组').get_by_role('button',name={'model':'模型','data':'数据','settings':'设置'}[group],exact=True).click()
 
 
 def set_playback_speed(page,value):
