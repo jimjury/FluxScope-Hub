@@ -219,11 +219,30 @@ static esp_err_t send_blob(httpd_req_t *r){
     }
     free(buf);fclose(f);if(e==ESP_OK)e=httpd_resp_send_chunk(r,NULL,0);return e;
 }
+static esp_err_t result_receipt(httpd_req_t *r,const char *provided,const char *expected){
+ char id[65]={0},query[192]={0};
+ if(provided)strlcpy(id,provided,sizeof(id));
+ else if(httpd_req_get_url_query_str(r,query,sizeof(query))!=ESP_OK||httpd_query_key_value(query,"id",id,sizeof(id))!=ESP_OK)return fail(r,"400 Bad Request","SD_RESULT_ID");
+ if(!hex64(id))return fail(r,"400 Bad Request","SD_RESULT_ID");
+ char path[192];snprintf(path,sizeof(path),ROOT "/results/save-%s.zip",id);
+ FILE *f=fopen(path,"rb");if(!f)return fail(r,"404 Not Found","SD_RESULT_NOT_FOUND");
+ mbedtls_sha256_context h;mbedtls_sha256_init(&h);bool good=mbedtls_sha256_starts(&h,0)==0;
+ unsigned char block[1024],digest[32];char hex[65];size_t total=0,n;
+ while(good&&(n=fread(block,1,sizeof(block),f))>0){total+=n;if(total>MAX_FILE||mbedtls_sha256_update(&h,block,n))good=false;}
+ if(ferror(f)||mbedtls_sha256_finish(&h,digest))good=false;mbedtls_sha256_free(&h);if(fclose(f))good=false;
+ if(!good)return fail(r,"503 Service Unavailable","SD_VERIFY");
+ for(int i=0;i<32;i++)snprintf(hex+i*2,3,"%02x",digest[i]);
+ if(expected&&strcmp(hex,expected))return fail(r,"409 Conflict","SD_RESULT_ID_CONFLICT");
+ cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"ok",true);cJSON_AddStringToObject(j,"save_id",id);cJSON_AddStringToObject(j,"path",path+strlen("/sdcard"));cJSON_AddStringToObject(j,"sha256",hex);cJSON_AddNumberToObject(j,"bytes",total);return json(r,j);
+}
 static esp_err_t save_result(httpd_req_t *r){
     httpd_resp_set_hdr(r,"Connection","close");
     char expected[65];if(r->content_len<1||r->content_len>MAX_FILE||
        httpd_req_get_hdr_value_str(r,"X-Content-SHA256",expected,sizeof(expected))!=ESP_OK||!hex64(expected))
         return fail(r,"400 Bad Request","SD_RESULT_SIZE_OR_HASH");
+    char save_id[65]={0};bool identified=httpd_req_get_hdr_value_str(r,"X-Save-ID",save_id,sizeof(save_id))==ESP_OK;
+    if(identified&&!hex64(save_id))return fail(r,"400 Bad Request","SD_RESULT_ID");
+    if(identified){char previous[192];struct stat old;snprintf(previous,sizeof(previous),ROOT "/results/save-%s.zip",save_id);if(stat(previous,&old)==0)return result_receipt(r,save_id,expected);}
     uint64_t total=0,available=0;
     if(esp_vfs_fat_info("/sdcard",&total,&available)!=ESP_OK)return fail(r,"503 Service Unavailable","SD_WRITE");
     if(available<(uint64_t)r->content_len+64*1024)return fail(r,"507 Insufficient Storage","SD_WRITE");
@@ -231,7 +250,9 @@ static esp_err_t save_result(httpd_req_t *r){
     if(mkdir(ROOT "/results",0775)&&errno!=EEXIST)return fail(r,"507 Insufficient Storage","SD_WRITE");
     char path[160],temp[168];
     snprintf(path,sizeof(path),ROOT "/results/run-%" PRId64 "-%08" PRIx32 ".zip",esp_timer_get_time(),esp_random());
+    if(identified)snprintf(path,sizeof(path),ROOT "/results/save-%s.zip",save_id);
     snprintf(temp,sizeof(temp),"%s.part",path);
+    if(identified)unlink(temp);
     struct stat existing;
     if(stat(path,&existing)==0)return fail(r,"409 Conflict","SD_RESULT_EXISTS");
     int fd=open(temp,O_WRONLY|O_CREAT|O_EXCL,0664);
@@ -264,6 +285,7 @@ static esp_err_t save_result(httpd_req_t *r){
     mbedtls_sha256_free(&hash);if(fclose(f))good=false;
     for(int i=0;i<32;i++)snprintf(hex+i*2,3,"%02x",digest[i]);
     if(!good||strcmp(hex,expected)||rename(temp,path)){unlink(temp);return fail(r,"503 Service Unavailable","SD_VERIFY");}
+    if(identified){last_error=ESP_OK;return result_receipt(r,save_id,expected);}
     last_error=ESP_OK;cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"ok",true);
     cJSON_AddStringToObject(j,"path",path+strlen("/sdcard"));cJSON_AddStringToObject(j,"sha256",hex);
     cJSON_AddNumberToObject(j,"bytes",r->content_len);return json(r,j);
@@ -287,6 +309,7 @@ static void worker(void *arg){
         else{cJSON *j=cJSON_Duplicate(catalog,true);if(j){cJSON_AddNumberToObject(j,"generation",generation);json(r,j);}else fail(r,"503 Service Unavailable","SD_MEMORY");}
     }else if(op==2)io=send_blob(r);
     else if(op==5)io=save_result(r);
+    else if(op==6)io=result_receipt(r,NULL,NULL);
     else{cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"mounted",mounted);json(r,j);}
     }
     phase=0;progress_bytes=progress_total=0;
@@ -323,3 +346,5 @@ esp_err_t flux_sd_blob(httpd_req_t *r){return dispatch(r,2);}
 esp_err_t flux_sd_remount(httpd_req_t *r){return dispatch(r,3);}
 esp_err_t flux_sd_eject(httpd_req_t *r){return dispatch(r,4);}
 esp_err_t flux_sd_save(httpd_req_t *r){return dispatch(r,5);}
+
+esp_err_t flux_sd_receipt(httpd_req_t *r){return dispatch(r,6);}
