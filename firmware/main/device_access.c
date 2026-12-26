@@ -42,7 +42,7 @@ static void wifi_event(void *arg,esp_event_base_t base,int32_t id,void *data){
 #define POLICY_BYTES (8+DEVICE_BLOCK_LIMIT*55)
 static void encode(uint8_t raw[POLICY_BYTES],const device_block_t *items,size_t count){
  memset(raw,0,POLICY_BYTES);memcpy(raw,"FSD1",4);raw[4]=(uint8_t)count;
- for(size_t i=0;i<count;i++){memcpy(raw+8+i*55,items[i].mac,6);memcpy(raw+14+i*55,items[i].label,49);}
+ for(size_t i=0;i<count;i++){memcpy(raw+8+i*55,items[i].mac,6);memcpy(raw+14+i*55,items[i].label,strnlen(items[i].label,48));}
 }
 static bool decode(const uint8_t *raw,size_t size,device_block_t *out,size_t *count){
  if(size!=POLICY_BYTES||memcmp(raw,"FSD1",4)||raw[4]>DEVICE_BLOCK_LIMIT||raw[5]||raw[6]||raw[7])return false;
@@ -78,7 +78,8 @@ esp_err_t device_access_clients(device_client_t *out,size_t capacity,size_t *cou
 }
 bool device_access_peer_mac(uint32_t ip,uint8_t mac[6]){
  device_client_t clients[DEVICE_CLIENT_LIMIT];size_t count=0;if(!ip||device_access_clients(clients,DEVICE_CLIENT_LIMIT,&count)!=ESP_OK)return false;
- for(size_t i=0;i<count;i++)if(clients[i].ip==ip){memcpy(mac,clients[i].mac,6);return true;}return false;
+ for(size_t i=0;i<count;i++)if(clients[i].ip==ip){memcpy(mac,clients[i].mac,6);return true;}
+ return false;
 }
 bool device_access_allowed(uint32_t ip){
  bool healthy;device_access_blocks(NULL,0,&healthy);if(!healthy)return false;
@@ -98,17 +99,32 @@ esp_err_t device_access_disconnect(const uint8_t mac[6],uint32_t connection_id){
  return esp_wifi_deauth_sta(aid);
 }
 esp_err_t device_access_block(const uint8_t mac[6],uint32_t connection_id,const char *label){
- if(!valid_mac(mac)||!label||strlen(label)>48)return ESP_ERR_INVALID_ARG;for(const unsigned char *p=(const unsigned char*)label;*p;p++)if(*p<32||*p==127)return ESP_ERR_INVALID_ARG;
+ if(!valid_mac(mac)||!label||strlen(label)>48)return ESP_ERR_INVALID_ARG;
+ for(const unsigned char *p=(const unsigned char*)label;*p;p++)if(*p<32||*p==127)return ESP_ERR_INVALID_ARG;
  device_client_t clients[DEVICE_CLIENT_LIMIT];size_t client_count=0;if(device_access_clients(clients,DEVICE_CLIENT_LIMIT,&client_count)!=ESP_OK)return ESP_FAIL;bool matched=false;
  for(size_t i=0;i<client_count;i++)if(same(mac,clients[i].mac)&&clients[i].connection_id==connection_id)matched=true;
  if(!matched)return ESP_ERR_NOT_FOUND;
  device_block_t next[DEVICE_BLOCK_LIMIT];bool healthy;size_t count=device_access_blocks(next,DEVICE_BLOCK_LIMIT,&healthy);if(!healthy)return ESP_ERR_INVALID_STATE;
  for(size_t i=0;i<count;i++)if(same(mac,next[i].mac))return ESP_OK;
  if(count>=DEVICE_BLOCK_LIMIT)return ESP_ERR_NO_MEM;
- memcpy(next[count].mac,mac,6);snprintf(next[count].label,sizeof(next[count].label),"%s",label);return save_policy(next,count+1);
+ memset(&next[count],0,sizeof(next[count]));memcpy(next[count].mac,mac,6);snprintf(next[count].label,sizeof(next[count].label),"%s",label);return save_policy(next,count+1);
 }
 esp_err_t device_access_unblock(const uint8_t mac[6]){
  device_block_t next[DEVICE_BLOCK_LIMIT];bool healthy;size_t count=device_access_blocks(next,DEVICE_BLOCK_LIMIT,&healthy);if(!healthy)return ESP_ERR_INVALID_STATE;
- for(size_t i=0;i<count;i++)if(same(mac,next[i].mac)){memmove(next+i,next+i+1,(count-i-1)*sizeof(*next));return save_policy(next,count-1);}return ESP_ERR_NOT_FOUND;
+ for(size_t i=0;i<count;i++)if(same(mac,next[i].mac)){memmove(next+i,next+i+1,(count-i-1)*sizeof(*next));return save_policy(next,count-1);}
+ return ESP_ERR_NOT_FOUND;
 }
 esp_err_t device_access_reset(void){return save_policy(NULL,0);}
+
+/* Existing network task periodically reconciles denied associations if a driver
+ * event/deauth failed. It does not write policy or reconnect any station. */
+void device_access_enforce(void){
+ bool healthy;size_t count=device_access_blocks(NULL,0,&healthy);(void)count;
+ portENTER_CRITICAL(&policy_lock);bool needed=!policy_healthy||block_count>0;portEXIT_CRITICAL(&policy_lock);if(!needed)return;
+ wifi_sta_list_t list={0};if(esp_wifi_ap_get_sta_list(&list)!=ESP_OK)return;
+ for(int i=0;i<list.num&&i<DEVICE_CLIENT_LIMIT;i++){
+  uint16_t aid=0;if(esp_wifi_ap_get_sta_aid(list.sta[i].mac,&aid)!=ESP_OK||!aid)continue;
+  device_access_blocks(NULL,0,&healthy);
+  if(!healthy||blocked_mac(list.sta[i].mac))esp_wifi_deauth_sta(aid);
+ }
+}

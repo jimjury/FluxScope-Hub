@@ -19,3 +19,5 @@ esp_err_t device_access_block(const uint8_t mac[6],uint32_t connection_id,const 
 esp_err_t device_access_unblock(const uint8_t mac[6]);
 esp_err_t device_access_reset(void);
 bool device_access_parse_mac(const char *text,uint8_t mac[6]);
+
+void device_access_enforce(void);

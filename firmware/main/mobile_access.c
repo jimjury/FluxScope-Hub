@@ -86,7 +86,9 @@ size_t mobile_session_snapshot(mobile_session_info_t *out,size_t capacity){
  size_t count=0;for(int i=0;i<MOBILE_SESSION_LIMIT&&count<capacity;i++)if(sessions[i].token[0]&&esp_timer_get_time()<sessions[i].expires){out[count]=sessions[i].info;out[count++].expires_us=sessions[i].expires;}return count;
 }
 bool mobile_session_revoke(const char *id){
- if(!id||strlen(id)!=16)return false;for(int i=0;i<MOBILE_SESSION_LIMIT;i++)if(sessions[i].token[0]&&!strcmp(id,sessions[i].info.id)){memset(&sessions[i],0,sizeof(sessions[i]));return true;}return false;
+ if(!id||strlen(id)!=16)return false;
+ for(int i=0;i<MOBILE_SESSION_LIMIT;i++)if(sessions[i].token[0]&&!strcmp(id,sessions[i].info.id)){memset(&sessions[i],0,sizeof(sessions[i]));return true;}
+ return false;
 }
 size_t mobile_session_revoke_mac(const uint8_t mac[6]){
  size_t count=0;for(int i=0;i<MOBILE_SESSION_LIMIT;i++)if(sessions[i].token[0]&&sessions[i].info.via_ap&&(!sessions[i].info.mac_known||!memcmp(mac,sessions[i].info.mac,6))){memset(&sessions[i],0,sizeof(sessions[i]));count++;}return count;

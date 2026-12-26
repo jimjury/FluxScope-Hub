@@ -87,7 +87,7 @@ int main(void){
  driver.num=0;for(int i=0;i<DEVICE_BLOCK_LIMIT;i++){uint8_t m[6]={2,8,0,0,0,(uint8_t)(i+1)};join(m,"192.168.4.2",1);assert(device_access_clients(clients,DEVICE_CLIENT_LIMIT,&count)==0);assert(device_access_block(m,clients[0].connection_id,"bound")==0);assert(device_access_disconnect(m,clients[0].connection_id)==0);}join(a,"192.168.4.2",1);assert(device_access_clients(clients,DEVICE_CLIENT_LIMIT,&count)==0);assert(device_access_block(a,clients[0].connection_id,"full")==ESP_ERR_NO_MEM);assert(device_access_reset()==0);
  driver_aid[0]=0;int previous_calls=deauth_calls;assert(device_access_disconnect(a,clients[0].connection_id)==ESP_ERR_NOT_FOUND&&deauth_calls==previous_calls);driver_aid[0]=1;fail_deauth=true;
  snprintf(body,sizeof(body),"{\"action\":\"block\",\"confirm\":\"manage-device\",\"mac\":\"02:01:02:03:04:05\",\"connection_id\":%u}",clients[0].connection_id);assert(post(body,&r)==0&&r.status==503&&strstr(r.response,"BLOCK_SAVED"));assert(device_access_blocks(rules,DEVICE_BLOCK_LIMIT,&healthy)==1);fail_deauth=false;
- ota_active=true;assert(post("{\"action\":\"reset_policy\",\"confirm\":\"manage-device\"}",&r)==0&&r.status==409);ota_active=false;
+ device_access_enforce();assert(driver.num==0);ota_active=true;assert(post("{\"action\":\"reset_policy\",\"confirm\":\"manage-device\"}",&r)==0&&r.status==409);ota_active=false;
  puts("PASS actual C: USB-only routes/Host/Origin, inventory/no credentials, session revocation, stale IDs, DHCP unknown, block/reconnect, reboot, transactional NVS failures, corrupt policy recovery, capacity, no deauth-all, partial failure and OTA busy");
 }
 '''

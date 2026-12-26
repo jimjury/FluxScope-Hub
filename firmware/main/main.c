@@ -239,7 +239,7 @@ static void init_wifi(void){
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_FLASH));ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));ESP_ERROR_CHECK(esp_wifi_start());
     wifi_config_t old={0};if(esp_wifi_get_config(WIFI_IF_STA,&old)==ESP_OK&&old.sta.ssid[0])wifi_wanted=true;
 }
-static void network_tick(void *arg){for(;;){if(wifi_wanted&&!wifi_online&&!connecting){connecting=true;if(esp_wifi_connect()!=ESP_OK)connecting=false;}vTaskDelay(pdMS_TO_TICKS(5000));}}
+static void network_tick(void *arg){for(;;){if(wifi_wanted&&!wifi_online&&!connecting){connecting=true;if(esp_wifi_connect()!=ESP_OK)connecting=false;}device_access_enforce();vTaskDelay(pdMS_TO_TICKS(5000));}}
 static void led_tick(void *arg){
     unsigned phase=0;for(;;){int code=tud_mounted()?1:0;if(connecting)code=2;else if(wifi_online)code=3;int64_t now=now_us();
         bool active=false,run=false,pause=false,done=false,failed=false;
