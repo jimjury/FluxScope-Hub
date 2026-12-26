@@ -1,6 +1,6 @@
 """Real detached services and Manager callbacks; simulated bundle parent, no GUI/ESP32 claim."""
 from pathlib import Path
-import sys,json,tempfile,socket,time,urllib.request,subprocess,hashlib
+import sys,json,tempfile,socket,time,urllib.request,subprocess,hashlib,psutil
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'desktop'));sys.path.insert(0,str(ROOT/'tests'))
 import common as C
@@ -48,15 +48,22 @@ m.close();print(json.dumps({{'created':bool(m.jobs)}}))
             except OSError:pass
             time.sleep(.1)
         raise AssertionError('Detached resource service did not become ready')
+    def listening_pid():
+        # Metrics are atomically replaced after every request. Verify the real
+        # listener and its project ownership, not a racing sidecar file read.
+        owners={c.pid for c in psutil.net_connections('tcp') if c.laddr and c.laddr.port==port and c.status==psutil.CONN_LISTEN}
+        assert len(owners)==1,owners
+        pid=owners.pop();assert pid in {p.pid for p in C.project_services(root)}
+        return pid
     before={name:hashlib.sha256(data).hexdigest() for name,data in files.items()};pids=[]
     try:
         for iteration in range(2):
             assert start()['created'];ready();bundle.rmdir()
-            pid=json.loads((root/'private/service-metrics.json').read_text())['pid'];pids.append(pid)
+            pid=listening_pid();pids.append(pid)
             assert get('/api/ota/firmware-release.txt')==tag.encode()
             for name,raw in files.items():assert get('/api/ota/'+tag+'/'+name)==raw
             assert not start()['created'],'Reopening Manager duplicated resource service'
-            assert json.loads((root/'private/service-metrics.json').read_text())['pid']==pid
+            assert listening_pid()==pid
             C.stop_project_listeners(root);time.sleep(.25);assert not C.project_service_running(root,'tools/share_vm.py');assert not C.port_open(port)
             assert {n:hashlib.sha256((cache/tag/n).read_bytes()).hexdigest() for n in files}==before
         assert pids[0]!=pids[1]
