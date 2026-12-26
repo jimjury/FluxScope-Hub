@@ -61,10 +61,12 @@ def main():
         busy=True;status.set(label+'中…');entry.configure(state='disabled')
         for b in buttons:b.configure(state='disabled')
         def run():
-            try:q.put((True,fn(),done))
+            from diagnostics import emit,ACTION_PHASES,exception_fields
+            phase=ACTION_PHASES.get(label,'operation');emit(D.registry().parent,identity,phase,'OPERATION_STARTED')
+            try:
+                result=fn();emit(D.registry().parent,identity,phase,'OPERATION_OK');q.put((True,result,done))
             except Exception as e:
-                from diagnostics import emit
-                emit(D.registry().parent,identity,'operation','OPERATION_FAILED',error_type=type(e).__name__)
+                emit(D.registry().parent,identity,phase,'OPERATION_FAILED',**exception_fields(e))
                 q.put((False,R.display_message(e),None))
         threading.Thread(target=run,daemon=True).start()
     def connect(route=None,app=True):

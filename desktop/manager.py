@@ -88,10 +88,13 @@ class Manager:
         self.busy=True;self.status.set(name+'…');[b.configure(state='disabled') for b in self.buttons]
         py=self.py.get();root=self.root
         def worker():
-            try:fn(root,py);self.events.put(('done',name+'完成'))
+            phase=diagnostics.ACTION_PHASES.get(name,'operation')
+            diagnostics.emit(root,self.identity,phase,'OPERATION_STARTED')
+            try:
+                fn(root,py);diagnostics.emit(root,self.identity,phase,'OPERATION_OK');self.events.put(('done',name+'完成'))
             except Exception as e:
                 fields=diagnostics.exception_fields(e)
-                diagnostics.emit(root,self.identity,'operation','OPERATION_FAILED',**fields)
+                diagnostics.emit(root,self.identity,phase,'OPERATION_FAILED',**fields)
                 self.events.put(('done',name+'失败：'+str(e)));self.note('ERROR '+type(e).__name__+': '+str(e)+' ['+fields['error_site']+']')
         threading.Thread(target=worker,daemon=True).start()
     def spawn(self,key,root,py,args,port):

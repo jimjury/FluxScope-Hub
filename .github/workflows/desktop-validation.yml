@@ -1,0 +1,67 @@
+name: Validate packaged desktop components
+on:
+  workflow_call:
+    inputs:
+      components:
+        type: string
+        default: '["manager","pc","flasher"]'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        component: ${{ fromJSON(inputs.components) }}
+    env:
+      COMPONENT: ${{ matrix.component }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r desktop/requirements-build.txt
+      - run: python -m unittest discover -s desktop/tests -v
+      - run: python tests/setup_download_smoke.py
+      - shell: pwsh
+        run: |
+          $v=(Get-Content "desktop/versions/$env:COMPONENT" -Raw).Trim()
+          Set-Content desktop/build_info.py -Encoding ascii -Value @(('COMMIT = "'+$env:GITHUB_SHA+'"'),('VERSION = "'+$v+'"'))
+          python tools/windows_version.py $env:COMPONENT
+          switch ($env:COMPONENT) {
+            manager { python tools/build_manager.py --output-dir dist }
+            flasher { python -m PyInstaller --noconfirm --clean --onefile --windowed --paths tools --version-file build/flasher-version.txt --name FluxScope-ESP32-Flasher --collect-all esptool --collect-all espsecure --collect-all espefuse --collect-all serial desktop/flasher.py }
+            pc { python -m PyInstaller --noconfirm --clean --onefile --windowed --paths tools --version-file build/pc-version.txt --name FluxScope-PC desktop/pc.py }
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+      - name: Run actual packaged callbacks
+        shell: pwsh
+        run: |
+          $exe=(Get-ChildItem dist/*.exe | Select-Object -First 1).FullName
+          function Run-Checked($arg,$seconds) {
+            $p=Start-Process -FilePath $exe -ArgumentList $arg -PassThru -WindowStyle Hidden
+            if (-not $p.WaitForExit($seconds*1000)) { Stop-Process -Id $p.Id -Force; throw "timeout: $arg" }
+            if ($p.ExitCode -ne 0) { throw "failed: $arg" }
+          }
+          Run-Checked '--smoke' 60
+          Run-Checked '--update-probe probe.txt' 60
+          if ((Get-Content probe.txt -Raw) -ne $env:GITHUB_SHA) { throw 'Wrong build' }
+          if ($env:COMPONENT -eq 'flasher') {
+            Run-Checked '--watch-smoke' 60
+            Run-Checked '--smoke-online callback.txt' 210
+          } elseif ($env:COMPONENT -eq 'manager') {
+            Run-Checked '--smoke-online callback.txt' 210
+          } else {
+            Run-Checked '--smoke-pc callback.txt' 60
+          }
+          if (-not (Select-String -Path callback.txt -Pattern '^PASS')) { throw "callback failure: $(Get-Content callback.txt)" }
+          Get-Content callback.txt
+          Run-Checked '--maintenance-smoke maintenance.txt' 90
+          if (-not (Select-String -Path maintenance.txt -Pattern '^PASS')) { throw "maintenance callback failure: $(Get-Content maintenance.txt)" }
+          Get-Content maintenance.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.component }}
+          path: dist/*.exe
+          if-no-files-found: error

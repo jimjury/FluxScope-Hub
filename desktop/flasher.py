@@ -113,10 +113,12 @@ def main():
         busy=True;status.set(label);progress.start(12)
         for b in buttons+fields:b.configure(state='disabled')
         def worker():
-            try:fn();events.put(('done',label+'完成'))
+            from diagnostics import emit,ACTION_PHASES,exception_fields
+            phase=ACTION_PHASES.get(label,'operation');emit(CS.registry().parent,identity,phase,'OPERATION_STARTED')
+            try:
+                fn();emit(CS.registry().parent,identity,phase,'OPERATION_OK');events.put(('done',label+'完成'))
             except Exception as ex:
-                from diagnostics import emit
-                emit(CS.registry().parent,identity,'operation','OPERATION_FAILED',error_type=type(ex).__name__)
+                emit(CS.registry().parent,identity,phase,'OPERATION_FAILED',**exception_fields(ex))
                 events.put(('done','失败：'+str(ex)))
         threading.Thread(target=worker,daemon=True).start()
     def verify_engine():

@@ -50,7 +50,7 @@ def collect(root,public=False):
         health[role]=result
         state=I.compare(root,role,result)
         body=result.get('body',{});identity=body.get('identity',{}) if isinstance(body,dict) else {}
-        rows.append(dict(component=role,installed=version(rev),running=version(identity.get('revision')),state=state,installed_ref=rev,running_ref=identity.get('revision','unknown')))
+        rows.append(dict(component=role,installed=version(rev),running=version(identity.get('revision')),state=state,installed_ref=rev,running_ref=identity.get('revision','unknown'),code='HEALTH_UNREACHABLE' if result.get('status')!=200 else 'OK',**diagnostics.safe_event({k:result.get(k) for k in ('error_type','error_site','errno')})))
     # A complete OTA result is a full local verification, not a cached green label.
     ota_state='MISSING';tag='unknown';ota_code='NOT_CHECKED'
     try:

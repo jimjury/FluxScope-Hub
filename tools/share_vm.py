@@ -308,7 +308,8 @@ class ReadHandler(BaseHTTPRequestHandler):
         with self.server.metrics_lock:
             self.server.metrics['active']+=1;self.server.publish_metrics()
         try:self.handle_get()
-        except (BrokenPipeError,ConnectionResetError,TimeoutError):self.metric_status=499
+        except (BrokenPipeError,ConnectionResetError,TimeoutError) as error:
+            self.metric_status=499;self.diagnostic_status=499;self.diagnostic_code='CLIENT_DISCONNECTED';self.diagnostic_error_type=type(error).__name__
         finally:
             with self.server.metrics_lock:
                 m=self.server.metrics;m['active']-=1;m['requests']+=1;m['bytes_sent']+=self.metric_bytes
@@ -320,6 +321,7 @@ class ReadHandler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path.startswith('/api/ota/'):
             try:data=self.server.ota.route(urlsplit(self.path).path)
             except MirrorUnavailable as error:
+                self.diagnostic_code=error.code;self.diagnostic_error_type=type(error).__name__
                 self.server.ota_state(error)
                 return self.reply(503,canonical({'error':error.code,'message':'固件镜像暂不可用，请查看管理器诊断日志。'}))
             if data is not None and urlsplit(self.path).path=='/api/ota/firmware-release.txt':self.server.ota_state(validated_tag=data.decode('ascii'))
@@ -408,7 +410,8 @@ class ReadHandler(BaseHTTPRequestHandler):
         with self.server.metrics_lock:
             self.server.metrics['active']+=1;self.server.publish_metrics()
         try:self.handle_post()
-        except (BrokenPipeError,ConnectionResetError,TimeoutError):self.metric_status=499
+        except (BrokenPipeError,ConnectionResetError,TimeoutError) as error:
+            self.metric_status=499;self.diagnostic_status=499;self.diagnostic_code='CLIENT_DISCONNECTED';self.diagnostic_error_type=type(error).__name__
         finally:
             with self.server.metrics_lock:
                 m=self.server.metrics;m['active']-=1;m['requests']+=1;m['bytes_sent']+=self.metric_bytes

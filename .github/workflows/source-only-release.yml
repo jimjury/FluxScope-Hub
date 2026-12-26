@@ -15,9 +15,7 @@ jobs:
   regression:
     uses: ./.github/workflows/hub3-tests.yml
   desktop-validation:
-    uses: ./.github/workflows/desktop-components.yml
-    with:
-      skip-regression: true
+    uses: ./.github/workflows/desktop-validation.yml
   storage:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10

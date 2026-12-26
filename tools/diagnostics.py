@@ -26,8 +26,10 @@ COMPONENTS={'resource','inference','manager','pc','flasher','source','ota','funn
 PHASES=set(ROUTES.values())|{'ota','blob','other','startup','operation','worker_start','worker_exit','local_catalog','public_catalog','check_source','update_source','check_release','update_software','download','flash','network','mirror'}
 CODES={'OK','LISTENING','GUI_STARTED','HTTP_ERROR','REQUEST_EXCEPTION','OPERATION_FAILED','WORKER_START_FAILED','WORKER_OK','WORKER_REQUEUED','WORKER_FAILED','JOB_REJECTED','JOB_INVALID','JOB_LOCAL_SERVICE','JOB_BODY','JOB_RESOURCE','JOB_LOCAL_SIZE','JOB_LOCAL_REJECTED','JOB_LOCAL_OFFLINE','COMPUTE_DISABLED','COMPUTE_AUTH','OTA_VERIFY_FAILED','OTA_FILE_UNREADABLE','OTA_PAYLOAD_MISMATCH','OTA_MANIFEST_INVALID','OTA_INDEX_INVALID','OTA_SIGNATURE_FORMAT','OTA_PATH_UNSAFE','OTA_FILE_SIZE','OTA_FILE_CHANGED','NOT_CHECKED'}
 ERROR_TYPES={'OSError','FileNotFoundError','PermissionError','ValueError','TypeError','KeyError','TimeoutError','TimeoutExpired','RuntimeError','ConnectionError','ConnectionResetError','BrokenPipeError','URLError','HTTPError','JSONDecodeError','JobError','MirrorUnavailable','InvalidSignature','ImportError','ModuleNotFoundError','AssertionError','NotImplementedError'}
-CODES.update({'OTA_SIGNATURE_INVALID','OTA_FILE_INVALID','FUNNEL_CHECK_FAILED','FUNNEL_PUBLIC_UNREACHABLE','FUNNEL_INSTANCE_MISMATCH'})
+CODES.update({'OTA_SIGNATURE_INVALID','OTA_FILE_INVALID','FUNNEL_CHECK_FAILED','FUNNEL_PUBLIC_UNREACHABLE','FUNNEL_INSTANCE_MISMATCH','CLIENT_DISCONNECTED','HEALTH_UNREACHABLE'})
+CODES.update({'OPERATION_STARTED','OPERATION_OK'})
 STATE_CODES={'CURRENT','RESTART_REQUIRED','LEGACY_UNVERIFIED','WRONG_PROJECT','WRONG_SERVICE','INVALID_HEALTH','UNREACHABLE','NOT_INSTALLED','UNVERIFIED','NOT_RUNNING','RUNNING','REOPEN_REQUIRED','VERIFIED','NO_RECEIPT','MODIFIED','INVALID_RECEIPT','NOT_CHECKED','COMPLETE','MISSING','CONNECTED','DISABLED','FAILED'}
+ACTION_PHASES={'启动服务':'startup','重启服务':'startup','同步固件镜像':'mirror','检测更新':'check_release','应用更新':'update_source','更新软件':'update_software','连接诊断':'network','检测连接':'network','开启 Funnel':'network','关闭 Funnel':'network','导入资源':'catalog','准备浏览器模型':'catalog','准备 Parquet 缓存':'catalog','检测烧录引擎':'flash'}
 
 
 def route_name(path):
@@ -98,12 +100,14 @@ def observed(method):
         self.diagnostic_status = 0
         self.diagnostic_code = 'OK'
         self.diagnostic_error_type = ''
+        self.diagnostic_fields={}
         start = time.monotonic()
         try:
             return method(self, *args, **kwargs)
         except Exception as error:
             self.diagnostic_code = 'REQUEST_EXCEPTION'
             self.diagnostic_error_type = type(error).__name__
+            self.diagnostic_fields=exception_fields(error)
             raise
         finally:
             identity = getattr(self.server, 'identity', {})
@@ -114,7 +118,7 @@ def observed(method):
                      self.diagnostic_code if self.diagnostic_code != 'OK' else 'HTTP_ERROR' if status >= 400 or status == 0 else 'OK',
                      request_id=self.request_id, method=self.command, route=route_name(self.path),
                      status=status, ms=round((time.monotonic() - start) * 1000, 2),
-                     error_type=self.diagnostic_error_type)
+                     error_type=self.diagnostic_error_type,**{k:v for k,v in self.diagnostic_fields.items() if k!='error_type'})
             REQUEST_ID.reset(token)
     return wrapped
 
@@ -151,6 +155,7 @@ def export_bundle(root, destination, snapshot, additional_roots=()):
             value=row.get(key,'')
             if isinstance(value,str) and (re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+|[a-f0-9]{12}|hub-fw-[0-9]+\.[0-9]+\.[0-9]+',value) or value in ('unknown','NOT_INSTALLED','UNVERIFIED')):item[key]=value
         if row.get('code') in CODES:item['code']=row['code']
+        item.update(safe_event({key:row.get(key) for key in ('error_type','error_site','errno')}))
         for key in ('installed_ref','running_ref'):
             value=row.get(key)
             if isinstance(value,str) and re.fullmatch('[a-f0-9]{40}|development|unknown',value):item[key]=value
