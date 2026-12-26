@@ -128,6 +128,9 @@ class FlasherActions(unittest.TestCase):
             self.v['addr'].set(address);self.assertTrue(self.button('flash').instate(['disabled']));n=len(self.commands);self.c['flash']();self.assertEqual(len(self.commands),n)
         self.v['addr'].set('0x0');self.v['firm'].set('missing.bin');self.assertTrue(self.button('flash').instate(['disabled']))
     def test_native_geometry_tabs_short_fields_and_operation_groups(self):
+        # Hosted Windows desktops can be narrower than the requested test viewport.
+        # Override Tk's screen-derived maximum; keep the actual geometry checks.
+        self.w.maxsize(3000,2000)
         for scale in (1.333333,2.0):
             self.w.tk.call('tk','scaling',scale)
             for width in (850,1080,1440):
@@ -141,7 +144,7 @@ class FlasherActions(unittest.TestCase):
                         settled=self.w.winfo_width()==width and self.view['tabs'].winfo_width()==width-36 and all(c.winfo_children()[0].winfo_width()==c.winfo_width() for c in canvases)
                         if settled:
                             self.w.update_idletasks();break
-                        if time.monotonic()>deadline:self.fail('Native viewport did not settle')
+                        if time.monotonic()>deadline:self.fail(f'Native viewport did not settle: scale={scale}, requested={width}, root={self.w.winfo_width()}, notebook={self.view["tabs"].winfo_width()}, canvas={[(c.winfo_width(),c.winfo_children()[0].winfo_width()) for c in canvases]}')
                     groups={}
                     for items in self.view['controls'].values():
                         for b in items:

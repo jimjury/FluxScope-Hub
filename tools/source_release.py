@@ -1,8 +1,9 @@
 """Scope gate for the existing independently tested source update channel.
 
-Server-only fixes may advance source-stable after regressions and verification of
-the unchanged published firmware bytes. Firmware/UI/desktop input changes require
-their component release instead. This module does not move refs or publish assets.
+Server fixes may advance source-stable after regressions and verification of
+unchanged published firmware bytes. Desktop sources additionally require explicit
+all-desktop validation and independent component releases. Device firmware/UI
+remain excluded. This module does not move refs or publish assets.
 """
 import argparse
 import json
