@@ -57,6 +57,9 @@ class Readiness(unittest.TestCase):
     def test_malformed_manifest_and_index_and_forbidden_routes(self):
         p=self.cache/self.tag/'ota-manifest.json';p.write_bytes(b'{broken')
         self.assertEqual(json.loads(self.index()[1])['error'],'OTA_MANIFEST_INVALID');p.write_bytes(self.files[p.name])
+        p.write_bytes(b'['*1500+b']'*1500);self.assertEqual(json.loads(self.index()[1])['error'],'OTA_MANIFEST_INVALID');p.write_bytes(self.files[p.name])
+        with patch.object(server.json,'loads',side_effect=RecursionError):
+            with self.assertRaisesRegex(server.MirrorUnavailable,'OTA_MANIFEST_INVALID'):self.srv.ota.inspect()
         pointer=self.cache/'firmware-release.txt';pointer.write_bytes(b'../secret')
         self.assertEqual(json.loads(self.index()[1])['error'],'OTA_INDEX_INVALID');pointer.write_bytes(self.tag.encode())
         for path in ('/api/ota/'+self.tag+'/private.pem','/api/ota/'+self.tag+'/../private.pem','/api/ota/hub-fw-1.2.1/ota-manifest.json'):
@@ -98,8 +101,10 @@ class Readiness(unittest.TestCase):
             with self.assertRaisesRegex(server.MirrorUnavailable,'OTA_FILE_CHANGED'):self.srv.ota.read_file(self.tag,p.name)
     def test_malformed_private_diagnostics_do_not_break_healthy_mirror(self):
         p=self.root/'private/service-logs/ota-status.json'
-        for raw in (b'null',b'[]',b'{"events":null}',b'{broken'):
+        for raw in (b'null',b'[]',b'{"events":null}',b'{broken',b'['*1500+b']'*1500,b' '*131073):
             p.write_bytes(raw);self.srv.ota_last=None
             self.assertEqual(self.index(),(200,self.tag.encode()));self.assertEqual(len(self.diagnostic()['events']),1)
+        p.write_bytes(b' '*131073);self.srv.ota_last=None
+        with patch.object(Path,'read_text',side_effect=AssertionError('oversized diagnostics must not be read')):self.assertEqual(self.index(),(200,self.tag.encode()))
 
 if __name__=='__main__':unittest.main()

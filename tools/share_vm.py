@@ -177,7 +177,7 @@ class OTAGateway:
             sig=files['ota-manifest.sig']
             if not 8<=len(sig)<=128 or sig[0]!=0x30:raise MirrorUnavailable('OTA_SIGNATURE_FORMAT','ota-manifest.sig')
         except MirrorUnavailable:raise
-        except (ValueError,KeyError,TypeError,UnicodeError) as error:raise MirrorUnavailable('OTA_MANIFEST_INVALID','ota-manifest.json',error) from error
+        except (ValueError,KeyError,TypeError,UnicodeError,RecursionError) as error:raise MirrorUnavailable('OTA_MANIFEST_INVALID','ota-manifest.json',error) from error
         return tag,files
     def route(self,path):
         if path=='/api/ota/firmware-release.txt':
@@ -221,8 +221,9 @@ class ReadServer(ThreadingHTTPServer):
             if identity!=self.ota_last and self.metrics_path:
                 path=self.metrics_path.parent/'service-logs'/'ota-status.json'
                 previous={}
-                try:previous=json.loads(path.read_text(encoding='utf-8'))
-                except (OSError,ValueError):pass
+                try:
+                    if path.stat().st_size<=131072:previous=json.loads(path.read_text(encoding='utf-8'))
+                except (OSError,ValueError,RecursionError):pass
                 if not isinstance(previous,dict):previous={}
                 events=previous.get('events',[])
                 if not isinstance(events,list):events=[]
