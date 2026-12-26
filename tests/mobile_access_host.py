@@ -36,7 +36,7 @@ typedef struct {uint32_t addr;} esp_ip4_addr_t;
 typedef struct {esp_ip4_addr_t ip;} esp_netif_ip_info_t;
 #define IPSTR "%u.%u.%u.%u"
 #define IP2STR(p) ((unsigned char*)&(p)->addr)[0],((unsigned char*)&(p)->addr)[1],((unsigned char*)&(p)->addr)[2],((unsigned char*)&(p)->addr)[3]
-typedef struct {const char *host,*origin,*cookie,*type,*body;int content_len,read,status;char issued[200],response[1024];} httpd_req_t;
+typedef struct {const char *host,*origin,*cookie,*type,*body,*agent;int content_len,read,status;char issued[200],response[1024];} httpd_req_t;
 typedef struct {const char *uri;int method;esp_err_t(*handler)(httpd_req_t*);} httpd_uri_t;
 typedef struct {struct {unsigned char ssid[32],password[64];int ssid_len,channel,max_connection,authmode;}ap;}wifi_config_t;
 typedef struct {char *valuestring;}cJSON;
@@ -50,9 +50,18 @@ static int fake_getsockname(int fd,struct sockaddr *s,socklen_t *n){
  memcpy(s,&out,*n<size?*n:size);*n=size;return 0;
 }
 #define getsockname fake_getsockname
+
+static const char *peer_destination="192.168.4.2";
+static int fake_getpeername(int fd,struct sockaddr *s,socklen_t *n){const char *old=destination;destination=peer_destination;int result=fake_getsockname(fd,s,n);destination=old;return result;}
+#define getpeername fake_getpeername
+static bool access_denied=false,known_peer=true;
+static uint8_t test_peer_mac[6]={2,1,2,3,4,5};
+bool device_access_allowed(uint32_t ip){return !access_denied;}
+bool device_access_peer_mac(uint32_t ip,uint8_t mac[6]){memcpy(mac,test_peer_mac,6);return known_peer;}
+
 static int httpd_req_to_sockfd(httpd_req_t *r){return 1;}
 static int esp_netif_get_ip_info(esp_netif_t *n,esp_netif_ip_info_t *ip){ip->ip.addr=inet_addr(n==(void*)1?"192.168.43.5":"192.168.4.1");return 0;}
-static int httpd_req_get_hdr_value_str(httpd_req_t *r,const char *key,char *out,size_t max){const char *v=!strcmp(key,"Host")?r->host:!strcmp(key,"Origin")?r->origin:!strcmp(key,"Cookie")?r->cookie:r->type;if(!v)return ESP_ERR_NOT_FOUND;if(strlen(v)>=max)return 9;strcpy(out,v);return 0;}
+static int httpd_req_get_hdr_value_str(httpd_req_t *r,const char *key,char *out,size_t max){const char *v=!strcmp(key,"Host")?r->host:!strcmp(key,"Origin")?r->origin:!strcmp(key,"Cookie")?r->cookie:!strcmp(key,"User-Agent")?r->agent:r->type;if(!v)return ESP_ERR_NOT_FOUND;if(strlen(v)>=max)return 9;strcpy(out,v);return 0;}
 static int64_t esp_timer_get_time(void){return clock_us;}
 static int httpd_resp_send_err(httpd_req_t *r,int status,const char *text){r->status=status;snprintf(r->response,sizeof(r->response),"%s",text);return -1;}
 static int httpd_resp_set_status(httpd_req_t*r,const char *s){r->status=atoi(s);return 0;}
@@ -147,6 +156,15 @@ int main(void){
  r.status=0;assert(mobile_share_info(&r,false)==0&&strstr(r.response,"\"sta_ip\":\"0.0.0.0\"")&&strstr(r.response,"\"sta_connected\":false"));
  assert(!mobile_public("/share.html")&&!mobile_public("/qrcode.js")&&!mobile_public("/api/mobile/share"));
  mobile_reset_password(&r);assert(!mobile_authorized(&r));
+
+ /* Administrative public IDs must not expose cookies and must survive no slot reuse. */
+ strcpy(password,"abc123");destination="192.168.4.1";r.host=destination;r.origin=NULL;r.cookie=NULL;r.read=0;r.status=0;r.body="abc123";r.content_len=6;r.agent="Mozilla Android";clock_us+=3000000;
+ assert(login(&r)==0&&r.status==200);char admin_id[17];strcpy(admin_id,sessions[0].info.id);snprintf(first_cookie,sizeof(first_cookie),"hub_session=%s",sessions[0].token);r.cookie=first_cookie;assert(mobile_authorized(&r));
+ mobile_session_info_t info[MOBILE_SESSION_LIMIT];assert(mobile_session_snapshot(info,MOBILE_SESSION_LIMIT)==1&&strlen(info[0].id)==16&&!strcmp(info[0].client,"Android 浏览器"));
+ access_denied=true;assert(!mobile_authorized(&r));access_denied=false;
+ assert(mobile_session_revoke(admin_id)&&!mobile_authorized(&r));r.cookie=NULL;r.read=0;r.status=0;clock_us+=3000000;assert(login(&r)==0&&r.status==200);assert(!mobile_session_revoke(admin_id)&&sessions[0].token[0]);
+ assert(mobile_session_revoke_mac(test_peer_mac)==1);assert(mobile_session_snapshot(info,MOBILE_SESSION_LIMIT)==0);
+ puts("PASS session inventory, independent public IDs, targeted revoke, stale-ID rejection, AP policy denial and MAC revocation");
  puts("PASS independent mobile sessions: two phones, capacity rejection without eviction, own renewal, expiry reuse, all-session reset; share addresses online/offline");
  puts("PASS password persistence: new short password uses isolated key; legacy password fallback and USB reset preserve rollback compatibility");
  puts("PASS actual C mobile handlers: AP-only registration, Host/Origin, cookie boundary, expiry, rate limit, wrong password, public asset allowlist and reset; simulated platform");
@@ -154,7 +172,7 @@ int main(void){
 '''
 with tempfile.TemporaryDirectory() as d:
  w=Path(d);(w/'stub.h').write_text(stub)
- for name in ['esp_http_server.h','esp_netif.h','nvs.h','esp_wifi.h','esp_timer.h','esp_random.h','mdns.h','cJSON.h','lwip/sockets.h','lwip/inet.h']:
+ for name in ['esp_err.h','esp_http_server.h','esp_netif.h','nvs.h','esp_wifi.h','esp_timer.h','esp_random.h','mdns.h','cJSON.h','lwip/sockets.h','lwip/inet.h']:
   p=w/name;p.parent.mkdir(exist_ok=True);p.write_text('#include "stub.h"\n')
  source=ROOT/'firmware/main/mobile_access.c'
  if len(sys.argv)>1:

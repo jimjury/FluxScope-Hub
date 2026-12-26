@@ -1,4 +1,5 @@
 #include "mobile_access.h"
+#include "device_access.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -13,9 +14,8 @@
 static esp_netif_t *sta,*ap;
 static nvs_handle_t store;
 static char password[64],hostname[40],ap_ssid[33];
-#define MOBILE_SESSION_LIMIT 8
 #define MOBILE_AP_PASSWORD "FluxScope-Setup"
-typedef struct {char token[65];int64_t expires;} mobile_session_t;
+typedef struct {char token[65];int64_t expires;mobile_session_info_t info;} mobile_session_t;
 static mobile_session_t sessions[MOBILE_SESSION_LIMIT];
 static int64_t attempt_after;
 static bool equal(const char *a,const char *b){size_t n=strlen(a);if(n!=strlen(b))return false;volatile unsigned char diff=0;for(size_t i=0;i<n;i++)diff|=a[i]^b[i];return diff==0;}
@@ -61,8 +61,35 @@ static int session_index(httpd_req_t *r){
   p=end+1;
  }return -1;
 }
+static uint32_t peer_ip(httpd_req_t *r){
+ struct sockaddr_storage sa={0};socklen_t n=sizeof(sa);
+ if(getpeername(httpd_req_to_sockfd(r),(struct sockaddr*)&sa,&n))return 0;
+ if(sa.ss_family==AF_INET&&n>=sizeof(struct sockaddr_in))return ((struct sockaddr_in*)&sa)->sin_addr.s_addr;
+#if LWIP_IPV6
+ if(sa.ss_family==AF_INET6&&n>=sizeof(struct sockaddr_in6)){
+  const unsigned char *v=(const unsigned char*)&((struct sockaddr_in6*)&sa)->sin6_addr;
+  const unsigned char prefix[12]={0,0,0,0,0,0,0,0,0,0,255,255};uint32_t ip=0;
+  if(!memcmp(v,prefix,12)){memcpy(&ip,v+12,4);return ip;}
+ }
+#endif
+ return 0;
+}
+static void update_context(httpd_req_t *r,mobile_session_info_t *info,bool via_ap){
+ info->ip=peer_ip(r);info->via_ap=via_ap;info->mac_known=via_ap&&device_access_peer_mac(info->ip,info->mac);if(!info->mac_known)memset(info->mac,0,6);info->last_us=esp_timer_get_time();
+}
 bool mobile_authorized(httpd_req_t *r){
- bool via_ap;return endpoint(r,&via_ap)&&session_index(r)>=0;
+ bool via_ap;if(!endpoint(r,&via_ap))return false;int slot=session_index(r);if(slot<0)return false;
+ if(via_ap&&!device_access_allowed(peer_ip(r)))return false;
+ update_context(r,&sessions[slot].info,via_ap);return true;
+}
+size_t mobile_session_snapshot(mobile_session_info_t *out,size_t capacity){
+ size_t count=0;for(int i=0;i<MOBILE_SESSION_LIMIT&&count<capacity;i++)if(sessions[i].token[0]&&esp_timer_get_time()<sessions[i].expires){out[count]=sessions[i].info;out[count++].expires_us=sessions[i].expires;}return count;
+}
+bool mobile_session_revoke(const char *id){
+ if(!id||strlen(id)!=16)return false;for(int i=0;i<MOBILE_SESSION_LIMIT;i++)if(sessions[i].token[0]&&!strcmp(id,sessions[i].info.id)){memset(&sessions[i],0,sizeof(sessions[i]));return true;}return false;
+}
+size_t mobile_session_revoke_mac(const uint8_t mac[6]){
+ size_t count=0;for(int i=0;i<MOBILE_SESSION_LIMIT;i++)if(sessions[i].token[0]&&sessions[i].info.via_ap&&(!sessions[i].info.mac_known||!memcmp(mac,sessions[i].info.mac,6))){memset(&sessions[i],0,sizeof(sessions[i]));count++;}return count;
 }
 /* Caller checks USB or the existing authenticated device session. No upstream credentials. */
 esp_err_t mobile_share_info(httpd_req_t *r,bool online){
@@ -85,6 +112,7 @@ static esp_err_t state_handler(httpd_req_t *r){
 static esp_err_t login(httpd_req_t *r){
  bool via_ap;char type[64];
  if(!endpoint(r,&via_ap))return httpd_resp_send_err(r,HTTPD_403_FORBIDDEN,"DEVICE_ORIGIN");
+ if(via_ap&&!device_access_allowed(peer_ip(r)))return httpd_resp_send_err(r,HTTPD_403_FORBIDDEN,"DEVICE_ACCESS_BLOCKED: 设备热点访问受限，请通过 USB 管理。");
  if(httpd_req_get_hdr_value_str(r,"Content-Type",type,sizeof(type))!=ESP_OK||strncmp(type,"application/json",16)||r->content_len<1||r->content_len>256)return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"DEVICE_BODY");
  if(esp_timer_get_time()<attempt_after){httpd_resp_set_status(r,"429 Too Many Requests");return httpd_resp_sendstr(r,"稍后重试");}
  attempt_after=esp_timer_get_time()+2000000;
@@ -101,7 +129,12 @@ static esp_err_t login(httpd_req_t *r){
  cJSON_Delete(j);int slot=session_index(r);
  if(slot<0)for(int i=0;i<MOBILE_SESSION_LIMIT;i++)if(!sessions[i].token[0]||esp_timer_get_time()>=sessions[i].expires){slot=i;break;}
  if(slot<0){httpd_resp_set_status(r,"503 Service Unavailable");return httpd_resp_sendstr(r,"DEVICE_SESSIONS_FULL: 登录设备数量已达上限，请等待已有会话到期后重试。");}
- mobile_session_t *entry=&sessions[slot];unsigned char bytes[32];esp_fill_random(bytes,sizeof(bytes));for(int i=0;i<32;i++)snprintf(entry->token+i*2,3,"%02x",bytes[i]);
+ mobile_session_t *entry=&sessions[slot];if(!entry->token[0]||esp_timer_get_time()>=entry->expires){
+  memset(entry,0,sizeof(*entry));unsigned char id[8];esp_fill_random(id,sizeof(id));for(int i=0;i<8;i++)snprintf(entry->info.id+i*2,3,"%02x",id[i]);entry->info.created_us=esp_timer_get_time();
+ }
+ char agent[192]={0};httpd_req_get_hdr_value_str(r,"User-Agent",agent,sizeof(agent));
+ snprintf(entry->info.client,sizeof(entry->info.client),"%s",strstr(agent,"Android")?"Android 浏览器":strstr(agent,"Windows")?"Windows 浏览器":"浏览器");update_context(r,&entry->info,via_ap);
+ unsigned char bytes[32];esp_fill_random(bytes,sizeof(bytes));for(int i=0;i<32;i++)snprintf(entry->token+i*2,3,"%02x",bytes[i]);
  entry->expires=esp_timer_get_time()+3600000000LL;char cookie[160];snprintf(cookie,sizeof(cookie),"hub_session=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=3600",entry->token);
  httpd_resp_set_hdr(r,"Set-Cookie",cookie);httpd_resp_set_hdr(r,"Cache-Control","no-store");httpd_resp_set_type(r,"application/json");return httpd_resp_sendstr(r,"{\"ok\":true}");
 }

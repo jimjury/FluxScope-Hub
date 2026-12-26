@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'firmware/main/mobile_access.*'
+      - 'firmware/main/device_access.*'
+      - 'web/portal/devices.*'
+      - 'tests/device_access_host.py'
+      - 'tests/device_access_browser.py'
       - 'firmware/main/main.c'
       - 'web/portal/share.*'
       - 'web/portal/qrcode*'
@@ -27,6 +31,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y libcjson-dev
+      - run: python tests/device_access_host.py
       - run: python tests/mobile_access_host.py
       - run: python tests/static_cache_host.py
       - run: python tests/ui_copy_contract.py
@@ -38,6 +44,9 @@ jobs:
       - run: python tests/qr_access_browser.py
         env:
           QR_BROWSERS: chromium,firefox,webkit
+      - run: python tests/device_access_browser.py
+        env:
+          DEVICE_BROWSERS: chromium,firefox,webkit
       - run: python tests/android_mobile_browser.py
       - run: python tests/mobile_usability_browser.py
       - uses: actions/upload-artifact@v4
@@ -46,6 +55,7 @@ jobs:
           name: qr-access-validation
           path: |
             reports/qr-access/**
+            reports/device-access/**
             reports/android-mobile/**
             reports/v129-usability/**
           if-no-files-found: warn
