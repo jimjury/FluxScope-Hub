@@ -89,7 +89,7 @@ static ota_cause_t http_failure_cause(esp_err_t result,int status,int socket_err
  if(ctx->error!=ESP_OK)return OTA_CAUSE_PAYLOAD;
  if(result==ESP_OK){if(status!=200)return OTA_CAUSE_HTTP;return length>=0&&(size_t)length!=ctx->received?OTA_CAUSE_INCOMPLETE:OTA_CAUSE_OK;}
  if(tls_error==ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME)return OTA_CAUSE_DNS;
- if(result==ESP_ERR_TIMEOUT||socket_error==ETIMEDOUT||tls_error==ESP_ERR_ESP_TLS_CONNECTION_TIMEOUT||tls_error==ESP_ERR_ESP_TLS_SERVER_HANDSHAKE_TIMEOUT)return OTA_CAUSE_TIMEOUT;
+ if(result==ESP_ERR_TIMEOUT||result==ESP_ERR_HTTP_READ_TIMEOUT||socket_error==ETIMEDOUT||tls_error==ESP_ERR_ESP_TLS_CONNECTION_TIMEOUT||tls_error==ESP_ERR_ESP_TLS_SERVER_HANDSHAKE_TIMEOUT)return OTA_CAUSE_TIMEOUT;
  if(tls_code||flags||tls_error>=ESP_ERR_MBEDTLS_CERT_PARTLY_OK)return OTA_CAUSE_TLS;
  if(result==ESP_ERR_HTTP_CONNECT||tls_error==ESP_ERR_ESP_TLS_FAILED_CONNECT_TO_HOST||tls_error==ESP_ERR_ESP_TLS_CANNOT_CREATE_SOCKET)return OTA_CAUSE_CONNECT;
  return OTA_CAUSE_OTHER;

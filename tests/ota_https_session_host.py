@@ -28,6 +28,7 @@ typedef int esp_err_t;
 #define ESP_ERR_TIMEOUT 4
 #define ESP_ERR_INVALID_CRC 0x109
 #define ESP_ERR_HTTP_CONNECT 0x7002
+#define ESP_ERR_HTTP_READ_TIMEOUT 0x700b
 #define ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME 0x8001
 #define ESP_ERR_ESP_TLS_CANNOT_CREATE_SOCKET 0x8002
 #define ESP_ERR_ESP_TLS_FAILED_CONNECT_TO_HOST 0x8004
@@ -146,6 +147,7 @@ int main(void){
  assert(ota_history_at(&s_http_history,1)->cause==OTA_CAUSE_TLS&&ota_history_at(&s_http_history,1)->post_error==0);
  http_context_t empty={0};
  assert(http_failure_cause(ESP_ERR_HTTP_CONNECT,302,ETIMEDOUT,0,0,0,&empty,-1)==OTA_CAUSE_TIMEOUT);
+ assert(http_failure_cause(ESP_ERR_HTTP_READ_TIMEOUT,200,0,0,0,0,&empty,-1)==OTA_CAUSE_TIMEOUT);
  assert(http_failure_cause(ESP_ERR_HTTP_CONNECT,0,0,ESP_ERR_ESP_TLS_CONNECTION_TIMEOUT,0,0,&empty,-1)==OTA_CAUSE_TIMEOUT);
  assert(http_failure_cause(ESP_ERR_HTTP_CONNECT,0,ECONNREFUSED,0,0,0,&empty,-1)==OTA_CAUSE_CONNECT);
  assert(http_failure_cause(ESP_OK,503,0,0,0,0,&empty,0)==OTA_CAUSE_HTTP);
