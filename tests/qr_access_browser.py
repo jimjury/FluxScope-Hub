@@ -46,14 +46,44 @@ try:
   engines=os.environ.get('QR_BROWSERS','chromium').split(',')
   for engine in engines:
    browser=getattr(p,engine).launch(timeout=20000);context=browser.new_context(viewport={'width':1440,'height':1000});page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   context.add_init_script("const interval=window.setInterval;window.setInterval=(fn,ms,...args)=>{if(ms===300000){window.__sharePoll=()=>fn(...args);window.__sharePollMs=ms;return 123456;}return interval(fn,ms,...args)}")
    page.goto(origin+'/');page.get_by_role('link',name='扫码访问',exact=True).click();expect(page.locator('#lan-qr svg')).to_be_visible()
    decode(page,'#lan-qr','http://192.168.43.5/mobile.html')
+   # Background refresh must leave status, focus, and rendered QR nodes stable.
+   expect(page.locator('#share-status')).to_have_text('地址已更新')
+   assert page.evaluate('window.__sharePollMs')==300000
+   page.evaluate("window.__qrNode=document.querySelector('#lan-qr svg');window.__statusChanges=[];window.__statusWatch=new MutationObserver(rows=>window.__statusChanges.push(...rows.map(r=>r.type)));window.__statusWatch.observe(document.querySelector('#share-status'),{childList:true,characterData:true,subtree:true});")
+   page.locator('#share-refresh').focus()
+   state['delay']=True;blocked.clear();release.clear()
+   page.evaluate('window.__sharePoll()');assert blocked.wait(2)
+   expect(page.locator('#share-status')).to_have_text('地址已更新')
+   expect(page.locator('#share-refresh')).to_be_enabled();expect(page.locator('#share-refresh')).to_be_focused()
+   release.set();page.wait_for_function("document.querySelector('#share-refresh').disabled===false")
+   page.wait_for_timeout(200)
+   assert page.evaluate("window.__statusChanges.length===0 && window.__qrNode===document.querySelector('#lan-qr svg')")
+   # Unrelated API metadata must not rebuild valid codes or clear copy feedback.
+   state['data']['uptime_ms']=87654
+   page.evaluate("document.querySelector('#copy-status').textContent='地址已复制';window.__sharePoll()")
+   page.wait_for_timeout(200)
+   assert page.evaluate("window.__qrNode===document.querySelector('#lan-qr svg') && window.__statusChanges.length===0")
+   expect(page.locator('#copy-status')).to_have_text('地址已复制');state['data'].pop('uptime_ms')
+   page.evaluate('window.__statusWatch.disconnect()')
+   assert '另一部手机' not in page.locator('body').inner_text()
+   expect(page.locator('.share-heading p')).to_have_text('让移动设备连接并打开设备网页。')
    page.evaluate("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.__copied=value}}})")
    page.get_by_role('button',name='复制设备无线地址').click();expect(page.locator('#copy-status')).to_have_text('地址已复制');assert page.evaluate('window.__copied')=='http://192.168.43.5/mobile.html'
    for width in [320,375,680,768,1024,1440]:
     page.set_viewport_size({'width':width,'height':950})
     for label,panel in [('同一网络','lan'),('设备热点','ap')]:
      page.get_by_role('button',name=label,exact=True).click();geometry(page)
+     if panel=='ap':
+      cards=page.locator('#ap-panel .share-card');a,b=cards.nth(0).bounding_box(),cards.nth(1).bounding_box()
+      if width>=1024:
+       assert abs(a['y']-b['y'])<0.1 and abs(a['height']-b['height'])<0.1,(width,a,b)
+       qa,qb=page.locator('#ap-wifi-qr').bounding_box(),page.locator('#ap-page-qr').bounding_box()
+       assert abs(qa['y']-qb['y'])<0.1,(width,qa,qb)
+      else:assert b['y']>=a['y']+a['height']+15.9,(width,a,b)
+      expect(page.locator('#ap-panel')).to_contain_text('扫描此码，在设备提示中确认连接。')
      page.screenshot(path=str(OUT/f'{engine}-{panel}-{width}.png'),full_page=True)
     decode(page,'#ap-wifi-qr','WIFI:T:WPA;S:FluxScope-ddeeff;P:FluxScope-Setup;;');decode(page,'#ap-page-qr','http://192.168.4.1/mobile.html')
    page.set_viewport_size({'width':1440,'height':1000});page.evaluate("document.documentElement.style.zoom='2'");geometry(page);page.evaluate("document.documentElement.style.zoom=''")
