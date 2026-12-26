@@ -3,6 +3,7 @@
 #include "esp_wifi.h"
 #include "esp_event.h"
 #include "esp_timer.h"
+#include "esp_random.h"
 #include "freertos/FreeRTOS.h"
 #include <string.h>
 #include <stdio.h>
@@ -34,9 +35,17 @@ static observation_t observe(const uint8_t mac[6],bool fresh){
  if(slot>=0){observation_t *entry=&observations[slot];if(fresh||!entry->active){memcpy(entry->mac,mac,6);entry->id=++next_id;if(!entry->id)entry->id=++next_id;entry->observed_us=esp_timer_get_time();}entry->active=true;result=*entry;}
  portEXIT_CRITICAL(&policy_lock);return result;
 }
+static esp_err_t deauth_current(const uint8_t mac[6],uint32_t expected_id,bool policy_guard){
+ uint16_t aid=0,confirmed=0;esp_err_t result=esp_wifi_ap_get_sta_aid(mac,&aid);
+ if(result!=ESP_OK||!aid)return result==ESP_OK?ESP_ERR_NOT_FOUND:result;
+ if(esp_wifi_ap_get_sta_aid(mac,&confirmed)!=ESP_OK||confirmed!=aid)return ESP_ERR_NOT_FOUND;
+ if(expected_id){bool matches=false;portENTER_CRITICAL(&policy_lock);for(int i=0;i<DEVICE_CLIENT_LIMIT;i++)if(observations[i].active&&same(mac,observations[i].mac)&&observations[i].id==expected_id)matches=true;portEXIT_CRITICAL(&policy_lock);if(!matches)return ESP_ERR_NOT_FOUND;}
+ if(policy_guard){bool healthy;portENTER_CRITICAL(&policy_lock);healthy=policy_healthy;portEXIT_CRITICAL(&policy_lock);if(healthy&&!blocked_mac(mac))return ESP_ERR_NOT_FOUND;}
+ return esp_wifi_deauth_sta(aid);
+}
 static void wifi_event(void *arg,esp_event_base_t base,int32_t id,void *data){
  (void)arg;(void)base;
- if(id==WIFI_EVENT_AP_STACONNECTED){wifi_event_ap_staconnected_t *event=data;observe(event->mac,true);bool healthy;portENTER_CRITICAL(&policy_lock);healthy=policy_healthy;portEXIT_CRITICAL(&policy_lock);if((!healthy||blocked_mac(event->mac))&&event->aid>0)esp_wifi_deauth_sta(event->aid);}
+ if(id==WIFI_EVENT_AP_STACONNECTED){wifi_event_ap_staconnected_t *event=data;observe(event->mac,true);bool healthy;portENTER_CRITICAL(&policy_lock);healthy=policy_healthy;portEXIT_CRITICAL(&policy_lock);if(!healthy||blocked_mac(event->mac))deauth_current(event->mac,0,true);}
  else if(id==WIFI_EVENT_AP_STADISCONNECTED){wifi_event_ap_stadisconnected_t *event=data;portENTER_CRITICAL(&policy_lock);for(int i=0;i<DEVICE_CLIENT_LIMIT;i++)if(same(event->mac,observations[i].mac))observations[i].active=false;portEXIT_CRITICAL(&policy_lock);}
 }
 #define POLICY_BYTES (8+DEVICE_BLOCK_LIMIT*55)
@@ -58,7 +67,7 @@ static esp_err_t save_policy(const device_block_t *items,size_t count){
  portENTER_CRITICAL(&policy_lock);memset(blocks,0,sizeof(blocks));if(count)memcpy(blocks,items,count*sizeof(*items));block_count=count;policy_healthy=true;portEXIT_CRITICAL(&policy_lock);return ESP_OK;
 }
 esp_err_t device_access_init(nvs_handle_t store,esp_netif_t *ap){
- policy_store=store;policy_ap=ap;memset(observations,0,sizeof(observations));next_id=0;memset(blocks,0,sizeof(blocks));block_count=0;policy_healthy=false;
+ policy_store=store;policy_ap=ap;memset(observations,0,sizeof(observations));esp_fill_random(&next_id,sizeof(next_id));memset(blocks,0,sizeof(blocks));block_count=0;policy_healthy=false;
  uint8_t raw[POLICY_BYTES];size_t size=sizeof(raw);esp_err_t result=nvs_get_blob(store,"dev_blocks_v1",raw,&size);
  if(result==ESP_ERR_NVS_NOT_FOUND)policy_healthy=true;
  else if(result==ESP_OK)policy_healthy=decode(raw,size,blocks,&block_count);
@@ -94,9 +103,7 @@ esp_err_t device_access_disconnect(const uint8_t mac[6],uint32_t connection_id){
  device_client_t clients[DEVICE_CLIENT_LIMIT];size_t count=0;esp_err_t result=device_access_clients(clients,DEVICE_CLIENT_LIMIT,&count);if(result!=ESP_OK)return result;bool matched=false;
  for(size_t i=0;i<count;i++)if(same(mac,clients[i].mac)&&clients[i].connection_id==connection_id)matched=true;
  if(!matched)return ESP_ERR_NOT_FOUND;
- uint16_t aid=0;result=esp_wifi_ap_get_sta_aid(mac,&aid);if(result!=ESP_OK||!aid)return result==ESP_OK?ESP_ERR_NOT_FOUND:result;
- observation_t current=observe(mac,false);if(current.id!=connection_id)return ESP_ERR_NOT_FOUND;
- return esp_wifi_deauth_sta(aid);
+ return deauth_current(mac,connection_id,false);
 }
 esp_err_t device_access_block(const uint8_t mac[6],uint32_t connection_id,const char *label){
  if(!valid_mac(mac)||!label||strlen(label)>48)return ESP_ERR_INVALID_ARG;
@@ -123,8 +130,7 @@ void device_access_enforce(void){
  portENTER_CRITICAL(&policy_lock);bool needed=!policy_healthy||block_count>0;portEXIT_CRITICAL(&policy_lock);if(!needed)return;
  wifi_sta_list_t list={0};if(esp_wifi_ap_get_sta_list(&list)!=ESP_OK)return;
  for(int i=0;i<list.num&&i<DEVICE_CLIENT_LIMIT;i++){
-  uint16_t aid=0;if(esp_wifi_ap_get_sta_aid(list.sta[i].mac,&aid)!=ESP_OK||!aid)continue;
   device_access_blocks(NULL,0,&healthy);
-  if(!healthy||blocked_mac(list.sta[i].mac))esp_wifi_deauth_sta(aid);
+  if(!healthy||blocked_mac(list.sta[i].mac))deauth_current(list.sta[i].mac,0,true);
  }
 }

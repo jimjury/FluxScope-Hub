@@ -50,6 +50,8 @@ if [[ "$v" == "1.2.17" ]]; then notes="$notes V1.2.17补修浏览器下载本地
 if [[ "$v" == "1.2.18" ]]; then notes="云端资源新增SOC/SOH及声明任务分类、全目录连续浏览与搜索，轻量索引按版本分块，详情和文件按需读取。SD跟随任务分类并兼容旧索引，原数据、权重和results保留；已有卡可使用同资源对应的目录补丁。请先更新服务器源码并重启，再更新固件。管理器V1.2.6、PC及烧录器V1.2.3不重新发布。私有资源不包含在公共源码和固件中。真实ESP32/SD供电、物理读写及现场网络未验证。使用与迁移：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/RESOURCE_LIBRARY_CN.md"; fi
 if [[ "$v" == "1.2.19" ]]; then notes="修复大SD资源目录长时间停留在读取状态：浏览目录不再逐个访问所有资源文件，实际选择文件时仍核对大小、版本及完整性。旧索引显示逐页进度；取消后核对设备忙碌状态，弹出和重新识别前等待当前读写结束。原资源和V1.2.18目录补丁继续使用，无需重复制数据与权重。只更新ESP32固件和内置网页，管理器V1.2.6、PC和烧录器V1.2.3不变，不要求仅为本次修复更新服务器。实板复现与修复验收边界见：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/SD_DIRECTORY_FIX_CN.md"; fi
 if [[ "$v" == "1.2.22" ]]; then notes="集中修复六类实板审计问题：核心脚本失败后的级联异常、云端SOH原权重名称、队列资源缺失的失败与继续策略、节点及授权初始化前的误查询、SD空选按钮、网络与健康页同址空令牌保存不一致。原模型、指标、实验数据和SD资源包不改；提交接受状态不明仍禁止自动重提。使用云端网页请同步服务器源码和本版本镜像，之后另行OTA并逐项复测原失败项。Manager V1.2.6、PC/Flasher V1.2.3二进制保持不变。新固件安装前不标为实板已通过。修复与验证顺序：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/V1.2.22-ACCEPTANCE_CN.md 检查点：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/V1.2.22-CHECKPOINT.md"; fi
+if [[ "$v" == "1.2.28" ]]; then notes="新增同网及设备热点双流程扫码访问；网页仍使用设备密码登录。USB电脑可查看热点客户端和网页会话，分别退出登录、断开热点、保存或解除本设备热点MAC阻止规则。规则重启保留，USB提供显式恢复；不会停止已提交的服务器推理任务。同网设备只能撤销网页会话，不能替路由器断开Wi-Fi；随机MAC不保证永久识别手机。仅更新ESP32及内置网页，三个EXE与原数据/权重/SD资源不变。实体Android扫码/无线行为及ESP32安装、供电、回滚由用户实机验收。使用说明：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/DEVICE_ACCESS_CN.md"; fi
+
 gh release create "$tag" "${assets[@]/#/dist/}" --verify-tag --repo "$GITHUB_REPOSITORY" --title "FluxScope ESP32 V$v" --notes "$notes" --latest=false
 mkdir "$d/download"
 gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*' --dir "$d/download"
