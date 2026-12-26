@@ -41,8 +41,10 @@ def remember(origin):
     p=config_path();p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps({'address':normalize(origin)}),encoding='utf-8');os.replace(tmp,p)
 def main():
     if R.special_mode():return
+    import component_status as D
+    identity=D.start('pc')
     import tkinter as tk
-    from tkinter import ttk,messagebox
+    from tkinter import ttk,messagebox,filedialog
     w=tk.Tk();w.title('FluxScope / 电脑工作台');w.geometry('660x365');w.minsize(530,340)
     style=ttk.Style();style.theme_use('clam');style.configure('.',font=('Microsoft YaHei UI',10));style.configure('Accent.TButton',background='#17694d',foreground='white',padding=9);style.configure('TButton',padding=7)
     p=ttk.Frame(w,padding=22);p.pack(fill='both',expand=True)
@@ -60,7 +62,10 @@ def main():
         for b in buttons:b.configure(state='disabled')
         def run():
             try:q.put((True,fn(),done))
-            except Exception as e:q.put((False,R.display_message(e),None))
+            except Exception as e:
+                from diagnostics import emit
+                emit(D.registry().parent,identity,'operation','OPERATION_FAILED',error_type=type(e).__name__)
+                q.put((False,R.display_message(e),None))
         threading.Thread(target=run,daemon=True).start()
     def connect(route=None,app=True):
         try:origin=normalize(address.get())
@@ -91,6 +96,11 @@ def main():
         if messagebox.askyesno('更新软件','下载并校验最新完整版本，保留旧版备份？'):
             work('更新软件',lambda:R.start_update(release,APP),lambda _:w.destroy())
     checkbtn=button(row,'检测更新',check);button(row,'更新软件',update)
+    def export():
+        from diagnostics import export_bundle
+        destination=filedialog.asksaveasfilename(defaultextension='.zip',initialfile='FluxScope-PC-diagnostics.zip',filetypes=[('ZIP','*.zip')])
+        if destination:work('导出诊断包',lambda:export_bundle(D.registry().parent,destination,{'components':[dict(component='pc',state='RUNNING',installed=R.VERSION,running=identity['version'])]}),lambda _:status.set('诊断包已导出'))
+    diagnostic_button=button(row,'导出诊断包',export)
     ttk.Label(p,text='版本：'+R.version_label()).pack(anchor='w',pady=5)
     def tick():
         nonlocal busy
@@ -104,7 +114,10 @@ def main():
         except queue.Empty:pass
         w.after(100,tick)
     w.protocol('WM_DELETE_WINDOW',lambda:None if busy else w.destroy())
-    if '--smoke' in sys.argv:w.after(500,w.destroy)
+    if '--maintenance-smoke' in sys.argv:
+        import maintenance_smoke
+        w.geometry('530x340');maintenance_smoke.schedule(w,diagnostic_button,'pc')
+    elif '--smoke' in sys.argv:w.after(500,w.destroy)
     elif '--smoke-pc' in sys.argv:
         # Actual connection button and open button callbacks, without launching external browser.
         from unittest.mock import patch

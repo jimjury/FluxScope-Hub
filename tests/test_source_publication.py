@@ -35,6 +35,9 @@ class SourcePublication(unittest.TestCase):
   r,_=self.run_case(fail=True);self.assertEqual(r.returncode,0,r.stderr)
   r,_=self.run_case(fail=True,concurrent='c'*40);self.assertNotEqual(r.returncode,0)
  def test_called_after_released_byte_validation(self):
-  for file,marker in [('publish_esp32.sh','cmp "dist/$asset"'),('publish_desktop.sh','cmp "dist/$name"')]:
+  for file,marker in [('publish_esp32.sh','cmp "dist/$asset"')]:
    s=(ROOT/'tools'/file).read_text();self.assertGreater(s.index('bash tools/publish_source_index.sh'),s.index(marker))
+  self.assertNotIn('bash tools/publish_source_index.sh',(ROOT/'tools/publish_desktop.sh').read_text())
+  workflow=(ROOT/'.github/workflows/source-only-release.yml').read_text()
+  self.assertIn('needs: [regression, storage, desktop-validation]',workflow)
 if __name__=='__main__':unittest.main()

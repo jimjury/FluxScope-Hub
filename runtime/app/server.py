@@ -18,6 +18,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from app.storage import ROOT, VERSION, archive, catalog, local, read_json, sha, snapshot, uid, write_json
 
 from app.run_lock import held
+sys.path.insert(0,str(ROOT.parent/'tools'))
+import service_identity
+import diagnostics
 
 TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.RLock()
@@ -138,15 +141,19 @@ def queue_worker_locked(run_id):
     runtime.update(status='loading')
     write_json(folder/'runtime.json',runtime)
     log=(folder/'worker.log').open('a',encoding='utf-8')
+    request_id=diagnostics.REQUEST_ID.get() or secrets.token_hex(16)
+    diagnostic_identity=service_identity.capture(ROOT.parent,'inference')
     try:
         process=subprocess.Popen([interpreter,'-u','-B',str(ROOT/'app/worker.py'),str(folder/'request.json')],
                                  cwd=str(ROOT),stdout=log,stderr=subprocess.STDOUT,env=child_env(),**subprocess_options())
-    except Exception:
+    except Exception as error:
+        diagnostics.emit(ROOT.parent,diagnostic_identity,'worker_start','WORKER_START_FAILED',request_id=request_id,error_type=type(error).__name__)
         log.close()
         raise
     JOBS[run_id]={'process':process,'log':log}
     def reap():
         code=process.wait();log.close()
+        diagnostics.emit(ROOT.parent,diagnostic_identity,'worker_exit','WORKER_OK' if code==0 else 'WORKER_REQUEUED' if code==75 else 'WORKER_FAILED',request_id=request_id,errno=code)
         with LOCK:
             JOBS.pop(run_id,None)
             if code==75 and not (folder/'summary.json').exists() and not (folder/'failure.json').exists():
@@ -273,6 +280,11 @@ def start_run(body):
 class Handler(BaseHTTPRequestHandler):
     server_version = 'FluxScope/1.0'
 
+    def send_response(self, code, message=None):
+        self.diagnostic_status=code
+        super().send_response(code,message)
+        if getattr(self,'request_id',None):self.send_header('X-Flux-Request-ID',self.request_id)
+
     def log_message(self, fmt, *args):
         pass
 
@@ -295,11 +307,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == 'POST' and self.headers.get('X-Flux-Token') != TOKEN:
             raise ValueError('Refresh the local interface to renew its session token')
 
+    @diagnostics.observed
     def do_GET(self):
         try:
             self.trusted()
             parsed = urllib.parse.urlparse(self.path)
             q = urllib.parse.parse_qs(parsed.query)
+            if parsed.path == '/health':
+                return self.send_json({'service':'FluxScope inference','status':'ok','identity':self.server.identity})
             if parsed.path == '/api/bootstrap':
                 return self.send_json({'token': TOKEN, 'version': VERSION, 'catalog': catalog(), 'envs': envs(),
                                        'settings': read_json(ROOT / 'config/settings.json', {}), 'root': str(ROOT)})
@@ -347,6 +362,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.file(paths[parsed.path])
             self.send_json({'error': 'Not found'}, 404)
         except Exception as exc:
+            self.diagnostic_error_type=type(exc).__name__
             self.send_json({'error': str(exc)}, 400)
 
     def file(self, p, attachment=False):
@@ -363,6 +379,7 @@ class Handler(BaseHTTPRequestHandler):
         with p.open('rb') as f:
             shutil.copyfileobj(f, self.wfile)
 
+    @diagnostics.observed
     def do_POST(self):
         try:
             self.trusted()
@@ -581,13 +598,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({'path': p.relative_to(ROOT).as_posix(), 'bytes': p.stat().st_size})
             self.send_json({'error': 'Not found'}, 404)
         except subprocess.TimeoutExpired:
+            self.diagnostic_error_type='TimeoutExpired'
             self.send_json({'error': 'Selected environment did not finish within 60 seconds; inspect its installation and dependencies'}, 400)
         except Exception as exc:
+            self.diagnostic_error_type=type(exc).__name__
             self.send_json({'error': str(exc)}, 400)
 
 
 class LocalServer(ThreadingHTTPServer):
     allow_reuse_address = False
+
+    def __init__(self,*args,**kwargs):
+        self.identity=service_identity.capture(ROOT.parent,'inference')
+        self.diagnostic_root=ROOT.parent
+        super().__init__(*args,**kwargs)
+        diagnostics.emit(self.diagnostic_root,self.identity,'startup','LISTENING')
 
     def server_bind(self):
         if os.name == 'nt':

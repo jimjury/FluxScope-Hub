@@ -8,10 +8,16 @@ import releases as R
 import setup_wizard as W
 if not getattr(sys,'frozen',False):sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 import ota_mirror
+import diagnostics
+import service_identity as I
+import component_status as D
+import system_status as S
 
 class Manager:
     def __init__(self,w):
         self.w=w;self.root=C.ROOT;self.jobs={};self.busy=False;self.events=queue.Queue();self.public='';self.latest_sha='';self.release=None;self.buttons=[]
+        self.snapshot={'components':[]};self.snapshot_root=None;self.checking=False;self.next_check=0;self.identity={'component':'manager','version':R.VERSION,'revision':R.COMMIT}
+        if D.CURRENT:self.identity=dict(D.CURRENT)
         w.title('FluxScope / 资源服务管理');w.geometry('1080x790');w.minsize(850,680);w.configure(bg='#f3f6f3')
         style=ttk.Style();style.theme_use('clam');style.configure('.',font=('Microsoft YaHei UI',10));style.configure('TFrame',background='#f3f6f3');style.configure('TLabel',background='#f3f6f3',foreground='#1b382a');style.configure('TButton',padding=6);style.configure('Accent.TButton',background='#17694d',foreground='white')
         head=ttk.Frame(w,padding=18);head.pack(fill='x');ttk.Label(head,text='FluxScope / 资源服务管理',font=('Microsoft YaHei UI',19,'bold')).pack(anchor='w')
@@ -22,7 +28,13 @@ class Manager:
         self.status=tk.StringVar(value='等待启动');ttk.Label(w,textvariable=self.status,font=('Microsoft YaHei UI',11,'bold'),padding=(18,10)).pack(fill='x')
         tabs=ttk.Notebook(w);tabs.pack(fill='both',expand=True,padx=18,pady=(0,18))
         a=ttk.Frame(tabs,padding=14);b=ttk.Frame(tabs,padding=14);d=ttk.Frame(tabs,padding=14);tabs.add(a,text='服务与连接');tabs.add(b,text='资源与维护');tabs.add(d,text='诊断日志')
-        self.metrics=tk.StringVar(value='服务尚未运行');ttk.Label(a,textvariable=self.metrics,font=('Microsoft YaHei UI',12),justify='left',wraplength=950).pack(anchor='w',pady=10)
+        self.metrics=tk.StringVar(value='正在检查系统状态');ttk.Label(a,textvariable=self.metrics,justify='left',wraplength=760).pack(anchor='w',pady=(0,6))
+        self.system_table=ttk.Treeview(a,columns=('component','installed','running','state'),show='headings',height=9,selectmode='browse')
+        for col,title,width in [('component','组件',110),('installed','已安装',115),('running','实际运行',115),('state','状态',260)]:
+            self.system_table.heading(col,text=title);self.system_table.column(col,width=width,minwidth=90,stretch=True)
+        self.system_table.pack(fill='both',expand=True,pady=(0,8))
+        self.system_table.bind('<Double-1>',self.status_details)
+        self.system_table.bind('<Return>',self.status_details)
         row=ttk.Frame(a);row.pack(fill='x',pady=5)
         self.btn(row,'启动全部',self.start_all,True);self.btn(row,'停止服务',self.stop_all);self.btn(row,'重启服务',self.restart);self.btn(row,'清理旧服务',self.clear_old);self.btn(row,'打开推理网页',lambda:webbrowser.open(C.local_url(self.root,True)))
         row=ttk.Frame(a);row.pack(fill='x',pady=5)
@@ -37,10 +49,10 @@ class Manager:
         self.btn(row,'准备浏览器模型',self.prepare_browser);self.btn(row,'启用 / 更新远程推理令牌',self.enable_compute);self.btn(row,'复制推理令牌',self.copy_compute);self.btn(row,'禁用远程推理',self.disable_compute)
         row=ttk.Frame(b);row.pack(fill='x',pady=6);self.btn(row,'同步固件镜像',self.sync_ota_mirror)
         ttk.Label(b,text='更新仅替换程序文件；数据、配置、令牌和实验记录保留。更新前停止服务并备份旧源码。软件与服务源码分别检测更新。',wraplength=850).pack(anchor='w',pady=12)
-        self.tabs=tabs;self.maintenance_tab=b
+        self.tabs=tabs;self.maintenance_tab=b;self.diagnostic_tab=d;self.service_tab=a
         W.build(self,tabs)
         self.log=tk.Text(d,bg='#172820',fg='#d9eadf',insertbackground='white',font=('Consolas',10),wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
-        row=ttk.Frame(d);row.pack(fill='x');self.btn(row,'导出诊断日志',self.export_log);self.btn(row,'最近 HTTP 请求',self.recent);self.btn(row,'清空显示',self.clear_log);self.btn(row,'日志目录',lambda:self.open_directory(C.service_log(self.root,'资源').parent))
+        row=ttk.Frame(d);row.pack(fill='x');self.btn(row,'导出诊断包',self.export_log);self.btn(row,'最近 HTTP 请求',self.recent);self.btn(row,'清空显示',self.clear_log);self.btn(row,'日志目录',lambda:self.open_directory(C.service_log(self.root,'资源').parent))
         w.protocol('WM_DELETE_WINDOW',self.close);w.after(300,self.tick)
         for label in ('资源','推理'):
             log=C.service_log(self.root,label)
@@ -77,7 +89,10 @@ class Manager:
         py=self.py.get();root=self.root
         def worker():
             try:fn(root,py);self.events.put(('done',name+'完成'))
-            except Exception as e:self.events.put(('done',name+'失败：'+str(e)));self.note('ERROR '+type(e).__name__+': '+str(e))
+            except Exception as e:
+                fields=diagnostics.exception_fields(e)
+                diagnostics.emit(root,self.identity,'operation','OPERATION_FAILED',**fields)
+                self.events.put(('done',name+'失败：'+str(e)));self.note('ERROR '+type(e).__name__+': '+str(e)+' ['+fields['error_site']+']')
         threading.Thread(target=worker,daemon=True).start()
     def spawn(self,key,root,py,args,port):
         if key in self.jobs and self.jobs[key].poll() is None:
@@ -143,7 +158,7 @@ class Manager:
         if messagebox.askyesno('清理旧服务','确认已结束推理和下载？仅停止入口脚本属于当前项目的后台进程。'):
             def fn(r,p):
                 self.stop_impl(r,p);self.note('已停止旧项目进程 '+str(C.stop_project_listeners(r)))
-                if C.services_open(root):self.note('端口仍被未知或不可停止的程序占用。')
+                if C.services_open(r):self.note('端口仍被未知或不可停止的程序占用。')
             self.action('清理旧服务',fn,False)
     def restart(self):
         if messagebox.askyesno('重启','确认已结束推理和下载？'):
@@ -154,12 +169,16 @@ class Manager:
         if code:raise RuntimeError('进程退出代码 '+str(code))
     def check(self):
         def fn(r,p):
-            auth=C.token(r);self.note('本地 health '+json.dumps(C.probe(C.local_url(r)+'/health'),ensure_ascii=False))
-            self.note('本地分页 '+json.dumps(C.probe(C.local_url(r)+'/api/resources?group=summary',auth),ensure_ascii=False))
-            exe,self.public=C.tailscale(r)
-            code,out=C.command(exe,['funnel','status'],r);self.note(out)
-            self.note('公网 health '+json.dumps(C.probe(self.public+'/health'),ensure_ascii=False))
-            self.note('公网分页 '+json.dumps(C.probe(self.public+'/api/resources?group=summary',auth),ensure_ascii=False))
+            local=C.probe(C.local_url(r)+'/health',timeout=3)
+            if local.get('status')!=200 or local.get('body',{}).get('service')!='FluxScope resource gateway':raise RuntimeError('本地资源服务健康检查失败。')
+            snapshot=S.collect(r,public=True);self.events.put(('snapshot',(str(r),snapshot)))
+            for row in snapshot['components']:self.note(S.LABELS[row['component']]+'：'+S.STATES.get(row['state'],row['state']))
+            _,self.public=C.tailscale(r)
+            auth=C.token(r)
+            for phase,url in [('local_catalog',C.local_url(r)),('public_catalog',self.public)]:
+                result=C.probe(url+'/api/resources?group=summary',auth)
+                diagnostics.emit(r,self.identity,phase,'OK' if result.get('status')==200 else 'HTTP_ERROR',status=result.get('status',0))
+                if result.get('status')!=200:raise RuntimeError('资源访问检查失败：'+phase)
         self.action('连接诊断',fn,False)
     def enable(self):
         if not messagebox.askyesno('公网共享','只公开配置中的带令牌资源端口；确认启用？'):return
@@ -254,8 +273,8 @@ class Manager:
     def apply_update(self):
         if not self.latest_sha:messagebox.showinfo('更新','请先检测更新');return
         installed=self.root/'private/installed-commit.txt'
-        if installed.is_file() and installed.read_text(encoding='ascii').strip()==self.latest_sha:
-            self.note('源码已是当前发布版本，保留已验证的本地流程修复。');self.status.set('源码已是当前版本');return
+        if installed.is_file() and installed.read_text(encoding='ascii').strip()==self.latest_sha and I.source_integrity(self.root)=='VERIFIED':
+            self.note('源码已是当前发布版本且文件校验通过。');self.status.set('源码已是当前版本');return
         if messagebox.askyesno('更新','确认停止服务后同步源码？旧文件将备份，保留实验数据、令牌和配置。'):
             def fn(r,p):self.offline();b,n=C.update(r,self.latest_sha);self.note(f'已更新 {n} 个源码文件，备份：{b}')
             self.action('应用更新',fn,False)
@@ -269,8 +288,26 @@ class Manager:
         m=C.read_json(self.root/'private/service-metrics.json',{})
         for row in m.get('recent',[]):self.note(time.strftime('%H:%M:%S',time.localtime(row['time']))+' | '+str(row))
     def export_log(self):
-        p=filedialog.asksaveasfilename(defaultextension='.txt',filetypes=[('Text','*.txt')])
-        if p:Path(p).write_text(self.log.get('1.0','end'),encoding='utf-8')
+        p=filedialog.asksaveasfilename(initialfile='FluxScope-diagnostics.zip',defaultextension='.zip',filetypes=[('ZIP','*.zip')])
+        if p:
+            self.action('导出诊断包',lambda r,py:S.export(r,p,S.collect(r)),False)
+    def status_details(self,event=None):
+        selected=self.system_table.selection()
+        if not selected:return
+        index=self.system_table.index(selected[0]);row=self.snapshot['components'][index]
+        dialog=tk.Toplevel(self.w);dialog.title(S.LABELS[row['component']]);dialog.geometry('680x270');dialog.transient(self.w)
+        text=tk.Text(dialog,wrap='word',height=8,font=('Consolas',10));text.pack(fill='both',expand=True,padx=14,pady=14)
+        content=json.dumps(row,ensure_ascii=False,indent=2);text.insert('1.0',content);text.configure(state='disabled')
+        ttk.Button(dialog,text='复制详情',command=lambda:(dialog.clipboard_clear(),dialog.clipboard_append(content))).pack(side='left',padx=14,pady=(0,12))
+        ttk.Button(dialog,text='关闭',command=dialog.destroy).pack(side='right',padx=14,pady=(0,12))
+    def refresh_status(self):
+        if self.checking:return
+        self.checking=True;root=Path(self.path.get()).resolve()
+        def work():
+            try:self.events.put(('snapshot',(str(root),S.collect(root))))
+            except Exception as error:self.events.put(('status_error',type(error).__name__))
+            finally:self.events.put(('status_finished',''))
+        threading.Thread(target=work,daemon=True).start()
     def clear_log(self):
         self.log.configure(state='normal');self.log.delete('1.0','end');self.log.configure(state='disabled')
     def tick(self):
@@ -279,6 +316,25 @@ class Manager:
             except queue.Empty:break
             if k=='python':self.py.set(v);continue
             if k=='exit':self.w.destroy();return
+            if k=='status_finished':self.checking=False;continue
+            if k=='status_error':self.metrics.set('状态检查失败：'+v);continue
+            if k=='snapshot':
+                root,snapshot=v
+                if Path(root)!=Path(self.path.get()).resolve():continue
+                previous=next((x for x in self.snapshot.get('components',[]) if x['component']=='funnel'),None) if self.snapshot_root==root else None
+                if previous:
+                    for row in snapshot['components']:
+                        if row['component']=='funnel' and row['state']=='NOT_CHECKED':row.update(previous)
+                self.snapshot=snapshot;self.snapshot_root=root
+                for child in self.system_table.get_children():self.system_table.delete(child)
+                for row in snapshot['components']:
+                    installed=S.STATES.get(row['installed'],row['installed']) if row['installed']!='unknown' else '未核验'
+                    running=row['running'] if row['running']!='unknown' else '—'
+                    state=S.STATES.get(row['state'],row['state'])
+                    if row['component']=='funnel' and row['state']!='NOT_CHECKED':state+=' · '+time.strftime('%H:%M:%S',time.localtime(row['checked']))
+                    self.system_table.insert('','end',values=(S.LABELS[row['component']],installed,running,state))
+                self.metrics.set('本机组件 · 最近检查 '+time.strftime('%H:%M:%S',time.localtime(snapshot['checked'])))
+                continue
             v=R.display_message(v)
             if k=='done':
                 self.busy=False;self.status.set(v);[b.configure(state='normal') for b in self.buttons]
@@ -289,8 +345,8 @@ class Manager:
         for k,p in list(self.jobs.items()):
             if p.poll() is not None:self.jobs.pop(k,None)
         self.path_entry.configure(state='disabled' if self.busy or self.jobs else 'normal');self.pybox.configure(state='disabled' if self.busy or self.jobs else 'normal')
-        cfg=C.network(self.root);resource=C.port_open(cfg['resource_port'],'127.0.0.1' if cfg['resource_host']=='0.0.0.0' else cfg['resource_host']);local=C.port_open(cfg['inference_port']);m=C.read_json(self.root/'private/service-metrics.json',{}) if resource else {}
-        self.metrics.set(f"资源服务 {cfg['resource_port']}：{'在线' if resource else '未监听'}     本地推理 {cfg['inference_port']}：{'在线' if local else '未监听'}\n目录：{m.get('counts',{})}     当前请求：{m.get('active','—')}     累计请求：{m.get('requests','—')}     错误：{m.get('errors','—')}\n发送：{m.get('bytes_sent',0)/1024**2:.2f} MiB     最后响应：{m.get('last_status','—')} / {m.get('last_ms','—')} ms\n公网地址：{self.public or '点击连接诊断'}")
+        if time.monotonic()>=self.next_check:
+            self.next_check=time.monotonic()+15;self.refresh_status()
         r=C.read_json(self.root/'runtime/library/hub_parquet/report.json',{})
         self.cache.set(f"已检查数据 {r.get('total','—')} 项；优先 Parquet {r.get('preferred_parquet','—')} 项\n原始大小 {r.get('original_bytes',0)/1024**2:.2f} MiB；优先格式 {r.get('preferred_bytes',0)/1024**2:.2f} MiB\n转换状态：{dict(__import__('collections').Counter(x.get('reason','unknown') for x in r.get('datasets',[])))}\n磁盘剩余：{C.shutil.disk_usage(self.root if self.root.exists() else Path.home()).free/1024**3:.1f} GiB")
         self.w.after(1500,self.tick)
@@ -302,6 +358,7 @@ def main():
     if R.special_mode():return
     if sys.argv[1:]==['--enable-compute']:
         C.enable_compute(C.ROOT);return
+    D.start('manager')
     if os.name=='nt':
         dll=ctypes.WinDLL('kernel32',use_last_error=True);dll.CreateMutexW.restype=ctypes.c_void_p
         name='Local\\FluxScopeManagerHub4'+(str(os.getpid()) if any(x in sys.argv for x in ('--smoke','--smoke-online')) else '')
@@ -309,7 +366,11 @@ def main():
         if ctypes.get_last_error()==183:
             ctypes.windll.user32.MessageBoxW(None,'管理器已经运行。','FluxScope',0x40);return
     w=tk.Tk();manager=Manager(w)
-    if '--smoke-online' in sys.argv:
+    if '--maintenance-smoke' in sys.argv:
+        import maintenance_smoke
+        manager.path.set(str(Path.cwd()));manager.tabs.select(manager.diagnostic_tab);w.geometry('850x680')
+        maintenance_smoke.schedule(w,next(b for b in manager.buttons if b.cget('text')=='导出诊断包'),'manager',lambda:manager.status.get()+' '+manager.log.get('1.0','end'))
+    elif '--smoke-online' in sys.argv:
         manager.path.set(str(Path.cwd()))
         deadline=time.monotonic()+120;started=False
         def smoke():

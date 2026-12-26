@@ -1,10 +1,10 @@
 name: Tested server source update
 on:
   pull_request:
-    paths: ['runtime/app/**', 'runtime/models/**', 'runtime/tests/test_storage_io.py', 'tools/share_vm.py', 'tools/remote_compute.py', 'tools/resource_catalog.py', 'tools/prepare_cache.py', 'tools/cache_io.py', 'tools/browser_assets.py', 'tools/source_release.py', 'tests/test_source_release.py', 'tests/test_storage_windows.py', '.github/workflows/source-only-release.yml']
+    paths: ['runtime/app/**', 'runtime/models/**', 'runtime/tests/test_storage_io.py', 'tools/share_vm.py', 'tools/remote_compute.py', 'tools/resource_catalog.py', 'tools/prepare_cache.py', 'tools/cache_io.py', 'tools/browser_assets.py', 'tools/source_release.py', 'tools/service_identity.py', 'tools/diagnostics.py', 'tools/ota_mirror.py', 'tests/test_system_maintenance.py', 'tests/test_system_status.py', 'tests/test_source_release.py', 'tests/test_storage_windows.py', '.github/workflows/source-only-release.yml']
   push:
     branches: [main]
-    paths: ['runtime/app/**', 'runtime/models/**', 'runtime/tests/test_storage_io.py', 'tools/share_vm.py', 'tools/remote_compute.py', 'tools/resource_catalog.py', 'tools/prepare_cache.py', 'tools/cache_io.py', 'tools/browser_assets.py', 'tools/source_release.py', 'tests/test_source_release.py', 'tests/test_storage_windows.py', '.github/workflows/source-only-release.yml']
+    paths: ['runtime/app/**', 'runtime/models/**', 'runtime/tests/test_storage_io.py', 'tools/share_vm.py', 'tools/remote_compute.py', 'tools/resource_catalog.py', 'tools/prepare_cache.py', 'tools/cache_io.py', 'tools/browser_assets.py', 'tools/source_release.py', 'tools/service_identity.py', 'tools/diagnostics.py', 'tools/ota_mirror.py', 'tests/test_system_maintenance.py', 'tests/test_system_status.py', 'tests/test_source_release.py', 'tests/test_storage_windows.py', '.github/workflows/source-only-release.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +14,10 @@ concurrency:
 jobs:
   regression:
     uses: ./.github/workflows/hub3-tests.yml
+  desktop-validation:
+    uses: ./.github/workflows/desktop-components.yml
+    with:
+      skip-regression: true
   storage:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
@@ -30,13 +34,13 @@ jobs:
       - if: matrix.os == 'windows-latest'
         run: python -m unittest discover -s tests -p test_storage_windows.py -v
       - run: python -m unittest discover -s tests -p test_source_release.py -v
-      - if: matrix.os == 'windows-latest'
-        run: python -m pip install cryptography psutil
+      - run: python -m pip install cryptography psutil
+      - run: python -m unittest discover -s tests -p test_system_maintenance.py -v
       - if: matrix.os == 'windows-latest'
         run: python tests/ota_service_lifecycle.py
   publish:
     if: github.ref == 'refs/heads/main'
-    needs: [regression, storage]
+    needs: [regression, storage, desktop-validation]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -70,7 +74,7 @@ jobs:
           trap 'rm -f "$key"' EXIT
           printf '%s\n' "$OTA_PUBLIC" > "$key"
           python tools/firmware_release.py source-baseline "$version" "$baseline" "$key"
-          python tools/source_release.py "$baseline" "$GITHUB_SHA" > source-scope.json
+          python tools/source_release.py "$baseline" "$GITHUB_SHA" --desktop-tested > source-scope.json
           changed=$(python -c 'import json; print(str(json.load(open("source-scope.json"))["source_changed"]).lower())')
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
       - name: Advance existing tested source index only

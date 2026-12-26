@@ -17,6 +17,22 @@ TAG=re.compile(r'hub-fw-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
 def tag_version(tag):
     if not TAG.fullmatch(tag):raise ValueError('OTA_MIRROR_TAG')
     return tuple(map(int,tag[7:].split('.')))
+def verify_signature(raw,sig,public_key=PUBLIC_KEY):
+    from cryptography.hazmat.primitives import hashes,serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    serialization.load_pem_public_key(public_key).verify(sig,raw,ec.ECDSA(hashes.SHA256()))
+def inspect_local(root,public_key=PUBLIC_KEY):
+    root=Path(root).resolve();pointer=root/'firmware-release.txt'
+    if pointer.is_symlink() or not 0<pointer.stat().st_size<=63:raise ValueError('OTA_INDEX_INVALID')
+    tag=pointer.read_text('ascii');tag_version(tag);folder=root/tag
+    if folder.is_symlink() or not folder.resolve().is_relative_to(root):raise ValueError('OTA_PATH_UNSAFE')
+    for name,limit in FILES.items():
+        path=folder/name
+        if path.is_symlink() or not 0<path.stat().st_size<=limit:raise ValueError('OTA_FILE_INVALID')
+    raw=(folder/'ota-manifest.json').read_bytes();m=json.loads(raw)
+    if m!=ota.manifest(folder,tag[7:],m['commit'],tag):raise ValueError('OTA_PAYLOAD_MISMATCH')
+    verify_signature(raw,(folder/'ota-manifest.sig').read_bytes(),public_key)
+    return tag
 def read_remote(url,limit):
     with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'FluxScope-OTA-Mirror'}),timeout=30) as r:
         if not r.geturl().startswith('https://'):raise ValueError('OTA_MIRROR_TLS')
@@ -35,10 +51,7 @@ def sync(root,reader=read_remote,public_key=PUBLIC_KEY):
         if m!=ota.manifest(stage,tag[7:],m['commit'],tag):raise ValueError('OTA_MIRROR_MANIFEST_HASH')
         sig=(stage/'ota-manifest.sig').read_bytes()
         if not 8<=len(sig)<=128 or sig[0]!=0x30:raise ValueError('OTA_MIRROR_SIGNATURE_FORMAT')
-        from cryptography.hazmat.primitives import hashes,serialization
-        from cryptography.hazmat.primitives.asymmetric import ec
-        key=serialization.load_pem_public_key(public_key)
-        key.verify(sig,(stage/'ota-manifest.json').read_bytes(),ec.ECDSA(hashes.SHA256()))
+        verify_signature((stage/'ota-manifest.json').read_bytes(),sig,public_key)
         # The device independently verifies the same signature and hashes.
         final=root/tag
         if final.exists():

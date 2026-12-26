@@ -23,6 +23,8 @@ def main():
     if len(sys.argv)>2 and sys.argv[1]=='--engine':raise SystemExit(engine())
     if R.special_mode():return
     if '--watch-device' in sys.argv or '--watch-smoke' in sys.argv:D.main();return
+    import component_status as CS
+    identity=CS.start('flasher')
     import tkinter as tk
     from tkinter import ttk,filedialog,messagebox
     import serial.tools.list_ports
@@ -82,6 +84,11 @@ def main():
     def clear_log():
         log.configure(state='normal');log.delete('1.0','end');log.configure(state='disabled')
     clear_button=ttk.Button(logbar,text='清空显示',command=clear_log);clear_button.pack(side='right')
+    def export_diagnostics():
+        from diagnostics import export_bundle
+        destination=filedialog.asksaveasfilename(defaultextension='.zip',initialfile='FluxScope-Flasher-diagnostics.zip',filetypes=[('ZIP','*.zip')])
+        if destination:background('导出诊断包',lambda:export_bundle(CS.registry().parent,destination,{'components':[dict(component='flasher',state='RUNNING',installed=R.VERSION,running=identity['version'])]}))
+    diagnostic_button=ttk.Button(logbar,text='导出诊断包',command=export_diagnostics);diagnostic_button.pack(side='right',padx=8);buttons.append(diagnostic_button)
     ttk.Label(body,textvariable=status,wraplength=850).pack(anchor='w')
     progress=ttk.Progressbar(body,mode='indeterminate');progress.pack(fill='x',pady=5)
     logroot=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScopeFlasher'/'logs';logroot.mkdir(parents=True,exist_ok=True)
@@ -107,7 +114,10 @@ def main():
         for b in buttons+fields:b.configure(state='disabled')
         def worker():
             try:fn();events.put(('done',label+'完成'))
-            except Exception as ex:events.put(('done','失败：'+str(ex)))
+            except Exception as ex:
+                from diagnostics import emit
+                emit(CS.registry().parent,identity,'operation','OPERATION_FAILED',error_type=type(ex).__name__)
+                events.put(('done','失败：'+str(ex)))
         threading.Thread(target=worker,daemon=True).start()
     def verify_engine():
         def fn():
@@ -249,7 +259,10 @@ def main():
         if busy:messagebox.showinfo('处理中','烧录期间不能关闭程序。');return
         w.destroy()
     w.protocol('WM_DELETE_WINDOW',close);scan();tick()
-    if online_smoke:
+    if '--maintenance-smoke' in sys.argv:
+        import maintenance_smoke
+        w.geometry('850x730');maintenance_smoke.schedule(w,diagnostic_button,'flasher')
+    elif online_smoke:
         # Real Tk button callbacks, live public GitHub, no physical serial I/O.
         deadline=time.monotonic()+180;phase=0
         def smoke_step():

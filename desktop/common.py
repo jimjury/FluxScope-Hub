@@ -94,17 +94,21 @@ def enable_compute(root):
     if path.is_file():atom(root/'private/token-backups'/('compute-'+str(time.time_ns())+'.txt'),path.read_bytes())
     atom(path,secrets.token_urlsafe(32).encode('ascii'))
     atom(root/'private/compute-enable-status.json',json.dumps({'enabled':True,'updated':time.time()}).encode())
-def probe(url,auth=None):
+def probe(url,auth=None,timeout=10):
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self,*a,**k):raise ValueError('Redirect refused')
     h={'Authorization':'Bearer '+auth} if auth else {}
-    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
     start=time.monotonic()
     try:
-        with opener.open(urllib.request.Request(url,headers=h),timeout=10) as r:
-            return {'status':r.status,'ms':round((time.monotonic()-start)*1000),'body':json.loads(r.read(65536))}
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+        with opener.open(urllib.request.Request(url,headers=h),timeout=timeout) as r:
+            raw=r.read(65537)
+            if len(raw)>65536:raise ValueError('HEALTH_SIZE')
+            return {'status':r.status,'ms':round((time.monotonic()-start)*1000),'body':json.loads(raw)}
     except urllib.error.HTTPError as e:return {'status':e.code,'ms':round((time.monotonic()-start)*1000)}
-    except Exception as e:return {'status':0,'error':type(e).__name__}
+    except Exception as e:
+        import diagnostics
+        return {'status':0,'error':type(e).__name__,**diagnostics.exception_fields(e)}
 def python_candidates(root):
     values=[os.environ.get('CONDA_PREFIX',''),str(Path.home()/'miniconda3'),str(Path.home()/'anaconda3'),'C:/miniconda3','F:/Anaconda']
     saved=read_json(root/'private/manager-settings.json',{}).get('python')
@@ -162,7 +166,7 @@ def safe_dest(root,rel):
     return dest
 def apply_zip(root,z,sha):
     root=Path(root).resolve()
-    if services_open(root):raise RuntimeError('Stop both local services before updating.')
+    if services_open(root) or project_services(root):raise RuntimeError('Stop both local services, including starting processes, before updating.')
     backup=root/'private'/'updates'/(time.strftime('%Y%m%d-%H%M%S')+'-'+sha[:8]+'-'+secrets.token_hex(3))
     backup.mkdir(parents=True);changes=[];planned=[]
     with zipfile.ZipFile(z) as archive:
@@ -178,6 +182,7 @@ def apply_zip(root,z,sha):
             if rel.endswith('.py'):compile(data,rel,'exec')
             planned.append((rel,dest,data))
         if not {'tools/start_vm.py','tools/share_vm.py','runtime/app/hub.py'}.issubset({p[0] for p in planned}):raise ValueError('Incomplete source update')
+        metadata={name:(root/'private'/name).read_bytes() if (root/'private'/name).is_file() else None for name in ('installed-commit.txt','source-receipt.json')}
         try:
             for rel,dest,data in planned:
                 existed=dest.is_file()
@@ -186,12 +191,16 @@ def apply_zip(root,z,sha):
                 changes.append({'path':rel,'existed':existed})
                 atom(dest,data)
             atom(backup/'manifest.json',json.dumps(changes).encode())
+            atom(root/'private/source-receipt.json',json.dumps({'schema':1,'revision':sha,'files':{rel:hashlib.sha256(data).hexdigest() for rel,_,data in planned}},sort_keys=True).encode())
             atom(root/'private/installed-commit.txt',sha.encode())
         except Exception:
             for change in reversed(changes):
                 dest=safe_dest(root,change['path'])
                 if change['existed']:atom(dest,(backup/'files'/change['path']).read_bytes())
                 elif dest.exists():dest.unlink()
+            for name,data in metadata.items():
+                if data is None:(root/'private'/name).unlink(missing_ok=True)
+                else:atom(root/'private'/name,data)
             raise
     return backup,len(changes)
 def update(root,sha):

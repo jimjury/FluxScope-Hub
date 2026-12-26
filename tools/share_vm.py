@@ -6,6 +6,8 @@ from urllib.parse import urlsplit, parse_qs
 from remote_compute import RemoteCompute, JobError
 from browser_assets import lookup as browser_lookup
 import ota_mirror
+import service_identity
+import diagnostics
 from resource_catalog import summaries, chunks, bounded_snapshot
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'cloud'))
@@ -193,6 +195,7 @@ class ReadServer(ThreadingHTTPServer):
     daemon_threads=True
     allow_reuse_address=False
     def __init__(self,addr,token,resource_index,metrics_path=None,runtime=None,ota_root=None):
+        self.identity=service_identity.capture(ROOT,'resource');self.diagnostic_root=ROOT
         self.token=token;self.catalog,self.blobs=resource_index
         self.compute=RemoteCompute(Path(runtime),self.catalog,ROOT/'private'/'compute-token.txt') if runtime is not None else None
         self.compact={};self.bulk_payload={};self.selection={}
@@ -207,6 +210,7 @@ class ReadServer(ThreadingHTTPServer):
         self.ota_lock=threading.RLock();self.ota_last=None;self.ota_diagnostic_error=None
         super().__init__(addr,ReadHandler)
         self.publish_metrics()
+        diagnostics.emit(ROOT,self.identity,'startup','LISTENING')
     def ota_state(self,error=None,validated_tag=None):
         with self.ota_lock:
             tag=''
@@ -287,13 +291,16 @@ class ReadHandler(BaseHTTPRequestHandler):
     def log_message(self,fmt,*args):pass # Do not log credentials or remote paths.
     def send_response(self,code,message=None):
         self.metric_status=code
+        self.diagnostic_status=code
         super().send_response(code,message)
+        if getattr(self,'request_id',None):self.send_header('X-Flux-Request-ID',self.request_id)
     def reply(self,status,data,kind='application/json',encoded=False):
         if not encoded and len(data)>1024 and 'gzip' in self.headers.get('Accept-Encoding','') and kind=='application/json':
             data=gzip.compress(data,compresslevel=5,mtime=0);encoded=True
         self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
         if encoded:self.send_header('Content-Encoding','gzip')
         self.end_headers();self.wfile.write(data);self.metric_bytes=getattr(self,'metric_bytes',0)+len(data)
+    @diagnostics.observed
     def do_GET(self):
         self.metric_bytes=0;self.metric_status=0;started=time.monotonic()
         route=urlsplit(self.path).path
@@ -317,7 +324,7 @@ class ReadHandler(BaseHTTPRequestHandler):
                 return self.reply(503,canonical({'error':error.code,'message':'固件镜像暂不可用，请查看管理器诊断日志。'}))
             if data is not None and urlsplit(self.path).path=='/api/ota/firmware-release.txt':self.server.ota_state(validated_tag=data.decode('ascii'))
             return self.reply(200,data,'application/octet-stream') if data is not None else self.reply(404,b'OTA mirror unavailable','text/plain')
-        if self.path=='/health' or (self.path=='/' and 'text/html' not in self.headers.get('Accept','')):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True,'pc_workspace':True,'ota':self.server.ota_state()}))
+        if self.path=='/health' or (self.path=='/' and 'text/html' not in self.headers.get('Accept','')):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True,'pc_workspace':True,'identity':self.server.identity,'ota':self.server.ota_state()}))
         public={'/action-icons.js':'action-icons.js','/':'pc.html','/pc.html':'pc.html','/pc.js':'pc.js','/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js','/mobile-history.js':'mobile-history.js','/resource-catalog.js':'resource-catalog.js','/device-session.js':'device-session.js'}
         if urlsplit(self.path).path in public:
             name=public[urlsplit(self.path).path]
@@ -395,6 +402,7 @@ class ReadHandler(BaseHTTPRequestHandler):
             self.send_response(200);self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Length',str(size));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers()
             for block in iter(lambda:f.read(65536),b''):
                 self.wfile.write(block);self.metric_bytes+=len(block)
+    @diagnostics.observed
     def do_POST(self):
         self.metric_bytes=0;self.metric_status=0;started=time.monotonic()
         with self.server.metrics_lock:
@@ -431,9 +439,16 @@ class ReadHandler(BaseHTTPRequestHandler):
                 return self.reply(200,canonical({'group':group,'items':self.server.selection_group(group),'bulk':True}))
             result=self.server.compute.handle(body)
             return self.reply(200,canonical(result))
-        except JobError as e:return self.reply(e.status,canonical({'error':str(e)}))
-        except (ValueError,TypeError,TimeoutError):return self.reply(400,b'{"error":"JOB_INVALID"}')
-        except Exception:return self.reply(502,b'{"error":"JOB_LOCAL_SERVICE"}')
+        except JobError as e:
+            self.diagnostic_code=str(e).split(':')[0] if re.fullmatch('[A-Z_]+',str(e).split(':')[0]) else 'JOB_REJECTED'
+            self.diagnostic_error_type=type(e).__name__
+            return self.reply(e.status,canonical({'error':str(e),'request_id':getattr(self,'request_id','')}))
+        except (ValueError,TypeError,TimeoutError) as e:
+            self.diagnostic_error_type=type(e).__name__
+            return self.reply(400,b'{"error":"JOB_INVALID"}')
+        except Exception as e:
+            self.diagnostic_error_type=type(e).__name__
+            return self.reply(502,b'{"error":"JOB_LOCAL_SERVICE"}')
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--host',default='127.0.0.1');ap.add_argument('--port',type=int,default=8766);ap.add_argument('--runtime',type=Path,default=RUNTIME);ap.add_argument('--prepare-only',action='store_true');a=ap.parse_args()

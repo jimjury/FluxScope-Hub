@@ -23,6 +23,15 @@ class Mirror(unittest.TestCase):
             cache=root/'private'/'ota-mirror';self.assertEqual(mirror.sync(cache,reader,pub.read_bytes()),tag)
             self.assertEqual(mirror.sync(cache,reader,pub.read_bytes()),tag)
             self.assertEqual(ota.verify(cache/tag,pub)['tag'],tag)
+            self.assertEqual(mirror.inspect_local(cache,pub.read_bytes()),tag)
+            signature=cache/tag/'ota-manifest.sig';original=signature.read_bytes()
+            signature.write_bytes(b'\x30'+b'x'*10)
+            with self.assertRaises(Exception):mirror.inspect_local(cache,pub.read_bytes())
+            signature.write_bytes(original)
+            payload=cache/tag/ota.ASSETS['rndis'];original=payload.read_bytes();payload.write_bytes(b'\xe9bad')
+            with self.assertRaises(ValueError):mirror.inspect_local(cache,pub.read_bytes())
+            payload.write_bytes(original)
+            self.assertEqual(mirror.inspect_local(cache,pub.read_bytes()),tag)
             # Exercise the actual gateway route, not a mocked HTTP reply.
             old=share_vm.ROOT;share_vm.ROOT=root
             srv=share_vm.ReadServer(('127.0.0.1',0),'x'*40,({'models':[],'weights':[],'datasets':[]},{}))

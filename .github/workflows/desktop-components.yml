@@ -1,5 +1,10 @@
 name: Independent desktop components
 on:
+  workflow_call:
+    inputs:
+      skip-regression:
+        type: boolean
+        default: false
   push:
     branches: [main, desktop-v1.2.3, restore/v1.2.6, integrate-soh-workspace]
     paths: ['desktop/versions/**']
@@ -23,15 +28,16 @@ jobs:
         run: |
           python - <<'PY'
           import os,subprocess,json
-          before=os.environ['BEFORE']
-          if not before.strip('0'):
+          before=os.environ.get('BEFORE','')
+          if not before or not before.strip('0'):
               before='origin/main'
           diff=subprocess.check_output(['git','diff','--name-only',before,'HEAD'],text=True).splitlines()
           components=[c for c in ('flasher','manager','pc') if 'desktop/versions/'+c in diff]
-          assert components, 'No selected component'
+          if os.environ.get('GITHUB_EVENT_NAME') in ('workflow_call','pull_request') or not components:components=['manager','pc','flasher']
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('matrix='+json.dumps(components)+'\n')
           PY
   regression:
+    if: ${{ !inputs.skip-regression }}
     uses: ./.github/workflows/hub3-tests.yml
   build:
     needs: select
@@ -54,10 +60,11 @@ jobs:
         run: |
           $v=(Get-Content "desktop/versions/$env:COMPONENT" -Raw).Trim()
           Set-Content desktop/build_info.py -Encoding ascii -Value @(('COMMIT = "'+$env:GITHUB_SHA+'"'),('VERSION = "'+$v+'"'))
+          python tools/windows_version.py $env:COMPONENT
           switch ($env:COMPONENT) {
             manager { python tools/build_manager.py --output-dir dist }
-            flasher { python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-ESP32-Flasher --collect-all esptool --collect-all espsecure --collect-all espefuse --collect-all serial desktop/flasher.py }
-            pc { python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-PC desktop/pc.py }
+            flasher { python -m PyInstaller --noconfirm --clean --onefile --windowed --paths tools --version-file build/flasher-version.txt --name FluxScope-ESP32-Flasher --collect-all esptool --collect-all espsecure --collect-all espefuse --collect-all serial desktop/flasher.py }
+            pc { python -m PyInstaller --noconfirm --clean --onefile --windowed --paths tools --version-file build/pc-version.txt --name FluxScope-PC desktop/pc.py }
           }
           if ($LASTEXITCODE -ne 0) { throw 'build failed' }
       - name: Run actual packaged callbacks
@@ -82,13 +89,16 @@ jobs:
           }
           if (-not (Select-String -Path callback.txt -Pattern '^PASS')) { throw "callback failure: $(Get-Content callback.txt)" }
           Get-Content callback.txt
+          Run-Checked '--maintenance-smoke maintenance.txt' 90
+          if (-not (Select-String -Path maintenance.txt -Pattern '^PASS')) { throw "maintenance callback failure: $(Get-Content maintenance.txt)" }
+          Get-Content maintenance.txt
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.component }}
           path: dist/*.exe
           if-no-files-found: error
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && !inputs.skip-regression
     needs: [select, build, regression]
     runs-on: ubuntu-latest
     permissions:

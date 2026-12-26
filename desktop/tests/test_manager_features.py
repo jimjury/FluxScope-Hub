@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import zipfile
 import unittest
 from unittest.mock import Mock,patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -86,9 +87,13 @@ class Features(unittest.TestCase):
 
     def test_export_and_clear_diagnostic_display(self):
         with tempfile.TemporaryDirectory() as d:
-            p=Path(d)/'diagnostic.txt';m=M.Manager.__new__(M.Manager);m.log=Mock();m.log.get.return_value='fixture diagnostic'
-            with patch.object(M.filedialog,'asksaveasfilename',return_value=str(p)):m.export_log()
-            self.assertEqual(p.read_text(encoding='utf-8'),'fixture diagnostic');m.clear_log();m.log.delete.assert_called_with('1.0','end')
+            p=Path(d)/'diagnostic.zip';m=M.Manager.__new__(M.Manager);m.log=Mock();m.log.get.return_value='SECRET_RAW_LOG'
+            m.action=lambda name,fn,*args:fn(Path(d),'unused')
+            with patch.object(M.filedialog,'asksaveasfilename',return_value=str(p)),patch.object(M.S,'collect',return_value={'components':[]}):m.export_log()
+            with zipfile.ZipFile(p) as archive:
+                self.assertIn('status.json',archive.namelist())
+                self.assertNotIn(b'SECRET_RAW_LOG',b''.join(archive.read(n) for n in archive.namelist()))
+            m.log.get.assert_not_called();m.clear_log();m.log.delete.assert_called_with('1.0','end')
 
 
 if __name__=='__main__':unittest.main()

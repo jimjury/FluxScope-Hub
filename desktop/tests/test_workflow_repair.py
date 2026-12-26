@@ -18,7 +18,10 @@ class Workflow(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);(root/'private').mkdir();(root/'private/installed-commit.txt').write_text('a'*40)
             m=M.Manager.__new__(M.Manager);m.root=root;m.latest_sha='a'*40;m.note=Mock();m.status=Mock();m.action=Mock()
-            m.apply_update();m.action.assert_not_called();m.status.set.assert_called_once()
+            with patch.object(M.messagebox,'askyesno',return_value=False) as consent:
+                m.apply_update();m.action.assert_not_called();consent.assert_called_once()
+            with patch.object(M.I,'source_integrity',return_value='VERIFIED'),patch.object(M.messagebox,'askyesno') as consent:
+                m.apply_update();m.action.assert_not_called();m.status.set.assert_called_once();consent.assert_not_called()
     def test_command_timeout_stops_its_child_tree(self):
         fake=Mock(pid=12345,args=['fixture']);fake.communicate.side_effect=[subprocess.TimeoutExpired('fixture',1),('','')]
         child=Mock()

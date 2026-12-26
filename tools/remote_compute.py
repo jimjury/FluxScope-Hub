@@ -1,6 +1,7 @@
 """Opt-in constrained remote inference; never expose local control API or execute client code."""
 import os,json,hashlib,secrets,re,threading,time,sys,math,urllib.request,urllib.error,base64,binascii,csv,io
 from pathlib import Path
+from diagnostics import REQUEST_ID
 
 class JobError(Exception):
     def __init__(self,status,code):super().__init__(code);self.status=status
@@ -22,6 +23,7 @@ class RemoteCompute:
         if not isinstance(value,str) or not secrets.compare_digest(value,token):raise JobError(403,'COMPUTE_AUTH')
     def local(self,path,body=None,token=None):
         headers={'Content-Type':'application/json'}
+        if REQUEST_ID.get():headers['X-Flux-Request-ID']=REQUEST_ID.get()
         if token:headers['X-Flux-Token']=token
         req=urllib.request.Request('http://127.0.0.1:'+os.environ.get('HUB_INFERENCE_PORT','8879')+path,data=json.dumps(body).encode() if body is not None else None,headers=headers)
         try:

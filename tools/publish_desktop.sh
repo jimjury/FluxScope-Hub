@@ -50,4 +50,5 @@ export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EM
 new=$(printf '%s stable %s\n' "$c" "$v" | git commit-tree "$tree" "${parents[@]}")
 git push origin "$new:refs/heads/$branch"
 echo "PASS: $c $v independent publication"
-bash tools/publish_source_index.sh
+# Source deployment is separately gated by source-only-release.yml, including
+# cross-platform storage, packaged desktop compatibility and released firmware.

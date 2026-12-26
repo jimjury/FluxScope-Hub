@@ -11,13 +11,14 @@ import re
 import subprocess
 
 PRODUCT_FILES={'tools/share_vm.py','tools/remote_compute.py','tools/resource_catalog.py',
-               'tools/prepare_cache.py','tools/cache_io.py','tools/browser_assets.py'}
+               'tools/prepare_cache.py','tools/cache_io.py','tools/browser_assets.py',
+               'tools/service_identity.py','tools/diagnostics.py','tools/ota_mirror.py'}
 SUPPORT_FILES={'README.md','CHANGELOG.md','AGENTS.md','tools/source_release.py',
                '.github/workflows/source-only-release.yml',
                '.github/workflows/hub3-tests.yml','.github/workflows/v1212-validation.yml'}
 
 
-def validate_paths(paths):
+def validate_paths(paths,desktop_tested=False):
     product=False
     for path in paths:
         parts=path.split('/')
@@ -26,6 +27,10 @@ def validate_paths(paths):
         backend=path.endswith('.py') and path.startswith(('runtime/app/','runtime/models/'))
         if backend or path in PRODUCT_FILES:
             product=True
+        elif desktop_tested and (path.startswith('desktop/') and (path.endswith('.py') or path in ('desktop/requirements-build.txt','desktop/versions/manager','desktop/versions/pc','desktop/versions/flasher')) or path in ('tools/windows_version.py','tools/build_manager.py','tools/publish_desktop.sh','.github/workflows/desktop-components.yml')):
+            # Only used by the workflow requiring all three packaged desktop builds.
+            # Firmware, device web bundle and inference mathematics remain outside this exception.
+            continue
         elif path in SUPPORT_FILES or path.startswith(('tests/','runtime/tests/','docs/')):
             continue
         else:
@@ -33,7 +38,7 @@ def validate_paths(paths):
     return product
 
 
-def verify(baseline,commit):
+def verify(baseline,commit,desktop_tested=False):
     for value in (baseline,commit):
         if not re.fullmatch('[a-f0-9]{40}',value):raise ValueError('Expected exact commit SHA')
     subprocess.run(['git','merge-base','--is-ancestor',baseline,commit],check=True)
@@ -43,15 +48,16 @@ def verify(baseline,commit):
     for path in paths:
         entry=subprocess.check_output(['git','ls-tree',commit,'--',path]).decode('utf-8').strip()
         if entry and entry.split()[0] not in ('100644','100755'):raise ValueError('Not a regular source file: '+path)
-    changed=validate_paths(paths)
+    changed=validate_paths(paths,desktop_tested)
     return {'baseline':baseline,'commit':commit,'source_changed':changed,'paths':paths}
 
 
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('baseline');parser.add_argument('commit')
+    parser.add_argument('--desktop-tested',action='store_true')
     args=parser.parse_args()
-    print(json.dumps(verify(args.baseline,args.commit),ensure_ascii=False,indent=2))
+    print(json.dumps(verify(args.baseline,args.commit,args.desktop_tested),ensure_ascii=False,indent=2))
 
 
 if __name__=='__main__':main()
