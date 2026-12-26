@@ -1,0 +1,51 @@
+name: QR mobile access candidate
+on:
+  pull_request:
+    paths:
+      - 'firmware/main/mobile_access.*'
+      - 'firmware/main/main.c'
+      - 'web/portal/share.*'
+      - 'web/portal/qrcode*'
+      - 'web/portal/index.html'
+      - 'web/portal/network.html'
+      - 'tests/qr_access_browser.py'
+      - 'tests/mobile_access_host.py'
+      - '.github/workflows/qr-access-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  firmware:
+    uses: ./.github/workflows/firmware.yml
+  regression:
+    uses: ./.github/workflows/hub3-tests.yml
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python tests/mobile_access_host.py
+      - run: python tests/static_cache_host.py
+      - run: python tests/ui_copy_contract.py
+      - run: node --check web/portal/share.js && node --check web/portal/qrcode.js
+      - run: python -m pip install playwright pillow zxing-cpp
+      - run: python -m playwright install --with-deps chromium firefox webkit
+      - run: python tools/stage_web.py
+      - run: python tools/ota_package.py bundle firmware/web_image firmware/FluxScope-Hub-web.bin
+      - run: python tests/qr_access_browser.py
+        env:
+          QR_BROWSERS: chromium,firefox,webkit
+      - run: python tests/android_mobile_browser.py
+      - run: python tests/mobile_usability_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qr-access-validation
+          path: |
+            reports/qr-access/**
+            reports/android-mobile/**
+            reports/v129-usability/**
+          if-no-files-found: warn

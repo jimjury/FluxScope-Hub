@@ -140,3 +140,5 @@ html[data-input-modality=pointer] button.icon-label-button:focus{outline:none;bo
  .resource-library #list[data-layout=list] .catalog-row{padding:10px 4px}
  .resource-library #list[data-layout=grid] .catalog-info strong{font-size:15px}
 }
+
+header:has(>.share-entry){gap:12px;flex-wrap:wrap}header .share-entry{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 10px;white-space:nowrap;flex:none}

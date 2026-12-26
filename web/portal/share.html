@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>扫码访问 · FluxScope</title><link rel="stylesheet" href="/portal.css"><link rel="stylesheet" href="/share.css"></head>
+<body>
+<header><a class="logo" href="/">设备首页</a><nav aria-label="设备页面"><a href="/network.html">网络管理</a></nav></header>
+<main class="share-main">
+ <div class="share-heading"><div><h1>扫码访问</h1><p>让另一部手机连接并打开设备网页。</p></div><button id="share-refresh" type="button" aria-label="刷新访问地址">刷新地址</button></div>
+ <div class="share-modes" role="group" aria-label="手机连接方式"><button type="button" id="mode-lan" aria-pressed="true">同一网络</button><button type="button" id="mode-ap" aria-pressed="false">设备热点</button></div>
+ <p id="share-status" role="status" aria-live="polite">正在读取设备地址…</p>
+ <section id="lan-panel" aria-labelledby="lan-title">
+  <article class="share-card"><div class="share-copy"><h2 id="lan-title">打开设备网页</h2><p>另一部手机须连接 ESP32 所在的 Wi-Fi 或手机热点。</p><div class="share-address"><a id="lan-address" hidden></a><button id="lan-copy" type="button" disabled>复制地址</button></div><p id="lan-state">正在读取无线地址…</p></div><div id="lan-qr" class="qr-frame" role="img" aria-label="设备无线网页二维码" hidden></div></article>
+ </section>
+ <section id="ap-panel" aria-label="连接设备热点并打开网页" hidden>
+  <div class="share-steps">
+   <article class="share-card"><div class="share-copy"><h2>连接设备热点</h2><p>扫描此码，在 Android 提示中确认连接。</p><dl><div><dt>热点</dt><dd id="ap-name">—</dd></div><div><dt>密码</dt><dd id="ap-password">—</dd></div></dl><p>如提示无法上网，选择保持连接。连接 Wi-Fi 不等于登录设备。</p></div><div id="ap-wifi-qr" class="qr-frame" role="img" aria-label="连接 ESP32 热点二维码" hidden></div></article>
+   <article class="share-card"><div class="share-copy"><h2>打开设备网页</h2><p>连接成功后，再扫描此码或输入下方地址。</p><div class="share-address"><a id="ap-address" hidden></a><button id="ap-copy" type="button" disabled>复制地址</button></div><p>使用已设置的设备密码登录。首次设密须连接设备热点。</p></div><div id="ap-page-qr" class="qr-frame" role="img" aria-label="设备热点网页二维码" hidden></div></article>
+  </div>
+ </section>
+ <p class="share-footnote">二维码不会授予设备控制权限。若同一 Wi-Fi 或手机热点隔离了设备，请改用设备热点。</p>
+ <p id="copy-status" role="status" aria-live="polite"></p>
+</main>
+<script src="/device-session.js"></script><script src="/action-icons.js"></script><script src="/qrcode.js"></script><script src="/share.js"></script>
+</body></html>

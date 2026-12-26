@@ -10,3 +10,6 @@ bool mobile_public(const char *uri);
 esp_err_t mobile_reset_password(httpd_req_t *r);
 
 esp_netif_t *mobile_ap_netif(void);
+
+/* Only after USB/session authorization by the calling route. */
+esp_err_t mobile_share_info(httpd_req_t *request, bool wifi_online);

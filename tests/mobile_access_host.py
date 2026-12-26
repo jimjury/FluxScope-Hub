@@ -36,7 +36,7 @@ typedef struct {uint32_t addr;} esp_ip4_addr_t;
 typedef struct {esp_ip4_addr_t ip;} esp_netif_ip_info_t;
 #define IPSTR "%u.%u.%u.%u"
 #define IP2STR(p) ((unsigned char*)&(p)->addr)[0],((unsigned char*)&(p)->addr)[1],((unsigned char*)&(p)->addr)[2],((unsigned char*)&(p)->addr)[3]
-typedef struct {const char *host,*origin,*cookie,*type,*body;int content_len,read,status;char issued[200],response[256];} httpd_req_t;
+typedef struct {const char *host,*origin,*cookie,*type,*body;int content_len,read,status;char issued[200],response[1024];} httpd_req_t;
 typedef struct {const char *uri;int method;esp_err_t(*handler)(httpd_req_t*);} httpd_uri_t;
 typedef struct {struct {unsigned char ssid[32],password[64];int ssid_len,channel,max_connection,authmode;}ap;}wifi_config_t;
 typedef struct {char *valuestring;}cJSON;
@@ -65,7 +65,7 @@ static int nvs_set_str(int s,const char*k,const char*v){if(strlen(k)>15)return E
 static int nvs_commit(int s){return 0;}
 static int nvs_get_str(int s,const char*k,char*v,size_t*n){if(strlen(k)>15)return ESP_ERR_NVS_KEY_TOO_LONG;const char *value=!strcmp(k,"mobile_pwd_v2")?saved:legacy_saved;if(!value[0])return ESP_ERR_NOT_FOUND;strcpy(v,value);return 0;}
 static int nvs_erase_key(int s,const char*k){if(strlen(k)>15)return ESP_ERR_NVS_KEY_TOO_LONG;if(!strcmp(k,"mobile_pwd_v2"))saved[0]=0;else legacy_saved[0]=0;return 0;}
-static void esp_fill_random(void*b,size_t n){memset(b,0x45,n);}
+static unsigned char entropy=1;static void esp_fill_random(void*b,size_t n){memset(b,entropy++,n);}
 static int httpd_resp_set_hdr(httpd_req_t*r,const char*k,const char*v){if(!strcmp(k,"Set-Cookie"))snprintf(r->issued,sizeof(r->issued),"%s",v);return 0;}
 static int httpd_resp_set_type(httpd_req_t*r,const char*t){return 0;}
 static int httpd_resp_sendstr(httpd_req_t*r,const char*t){if(!r->status)r->status=200;snprintf(r->response,sizeof(r->response),"%s",t);return 0;}
@@ -99,21 +99,21 @@ int main(void){
  assert(mobile_public("/mobile.js?v=123"));assert(!mobile_public("/mobile.js/evil"));
  httpd_req_t r={.host="192.168.4.1",.type="application/json",.body="test-password-123",.content_len=17};
  assert(login(&r)==0&&r.status==200&&saved[0]);assert(strstr(r.issued,"HttpOnly")&&strstr(r.issued,"SameSite=Strict"));
- char cookie[160];snprintf(cookie,sizeof(cookie),"other=value; hub_session=%s",session);r.cookie=cookie;
+ char cookie[160];snprintf(cookie,sizeof(cookie),"other=value; hub_session=%s",sessions[0].token);r.cookie=cookie;
  assert(mobile_authorized(&r));state.host=r.host;state.origin=r.origin;state.cookie=cookie;state.status=0;assert(state_handler(&state)==0&&strstr(state.response,"\"authenticated\":true"));r.origin="https://evil.test";assert(!mobile_authorized(&r));r.origin=NULL;
  r.host="evil.test";assert(!mobile_authorized(&r));r.host="192.168.4.1";
- char wrong[160];snprintf(wrong,sizeof(wrong),"bad_hub_session=%s",session);r.cookie=wrong;assert(!mobile_authorized(&r));r.cookie=cookie;
- clock_us=expires;assert(!mobile_authorized(&r));clock_us+=3000000;
+ char wrong[160];snprintf(wrong,sizeof(wrong),"bad_hub_session=%s",sessions[0].token);r.cookie=wrong;assert(!mobile_authorized(&r));r.cookie=cookie;
+ clock_us=sessions[0].expires;assert(!mobile_authorized(&r));clock_us+=3000000;
  r.body="wrong-password-123";r.content_len=strlen(r.body);r.read=0;assert(login(&r)!=0&&r.status==403);
  r.read=0;assert(login(&r)==0&&r.status==429);clock_us+=3000000;
  password[0]=0;destination="192.168.43.5";r.host=destination;r.body="new-password-123";r.content_len=strlen(r.body);r.read=0;assert(login(&r)!=0&&r.status==403);
  destination="10.0.0.5";r.host=destination;assert(!mobile_authorized(&r));
- assert(mobile_reset_password(&r)==0&&!saved[0]&&!session[0]);
+ assert(mobile_reset_password(&r)==0&&!saved[0]&&!sessions[0].token[0]);
  destination="192.168.4.1";r.host=destination;r.origin="http://192.168.4.1";clock_us+=3000000;
  r.body="abc12";r.content_len=strlen(r.body);r.read=0;r.status=0;assert(login(&r)!=0&&r.status==400&&!saved[0]);
  r.body="abc123";r.content_len=6;r.read=0;r.status=0;clock_us+=3000000;ipv6_mode=1;
  assert(login(&r)==0&&r.status==200&&!strcmp(saved,"abc123"));
- password[0]=session[0]=0;mobile_init(0,(void*)1,"AABBCCDDEEFF");
+ password[0]=0;memset(sessions,0,sizeof(sessions));mobile_init(0,(void*)1,"AABBCCDDEEFF");
  assert(!strcmp(password,"abc123")&&!strcmp((char*)configured_ap.ap.password,"FluxScope-Setup"));
  assert(!legacy_saved[0]); /* Old firmware must never read a new six-character hotspot key. */
  destination="192.168.43.5";r.host=destination;r.origin="http://192.168.43.5";clock_us+=3000000;r.read=0;r.status=0;
@@ -123,9 +123,31 @@ int main(void){
  r.origin="http://192.168.43.5";mobile_reset_password(&r);r.status=0;r.read=0;clock_us+=3000000;
  assert(login(&r)!=0&&r.status==403&&strstr(r.response,"DEVICE_SETUP_AP"));
 
- mobile_reset_password(&r);strcpy(legacy_saved,"legacy-password-123");password[0]=session[0]=0;
+ mobile_reset_password(&r);strcpy(legacy_saved,"legacy-password-123");password[0]=0;memset(sessions,0,sizeof(sessions));
  mobile_init(0,(void*)1,"AABBCCDDEEFF");assert(!strcmp(password,"legacy-password-123")&&!saved[0]);
  assert(mobile_reset_password(&r)==0&&!saved[0]&&!legacy_saved[0]);
+
+ /* Distinct phones keep distinct authenticated sessions; no eviction on full. */
+ destination="192.168.4.1";ipv6_mode=0;strcpy(password,"abc123");
+ char first_cookie[160],second_cookie[160];
+ r.host=destination;r.origin=NULL;r.body="abc123";r.content_len=6;r.cookie=NULL;
+ for(int i=0;i<MOBILE_SESSION_LIMIT;i++){
+  clock_us+=3000000;r.read=0;r.status=0;assert(login(&r)==0&&r.status==200);
+  if(i==0)snprintf(first_cookie,sizeof(first_cookie),"hub_session=%s",sessions[0].token);
+  if(i==1)snprintf(second_cookie,sizeof(second_cookie),"hub_session=%s",sessions[1].token);
+ }
+ r.cookie=first_cookie;assert(mobile_authorized(&r));r.cookie=second_cookie;assert(mobile_authorized(&r));
+ r.cookie=NULL;clock_us+=3000000;r.read=0;r.status=0;assert(login(&r)==0&&r.status==503&&strstr(r.response,"DEVICE_SESSIONS_FULL"));
+ r.cookie=first_cookie;assert(mobile_authorized(&r));clock_us+=3000000;r.read=0;r.status=0;assert(login(&r)==0&&r.status==200);
+ assert(!mobile_authorized(&r));r.cookie=second_cookie;assert(mobile_authorized(&r));
+ sessions[2].expires=clock_us;r.cookie=NULL;clock_us+=3000000;r.read=0;r.status=0;assert(login(&r)==0&&r.status==200);
+ r.cookie=second_cookie;assert(mobile_authorized(&r));
+ strcpy(ap_ssid,"FluxScope-ddeeff");r.status=0;assert(mobile_share_info(&r,true)==0);
+ assert(strstr(r.response,"\"sta_ip\":\"192.168.43.5\"")&&strstr(r.response,"\"ap_ip\":\"192.168.4.1\"")&&strstr(r.response,"FluxScope-ddeeff"));
+ r.status=0;assert(mobile_share_info(&r,false)==0&&strstr(r.response,"\"sta_ip\":\"0.0.0.0\"")&&strstr(r.response,"\"sta_connected\":false"));
+ assert(!mobile_public("/share.html")&&!mobile_public("/qrcode.js")&&!mobile_public("/api/mobile/share"));
+ mobile_reset_password(&r);assert(!mobile_authorized(&r));
+ puts("PASS independent mobile sessions: two phones, capacity rejection without eviction, own renewal, expiry reuse, all-session reset; share addresses online/offline");
  puts("PASS password persistence: new short password uses isolated key; legacy password fallback and USB reset preserve rollback compatibility");
  puts("PASS actual C mobile handlers: AP-only registration, Host/Origin, cookie boundary, expiry, rate limit, wrong password, public asset allowlist and reset; simulated platform");
 }
