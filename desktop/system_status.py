@@ -11,7 +11,7 @@ import service_identity as I
 LABELS={'manager':'管理器','pc':'电脑专业版','flasher':'烧录工具','resource':'资源服务','inference':'推理服务','source':'服务源码','funnel':'Funnel','ota':'OTA 镜像','esp32':'ESP32 固件'}
 STATES={'CURRENT':'正在运行当前代码','RESTART_REQUIRED':'文件已更新，需重启服务','LEGACY_UNVERIFIED':'旧服务未上报版本',
         'WRONG_PROJECT':'端口指向其他项目','WRONG_SERVICE':'端口为其他服务','INVALID_HEALTH':'健康响应无效','UNREACHABLE':'未连接',
-        'NOT_INSTALLED':'未安装','UNVERIFIED':'版本未核验','NOT_RUNNING':'本机未运行','RUNNING':'运行中',
+        'NOT_INSTALLED':'未发现安装文件','UNVERIFIED':'版本未核验','NOT_RUNNING':'未检测到运行','RUNNING':'运行中',
         'REOPEN_REQUIRED':'文件已更新，需重开软件','VERIFIED':'已核验','NO_RECEIPT':'尚无更新校验记录','MODIFIED':'源码有本地修改',
         'INVALID_RECEIPT':'源码校验记录无效','NOT_CHECKED':'尚未检查','COMPLETE':'文件与签名完整','MISSING':'镜像不可用',
         'CONNECTED':'公网连通且身份一致','DISABLED':'未开启','FAILED':'检查失败'}
@@ -25,12 +25,14 @@ def version(value):
 def collect(root,public=False):
     root=Path(root);rows=[];health={}
     for role,name in D.NAMES.items():
-        installed,revision=D.installed(root/name)
+        image=root/name
+        if not image.is_file():image=D.known_image(role) or image
+        installed,revision=D.installed(image)
         active=D.running(role)
         if role=='manager' and D.CURRENT and D.CURRENT.get('component')=='manager':
             active=[D.CURRENT]
             if getattr(__import__('sys'),'frozen',False):installed,revision=D.installed(__import__('sys').executable)
-        if installed=='NOT_INSTALLED' and active and active[0].get('frozen'):
+        if active and active[0].get('frozen'):
             installed,revision=D.installed(active[0]['executable'])
         if role=='manager' and not getattr(__import__('sys'),'frozen',False):installed,revision=R.VERSION,R.COMMIT
         run=', '.join(dict.fromkeys(x['version'] for x in active)) or 'unknown'

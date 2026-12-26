@@ -305,7 +305,9 @@ class Manager:
         ttk.Button(dialog,text='关闭',command=dialog.destroy).pack(side='right',padx=14,pady=(0,12))
     def refresh_status(self):
         if self.checking:return
-        self.checking=True;root=Path(self.path.get()).resolve()
+        try:root=Path(self.path.get()).resolve()
+        except (OSError,ValueError):self.metrics.set('项目目录无效');return
+        self.checking=True
         def work():
             try:self.events.put(('snapshot',(str(root),S.collect(root))))
             except Exception as error:self.events.put(('status_error',type(error).__name__))

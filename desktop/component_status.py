@@ -9,6 +9,7 @@ import re
 import sys
 import time
 import uuid
+import tempfile
 import psutil
 import releases as R
 if not getattr(sys,'frozen',False):sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
@@ -21,6 +22,17 @@ def registry():
     return Path(os.environ.get('FLUXSCOPE_INSTANCE_DIR',str(Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope/instances')))
 
 
+def known_image(component):
+    try:
+        path=registry().parent/'components'/(component+'.json')
+        if path.stat().st_size>4096:return None
+        value=json.loads(path.read_text(encoding='utf-8'))
+        image=value['executable']
+        if value.get('component')!=component or not isinstance(image,str) or image.startswith(('\\\\','//')) or not Path(image).is_absolute():return None
+        return Path(image)
+    except (OSError,ValueError,KeyError,TypeError):return None
+
+
 def start(component):
     global CURRENT
     path=Path(sys.executable if getattr(sys,'frozen',False) else __file__).resolve()
@@ -30,6 +42,14 @@ def start(component):
     base=registry();base.mkdir(parents=True,exist_ok=True)
     dest=base/(row['instance']+'.json')
     dest.write_text(json.dumps(row),encoding='utf-8')
+    if row['frozen']:
+        receipt=base.parent/'components'/(component+'.json');receipt.parent.mkdir(parents=True,exist_ok=True)
+        fd,staged=tempfile.mkstemp(dir=receipt.parent,prefix='.component-')
+        try:
+            with os.fdopen(fd,'w',encoding='utf-8') as out:json.dump({'component':component,'executable':str(path)},out)
+            os.replace(staged,receipt)
+        finally:
+            if os.path.exists(staged):os.unlink(staged)
     atexit.register(lambda:dest.unlink(missing_ok=True))
     import diagnostics
     diagnostics.emit(base.parent,row,'startup','GUI_STARTED')
@@ -39,7 +59,11 @@ def start(component):
 
 def running(component,folder=None):
     found=[]
-    for path in list(registry().glob('*.json'))[:128]:
+    paths=[]
+    for path in registry().glob('*.json'):
+        try:paths.append((path.stat().st_mtime_ns,path))
+        except OSError:pass
+    for _,path in sorted(paths,reverse=True)[:128]:
         try:
             if path.stat().st_size>4096:continue
             row=json.loads(path.read_text(encoding='utf-8'))
@@ -58,6 +82,7 @@ def running(component,folder=None):
 def installed(path):
     """Read PE resources without executing an unknown or old application."""
     path=Path(path)
+    if str(path).startswith(('\\\\','//')):return 'UNVERIFIED',''
     if not path.is_file():return 'NOT_INSTALLED',''
     if os.name!='nt':return 'UNVERIFIED',''
     dll=ctypes.windll.version

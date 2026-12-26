@@ -40,6 +40,17 @@ class Status(unittest.TestCase):
             row['created']-=100;path.write_text(json.dumps(row))
             self.assertEqual(D.running('manager'),[])
 
+    def test_portable_component_location_survives_its_window_closing(self):
+        import os
+        with tempfile.TemporaryDirectory() as temp,patch.dict(os.environ,{'FLUXSCOPE_INSTANCE_DIR':str(Path(temp)/'instances')}):
+            image=Path(temp)/'elsewhere/FluxScope-PC.exe';image.parent.mkdir();image.write_bytes(b'MZtest')
+            receipt=Path(temp)/'components/pc.json';receipt.parent.mkdir()
+            receipt.write_text(json.dumps({'component':'pc','executable':str(image.resolve())}))
+            self.assertEqual(D.known_image('pc'),image.resolve())
+            self.assertEqual(D.running('pc'),[])
+            receipt.write_text(json.dumps({'component':'pc','executable':'\\\\untrusted-server\\share\\tool.exe'}))
+            self.assertIsNone(D.known_image('pc'))
+
     def test_tampered_event_fields_cannot_smuggle_alphanumeric_token(self):
         secret='ThisLooksLikeAValidTokenButMustNotBeExported'
         event=diagnostics.safe_event({'component':secret,'phase':secret,'code':secret,'error_type':secret,'method':secret})

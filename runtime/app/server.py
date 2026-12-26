@@ -18,14 +18,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from app.storage import ROOT, VERSION, archive, catalog, local, read_json, sha, snapshot, uid, write_json
 
 from app.run_lock import held
-sys.path.insert(0,str(ROOT.parent/'tools'))
-import service_identity
-import diagnostics
+from app import service_identity,diagnostics
 
 TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.RLock()
 JOBS = {}
 STARTED = time.time()
+
+
+def project_root():
+    return ROOT.parent if (ROOT.parent/'tools/share_vm.py').is_file() else ROOT
 
 
 def inspect_file(body, out):
@@ -142,18 +144,18 @@ def queue_worker_locked(run_id):
     write_json(folder/'runtime.json',runtime)
     log=(folder/'worker.log').open('a',encoding='utf-8')
     request_id=diagnostics.REQUEST_ID.get() or secrets.token_hex(16)
-    diagnostic_identity=service_identity.capture(ROOT.parent,'inference')
+    diagnostic_identity=service_identity.capture(project_root(),'inference')
     try:
         process=subprocess.Popen([interpreter,'-u','-B',str(ROOT/'app/worker.py'),str(folder/'request.json')],
                                  cwd=str(ROOT),stdout=log,stderr=subprocess.STDOUT,env=child_env(),**subprocess_options())
     except Exception as error:
-        diagnostics.emit(ROOT.parent,diagnostic_identity,'worker_start','WORKER_START_FAILED',request_id=request_id,error_type=type(error).__name__)
+        diagnostics.emit(project_root(),diagnostic_identity,'worker_start','WORKER_START_FAILED',request_id=request_id,error_type=type(error).__name__)
         log.close()
         raise
     JOBS[run_id]={'process':process,'log':log}
     def reap():
         code=process.wait();log.close()
-        diagnostics.emit(ROOT.parent,diagnostic_identity,'worker_exit','WORKER_OK' if code==0 else 'WORKER_REQUEUED' if code==75 else 'WORKER_FAILED',request_id=request_id,errno=code)
+        diagnostics.emit(project_root(),diagnostic_identity,'worker_exit','WORKER_OK' if code==0 else 'WORKER_REQUEUED' if code==75 else 'WORKER_FAILED',request_id=request_id,errno=code)
         with LOCK:
             JOBS.pop(run_id,None)
             if code==75 and not (folder/'summary.json').exists() and not (folder/'failure.json').exists():
@@ -609,8 +611,8 @@ class LocalServer(ThreadingHTTPServer):
     allow_reuse_address = False
 
     def __init__(self,*args,**kwargs):
-        self.identity=service_identity.capture(ROOT.parent,'inference')
-        self.diagnostic_root=ROOT.parent
+        self.identity=service_identity.capture(project_root(),'inference')
+        self.diagnostic_root=project_root()
         super().__init__(*args,**kwargs)
         diagnostics.emit(self.diagnostic_root,self.identity,'startup','LISTENING')
 

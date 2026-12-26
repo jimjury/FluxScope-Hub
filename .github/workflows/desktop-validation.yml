@@ -31,8 +31,8 @@ jobs:
           python tools/windows_version.py $env:COMPONENT
           switch ($env:COMPONENT) {
             manager { python tools/build_manager.py --output-dir dist }
-            flasher { python -m PyInstaller --noconfirm --clean --onefile --windowed --paths tools --version-file build/flasher-version.txt --name FluxScope-ESP32-Flasher --collect-all esptool --collect-all espsecure --collect-all espefuse --collect-all serial desktop/flasher.py }
-            pc { python -m PyInstaller --noconfirm --clean --onefile --windowed --paths tools --version-file build/pc-version.txt --name FluxScope-PC desktop/pc.py }
+            flasher { python -m PyInstaller --noconfirm --clean --onefile --windowed --paths tools --paths runtime --version-file build/flasher-version.txt --name FluxScope-ESP32-Flasher --collect-all esptool --collect-all espsecure --collect-all espefuse --collect-all serial desktop/flasher.py }
+            pc { python -m PyInstaller --noconfirm --clean --onefile --windowed --paths tools --paths runtime --version-file build/pc-version.txt --name FluxScope-PC desktop/pc.py }
           }
           if ($LASTEXITCODE -ne 0) { throw 'build failed' }
       - name: Run actual packaged callbacks

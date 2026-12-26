@@ -33,7 +33,7 @@ def main():
     output=options.output_dir.resolve();output.mkdir(parents=True,exist_ok=True)
     asset=icon()
     args=[sys.executable,'-m','PyInstaller','--noconfirm','--clean','--onefile','--windowed',
-          '--name','FluxScope-Manager','--icon',str(asset),'--paths',str(ROOT/'desktop'),'--paths',str(ROOT/'tools'),'--version-file',str(version_file('manager')),
+          '--name','FluxScope-Manager','--icon',str(asset),'--paths',str(ROOT/'desktop'),'--paths',str(ROOT/'tools'),'--paths',str(ROOT/'runtime'),'--version-file',str(version_file('manager')),
           '--add-data',str(asset)+';assets','--distpath',str(output),
           '--workpath',str(ROOT/'build/manager'),'--specpath',str(ROOT/'build'),
           str(ROOT/'desktop/manager.py')]
