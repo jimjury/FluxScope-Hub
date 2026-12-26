@@ -1,15 +1,22 @@
 """Browser simulation of the embedded device health page; not ESP32 hardware."""
 from pathlib import Path
+import os
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
 import json
 ROOT=Path(__file__).resolve().parents[1]
 origin='http://hub.test'
+out=ROOT/'reports/ota-diagnostics-browser'/os.environ.get('DEVICE_BROWSER','chromium');out.mkdir(parents=True,exist_ok=True)
 commit='a'*40
 state={'version':'1.2.1','sha':'b'*40,'phase':'idle','reads':0,'starts':0,'saved':[],'addresses':[],'active':0,'fail_update':True,'trust_ready':True}
+trace={'schema':1,'available':True,'firmware_version':'1.2.29','firmware_commit':'c'*40,'operation':2,'total_requests':2,'capacity':16,'requests':[
+ {'sequence':1,'operation':2,'action':'install','source':'mirror','file':'web','destination':'mirror','cause':'dns','attempt':1,'http_status':0,'error':28674,'error_name':'ESP_ERR_HTTP_CONNECT','socket_errno':0,'tls_error':32769,'tls_code':0,'tls_flags':0,'received_bytes':0,'expected_bytes':1219929,'elapsed_ms':5000,'redirects':0},
+ {'sequence':2,'operation':2,'action':'install','source':'release','file':'web','destination':'github-cdn','cause':'tls','attempt':1,'http_status':302,'error':28674,'error_name':'ESP_ERR_HTTP_CONNECT','socket_errno':0,'tls_error':32794,'tls_code':-9984,'tls_flags':8,'received_bytes':0,'expected_bytes':1219929,'elapsed_ms':6000,'redirects':1,'token':'trace-secret','url':'https://private-mirror.invalid/?token=trace-secret','headers':{'Authorization':'trace-secret'}}]}
+for record in trace['requests']:record['response_seen']=record['http_status']>0
+trace.update(current_target_version='1.2.30',current_target_commit='d'*40,timebase='boot-monotonic-ms')
 nodes=[{'id':0,'name':'PC','url':'https://pc.test','active':True,'has_token':True}]
 with sync_playwright() as pw:
- browser=pw.chromium.launch()
+ browser=getattr(pw,os.environ.get('DEVICE_BROWSER','chromium')).launch()
  page=browser.new_page(accept_downloads=True)
  errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
  dialogs={'accept':False}
@@ -21,7 +28,7 @@ with sync_playwright() as pw:
   if path=='/api/device/status':
    return r.fulfill(json={'version':state['version'],'build_sha':state['sha'],'usb_profile':'rndis','device_id':'CC68C7820BD8-1234567890ABCDEF','wifi':True,'cloud':False})
   if path=='/api/device/diagnostics':
-   return r.fulfill(json={'heap_free':123456,'heap_min':80000,'psram_free':7000000,'flash_bytes':16777216,'spiffs_total':9000000,'spiffs_used':800000,'ota_supported':True,'ota_slot_bytes':3145728,'clock_ready':True,'wifi_ip':'192.0.2.44','wifi':True,'reset_reason':1,'password':'must-not-export'})
+   return r.fulfill(json={'heap_free':123456,'heap_min':80000,'psram_free':7000000,'flash_bytes':16777216,'spiffs_total':9000000,'spiffs_used':800000,'ota_supported':True,'ota_slot_bytes':3145728,'clock_ready':True,'wifi_ip':'192.0.2.44','device_id':'private-device-id','wifi':True,'reset_reason':1,'password':'must-not-export','ota_http':trace})
   if path=='/api/device/servers':
    if r.request.method=='POST':
     body=r.request.post_data_json;state['saved'].append(body)
@@ -54,7 +61,7 @@ with sync_playwright() as pw:
     if state['reads'] in (2,3):phase='writing-web'
     if state['reads']>=4:
      state.update(version='1.2.2',sha=commit,phase='confirmed');phase='confirmed'
-   return r.fulfill(json={'state':phase,'current_version':state['version'],'latest_version':'1.2.2','source':'云端镜像','commit':commit,'size':2000000,'web_size':720000,'progress':100 if phase=='confirmed' else 30 if phase in ('staging-web','writing-web') else 0,'phase_seconds':73,'busy':phase in ('staging-web','writing-web'),'pending_verify':False,'ota_supported':True,'ota_trust_ready':state['trust_ready'],'error':'模拟网页哈希不匹配' if phase=='failed' else ''})
+   return r.fulfill(json={'state':phase,'current_version':state['version'],'latest_version':'1.2.2','source':'云端镜像','commit':commit,'size':2000000,'web_size':720000,'progress':100 if phase=='confirmed' else 30 if phase in ('staging-web','writing-web') else 0,'phase_seconds':73,'busy':phase in ('staging-web','writing-web'),'pending_verify':False,'ota_supported':True,'ota_trust_ready':state['trust_ready'],'error':'模拟网页哈希不匹配' if phase=='failed' else '', 'ota_http':trace})
   if path=='/api/mobile/reset':
    state['mobile_reset_calls']=state.get('mobile_reset_calls',0)+1
    return r.fulfill(json={'ok':True}) if state.get('usb_reset') else r.fulfill(status=403,body='USB interface only')
@@ -110,6 +117,16 @@ with sync_playwright() as pw:
  expect(page.locator('#device-version')).to_have_attribute('aria-label','固件版本 1.2.1，完整提交 '+state['sha'])
  for width in (320,375,680,768,1024,1440):
   assert_health_layout(width)
+  page.locator('#ota-download-history').evaluate('e=>e.open=true')
+  expect(page.locator('#ota-download-requests')).to_contain_text('DNS 解析失败')
+  expect(page.locator('#ota-download-requests')).to_contain_text('TLS 连接失败')
+  assert page.locator('#ota-download-requests .ota-request').count()==2
+  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+  assert page.locator('#ota-download-requests').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+ page.locator('#ota-download-history').evaluate('e=>e.open=false')
+ for width in (375,1440):
+  page.set_viewport_size({'width':width,'height':1000});page.locator('#ota-download-history').evaluate('e=>e.open=true');page.locator('#ota-download-history').scroll_into_view_if_needed();page.screenshot(path=str(out/('diagnostics-'+str(width)+'.png')),full_page=True)
+ page.locator('#ota-download-history').evaluate('e=>e.open=false')
  page.set_viewport_size({'width':1280,'height':1000})
  expect(page.locator('#psram-free')).to_contain_text('6.68 MiB')
  expect(page.locator('#ota-install')).to_be_disabled()
@@ -132,6 +149,21 @@ with sync_playwright() as pw:
  dialogs['accept']=False
  with page.expect_download() as d:page.locator('#export-diag').click()
  report=json.loads(d.value.path().read_text());assert 'password' not in report and report['flash_bytes']==16777216
+ exported=json.dumps(report);assert all(secret not in exported for secret in ('must-not-export','trace-secret','private-mirror.invalid','private-device-id','192.0.2.44'))
+ assert report['ota_http']['current_target_version']=='1.2.30' and report['ota_http']['current_target_commit']=='d'*40
+ assert len(report['ota_http']['requests'])==2 and report['ota_http']['requests'][0]['cause']=='dns' and report['ota_http']['requests'][1]['http_status']==302 and report['ota_http']['requests'][1]['tls_code']==-9984
+ (out/'redacted-export.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+ # A later poll must retain both failures, including their source and action.
+ page.evaluate('refresh()');expect(page.locator('#ota-download-requests')).to_contain_text('HTTP 302')
+ assert page.locator('#ota-download-requests .ota-request').count()==2
+ original=list(trace['requests'])
+ trace['available']=False;page.evaluate('refresh()');expect(page.locator('#ota-download-requests')).to_contain_text('暂不可用');assert page.locator('.ota-request').count()==0
+ trace['available']=True;trace['requests']=[];page.evaluate('refresh()');expect(page.locator('#ota-download-history')).to_be_hidden()
+ trace['requests']=[dict(original[i%2],sequence=i+1,operation=i+1) for i in range(20)];trace['total_requests']=20
+ page.evaluate('refresh()');assert page.locator('.ota-request').count()==16
+ with page.expect_download() as d:page.locator('#export-diag').click()
+ capped=json.loads(d.value.path().read_text())['ota_http']['requests'];assert len(capped)==16 and capped[0]['sequence']==5 and capped[-1]['sequence']==20
+ trace['requests']=original;trace['total_requests']=2;page.evaluate('refresh()')
  page.locator('#ota-check').click();expect(page.locator('#ota-install')).to_be_enabled(timeout=10000)
  expect(page.locator('#ota-message')).to_contain_text('来源：云端镜像')
  assert 'V1.2.1 首次启用 OTA' not in page.locator('body').inner_text()

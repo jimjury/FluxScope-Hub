@@ -30,6 +30,8 @@ jobs:
         with:
           python-version: '3.11'
       - run: sudo apt-get update && sudo apt-get install -y libcjson-dev
+      - run: python tests/ota_https_session_host.py
+      - run: python tests/ota_diagnostics_export_host.py
       - run: python tests/device_access_host.py
       - run: python tests/mobile_access_host.py
       - run: python tests/static_cache_host.py
