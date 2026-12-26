@@ -5,7 +5,7 @@ from pathlib import Path
 import posixpath
 import re
 import shutil
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import markdown
 
@@ -20,9 +20,7 @@ def offline_links(text, relative='USER_GUIDE_CN.md'):
         if not url.scheme and not url.netloc and url.path:
             local = posixpath.normpath(posixpath.join(posixpath.dirname(relative), url.path))
             if local.startswith('../'):
-                repository_path = posixpath.normpath('docs/' + local)
-                if not repository_path.startswith('../'):
-                    value = urlunsplit(('https', 'github.com', '/jimjury/FluxScope-Hub/blob/main/' + repository_path, url.query, url.fragment))
+                value = urljoin('https://github.com/jimjury/FluxScope-Hub/blob/main/docs/' + relative, value)
             elif url.path.endswith('.md'):
                 value = urlunsplit(('', '', url.path[:-3] + '.html', url.query, url.fragment))
         return match.group(1) + html.escape(value, quote=True) + match.group(3)

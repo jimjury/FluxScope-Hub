@@ -1,7 +1,9 @@
 import importlib.util
+from html.parser import HTMLParser
 from pathlib import Path
 import tempfile
 import unittest
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('build_manual', ROOT / 'tools/build_manual.py')
@@ -16,6 +18,8 @@ class ManualPackageTests(unittest.TestCase):
         self.assertIn('https://github.com/jimjury/FluxScope-Hub/blob/main/runtime/docs/DATA_FORMAT.md#schema', rewritten)
         nested = manual.offline_links('<a href="../OPERATIONS_CN.md">maintenance</a>', 'history/README.md')
         self.assertIn('href="../OPERATIONS_CN.html"', nested)
+        workflow = manual.offline_links('<a href="../../../actions/workflows/guide-screenshots.yml">workflow</a>')
+        self.assertIn('https://github.com/jimjury/FluxScope-Hub/actions/workflows/guide-screenshots.yml', workflow)
 
     def test_links_assets_and_existing_validation_are_preserved(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -47,10 +51,22 @@ class ManualPackageTests(unittest.TestCase):
                     manual.build(out, docs)
 
     def test_current_maintenance_entries_are_in_offline_package(self):
+        class Links(HTMLParser):
+            def __init__(self):
+                super().__init__(); self.links = []
+            def handle_starttag(self, tag, attributes):
+                if tag == 'a':
+                    self.links.extend(value for key, value in attributes if key == 'href' and value)
         with tempfile.TemporaryDirectory() as directory:
             out = manual.build(Path(directory) / 'manual')
-            for name in ('OPERATIONS_CN', 'FIRST_RUN_SETUP', 'VM_DEPLOY', 'MANAGER_SERVICE_LIFECYCLE', 'COMPONENT_RELEASE_POLICY_CN', 'SYSTEM_MAINTENANCE_CN', 'history/README'):
-                self.assertTrue((out / (name + '.html')).is_file(), name)
+            for name in ('FluxScope_Manual_CN', 'OPERATIONS_CN', 'FIRST_RUN_SETUP', 'VM_DEPLOY', 'MANAGER_SERVICE_LIFECYCLE', 'COMPONENT_RELEASE_POLICY_CN', 'SYSTEM_MAINTENANCE_CN', 'history/README'):
+                source = out / (name + '.html')
+                self.assertTrue(source.is_file(), name)
+                links = Links(); links.feed(source.read_text(encoding='utf-8'))
+                for href in links.links:
+                    url = urlsplit(href)
+                    if not url.scheme and not url.netloc and url.path:
+                        self.assertTrue((source.parent / unquote(url.path)).is_file(), name + ': ' + href)
 
 
 if __name__ == '__main__':
