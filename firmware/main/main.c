@@ -570,6 +570,8 @@ static esp_err_t device_clients_action(httpd_req_t *r){
  }
  cJSON_Delete(j);
  if(result==ESP_OK){cJSON *response=cJSON_CreateObject();cJSON_AddBoolToObject(response,"ok",true);cJSON_AddNumberToObject(response,"revoked_sessions",revoked);return json_send(r,response);}
+ if(!saved&&result==ESP_ERR_NO_MEM)return error(r,"409 Conflict","DEVICE_BLOCK_LIMIT: 阻止名单已满（16项），请先解除不需要的规则。");
+ if(!saved&&result==ESP_ERR_INVALID_ARG)return error(r,"400 Bad Request","DEVICE_ACTION_INVALID: 输入无效，请检查备注或连接编号。");
  if(saved)return error(r,"503 Service Unavailable","DEVICE_BLOCK_SAVED_DISCONNECT_FAILED: 阻止规则已保存，本次断开未确认，请刷新核对。");
  if(result==ESP_ERR_NOT_FOUND)return error(r,"409 Conflict","DEVICE_CONNECTION_CHANGED: 连接已变化，请刷新后重新选择。");
  return error(r,"503 Service Unavailable","DEVICE_OPERATION_FAILED: 操作未完成，请刷新列表后重试。");
