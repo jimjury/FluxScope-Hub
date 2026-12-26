@@ -62,6 +62,7 @@ int main(void){
  uint8_t a[6]={2,1,2,3,4,5},b[6]={2,6,7,8,9,10};join(a,"192.168.4.2",1);join(b,"192.168.4.3",2);
  device_client_t clients[DEVICE_CLIENT_LIMIT];size_t count;assert(device_access_clients(clients,DEVICE_CLIENT_LIMIT,&count)==0&&count==2&&clients[0].ip==inet_addr("192.168.4.2"));uint32_t first=clients[0].connection_id;
  int writes=policy_writes;for(int i=0;i<20;i++)assert(device_access_clients(clients,DEVICE_CLIENT_LIMIT,&count)==0);assert(policy_writes==writes&&deauth_calls==0);
+ uint8_t ambiguous_mac[6];driver_ip[1]=driver_ip[0];assert(device_access_clients(clients,DEVICE_CLIENT_LIMIT,&count)==0&&clients[0].ip==0&&clients[1].ip==0);assert(!device_access_peer_mac(driver_ip[0],ambiguous_mac));driver_ip[1]=inet_addr("192.168.4.3");
  fail_addresses=true;assert(device_access_clients(clients,DEVICE_CLIENT_LIMIT,&count)==0&&clients[0].ip==0);fail_addresses=false;
  fail_driver=true;assert(device_access_clients(clients,DEVICE_CLIENT_LIMIT,&count)!=0);fail_driver=false;
  uint8_t parsed[6];assert(device_access_parse_mac("02:01:02:03:04:05",parsed)&&!memcmp(parsed,a,6));assert(!device_access_parse_mac("FF:FF:FF:FF:FF:FF",parsed)&&!device_access_parse_mac("00:00:00:00:00:00",parsed)&&!device_access_parse_mac("02:01:02:03:04:0500",parsed));

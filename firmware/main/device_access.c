@@ -83,6 +83,9 @@ esp_err_t device_access_clients(device_client_t *out,size_t capacity,size_t *cou
  esp_netif_pair_mac_ip_t pairs[DEVICE_CLIENT_LIMIT]={0};for(size_t i=0;i<n;i++)memcpy(pairs[i].mac,list.sta[i].mac,6);
  bool addresses=n&&esp_netif_dhcps_get_clients_by_mac(policy_ap,(int)n,pairs)==ESP_OK;
  for(size_t i=0;i<n;i++){observation_t entry=observe(list.sta[i].mac,false);memset(&out[i],0,sizeof(out[i]));memcpy(out[i].mac,list.sta[i].mac,6);out[i].ip=addresses?pairs[i].ip.addr:0;out[i].connection_id=entry.id;out[i].observed_us=entry.observed_us;out[i].blocked=blocked_mac(out[i].mac);}
+ bool ambiguous[DEVICE_CLIENT_LIMIT]={0};
+ for(size_t i=0;i<n;i++)for(size_t j=i+1;j<n;j++)if(out[i].ip&&out[i].ip==out[j].ip){ambiguous[i]=true;ambiguous[j]=true;}
+ for(size_t i=0;i<n;i++)if(ambiguous[i])out[i].ip=0;
  *count=n;return ESP_OK;
 }
 bool device_access_peer_mac(uint32_t ip,uint8_t mac[6]){
