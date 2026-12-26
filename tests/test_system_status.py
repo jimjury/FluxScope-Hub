@@ -66,6 +66,18 @@ class Status(unittest.TestCase):
         event=diagnostics.safe_event({'component':secret,'phase':secret,'code':secret,'error_type':secret,'method':secret})
         self.assertNotIn(secret,json.dumps(event))
 
+    def test_invalid_configuration_still_produces_a_diagnostic_bundle(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);(root/'private').mkdir();(root/'private/network.json').write_text(json.dumps({'resource_port':'INVALID_PRIVATE_VALUE'}))
+            snapshot=S.collect(root)
+            self.assertTrue(snapshot['check_failed'])
+            self.assertTrue(all(row['state']=='FAILED' for row in snapshot['components']))
+            output=root/'support.zip';S.export(root,output,snapshot)
+            with zipfile.ZipFile(output) as archive:
+                raw=b''.join(archive.read(name) for name in archive.namelist()).decode()
+                self.assertIn('STATUS_CHECK_FAILED',raw);self.assertNotIn('INVALID_PRIVATE_VALUE',raw)
+
     def test_document_current_entry_and_history_are_separate(self):
         readme=(ROOT/'README.md').read_text(encoding='utf-8')
         self.assertIn('docs/OPERATIONS_CN.md',readme)

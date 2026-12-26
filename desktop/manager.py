@@ -85,9 +85,9 @@ class Manager:
         parent._buttons.append(b);b.place(x=0,y=0)
         parent.after_idle(parent._layout_buttons)
         return b
-    def validate(self,need_python=True):
+    def validate(self,need_python=True,need_project=True):
         root=Path(self.path.get()).resolve()
-        if not (root/'tools/share_vm.py').is_file() or not (root/'runtime/main.py').is_file():raise RuntimeError('请选择 FluxScope-Hub 项目根目录。')
+        if need_project and (not (root/'tools/share_vm.py').is_file() or not (root/'runtime/main.py').is_file()):raise RuntimeError('请选择 FluxScope-Hub 项目根目录。')
         if need_python and not Path(self.py.get()).is_file():raise RuntimeError('请选择已有 Conda 环境中的 python.exe。')
         self.root=root
         if need_python:C.atom(root/'private/manager-settings.json',json.dumps(dict(C.read_json(root/'private/manager-settings.json',{}),python=self.py.get())).encode())
@@ -104,9 +104,9 @@ class Manager:
         p=filedialog.askopenfilename(filetypes=[('Python','python.exe'),('All','*.*')])
         if p:self.py.set(p)
     def note(self,s):self.events.put(('log',str(s)))
-    def action(self,name,fn,need_python=True):
+    def action(self,name,fn,need_python=True,need_project=True):
         if self.busy:return
-        try:self.validate(need_python)
+        try:self.validate(need_python,need_project)
         except Exception as e:messagebox.showerror('配置',str(e));return
         self.busy=True;self.status.set(name+'…');[b.configure(state='disabled') for b in self.buttons]
         py=self.py.get();root=self.root
@@ -316,7 +316,7 @@ class Manager:
     def export_log(self):
         p=filedialog.asksaveasfilename(initialfile='FluxScope-diagnostics.zip',defaultextension='.zip',filetypes=[('ZIP','*.zip')])
         if p:
-            self.action('导出诊断包',lambda r,py:S.export(r,p,S.collect(r)),False)
+            self.action('导出诊断包',lambda r,py:S.export(r,p,S.collect(r)),False,False)
     def status_details(self,event=None):
         selected=self.system_table.selection()
         if not selected:return
@@ -397,7 +397,7 @@ def main():
     if '--maintenance-smoke' in sys.argv:
         import maintenance_smoke
         manager.path.set(str(Path.cwd()));manager.tabs.select(manager.diagnostic_tab);w.geometry('850x680')
-        maintenance_smoke.schedule(w,next(b for b in manager.buttons if b.cget('text')=='导出诊断包'),'manager',lambda:manager.status.get()+' '+manager.log.get('1.0','end'))
+        maintenance_smoke.schedule(w,next(b for b in manager.buttons if b.cget('text')=='导出诊断包'),'manager',lambda:manager.status.get()+' '+manager.log.get('1.0','end'),lambda:not manager.busy)
     elif '--smoke-online' in sys.argv:
         manager.path.set(str(Path.cwd()))
         deadline=time.monotonic()+120;started=False

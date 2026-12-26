@@ -9,13 +9,13 @@ import component_status as D
 import releases as R
 
 
-def schedule(window,button,component,details=None):
+def schedule(window,button,component,details=None,idle=None):
     report=Path(sys.argv[sys.argv.index('--maintenance-smoke')+1]).resolve()
-    destination=report.with_suffix('.zip');deadline=time.monotonic()+40;started=False
+    destination=report.with_suffix('.zip');deadline=time.monotonic()+40;started=False;issued=0;completed=False
     from tkinter import filedialog
     mocked=patch.object(filedialog,'asksaveasfilename',return_value=str(destination));mocked.start()
     def finish():
-        nonlocal started
+        nonlocal started,issued,completed
         try:
             if not started:
                 started=True;window.update_idletasks()
@@ -35,8 +35,14 @@ def schedule(window,button,component,details=None):
                 assert button.winfo_ismapped(),'export control hidden'
                 assert button.winfo_width()>=button.winfo_reqwidth(),'export control clipped'
                 assert button.winfo_rootx()+button.winfo_width()<=window.winfo_rootx()+window.winfo_width(),'export outside window'
-                button.invoke()
-            if not destination.is_file():
+                issued=time.time();button.invoke()
+            fresh=False
+            ready=idle is None or idle()
+            if ready and destination.is_file():
+                try:
+                    with zipfile.ZipFile(destination) as archive:fresh=json.loads(archive.read('status.json')).get('created',0)>=issued
+                except (OSError,ValueError,KeyError,zipfile.BadZipFile):pass
+            if not fresh:
                 if details and '失败' in str(details()):raise AssertionError(str(details())[-2500:])
                 if time.monotonic()>deadline:
                     visible=[]
@@ -58,8 +64,10 @@ def schedule(window,button,component,details=None):
                 assert any(x['version']==R.VERSION and x['revision']==R.COMMIT for x in active),'running identity missing'
                 assert D.installed(sys.executable)==(R.VERSION,R.COMMIT),'PE identity mismatch'
             report.write_text('PASS: actual export callback, ZIP allowlist, running identity and PE version',encoding='utf-8')
+            completed=True
         except Exception as error:
             report.write_text('FAIL: '+str(error),encoding='utf-8')
+            completed=True
         finally:
-            if report.is_file():mocked.stop();window.destroy()
+            if completed:mocked.stop();window.destroy()
     window.after(500,finish)

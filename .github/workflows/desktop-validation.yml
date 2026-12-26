@@ -60,6 +60,8 @@ jobs:
           Run-Checked '--maintenance-smoke maintenance.txt' 90
           if (-not (Select-String -Path maintenance.txt -Pattern '^PASS')) { throw "maintenance callback failure: $(Get-Content maintenance.txt)" }
           Get-Content maintenance.txt
+          Run-Checked '--maintenance-smoke maintenance.txt' 90
+          if (-not (Select-String -Path maintenance.txt -Pattern '^PASS')) { throw "repeated export callback failure: $(Get-Content maintenance.txt)" }
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.component }}

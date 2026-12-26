@@ -18,6 +18,17 @@ import common as C
 
 
 class Maintenance(unittest.TestCase):
+    def test_real_project_sources_match_the_running_resource_service(self):
+        import share_vm
+        server=share_vm.ReadServer(('127.0.0.1',0),'x'*43,({'models':[],'weights':[],'datasets':[]},{}))
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        try:
+            with urllib.request.urlopen('http://127.0.0.1:'+str(server.server_port)+'/health',timeout=5) as response:
+                value={'status':response.status,'body':json.load(response)}
+            self.assertEqual(I.compare(ROOT,'resource',value),'CURRENT')
+            self.assertEqual(value['body']['identity']['revision'],I.revision(ROOT))
+        finally:server.shutdown();server.server_close();thread.join(2)
+
     def test_running_identity_survives_same_version_disk_replacement(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);(root/'tools').mkdir();path=root/'tools/share_vm.py';path.write_text('a=1')

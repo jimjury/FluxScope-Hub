@@ -28,6 +28,7 @@ CODES={'OK','LISTENING','GUI_STARTED','HTTP_ERROR','REQUEST_EXCEPTION','OPERATIO
 ERROR_TYPES={'OSError','FileNotFoundError','PermissionError','ValueError','TypeError','KeyError','TimeoutError','TimeoutExpired','RuntimeError','ConnectionError','ConnectionResetError','BrokenPipeError','URLError','HTTPError','JSONDecodeError','JobError','MirrorUnavailable','InvalidSignature','ImportError','ModuleNotFoundError','AssertionError','NotImplementedError'}
 CODES.update({'OTA_SIGNATURE_INVALID','OTA_FILE_INVALID','FUNNEL_CHECK_FAILED','FUNNEL_PUBLIC_UNREACHABLE','FUNNEL_INSTANCE_MISMATCH','CLIENT_DISCONNECTED','HEALTH_UNREACHABLE'})
 CODES.update({'OPERATION_STARTED','OPERATION_OK'})
+CODES.add('STATUS_CHECK_FAILED')
 STATE_CODES={'CURRENT','RESTART_REQUIRED','LEGACY_UNVERIFIED','WRONG_PROJECT','WRONG_SERVICE','INVALID_HEALTH','UNREACHABLE','NOT_INSTALLED','UNVERIFIED','NOT_RUNNING','RUNNING','REOPEN_REQUIRED','VERIFIED','NO_RECEIPT','MODIFIED','INVALID_RECEIPT','NOT_CHECKED','COMPLETE','MISSING','CONNECTED','DISABLED','FAILED'}
 ACTION_PHASES={'启动服务':'startup','重启服务':'startup','同步固件镜像':'mirror','检测更新':'check_release','应用更新':'update_source','更新软件':'update_software','连接诊断':'network','检测连接':'network','开启 Funnel':'network','关闭 Funnel':'network','导入资源':'catalog','准备浏览器模型':'catalog','准备 Parquet 缓存':'catalog','检测烧录引擎':'flash'}
 

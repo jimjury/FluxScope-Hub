@@ -263,7 +263,7 @@ def main():
     w.protocol('WM_DELETE_WINDOW',close);scan();tick()
     if '--maintenance-smoke' in sys.argv:
         import maintenance_smoke
-        w.geometry('850x730');maintenance_smoke.schedule(w,diagnostic_button,'flasher')
+        w.geometry('850x730');maintenance_smoke.schedule(w,diagnostic_button,'flasher',lambda:status.get(),lambda:not busy)
     elif online_smoke:
         # Real Tk button callbacks, live public GitHub, no physical serial I/O.
         deadline=time.monotonic()+180;phase=0

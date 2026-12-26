@@ -17,6 +17,11 @@ def config():
 
 
 class Features(unittest.TestCase):
+    def test_diagnostic_export_can_validate_a_project_not_yet_deployed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);m=M.Manager.__new__(M.Manager);m.path=Mock();m.path.get.return_value=str(root)
+            self.assertEqual(m.validate(False,False),root.resolve())
+            with self.assertRaises(RuntimeError):m.validate(False)
     def test_sync_ota_mirror_callback(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);(root/'tools').mkdir()

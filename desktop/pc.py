@@ -118,7 +118,7 @@ def main():
     w.protocol('WM_DELETE_WINDOW',lambda:None if busy else w.destroy())
     if '--maintenance-smoke' in sys.argv:
         import maintenance_smoke
-        w.geometry('530x340');maintenance_smoke.schedule(w,diagnostic_button,'pc')
+        w.geometry('530x340');maintenance_smoke.schedule(w,diagnostic_button,'pc',lambda:status.get(),lambda:not busy)
     elif '--smoke' in sys.argv:w.after(500,w.destroy)
     elif '--smoke-pc' in sys.argv:
         # Actual connection button and open button callbacks, without launching external browser.

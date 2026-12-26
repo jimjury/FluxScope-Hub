@@ -22,7 +22,7 @@ def version(value):
     return value[:12] if re.fullmatch('[a-f0-9]{40}',str(value)) else 'unknown'
 
 
-def collect(root,public=False):
+def _collect(root,public=False):
     root=Path(root);rows=[];health={}
     for role,name in D.NAMES.items():
         image=root/name
@@ -90,6 +90,15 @@ def collect(root,public=False):
         else:device_state='UNVERIFIED'
     rows.append(dict(component='esp32',installed=firmware,running=firmware,state=device_state))
     return {'schema':1,'checked':time.time(),'components':rows,'ota_code':ota_code}
+
+
+def collect(root,public=False):
+    try:return _collect(root,public)
+    except Exception as error:
+        fields=diagnostics.exception_fields(error)
+        diagnostics.emit(root,{'component':'manager','revision':R.COMMIT,'version':R.VERSION},'operation','STATUS_CHECK_FAILED',**fields)
+        rows=[dict(component=component,installed='unknown',running='unknown',state='FAILED',code='STATUS_CHECK_FAILED',**fields) for component in LABELS]
+        return {'schema':1,'checked':time.time(),'components':rows,'check_failed':True}
 
 
 def export(root,destination,snapshot):
