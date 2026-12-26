@@ -4,6 +4,7 @@ import os
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
 import json
+from urllib.parse import parse_qs
 ROOT=Path(__file__).resolve().parents[1]
 origin='http://hub.test'
 out=ROOT/'reports/ota-diagnostics-browser'/os.environ.get('DEVICE_BROWSER','chromium');out.mkdir(parents=True,exist_ok=True)
@@ -20,6 +21,7 @@ with sync_playwright() as pw:
  page=browser.new_page(accept_downloads=True)
  errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
  dialogs={'accept':False}
+ held_trace_routes=[]
  page.on('dialog',lambda d:d.accept() if dialogs['accept'] else d.dismiss())
  def route(r):
   path=urlsplit(r.request.url).path
@@ -53,6 +55,10 @@ with sync_playwright() as pw:
    state['starts']+=1;state['reads']=0;state['phase']='failed' if state['fail_update'] else 'staging-web'
    return r.fulfill(json={'state':'staging-web'},status=202)
   if path=='/api/device/ota/status':
+   details=parse_qs(urlsplit(r.request.url).query).get('trace')==['1']
+   state['trace_reads']=state.get('trace_reads',0)+int(details)
+   if details and state.get('trace_http_error'):return r.fulfill(status=503,json={'error':'fixture unavailable'})
+   if details and state.get('hold_trace'):held_trace_routes.append(r);return
    phase=state['phase']
    if phase=='staging-web':
     state['reads']+=1
@@ -61,7 +67,9 @@ with sync_playwright() as pw:
     if state['reads'] in (2,3):phase='writing-web'
     if state['reads']>=4:
      state.update(version='1.2.2',sha=commit,phase='confirmed');phase='confirmed'
-   return r.fulfill(json={'state':phase,'current_version':state['version'],'latest_version':'1.2.2','source':'云端镜像','commit':commit,'size':2000000,'web_size':720000,'progress':100 if phase=='confirmed' else 30 if phase in ('staging-web','writing-web') else 0,'phase_seconds':73,'busy':phase in ('staging-web','writing-web'),'pending_verify':False,'ota_supported':True,'ota_trust_ready':state['trust_ready'],'error':'模拟网页哈希不匹配' if phase=='failed' else '', 'ota_http':trace})
+   payload={'state':phase,'current_version':state['version'],'latest_version':'1.2.2','source':'云端镜像','commit':commit,'size':2000000,'web_size':720000,'progress':100 if phase=='confirmed' else 30 if phase in ('staging-web','writing-web') else 0,'phase_seconds':73,'busy':phase in ('staging-web','writing-web'),'pending_verify':False,'ota_supported':True,'ota_trust_ready':state['trust_ready'],'error':'模拟网页哈希不匹配' if phase=='failed' else '', 'ota_http_requests':trace['total_requests'],'ota_http_operation':trace['operation']}
+   if details:payload['ota_http']=trace
+   return r.fulfill(json=payload)
   if path=='/api/mobile/reset':
    state['mobile_reset_calls']=state.get('mobile_reset_calls',0)+1
    return r.fulfill(json={'ok':True}) if state.get('usb_reset') else r.fulfill(status=403,body='USB interface only')
@@ -88,6 +96,7 @@ with sync_playwright() as pw:
          cardOverflow:card.scrollWidth-card.clientWidth,
          versionInside:vr.left>=cr.left&&vr.right<=cr.right,
         deviceIdInside:(()=>{const x=document.querySelector('#device-id').getBoundingClientRect(),m=document.querySelector('main').getBoundingClientRect();return x.left>=m.left&&x.right<=m.right})(),
+         deviceIdBounds:(()=>{const x=document.querySelector('#device-id').getBoundingClientRect(),m=document.querySelector('main').getBoundingClientRect();return {left:x.left,right:x.right,parentLeft:m.left,parentRight:m.right,dpr:devicePixelRatio}})(),
          versionEllipsis:getComputedStyle(version).overflow==='hidden'&&getComputedStyle(version).textOverflow==='ellipsis',
          versionTitle:version.title,
          actionGap:parseFloat(cs.gap)||0,
@@ -102,6 +111,7 @@ with sync_playwright() as pw:
      assert page.locator('.icon-label-button svg').evaluate_all('es=>es.every(e=>{let r=e.getBoundingClientRect();return r.width===16&&r.height===16})')
      assert m['pageOverflow']<=1, f"{width}px page horizontal overflow: {m}"
      assert m['cardOverflow']<=1, f"{width}px device card overflow: {m}"
+     if not m['deviceIdInside']:page.screenshot(path=str(out/('failed-device-id-'+str(width)+'.png')),full_page=True)
      assert m['deviceIdInside'], f"{width}px device ID bounds: {m}"
      assert m['versionInside'] and m['versionEllipsis'], f"{width}px version label bounds: {m}"
      assert m['versionTitle']=='完整提交：'+state['sha'], f"{width}px full SHA not accessible: {m}"
@@ -115,6 +125,7 @@ with sync_playwright() as pw:
  assert page.locator('#wifi-address').evaluate("e=>getComputedStyle(e).overflowWrap==='anywhere'")
  expect(page.locator('#device-version')).to_have_text('固件 V1.2.1 · bbbbbbbb…')
  expect(page.locator('#device-version')).to_have_attribute('aria-label','固件版本 1.2.1，完整提交 '+state['sha'])
+ assert state.get('trace_reads',0)==0,'collapsed history must not cause full snapshot polling'
  for width in (320,375,680,768,1024,1440):
   assert_health_layout(width)
   page.locator('#ota-download-history').evaluate('e=>e.open=true')
@@ -154,16 +165,25 @@ with sync_playwright() as pw:
  assert len(report['ota_http']['requests'])==2 and report['ota_http']['requests'][0]['cause']=='dns' and report['ota_http']['requests'][1]['http_status']==302 and report['ota_http']['requests'][1]['tls_code']==-9984
  (out/'redacted-export.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
  # A later poll must retain both failures, including their source and action.
+ page.locator('#ota-download-history summary').click()
  page.evaluate('refresh()');expect(page.locator('#ota-download-requests')).to_contain_text('HTTP 302')
  assert page.locator('#ota-download-requests .ota-request').count()==2
+ state['trace_http_error']=True;page.evaluate('loadOtaTrace("network-failure")');expect(page.locator('#ota-download-requests')).to_contain_text('读取下载诊断失败')
+ page.locator('#ota-download-history summary').click();state['trace_http_error']=False;page.locator('#ota-download-history summary').click();expect(page.locator('#ota-download-requests')).to_contain_text('HTTP 302')
+ page.locator('#ota-download-history summary').click();state['hold_trace']=True;page.locator('#ota-download-history summary').click();page.wait_for_function('!!otaTraceRead');page.wait_for_timeout(50);assert held_trace_routes
+ page.locator('#ota-download-history summary').click();state['hold_trace']=False;page.locator('#ota-download-history summary').click();expect(page.locator('#ota-download-requests')).to_contain_text('HTTP 302')
+ assert page.locator('#ota-download-history').evaluate('e=>e.open')
  original=list(trace['requests'])
- trace['available']=False;page.evaluate('refresh()');expect(page.locator('#ota-download-requests')).to_contain_text('暂不可用');assert page.locator('.ota-request').count()==0
- trace['available']=True;trace['requests']=[];page.evaluate('refresh()');expect(page.locator('#ota-download-history')).to_be_hidden()
+ trace['available']=False;page.evaluate('loadOtaTrace("allocation-failure")');expect(page.locator('#ota-download-requests')).to_contain_text('暂不可用');assert page.locator('.ota-request').count()==0
+ trace['available']=True;trace['requests']=[];trace['total_requests']=0;page.evaluate('loadOtaTrace("empty")');expect(page.locator('#ota-download-history')).to_be_hidden()
+ page.locator('#ota-download-history').evaluate('e=>e.open=false')
+ page.wait_for_timeout(30);before_trace=state.get('trace_reads',0);page.evaluate('refresh()');assert state.get('trace_reads',0)==before_trace
  trace['requests']=[dict(original[i%2],sequence=i+1,operation=i+1) for i in range(20)];trace['total_requests']=20
- page.evaluate('refresh()');assert page.locator('.ota-request').count()==16
+ page.evaluate('refresh()');page.locator('#ota-download-history summary').click();expect(page.locator('.ota-request')).to_have_count(16)
  with page.expect_download() as d:page.locator('#export-diag').click()
  capped=json.loads(d.value.path().read_text())['ota_http']['requests'];assert len(capped)==16 and capped[0]['sequence']==5 and capped[-1]['sequence']==20
  trace['requests']=original;trace['total_requests']=2;page.evaluate('refresh()')
+ page.locator('#ota-download-history').evaluate('e=>e.open=false')
  page.locator('#ota-check').click();expect(page.locator('#ota-install')).to_be_enabled(timeout=10000)
  expect(page.locator('#ota-message')).to_contain_text('来源：云端镜像')
  assert 'V1.2.1 首次启用 OTA' not in page.locator('body').inner_text()

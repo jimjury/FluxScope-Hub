@@ -68,9 +68,11 @@ function setPending(value){pending=value;try{if(value)sessionStorage.setItem('fl
 const otaTraceLabels={source:{mirror:'镜像',release:'正式发布源'},file:{index:'版本索引',manifest:'发布清单',signature:'签名',web:'网页包',app:'固件',other:'请求'},destination:{mirror:'镜像',github:'GitHub','github-raw':'GitHub 索引','github-cdn':'GitHub 下载节点',other:'其他节点'},cause:{ok:'完成',dns:'DNS 解析失败',timeout:'连接或读取超时',tls:'TLS 连接失败',connect:'连接失败',http:'HTTP 响应异常',payload:'接收或写入失败',incomplete:'响应不完整',memory:'内存不足',other:'请求失败'}};
 const otaNumber=value=>Number.isFinite(value)?value:0;
 let otaTraceRendered='';
+let otaTraceStatusKey='',otaTraceLoadedKey='',otaTraceRead=null;
 function safeOtaTrace(trace){
  if(!trace||trace.schema!==1)return null;
  const result={schema:1,available:trace.available===true,firmware_version:/^\d+\.\d+\.\d+$/.test(trace.firmware_version||'')?trace.firmware_version:'unknown',firmware_commit:/^[a-f0-9]{40}$/.test(trace.firmware_commit||'')?trace.firmware_commit:'unknown',operation:otaNumber(trace.operation),total_requests:otaNumber(trace.total_requests),capacity:16,requests:[]};
+ result.busy=trace.busy===true;
  result.current_target_version=/^\d+\.\d+\.\d+$/.test(trace.current_target_version||'')?trace.current_target_version:'unknown';
  result.current_target_commit=/^[a-f0-9]{40}$/.test(trace.current_target_commit||'')?trace.current_target_commit:'unknown';result.timebase='boot-monotonic-ms';
  for(const raw of Array.isArray(trace.requests)?trace.requests.slice(-16):[]){
@@ -89,7 +91,7 @@ function renderOtaTrace(value){
  const scroll=list.scrollTop;
  list.replaceChildren();panel.hidden=!trace||trace.available&&trace.requests.length===0;
  if(!trace)return;
- if(!trace.available){list.textContent='诊断记录暂不可用，请稍后刷新或导出诊断报告。';return;}
+ if(!trace.available){list.textContent=trace.busy?'更新进行中，结束后可查看下载诊断。':'诊断记录暂不可用，请稍后刷新或导出诊断报告。';return;}
  for(const request of trace.requests){
   const row=document.createElement('div');row.className='ota-request';
   const title=document.createElement('div'),status=document.createElement('div'),detail=document.createElement('div');
@@ -100,12 +102,31 @@ function renderOtaTrace(value){
  }
  list.scrollTop=scroll;
 }
+async function loadOtaTrace(key){
+ if(otaTraceRead?.key===key)return;
+ otaTraceRead?.controller.abort();
+ const request={key,controller:new AbortController()};otaTraceRead=request;
+ const timer=setTimeout(()=>request.controller.abort(),10000);
+ try{
+  const response=await fetch('/api/device/ota/status?trace=1',{cache:'no-store',signal:request.controller.signal});if(!response.ok)throw Error('HTTP '+response.status);
+  const status=await response.json();if(otaTraceRead!==request||!$('ota-download-history').open)return;
+  if(!status.ota_http)throw Error('设备未提供下载诊断');renderOtaTrace(status.ota_http);otaTraceLoadedKey=key;
+ }catch(error){if(otaTraceRead===request&&$('ota-download-history').open){$('ota-download-requests').textContent='读取下载诊断失败，请关闭后重新展开。';otaTraceLoadedKey='';otaTraceRendered='';}}
+ finally{clearTimeout(timer);if(otaTraceRead===request)otaTraceRead=null;}
+}
+$('ota-download-history').addEventListener('toggle',()=>{
+ if($('ota-download-history').open)loadOtaTrace(otaTraceStatusKey);
+ else{otaTraceRead?.controller.abort();otaTraceRead=null;}
+});
 function renderOta(s,o){
- renderOtaTrace(o.ota_http);
+ if(o.ota_http)renderOtaTrace(o.ota_http);
+ else if(Number.isFinite(o.ota_http_requests))$('ota-download-history').hidden=o.ota_http_requests===0&&!$('ota-download-history').open;
 
  $('ota-current').textContent='当前 V'+(o.current_version||s.version||'未知')+' · '+(o.profile||s.usb_profile||'USB');
  $('ota-progress').value=Number(o.progress)||0;
  const state=o.state,working=!!o.busy||['checking','staging-web','writing-web','downloading','verifying','rebooting','pending-verify'].includes(state);
+ otaTraceStatusKey=[o.current_version,o.ota_http_operation,o.ota_http_requests,working].join(':');
+ if($('ota-download-history').open&&!working&&otaTraceLoadedKey!==otaTraceStatusKey)loadOtaTrace(otaTraceStatusKey);
  const elapsed=Number.isFinite(o.phase_seconds)?' · '+Math.floor(o.phase_seconds)+' 秒':'';
  $('ota-check').disabled=working||watching;
  $('ota-install').disabled=working||watching||state!=='available'||o.ota_supported===false||o.ota_trust_ready===false;

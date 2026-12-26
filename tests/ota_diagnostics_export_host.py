@@ -15,6 +15,8 @@ extra=r'''
 static char s_latest_version[]="1.2.30",s_latest_commit[]="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 #define MALLOC_CAP_SPIRAM 4
 static bool snapshot_oom;
+static bool operation_busy;
+static bool flux_ota_busy(void){return operation_busy;}
 static void *heap_caps_malloc(size_t n,int flags){assert(flags==(MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));return snapshot_oom?NULL:malloc(n);}
 static const char *esp_err_to_name(int error){return error==ESP_OK?"ESP_OK":"ESP_ERR_HTTP_CONNECT";}
 '''
@@ -34,6 +36,7 @@ int main(void){
  snapshot_oom=true;json=cJSON_CreateObject();add_http_diagnostics(json);
  const cJSON *diag=cJSON_GetObjectItemCaseSensitive(json,"ota_http");assert(cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(diag,"available"))&&!cJSON_GetObjectItemCaseSensitive(diag,"requests"));cJSON_Delete(json);
  snapshot_oom=false;assert(s_http_history.count==2&&ota_history_at(&s_http_history,0)->tls_error==ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME);
+ operation_busy=true;json=cJSON_CreateObject();add_http_diagnostics(json);diag=cJSON_GetObjectItemCaseSensitive(json,"ota_http");assert(cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(diag,"available"))&&cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(diag,"busy"))&&!cJSON_GetObjectItemCaseSensitive(diag,"requests"));cJSON_Delete(json);assert(s_http_history.count==2);
 }
 '''
 compiler=json.loads(os.environ.get('FLUX_TEST_CC','["gcc"]'))

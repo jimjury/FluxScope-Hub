@@ -110,6 +110,7 @@ static void record_http_request(const char *url,const http_context_t *ctx,esp_ht
 static void add_http_diagnostics(cJSON *json){
  cJSON *diag=cJSON_AddObjectToObject(json,"ota_http");if(!diag)return;
  cJSON_AddNumberToObject(diag,"schema",1);cJSON_AddStringToObject(diag,"firmware_version",HUB_VERSION);cJSON_AddStringToObject(diag,"firmware_commit",HUB_BUILD_SHA);cJSON_AddStringToObject(diag,"current_target_version",s_latest_version);cJSON_AddStringToObject(diag,"current_target_commit",s_latest_commit);cJSON_AddStringToObject(diag,"timebase","boot-monotonic-ms");
+ if(flux_ota_busy()){cJSON_AddBoolToObject(diag,"available",false);cJSON_AddBoolToObject(diag,"busy",true);return;}
  ota_http_history_t *snapshot=heap_caps_malloc(sizeof(*snapshot),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
  if(!snapshot){cJSON_AddBoolToObject(diag,"available",false);return;}
  taskENTER_CRITICAL(&s_http_lock);*snapshot=s_http_history;taskEXIT_CRITICAL(&s_http_lock);
@@ -369,7 +370,12 @@ void flux_ota_add_diagnostics(cJSON *json){
 static esp_err_t send_state(httpd_req_t *req,int status){
  /* The same bounded snapshot is visible in status and the existing export. */
  cJSON *json=cJSON_CreateObject();if(!json)return ESP_FAIL;cJSON_AddStringToObject(json,"state",s_phase);cJSON_AddStringToObject(json,"current_version",HUB_VERSION);cJSON_AddStringToObject(json,"latest_version",s_latest_version);cJSON_AddStringToObject(json,"commit",s_latest_commit);cJSON_AddStringToObject(json,"profile",OTA_PROFILE);cJSON_AddStringToObject(json,"asset",s_latest_asset);cJSON_AddNumberToObject(json,"size",s_latest_size);cJSON_AddNumberToObject(json,"web_size",s_web_size);cJSON_AddNumberToObject(json,"progress",s_progress);cJSON_AddBoolToObject(json,"busy",s_busy);cJSON_AddBoolToObject(json,"pending_verify",s_pending_verify);cJSON_AddBoolToObject(json,"has_update",!strcmp(s_phase,"available"));cJSON_AddBoolToObject(json,"ota_supported",ota_layout_ready(NULL));cJSON_AddBoolToObject(json,"ota_trust_ready",ota_trust_ready());cJSON_AddStringToObject(json,"error",s_error);cJSON_AddStringToObject(json,"source",s_source);
- add_http_diagnostics(json);cJSON_AddNumberToObject(json,"phase_seconds",s_phase_started?(double)(esp_timer_get_time()-s_phase_started)/1000000.0:0);
+ /* Polling remains small while TLS/flash work is active. Details are opt-in. */
+ taskENTER_CRITICAL(&s_http_lock);uint32_t requests=s_http_history.sequence,operation=s_http_history.operation;taskEXIT_CRITICAL(&s_http_lock);
+ cJSON_AddNumberToObject(json,"ota_http_requests",requests);cJSON_AddNumberToObject(json,"ota_http_operation",operation);
+ char query[32],details[4];size_t query_size=httpd_req_get_url_query_len(req);
+ if(query_size>0&&query_size<sizeof(query)&&httpd_req_get_url_query_str(req,query,sizeof(query))==ESP_OK&&httpd_query_key_value(query,"trace",details,sizeof(details))==ESP_OK&&!strcmp(details,"1"))add_http_diagnostics(json);
+ cJSON_AddNumberToObject(json,"phase_seconds",s_phase_started?(double)(esp_timer_get_time()-s_phase_started)/1000000.0:0);
  char *raw=cJSON_PrintUnformatted(json);cJSON_Delete(json);if(!raw)return ESP_FAIL;httpd_resp_set_status(req,status==202?"202 Accepted":status==409?"409 Conflict":status==503?"503 Service Unavailable":"200 OK");httpd_resp_set_type(req,"application/json; charset=utf-8");httpd_resp_set_hdr(req,"Cache-Control","no-store");esp_err_t err=httpd_resp_sendstr(req,raw);free(raw);return err;
 }
 esp_err_t flux_ota_check_handler(httpd_req_t *req){
