@@ -12,6 +12,8 @@ import zipfile
 import shutil
 import subprocess
 import urllib.error
+import ast
+import re
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'tools'),str(ROOT/'desktop')]
@@ -21,6 +23,16 @@ import common as C
 
 
 class Maintenance(unittest.TestCase):
+    def test_declared_job_failures_keep_their_specific_safe_code(self):
+        codes=set()
+        for node in ast.walk(ast.parse((ROOT/'tools/remote_compute.py').read_text(encoding='utf-8'))):
+            if isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and node.func.id=='JobError' and len(node.args)>1 and isinstance(node.args[1],ast.Constant) and isinstance(node.args[1].value,str):
+                code=node.args[1].value.split(':',1)[0]
+                if re.fullmatch('[A-Z][A-Z0-9_]*',code):codes.add(code)
+        self.assertTrue(codes)
+        self.assertEqual(codes-D.CODES,set(),'Add new fixed error codes to the redacted diagnostic allowlist')
+        for code in codes:self.assertEqual(D.safe_event({'code':code})['code'],code)
+
     def test_transport_cause_is_typed_without_exporting_its_message(self):
         error=urllib.error.URLError(PermissionError(13,'PRIVATE_TOKEN_MUST_STAY_PRIVATE'))
         fields=D.safe_event(D.exception_fields(error))

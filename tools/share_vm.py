@@ -443,7 +443,7 @@ class ReadHandler(BaseHTTPRequestHandler):
             result=self.server.compute.handle(body)
             return self.reply(200,canonical(result))
         except JobError as e:
-            self.diagnostic_code=str(e).split(':')[0] if re.fullmatch('[A-Z_]+',str(e).split(':')[0]) else 'JOB_REJECTED'
+            self.diagnostic_code=str(e).split(':')[0] if str(e).split(':')[0] in diagnostics.CODES else 'JOB_REJECTED'
             self.diagnostic_error_type=type(e).__name__
             return self.reply(e.status,canonical({'error':str(e),'request_id':getattr(self,'request_id','')}))
         except (ValueError,TypeError,TimeoutError) as e:
