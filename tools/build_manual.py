@@ -2,6 +2,7 @@
 import argparse
 import html
 from pathlib import Path
+import posixpath
 import re
 import shutil
 from urllib.parse import urlsplit, urlunsplit
@@ -12,12 +13,18 @@ ROOT = Path(__file__).resolve().parents[1]
 STYLE = 'body{font:16px/1.8 sans-serif;color:#173b30;max-width:1050px;margin:40px auto;padding:0 24px}img{max-width:100%;height:auto}table{border-collapse:collapse}td,th{padding:9px;border:1px solid #d5e2d8}pre{background:#f1f5f1;padding:16px;overflow:auto}a{color:#17694d}'
 
 
-def offline_links(text):
+def offline_links(text, relative='USER_GUIDE_CN.md'):
     def replace(match):
         value = html.unescape(match.group(2))
         url = urlsplit(value)
-        if not url.scheme and not url.netloc and url.path.endswith('.md'):
-            value = urlunsplit(('', '', url.path[:-3] + '.html', url.query, url.fragment))
+        if not url.scheme and not url.netloc and url.path:
+            local = posixpath.normpath(posixpath.join(posixpath.dirname(relative), url.path))
+            if local.startswith('../'):
+                repository_path = posixpath.normpath('docs/' + local)
+                if not repository_path.startswith('../'):
+                    value = urlunsplit(('https', 'github.com', '/jimjury/FluxScope-Hub/blob/main/' + repository_path, url.query, url.fragment))
+            elif url.path.endswith('.md'):
+                value = urlunsplit(('', '', url.path[:-3] + '.html', url.query, url.fragment))
         return match.group(1) + html.escape(value, quote=True) + match.group(3)
     return re.sub(r'(href=")([^"]*)(")', replace, text)
 
@@ -43,7 +50,7 @@ def build(output, docs=None):
         shutil.copyfile(source, target)
         if source.suffix.lower() != '.md':
             continue
-        body = offline_links(markdown.markdown(source.read_text(encoding='utf-8'), extensions=['tables', 'fenced_code', 'toc']))
+        body = offline_links(markdown.markdown(source.read_text(encoding='utf-8'), extensions=['tables', 'fenced_code', 'toc']), source.relative_to(docs).as_posix())
         rendered = '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FluxScope 文档</title><style>' + STYLE + '</style><body>' + body + '</body></html>'
         target.with_suffix('.html').write_text(rendered, encoding='utf-8')
     guide = (output / 'USER_GUIDE_CN.html').read_text(encoding='utf-8')

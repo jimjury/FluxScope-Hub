@@ -10,6 +10,13 @@ spec.loader.exec_module(manual)
 
 
 class ManualPackageTests(unittest.TestCase):
+    def test_repository_references_keep_working_outside_offline_docs(self):
+        text = '<a href="../runtime/docs/DATA_FORMAT.md#schema">contract</a><a href="../OPERATIONS_CN.md">maintenance</a>'
+        rewritten = manual.offline_links(text, 'USER_GUIDE_CN.md')
+        self.assertIn('https://github.com/jimjury/FluxScope-Hub/blob/main/runtime/docs/DATA_FORMAT.md#schema', rewritten)
+        nested = manual.offline_links('<a href="../OPERATIONS_CN.md">maintenance</a>', 'history/README.md')
+        self.assertIn('href="../OPERATIONS_CN.html"', nested)
+
     def test_links_assets_and_existing_validation_are_preserved(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); docs = root / 'docs'; out = root / 'out'
