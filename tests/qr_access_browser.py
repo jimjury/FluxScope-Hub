@@ -57,6 +57,14 @@ try:
      page.screenshot(path=str(OUT/f'{engine}-{panel}-{width}.png'),full_page=True)
     decode(page,'#ap-wifi-qr','WIFI:T:WPA;S:FluxScope-ddeeff;P:FluxScope-Setup;;');decode(page,'#ap-page-qr','http://192.168.4.1/mobile.html')
    page.set_viewport_size({'width':1440,'height':1000});page.evaluate("document.documentElement.style.zoom='2'");geometry(page);page.evaluate("document.documentElement.style.zoom=''")
+   # Both modified entry headers remain usable at all required widths.
+   for entry in ['/', '/network.html']:
+    probe=context.new_page();probe.goto(origin+entry)
+    for width in [320,375,680,768,1024,1440]:
+     probe.set_viewport_size({'width':width,'height':950})
+     assert probe.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+     expect(probe.get_by_role('link',name='扫码访问',exact=True)).to_be_visible()
+    probe.close()
    # Network change removes the old destination, does not change the AP workflow.
    page.get_by_role('button',name='同一网络',exact=True).click();state['data'].update(sta_connected=False,sta_ip='192.168.43.5');page.get_by_role('button',name='刷新访问地址').click();expect(page.locator('#lan-qr')).to_be_hidden();expect(page.locator('#lan-state')).to_contain_text('尚未连接');assert not page.locator('#lan-address').get_attribute('href')
    page.get_by_role('button',name='设备热点',exact=True).click();decode(page,'#ap-page-qr','http://192.168.4.1/mobile.html')
@@ -66,8 +74,13 @@ try:
    # A delayed old request cannot restore old addresses after disconnect/recovery.
    state['delay']=True;blocked.clear();release.clear();page.get_by_role('button',name='刷新访问地址').click();assert blocked.wait(2)
    page.evaluate("dispatchEvent(new Event('offline'))");expect(page.locator('#lan-qr')).to_be_hidden();state['data']['sta_ip']='192.168.43.88';page.evaluate("dispatchEvent(new Event('online'))");expect(page.locator('#lan-address')).to_have_text('http://192.168.43.88/mobile.html');release.set();page.wait_for_timeout(150);expect(page.locator('#lan-address')).to_have_text('http://192.168.43.88/mobile.html')
+   # Invalid device addresses are rejected, not encoded into a foreign destination.
+   state['data']['sta_ip']='https://invalid.example/';page.get_by_role('button',name='刷新访问地址').click();expect(page.locator('#share-status')).to_contain_text('地址无效');expect(page.locator('#lan-qr')).to_be_hidden();state['data']['sta_ip']='192.168.43.88';page.get_by_role('button',name='刷新访问地址').click();expect(page.locator('#lan-qr')).to_be_visible()
+   # The HTTP-device fallback copies exactly the shown address and restores focus.
+   page.evaluate("Object.defineProperty(window,'isSecureContext',{configurable:true,value:false});document.execCommand=()=>{window.__fallback=document.activeElement.value;return true}")
+   page.get_by_role('button',name='复制设备无线地址').focus();page.keyboard.press('Enter');expect(page.locator('#copy-status')).to_have_text('地址已复制');assert page.evaluate('window.__fallback')=='http://192.168.43.88/mobile.html';expect(page.locator('#lan-copy')).to_be_focused();assert page.locator('textarea').count()==0
    # QR dependency failure leaves a truthful address and working copy control.
-   page.route('**/qrcode.js',lambda route:route.abort());page.reload();expect(page.locator('#share-status')).to_contain_text('组件未加载');expect(page.locator('#lan-address')).to_be_visible();expect(page.locator('#lan-copy')).to_be_enabled();expect(page.locator('#lan-qr')).to_be_hidden();page.unroute('**/qrcode.js');page.reload();expect(page.locator('#lan-qr')).to_be_visible()
+   page.route('**/qrcode.js',lambda route:route.abort());page.reload();expect(page.locator('#share-status')).to_contain_text('组件未加载');expect(page.locator('#lan-address')).to_be_visible();expect(page.locator('#lan-copy')).to_be_enabled();expect(page.locator('#lan-qr')).to_be_hidden();page.get_by_role('button',name='刷新访问地址').click();expect(page.locator('#share-status')).to_contain_text('组件未加载');page.unroute('**/qrcode.js');page.reload();expect(page.locator('#lan-qr')).to_be_visible()
    state['deny']=True;page.get_by_role('button',name='刷新访问地址').click();page.wait_for_url('**/mobile.html');expect(page.locator('#login')).to_be_visible();state['deny']=False
    # Phone enters through the real network page, not just a shrunk desktop page.
    phone=browser.new_context(viewport={'width':375,'height':812},has_touch=True,user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36');mobile=phone.new_page();mobile.goto(origin+'/network.html');mobile.get_by_role('link',name='扫码访问',exact=True).tap();expect(mobile.locator('#lan-qr')).to_be_visible();mobile.get_by_role('button',name='设备热点',exact=True).tap();geometry(mobile);decode(mobile,'#ap-wifi-qr','WIFI:T:WPA;S:FluxScope-ddeeff;P:FluxScope-Setup;;');mobile.screenshot(path=str(OUT/f'{engine}-phone-hotspot.png'),full_page=True)
