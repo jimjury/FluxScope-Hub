@@ -3,6 +3,15 @@ import json,re,hashlib,subprocess,webbrowser,ctypes,time,os,sys
 from pathlib import Path
 import common as C
 import releases as R
+CPU_TORCH='torch==2.15.0'
+
+def install_source(root):
+    if C.project_services(root):raise RuntimeError('请先停止服务。')
+    # Source and EXEs have independent release identities; never use legacy latest.
+    revision=R.source_release()
+    backup,count=C.update(root,revision)
+    initialize_project(root)
+    return backup,count
 
 def initialize_project(root):
     cfg=C.safe_dest(root,'runtime/config/catalog.json')
@@ -87,7 +96,8 @@ def save_network(root,cfg):
 def build(manager,tabs):
     from tkinter import ttk,messagebox
     import tkinter as tk
-    frame=ttk.Frame(tabs,padding=18);tabs.insert(0,frame,text='首次部署 / 网络设置')
+    import native_layout
+    outer,frame,manager.setup_canvas=native_layout.scrollable(tabs,18);tabs.insert(0,outer,text='首次部署 / 网络设置')
     ttk.Label(frame,text='新电脑部署',font=('Microsoft YaHei UI',16,'bold')).pack(anchor='w')
     ttk.Label(frame,text='① 下载项目源码 → ② 安装 Python 并选择解释器 → ③ 创建独立环境 → ④ 导入自己的 ZIP 并准备缓存\n⑤ 下载/安装 Tailscale → 登录并授权 → 保存网络配置 → 启动全部 → 开启 Funnel',wraplength=970).pack(anchor='w',pady=10)
     def action(name,fn):
@@ -96,16 +106,20 @@ def build(manager,tabs):
         root=Path(manager.path.get()).resolve();root.mkdir(parents=True,exist_ok=True);manager.root=root
         manager.busy=True;manager.status.set(name+'…');[b.configure(state='disabled') for b in manager.buttons]
         def work():
-            try:fn(root);manager.events.put(('done',name+'完成'))
-            except Exception as e:manager.note(str(e));manager.events.put(('done',name+'失败：'+str(e)))
+            import diagnostics
+            phase='update_source' if name=='下载项目' else 'operation'
+            identity=getattr(manager,'identity',{'component':'manager','revision':R.COMMIT,'version':R.VERSION})
+            diagnostics.emit(root,identity,phase,'OPERATION_STARTED')
+            try:
+                fn(root);diagnostics.emit(root,identity,phase,'OPERATION_OK');manager.events.put(('done',name+'完成'))
+            except Exception as e:
+                diagnostics.emit(root,identity,phase,'OPERATION_FAILED',**diagnostics.exception_fields(e))
+                manager.note(str(e));manager.events.put(('done',name+'失败：'+str(e)))
         import threading
         threading.Thread(target=work,daemon=True).start()
     row=ttk.Frame(frame);row.pack(anchor='w')
     def source(root):
-        if C.project_services(root):raise RuntimeError('请先停止服务。')
-        release=R.latest_release()
-        if getattr(sys,'frozen',False) and release['commit']!=R.COMMIT:raise RuntimeError('发布版本与本 EXE 不一致，请先更新管理器；刚发布时请稍后重试等待缓存同步。')
-        backup,n=C.update(root,release['commit']);initialize_project(root);manager.note('源码已就绪；程序文件 '+str(n)+'，旧文件已备份。')
+        backup,n=install_source(root);manager.note('源码已就绪；程序文件 '+str(n)+'，旧文件已备份。')
     manager.btn(row,'下载 / 更新项目源码',lambda:action('下载项目',source))
     manager.btn(row,'Python 官方下载',lambda:webbrowser.open('https://www.python.org/downloads/windows/'))
     def environment(root,python):
@@ -113,9 +127,9 @@ def build(manager,tabs):
         if not Path(python).is_file() or Path(python).name.lower()!='python.exe':raise RuntimeError('请先安装 Python，并在顶部选择 python.exe。')
         helper=root/'private/inference-env/Scripts/python.exe'
         if not helper.exists():manager.run(root,python,['-m','venv',str(helper.parents[1])],120)
-        manager.run(root,str(helper),['-m','pip','install','torch','--index-url','https://download.pytorch.org/whl/cpu'],1800)
+        manager.run(root,str(helper),['-m','pip','install',CPU_TORCH,'--index-url','https://download.pytorch.org/whl/cpu'],1800)
         manager.run(root,str(helper),['-m','pip','install','numpy','pandas','pyarrow','psutil'],900)
-        C.atom(root/'private/manager-settings.json',json.dumps({'python':str(helper)}).encode());manager.events.put(('python',str(helper)))
+        C.atom(root/'private/manager-settings.json',json.dumps(dict(C.read_json(root/'private/manager-settings.json',{}),python=str(helper))).encode());manager.events.put(('python',str(helper)))
     def prepare_environment():
         if messagebox.askyesno('独立环境','仅在 private/inference-env 安装官方 CPU 推理依赖，不修改选定的原环境。继续？'):
             python=manager.py.get();action('准备独立 CPU 环境',lambda root:environment(root,python))
@@ -141,4 +155,4 @@ def build(manager,tabs):
     save_row=ttk.Frame(frame);save_row.pack(anchor='w')
     manager.btn(save_row,'保存网络配置（先停止服务）',save)
     ttk.Label(frame,text='推荐资源 IP 127.0.0.1；0.0.0.0 监听所有 IPv4 网卡。本地推理始终只监听回环。\nTailscale IP 由账号网络分配，不在此修改 Windows 网卡 IP。Funnel 公网端口只允许 443 / 8443 / 10000。\n安装器会请求 Windows 管理员确认；账号登录和首次 Funnel 授权需本人在浏览器完成。检测结果见“诊断日志”。',wraplength=970).pack(anchor='w',pady=12)
-    if not (manager.root/'runtime/main.py').is_file() or not C.tailscale_executable():tabs.select(frame)
+    if not (manager.root/'runtime/main.py').is_file() or not C.tailscale_executable():tabs.select(outer)

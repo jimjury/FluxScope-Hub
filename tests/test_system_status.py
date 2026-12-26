@@ -11,9 +11,19 @@ import diagnostics
 import system_status as S
 import component_status as D
 import releases as R
+import setup_wizard as W
 
 
 class Status(unittest.TestCase):
+    def test_first_deployment_uses_independent_source_channel(self):
+        with tempfile.TemporaryDirectory() as temp,patch.object(W.C,'project_services',return_value=[]),patch.object(R,'source_release',return_value='b'*40),patch.object(R,'latest_release') as legacy,patch.object(W.C,'update',return_value=('backup',5)) as update:
+            root=Path(temp);self.assertEqual(W.install_source(root),('backup',5))
+            update.assert_called_once_with(root,'b'*40);legacy.assert_not_called()
+            self.assertEqual(json.loads((root/'runtime/config/catalog.json').read_text()),{'models':[],'weights':[],'datasets':[]})
+
+    def test_new_environment_uses_the_validated_torchscript_baseline(self):
+        self.assertEqual(W.CPU_TORCH,'torch==2.15.0')
+        self.assertIn(W.CPU_TORCH,(ROOT/'.github/workflows/hub3-tests.yml').read_text(encoding='utf-8'))
     def test_public_success_requires_same_instance(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);identities={role:I.capture(root,role) for role in ('resource','inference')}

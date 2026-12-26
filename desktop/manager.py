@@ -1,11 +1,13 @@
 """FluxScope VM manager; packaged by GitHub Actions as a portable Windows EXE."""
 import tkinter as tk
 from tkinter import ttk,messagebox,filedialog
+from tkinter import font as tkfont
 import sys,os,threading,queue,time,subprocess,json,webbrowser,ctypes
 from pathlib import Path
 import common as C
 import releases as R
 import setup_wizard as W
+import native_layout as L
 if not getattr(sys,'frozen',False):sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 import ota_mirror
 import diagnostics
@@ -27,19 +29,25 @@ class Manager:
         ttk.Label(config,text='Python 环境').grid(row=1,column=0,sticky='w');self.pybox=ttk.Combobox(config,textvariable=self.py,values=C.python_candidates(self.root));self.pybox.grid(row=1,column=1,sticky='ew',padx=8,pady=6);ttk.Button(config,text='选择',command=self.choose_python).grid(row=1,column=2);config.columnconfigure(1,weight=1);ttk.Button(config,text='打开目录',command=lambda:self.open_directory(self.path.get())).grid(row=0,column=3,padx=6);ttk.Button(config,text='打开目录',command=lambda:self.open_directory(Path(self.py.get()).parent)).grid(row=1,column=3,padx=6)
         self.status=tk.StringVar(value='等待启动');ttk.Label(w,textvariable=self.status,font=('Microsoft YaHei UI',11,'bold'),padding=(18,10)).pack(fill='x')
         tabs=ttk.Notebook(w);tabs.pack(fill='both',expand=True,padx=18,pady=(0,18))
-        a=ttk.Frame(tabs,padding=14);b=ttk.Frame(tabs,padding=14);d=ttk.Frame(tabs,padding=14);tabs.add(a,text='服务与连接');tabs.add(b,text='资源与维护');tabs.add(d,text='诊断日志')
+        a=ttk.Frame(tabs,padding=14);b_outer,b,self.maintenance_canvas=L.scrollable(tabs);d=ttk.Frame(tabs,padding=14);tabs.add(a,text='服务与连接');tabs.add(b_outer,text='资源与维护');tabs.add(d,text='诊断日志')
         self.metrics=tk.StringVar(value='正在检查系统状态');ttk.Label(a,textvariable=self.metrics,justify='left',wraplength=760).pack(anchor='w',pady=(0,6))
-        self.system_table=ttk.Treeview(a,columns=('component','installed','running','state'),show='headings',height=9,selectmode='browse')
+        table_frame=ttk.Frame(a)
+        self.system_table=ttk.Treeview(table_frame,columns=('component','installed','running','state'),show='headings',height=9,selectmode='browse')
+        style.configure('Treeview',rowheight=max(24,tkfont.Font(family='Microsoft YaHei UI',size=10).metrics('linespace')+6))
         for col,title,width in [('component','组件',110),('installed','已安装',115),('running','实际运行',115),('state','状态',260)]:
             self.system_table.heading(col,text=title);self.system_table.column(col,width=width,minwidth=90,stretch=True)
-        self.system_table.pack(fill='both',expand=True,pady=(0,8))
+        scroll=ttk.Scrollbar(table_frame,orient='vertical',command=self.system_table.yview);scroll.pack(side='right',fill='y');self.system_table.configure(yscrollcommand=scroll.set)
+        self.system_table.pack(side='left',fill='both',expand=True)
         self.system_table.bind('<Double-1>',self.status_details)
         self.system_table.bind('<Return>',self.status_details)
-        row=ttk.Frame(a);row.pack(fill='x',pady=5)
-        self.btn(row,'启动全部',self.start_all,True);self.btn(row,'停止服务',self.stop_all);self.btn(row,'重启服务',self.restart);self.btn(row,'清理旧服务',self.clear_old);self.btn(row,'打开推理网页',lambda:webbrowser.open(C.local_url(self.root,True)))
-        row=ttk.Frame(a);row.pack(fill='x',pady=5)
-        self.btn(row,'检查本地 / 公网',self.check);self.btn(row,'开启 Funnel',self.enable);self.btn(row,'关闭 Funnel',self.disable_funnel);self.btn(row,'复制公网地址',self.copy_url);self.btn(row,'复制令牌',self.copy_token)
-        ttk.Label(a,text='关闭窗口后，后台服务与 Funnel 继续运行。重新打开可查看状态；“停止服务”关闭本项目全部服务和 Funnel。',wraplength=950).pack(anchor='w',pady=10)
+        row=ttk.Frame(a);service_actions=row
+        self.btn(row,'启动全部',self.start_all,True);self.btn(row,'停止服务',self.stop_all);self.btn(row,'检查本地 / 公网',self.check)
+        more=ttk.Menubutton(row,text='更多操作',padding=6);menu=tk.Menu(more,tearoff=False);more.configure(menu=menu)
+        self.service_menu=menu
+        for label,command in [('重启服务',self.restart),('清理旧服务',self.clear_old),('打开推理网页',lambda:webbrowser.open(C.local_url(self.root,True))),('开启 Funnel',self.enable),('关闭 Funnel',self.disable_funnel),('复制公网地址',self.copy_url),('复制令牌',self.copy_token)]:menu.add_command(label=label,command=command)
+        more.place(x=0,y=0);row._buttons.append(more);self.buttons.append(more)
+        footer=ttk.Label(a,text='关闭窗口后，后台服务与 Funnel 继续运行。',wraplength=740)
+        footer.pack(side='bottom',fill='x',pady=6);service_actions.pack(side='bottom',fill='x',pady=3);table_frame.pack(fill='both',expand=True,pady=(0,8))
         self.cache=tk.StringVar(value='缓存统计尚未生成');ttk.Label(b,textvariable=self.cache,justify='left',wraplength=950).pack(anchor='w',pady=10)
         row=ttk.Frame(b);row.pack(fill='x',pady=6)
         self.btn(row,'导入实验资源 ZIP',self.import_zip);self.btn(row,'准备全部数据缓存',self.prepare,True);self.btn(row,'安装 Parquet 依赖',self.deps);self.btn(row,'清理旧版缓存',self.clean)
@@ -49,7 +57,7 @@ class Manager:
         self.btn(row,'准备浏览器模型',self.prepare_browser);self.btn(row,'启用 / 更新远程推理令牌',self.enable_compute);self.btn(row,'复制推理令牌',self.copy_compute);self.btn(row,'禁用远程推理',self.disable_compute)
         row=ttk.Frame(b);row.pack(fill='x',pady=6);self.btn(row,'同步固件镜像',self.sync_ota_mirror)
         ttk.Label(b,text='更新仅替换程序文件；数据、配置、令牌和实验记录保留。更新前停止服务并备份旧源码。软件与服务源码分别检测更新。',wraplength=850).pack(anchor='w',pady=12)
-        self.tabs=tabs;self.maintenance_tab=b;self.diagnostic_tab=d;self.service_tab=a
+        self.tabs=tabs;self.maintenance_tab=b_outer;self.diagnostic_tab=d;self.service_tab=a
         W.build(self,tabs)
         self.log=tk.Text(d,bg='#172820',fg='#d9eadf',insertbackground='white',font=('Consolas',10),wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
         row=ttk.Frame(d);row.pack(fill='x');self.btn(row,'导出诊断包',self.export_log);self.btn(row,'最近 HTTP 请求',self.recent);self.btn(row,'清空显示',self.clear_log);self.btn(row,'日志目录',lambda:self.open_directory(C.service_log(self.root,'资源').parent))
@@ -61,7 +69,22 @@ class Manager:
                     previous.seek(max(0,log.stat().st_size-8192));tail=previous.read().decode('utf-8',errors='replace')
                 self.note(label+' 后台日志（最近片段）\n'+tail)
     def btn(self,parent,label,fn,accent=False):
-        b=ttk.Button(parent,text=label,command=fn,style='Accent.TButton' if accent else 'TButton');b.pack(side='left',padx=(0,8),pady=3);self.buttons.append(b);return b
+        b=ttk.Button(parent,text=label,command=fn,style='Accent.TButton' if accent else 'TButton');self.buttons.append(b)
+        if not hasattr(parent,'_buttons'):
+            parent._buttons=[]
+            try:parent.pack_configure(fill='x')
+            except tk.TclError:pass
+            def layout(event=None):
+                width=max(parent.winfo_width(),1);x=0;y=3;line_height=0
+                for button in parent._buttons:
+                    needed=button.winfo_reqwidth()+8
+                    if x and x+needed>width:y+=line_height+6;x=0;line_height=0
+                    height=button.winfo_reqheight();button.place(x=x,y=y,width=button.winfo_reqwidth(),height=height);x+=needed;line_height=max(line_height,height)
+                parent.configure(height=y+line_height+3)
+            parent.bind('<Configure>',layout,add='+');parent._layout_buttons=layout
+        parent._buttons.append(b);b.place(x=0,y=0)
+        parent.after_idle(parent._layout_buttons)
+        return b
     def validate(self,need_python=True):
         root=Path(self.path.get()).resolve()
         if not (root/'tools/share_vm.py').is_file() or not (root/'runtime/main.py').is_file():raise RuntimeError('请选择 FluxScope-Hub 项目根目录。')

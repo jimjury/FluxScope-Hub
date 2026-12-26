@@ -16,7 +16,7 @@ class SourceOnlyScope(unittest.TestCase):
         paths=['runtime/app/server.py','tools/diagnostics.py','desktop/manager.py','desktop/versions/manager','tools/windows_version.py','tools/publish_desktop.sh']
         with self.assertRaises(ValueError):module.validate_paths(paths)
         self.assertTrue(module.validate_paths(paths,desktop_tested=True))
-        for forbidden in ('firmware/main/main.c','firmware/VERSION','runtime/site/app.js','desktop/private/token.txt','desktop/secrets.json','runtime/models/private.pt'):
+        for forbidden in ('firmware/main/main.c','firmware/VERSION','runtime/site/app.js','desktop/private/token.txt','desktop/private/token.py','desktop/secrets.json','runtime/models/private.pt'):
             with self.subTest(path=forbidden),self.assertRaises(ValueError):module.validate_paths([forbidden],desktop_tested=True)
     def test_server_sources_and_support_are_accepted(self):
         self.assertTrue(module.validate_paths(['runtime/app/storage.py','runtime/models/network.py','tools/remote_compute.py','runtime/tests/test_storage_io.py','tests/test_source_release.py','docs/修复记录.md','.github/workflows/source-only-release.yml']))
