@@ -29,15 +29,18 @@ root=Path({str(root)!r})
 bundle=Path({str(bundle)!r});bundle.mkdir(exist_ok=True)
 if os.name=='nt':sys.frozen=True;sys._MEIPASS=str(bundle)
 os.environ['PYTHONPATH']=str(bundle);os.environ['PATH']=str(bundle)+os.pathsep+os.environ.get('PATH','')
-m=M.Manager.__new__(M.Manager);m.jobs={{}};m.busy=False;m.note=lambda s:None;m.w=SimpleNamespace(destroy=lambda:None)
+m=M.Manager.__new__(M.Manager);m.jobs={{}};m.busy=False;m.note=lambda s:None;m.closed=False;m.w=SimpleNamespace(destroy=lambda:setattr(m,'closed',True))
+# This subprocess has no interactive user: explicitly confirm the real close
+# callback. Cancel/busy are separately covered by native service lifecycle tests.
+M.messagebox.askyesno=lambda *args,**kwargs:True
 m.spawn('资源',root,sys.executable,['tools/share_vm.py','--host','127.0.0.1','--port',{str(port)!r}],{port})
-m.close();print(json.dumps({{'created':bool(m.jobs)}}))
+m.close();print(json.dumps({{'created':bool(m.jobs),'closed':m.closed}}))
 '''
     launcher.write_bytes(parent.encode());opener=urllib.request.build_opener(urllib.request.ProxyHandler({}));origin='http://127.0.0.1:'+str(port)
     def start():
         result=C.external_call(subprocess.run,[sys.executable,'-B',str(launcher)],cwd=root,capture_output=True,text=True,timeout=20)
         assert result.returncode==0,result.stderr
-        return json.loads(result.stdout.strip().splitlines()[-1])
+        result=json.loads(result.stdout.strip().splitlines()[-1]);assert result['closed'];return result
     def get(path):
         with opener.open(origin+path,timeout=5) as r:assert r.status==200;return r.read()
     def ready():

@@ -12,6 +12,13 @@ module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 
 
 class SourceOnlyScope(unittest.TestCase):
+    def test_desktop_product_advances_source_only_after_all_desktop_gates(self):
+        for path in ('desktop/manager.py','desktop/flasher_view.py','desktop/versions/manager'):
+            with self.subTest(path=path):
+                with self.assertRaises(ValueError):module.validate_paths([path])
+                self.assertTrue(module.validate_paths([path],desktop_tested=True))
+        self.assertFalse(module.validate_paths(['desktop/tests/test_native_flows.py','docs/guide.md'],desktop_tested=True))
+
     def test_desktop_exception_requires_explicit_tested_mode_and_stays_scoped(self):
         paths=['runtime/app/server.py','tools/diagnostics.py','desktop/manager.py','desktop/versions/manager','tools/windows_version.py','tools/publish_desktop.sh']
         with self.assertRaises(ValueError):module.validate_paths(paths)

@@ -15,6 +15,24 @@ import setup_wizard as W
 
 
 class Status(unittest.TestCase):
+    def test_explicit_device_origin_is_read_only_and_separate_from_mirror(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);(root/'private').mkdir();(root/'private/manager-settings.json').write_text(json.dumps({'device_url':'http://device.example:8080/'}))
+            def probe(url,**kwargs):
+                return {'status':200,'body':{'protocol':'hub-4','version':'1.2.30'}} if url=='http://device.example:8080/api/device/status' else {'status':0}
+            with patch.object(S.C,'probe',side_effect=probe) as calls,patch.object(S.C,'tailscale_executable',return_value=None),patch.object(S.C,'port_open',return_value=False),patch.object(S.C,'project_service_running',return_value=False),patch.object(D,'running',return_value=[]):
+                snapshot=S.collect(root)
+            device=next(row for row in snapshot['components'] if row['component']=='esp32');self.assertEqual((device['state'],device['running']),('RUNNING','1.2.30'))
+            self.assertEqual(next(row for row in snapshot['components'] if row['component']=='ota')['state'],'MISSING')
+            self.assertTrue(all(call.args[0].startswith(('http://127.0.0.1:','http://device.example:8080/')) for call in calls.call_args_list))
+
+    def test_invalid_device_configuration_does_not_fail_other_components(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);(root/'private').mkdir();(root/'private/manager-settings.json').write_text(json.dumps({'device_url':'http://user:secret@device/'}))
+            with patch.object(S.C,'probe',return_value={'status':0}) as calls,patch.object(S.C,'tailscale_executable',return_value=None),patch.object(S.C,'port_open',return_value=False),patch.object(S.C,'project_service_running',return_value=False),patch.object(D,'running',return_value=[]):snapshot=S.collect(root)
+            self.assertFalse(snapshot.get('check_failed',False));self.assertEqual(next(row for row in snapshot['components'] if row['component']=='esp32')['state'],'INVALID_ENDPOINT')
+            self.assertFalse(any('secret' in call.args[0] for call in calls.call_args_list))
+
     def test_first_deployment_uses_independent_source_channel(self):
         with tempfile.TemporaryDirectory() as temp,patch.object(W.C,'project_services',return_value=[]),patch.object(R,'source_release',return_value='b'*40),patch.object(R,'latest_release') as legacy,patch.object(W.C,'update',return_value=('backup',5)) as update:
             root=Path(temp);self.assertEqual(W.install_source(root),('backup',5))

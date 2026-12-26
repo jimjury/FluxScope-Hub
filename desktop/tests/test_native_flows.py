@@ -1,0 +1,165 @@
+"""Real Tk callbacks with explicit service/serial transports; never writes a board."""
+import os,sys,tempfile,time,threading,unittest
+from pathlib import Path
+from contextlib import ExitStack
+from unittest.mock import patch,Mock
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import manager as M
+import flasher as F
+import component_status as CS
+
+def dispatch(window):
+    # A live heartbeat need not leave Tcl's whole event queue empty on Tk9.
+    # Process a bounded native event slice, then settle idle geometry; assertions
+    # below still wait for independently expected state with a fixed deadline.
+    import _tkinter
+    end=time.monotonic()+.05
+    while time.monotonic()<end and window.tk.dooneevent(_tkinter.ALL_EVENTS|_tkinter.DONT_WAIT):pass
+    window.update_idletasks()
+
+@unittest.skipUnless(os.name=='nt','Native Windows controls')
+class ManagerActions(unittest.TestCase):
+    def setUp(self):
+        self.stack=ExitStack();self.tmp=self.stack.enter_context(tempfile.TemporaryDirectory());self.root=Path(self.tmp)
+        (self.root/'tools').mkdir();(self.root/'runtime').mkdir();(self.root/'tools/share_vm.py').touch();(self.root/'runtime/main.py').touch()
+        self.live=True;self.funnel=True
+        self.stack.enter_context(patch.object(M.S,'collect',side_effect=lambda *a,**kw:self.snapshot(kw.get('public',False))))
+        self.stack.enter_context(patch.object(M.messagebox,'showinfo'));self.stack.enter_context(patch.object(M.messagebox,'showerror'))
+        self.answer=self.stack.enter_context(patch.object(M.messagebox,'askyesno',return_value=True))
+        self.w=M.tk.Tk();self.m=M.Manager(self.w);self.m.path.set(str(self.root));self.m.py.set(sys.executable);self.m.root=self.root;self.m.next_check=float('inf');self.m.tabs.select(self.m.service_tab);dispatch(self.w);self.m.accept_snapshot(str(self.root),self.snapshot())
+    def tearDown(self):
+        try:
+            # Tcl owns ttk progress timers; Tk 9 returns their scripts as tuples.
+            # Cancel scheduling without treating native scripts as Python commands.
+            for timer in self.w.tk.call('after','info'):self.w.tk.call('after','cancel',timer)
+            self.w.destroy()
+        finally:self.stack.close()
+    def snapshot(self,public=False):
+        names=('manager','pc','flasher','source','resource','inference','ota','funnel','esp32');states={'resource':'CURRENT' if self.live else 'UNREACHABLE','inference':'CURRENT' if self.live else 'UNREACHABLE','funnel':('CONNECTED' if public else 'ENABLED') if self.funnel else 'DISABLED','source':'VERIFIED','esp32':'UNREACHABLE'}
+        return {'checked':time.time(),'public_checked':public,'components':[dict(component=k,installed='a'*12,running='a'*12,state=states.get(k,'RUNNING')) for k in names]}
+    def button(self,role):return next(b for b in self.m.buttons if getattr(b,'_action_key','')==role)
+    def pump(self,predicate,timeout=5):
+        end=time.monotonic()+timeout
+        while not predicate():
+            if time.monotonic()>end:self.fail('UI completion timeout: '+self.m.status.get())
+            dispatch(self.w);time.sleep(.01)
+    def test_stop_start_busy_confirmation_and_state_derived_reenable(self):
+        self.assertTrue(self.button('start').instate(['disabled']));self.answer.return_value=False
+        with patch.object(self.m,'stop_all_impl') as stop:self.button('stop').invoke();stop.assert_not_called()
+        self.answer.return_value=True;entered=threading.Event();finish=threading.Event()
+        def stop(*args):entered.set();finish.wait(2);self.live=False;self.funnel=False
+        with patch.object(self.m,'stop_all_impl',side_effect=stop):
+            self.button('stop').invoke();entered.wait(1);self.assertTrue(self.button('stop').instate(['disabled']));self.assertTrue(self.button('start').instate(['disabled']));self.assertEqual(str(self.m.path_entry.cget('state')),'disabled');finish.set();self.pump(lambda:not self.m.busy and self.m.action_known)
+        self.assertFalse(self.button('start').instate(['disabled']));self.assertTrue(self.button('stop').instate(['disabled']));self.assertTrue(all(str(field.cget('state'))=='normal' for field in self.m.parameter_fields))
+        with patch.object(self.m,'start_impl',side_effect=lambda *a:setattr(self,'live',True)):
+            self.button('start').invoke();self.pump(lambda:not self.m.busy and self.m.action_known)
+        self.assertTrue(self.button('start').instate(['disabled']));self.assertFalse(self.funnel)
+    def test_stale_status_never_overwrites_new_operation_context(self):
+        epoch=self.m.status_epoch;self.live=False;stale=self.snapshot();self.live=True
+        self.m.events.put(('snapshot',(str(self.root),epoch-1,stale)));self.m.tick();self.assertTrue(self.button('start').instate(['disabled']))
+    def test_public_check_delivers_valid_snapshot_after_background_completion(self):
+        with patch.object(M.C,'probe',return_value={'status':200,'body':{'service':'FluxScope resource gateway'}}),patch.object(M.C,'tailscale',return_value=('fixture','https://fixture.example.ts.net')),patch.object(M.C,'token',return_value='test-token'):
+            self.button('check').invoke();self.pump(lambda:not self.m.busy and self.m.action_known)
+        self.assertEqual(self.m.public,'https://fixture.example.ts.net');self.assertIsNotNone(self.m.last_public);self.assertIn('公网',self.m.funnel_text.get())
+    def test_updates_cannot_bypass_offline_or_latest_version_conditions(self):
+        self.m.latest_sha='b'*40;self.m.update_controls();self.assertTrue(self.button('source').instate(['disabled']))
+        self.live=False;self.funnel=False;self.m.accept_snapshot(str(self.root),self.snapshot());self.assertFalse(self.button('source').instate(['disabled']))
+        self.m.latest_sha='';self.m.update_controls();self.assertTrue(self.button('source').instate(['disabled']))
+
+@unittest.skipUnless(os.name=='nt','Native Windows controls')
+class FlasherActions(unittest.TestCase):
+    def setUp(self):
+        import tkinter as tk
+        import serial.tools.list_ports
+        self.tk=tk;self.stack=ExitStack();self.tmp=self.stack.enter_context(tempfile.TemporaryDirectory());self.root=Path(self.tmp);self.commands=[]
+        self.stack.enter_context(patch.dict(os.environ,{'LOCALAPPDATA':self.tmp,'FLUXSCOPE_INSTANCE_DIR':str(self.root/'instances')}))
+        self.stack.enter_context(patch.object(F.R,'special_mode',return_value=False));self.stack.enter_context(patch.object(F.R,'VERSION','1.2.5'))
+        self.stack.enter_context(patch.object(CS,'start',return_value={'component':'flasher','version':'1.2.5','revision':'development'}))
+        self.stack.enter_context(patch.object(F.D,'watcher_running',return_value=False))
+        self.stack.enter_context(patch.object(serial.tools.list_ports,'comports',return_value=[]))
+        self.stack.enter_context(patch('ctypes.WinDLL',return_value=Mock()));self.stack.enter_context(patch('ctypes.get_last_error',return_value=0))
+        self.stack.enter_context(patch.object(sys,'argv',['flasher']))
+        self.yes=self.stack.enter_context(patch('tkinter.messagebox.askyesno',return_value=True));self.info=self.stack.enter_context(patch('tkinter.messagebox.showinfo'));self.error=self.stack.enter_context(patch('tkinter.messagebox.showerror'))
+        self.save=self.stack.enter_context(patch('tkinter.filedialog.asksaveasfilename',return_value=str(self.root/'backup.bin')))
+        original=tk.Tk;created=[]
+        def factory():
+            w=original();w.mainloop=lambda:None;created.append(w);return w
+        self.stack.enter_context(patch.object(tk,'Tk',side_effect=factory));self.engine=self.stack.enter_context(patch.object(F,'run_engine',side_effect=self.engine_call))
+        F.main();self.w=created[0];self.ctx=self.w._fluxscope;self.v=self.ctx['variables'];self.c=self.ctx['commands'];self.view=self.ctx['view']
+        self.cancel_timers();self.c['engine']();self.pump_idle();self.v['port'].set('COM12');self.v['size'].set('4');self.file=self.root/'fixture.bin';self.file.write_bytes(b'fixture-not-a-real-image');self.v['firm'].set(str(self.file));dispatch(self.w)
+    def tearDown(self):
+        try:self.cancel_timers();self.w.destroy()
+        finally:self.stack.close()
+    def cancel_timers(self):
+        for timer in self.w.tk.call('after','info'):self.w.tk.call('after','cancel',timer)
+    def pump_idle(self):
+        end=time.monotonic()+5
+        while True:
+            self.ctx['tick']();dispatch(self.w);self.cancel_timers()
+            if all(str(f.cget('state'))!='disabled' for f in [self.view['ports']]):return
+            if time.monotonic()>end:self.fail('UI task timeout: '+self.v['status'].get())
+            time.sleep(.01)
+    def engine_call(self,args,logfile,emit):
+        self.commands.append(list(args))
+        if 'read_flash' in args:Path(args[-1]).write_bytes(b'0'*int(args[-2],0))
+    def button(self,key):return self.view['controls'][key][0]
+    def test_backup_failure_never_writes_and_confirmation_can_cancel(self):
+        self.yes.return_value=False;self.c['flash']();self.assertFalse(any('write_flash' in a for a in self.commands));self.yes.return_value=True
+        def fail(args,*rest):
+            self.commands.append(args)
+            if 'read_flash' in args:raise RuntimeError('fixture backup failure')
+        self.engine.side_effect=fail;self.c['flash']();self.pump_idle();self.assertIn('失败',self.v['status'].get());self.assertFalse(any('write_flash' in a for a in self.commands))
+    def test_real_write_callback_locks_parameters_and_preserves_backup_order(self):
+        gate=threading.Event();entered=threading.Event()
+        def run(args,*rest):
+            if 'read_flash' in args:entered.set();gate.wait(2)
+            self.engine_call(args,*rest)
+        self.engine.side_effect=run;self.c['flash']();entered.wait(1);self.assertEqual(str(self.view['ports'].cget('state')),'disabled');self.assertTrue(self.button('flash').instate(['disabled']));self.c['flash']();gate.set();self.pump_idle()
+        calls=[a for a in self.commands if 'read_flash' in a or 'write_flash' in a];self.assertEqual(len(calls),2);self.assertIn('read_flash',calls[0]);self.assertIn('write_flash',calls[1]);self.assertEqual((self.root/'backup.bin').stat().st_size,4*1024**2);self.assertIn('不代表',self.v['status'].get())
+    def test_backup_path_cannot_overwrite_input_and_backup_options_are_independent(self):
+        self.save.return_value=str(self.file);self.c['flash']();self.error.assert_called();self.assertFalse(any('write_flash' in a for a in self.commands));self.v['backup'].set(False);self.assertTrue(self.v['software_backup'].get());self.yes.return_value=False;self.c['flash']();self.assertFalse(any('write_flash' in a for a in self.commands))
+    def test_write_failure_requires_explicit_identity_recovery(self):
+        def fail(args,*rest):
+            if 'write_flash' in args:raise RuntimeError('fixture disconnected')
+            self.engine_call(args,*rest)
+        self.engine.side_effect=fail;self.c['flash']();self.pump_idle();self.assertTrue(self.button('flash').instate(['disabled']));self.assertIn('核验',self.v['readiness'].get());self.engine.side_effect=self.engine_call;self.c['identify']();self.pump_idle();self.assertFalse(self.button('flash').instate(['disabled']));self.assertIn('完整性未确认',self.v['readiness'].get())
+    def test_capacity_alignment_and_missing_file_gate_before_subprocess(self):
+        for address in ('1','invalid','0x400000'):
+            self.v['addr'].set(address);self.assertTrue(self.button('flash').instate(['disabled']));n=len(self.commands);self.c['flash']();self.assertEqual(len(self.commands),n)
+        self.v['addr'].set('0x0');self.v['firm'].set('missing.bin');self.assertTrue(self.button('flash').instate(['disabled']))
+        self.v['firm'].set('invalid\0.bin');self.assertTrue(self.button('flash').instate(['disabled']))
+    def test_native_geometry_tabs_short_fields_and_operation_groups(self):
+        # Hosted Windows desktops can be narrower than the requested test viewport.
+        # Override Tk's screen-derived maximum; keep the actual geometry checks.
+        self.w.maxsize(3000,2000)
+        for scale in (1.333333,2.0):
+            self.w.tk.call('tk','scaling',scale)
+            for width in (850,1080,1440):
+                self.w.geometry(f'{width}x850')
+                for tab in self.view['tabs'].tabs():
+                    self.view['tabs'].select(tab)
+                    deadline=time.monotonic()+3
+                    while True:
+                        dispatch(self.w)
+                        canvases=[c for c in (self.view['canvas'],self.view['settings_canvas']) if c.winfo_viewable()]
+                        settled=self.w.winfo_width()==width and self.view['tabs'].winfo_width()==width-36 and all(c.winfo_children()[0].winfo_width()==c.winfo_width() for c in canvases)
+                        if settled:
+                            self.w.update_idletasks();break
+                        if time.monotonic()>deadline:self.fail(f'Native viewport did not settle: scale={scale}, requested={width}, root={self.w.winfo_width()}, notebook={self.view["tabs"].winfo_width()}, canvas={[(c.winfo_width(),c.winfo_children()[0].winfo_width()) for c in canvases]}')
+                    groups={}
+                    for items in self.view['controls'].values():
+                        for b in items:
+                            if not b.winfo_viewable():continue
+                            self.assertGreaterEqual(b.winfo_width(),b.winfo_reqwidth(),b.cget('text'))
+                            ancestors=[];ancestor=b
+                            while ancestor is not None:
+                                ancestors.append((str(ancestor),ancestor.winfo_x(),ancestor.winfo_width()));ancestor=getattr(ancestor,'master',None)
+                            self.assertLessEqual(b.winfo_rootx()+b.winfo_width(),self.w.winfo_rootx()+self.w.winfo_width(),(scale,width,str(tab),str(b.cget('text')).encode('unicode_escape'),ancestors))
+                            groups.setdefault(b.master,[]).append(b)
+                    for group in groups.values():
+                        for i,a in enumerate(group):
+                            for b in group[i+1:]:
+                                overlap_x=min(a.winfo_x()+a.winfo_width(),b.winfo_x()+b.winfo_width())-max(a.winfo_x(),b.winfo_x())
+                                overlap_y=min(a.winfo_y()+a.winfo_height(),b.winfo_y()+b.winfo_height())-max(a.winfo_y(),b.winfo_y())
+                                self.assertFalse(overlap_x>0 and overlap_y>0,(a.cget('text'),b.cget('text')))
+if __name__=='__main__':unittest.main()

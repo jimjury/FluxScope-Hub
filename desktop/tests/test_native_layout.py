@@ -20,17 +20,19 @@ class NativeLayout(unittest.TestCase):
                     manager.system_table.yview_moveto(1);w.update()
                     self.assertTrue(manager.system_table.bbox(manager.system_table.get_children()[-1]))
                     for button in manager.buttons:
-                        if button.winfo_ismapped() and button.master.master==manager.service_tab:
+                        if button.winfo_viewable():
                             self.assertGreaterEqual(button.winfo_width(),button.winfo_reqwidth(),button.cget('text'))
                             self.assertLessEqual(button.winfo_rootx()+button.winfo_width(),w.winfo_rootx()+w.winfo_width(),button.cget('text'))
-                    manager.service_menu.invoke(0);restart.assert_called_once()
+                    self.assertFalse(any(c.winfo_class()=='TMenubutton' for c in manager.buttons))
+                    manager.action_known=True;manager.snapshot={'components':[{'component':k,'state':'CURRENT' if k!='funnel' else 'DISABLED'} for k in ('resource','inference','funnel')]};manager.update_controls()
+                    next(b for b in manager.buttons if getattr(b,'_action_key','')=='restart').invoke();restart.assert_called_once()
                     for tab,canvas in ((manager.maintenance_tab,manager.maintenance_canvas),(manager.tabs.tabs()[0],manager.setup_canvas)):
                         manager.tabs.select(tab);w.update();canvas.yview_moveto(1);w.update()
                         self.assertTrue(canvas.winfo_ismapped());self.assertGreater(canvas.winfo_height(),100)
                         for button in manager.buttons:
                             ancestor=button.master
                             while ancestor is not None and ancestor!=canvas:ancestor=getattr(ancestor,'master',None)
-                            if ancestor==canvas:
+                            if ancestor==canvas and button.winfo_viewable():
                                 self.assertGreaterEqual(button.winfo_width(),button.winfo_reqwidth(),button.cget('text'))
                                 self.assertLessEqual(button.winfo_rootx()+button.winfo_width(),w.winfo_rootx()+w.winfo_width(),button.cget('text'))
                 finally:

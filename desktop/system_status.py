@@ -6,6 +6,7 @@ import common as C
 import component_status as D
 import releases as R
 import diagnostics
+import control_state as P
 import service_identity as I
 
 LABELS={'manager':'管理器','pc':'电脑专业版','flasher':'烧录工具','resource':'资源服务','inference':'推理服务','source':'服务源码','funnel':'Funnel','ota':'OTA 镜像','esp32':'ESP32 固件'}
@@ -14,7 +15,7 @@ STATES={'CURRENT':'正在运行当前代码','RESTART_REQUIRED':'文件已更新
         'NOT_INSTALLED':'未发现安装文件','UNVERIFIED':'版本未核验','NOT_RUNNING':'未检测到运行','RUNNING':'运行中',
         'REOPEN_REQUIRED':'文件已更新，需重开软件','VERIFIED':'已核验','NO_RECEIPT':'尚无更新校验记录','MODIFIED':'源码有本地修改',
         'INVALID_RECEIPT':'源码校验记录无效','NOT_CHECKED':'尚未检查','COMPLETE':'文件与签名完整','MISSING':'镜像不可用',
-        'CONNECTED':'公网连通且身份一致','DISABLED':'未开启','FAILED':'检查失败'}
+        'ENABLED':'映射已开启（公网尚未核验）','INVALID_ENDPOINT':'设备地址无效','CONNECTED':'公网连通且身份一致','DISABLED':'未开启','FAILED':'检查失败'}
 
 
 def version(value):
@@ -53,6 +54,11 @@ def _collect(root,public=False):
         state=I.compare(root,role,result)
         body=result.get('body',{});identity=body.get('identity',{}) if isinstance(body,dict) else {}
         rows.append(dict(component=role,installed=version(rev),running=version(identity.get('revision')),state=state,installed_ref=rev,running_ref=identity.get('revision','unknown'),code='HEALTH_UNREACHABLE' if result.get('status')!=200 else 'OK',status=result.get('status',0),ms=result.get('ms',0),**diagnostics.safe_event({k:result.get(k) for k in ('error_type','cause_type','error_site','errno')})))
+    for row in rows:
+        if row['component'] in ('resource','inference') and row['state']=='UNREACHABLE':
+            inference=row['component']=='inference';cfg=C.network(root)
+            row['listening']=C.port_open(cfg['inference_port' if inference else 'resource_port'])
+            row['owned_process']=C.project_service_running(root,'runtime/main.py' if inference else 'tools/share_vm.py')
     # A complete OTA result is a full local verification, not a cached green label.
     ota_state='MISSING';tag='unknown';ota_code='NOT_CHECKED'
     try:
@@ -84,17 +90,30 @@ def _collect(root,public=False):
                 funnel['code']='OK' if funnel['state']=='CONNECTED' else 'FUNNEL_PUBLIC_UNREACHABLE' if remote.get('status')!=200 else 'FUNNEL_INSTANCE_MISMATCH'
         except Exception as error:funnel.update(state='FAILED',code=phase_code,**diagnostics.exception_fields(error))
         diagnostics.emit(root,{'component':'manager','revision':R.COMMIT,'version':R.VERSION},'network',funnel['code'],error_type=funnel.get('error_type',''))
+    else:
+        try:
+            exe=C.tailscale_executable()
+            if not exe:funnel.update(state='DISABLED',code='OK')
+            else:
+                code,out=C.command(exe,['funnel','status','--json'],root,4)
+                if code:raise RuntimeError('无法读取本机映射')
+                config=json.loads(out or '{}');host=C.own_funnel(config,root)
+                funnel.update(state='ENABLED' if host and config.get('AllowFunnel',{}).get(host) else 'DISABLED',code='OK')
+        except Exception as error:funnel.update(state='FAILED',code='FUNNEL_STATUS_FAILED',**diagnostics.exception_fields(error))
     rows.append(funnel)
     # The existing default USB endpoint only; never sweep LAN hosts or change a device.
-    device=C.probe('http://192.168.10.1/api/device/status',timeout=1)
+    target=C.read_json(root/'private/manager-settings.json',{}).get('device_url','http://192.168.10.1')
+    invalid_target=False
+    try:target=P.device_origin(target);device=C.probe(target+'/api/device/status',timeout=2)
+    except ValueError:target='';device={'status':0};invalid_target=True
     body=device.get('body',{});firmware='unknown';device_state='UNREACHABLE'
     if device.get('status')==200 and isinstance(body,dict) and isinstance(body.get('protocol'),str) and body['protocol'].startswith('hub-'):
         import re
         candidate=body.get('version',body.get('firmware_version',''))
         if isinstance(candidate,str) and re.fullmatch(r'v?[0-9]+\.[0-9]+\.[0-9]+',candidate):firmware=candidate.lstrip('v');device_state='RUNNING'
         else:device_state='UNVERIFIED'
-    rows.append(dict(component='esp32',installed=firmware,running=firmware,state=device_state))
-    return {'schema':1,'checked':time.time(),'components':rows,'ota_code':ota_code}
+    rows.append(dict(component='esp32',installed=firmware,running=firmware,state='INVALID_ENDPOINT' if invalid_target else device_state,target=target))
+    return {'schema':1,'checked':time.time(),'components':rows,'ota_code':ota_code,'public_checked':public}
 
 
 def collect(root,public=False):

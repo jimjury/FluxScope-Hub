@@ -1,10 +1,10 @@
 name: Tested server source update
 on:
   pull_request:
-    paths: ['runtime/app/**', 'runtime/models/**', 'runtime/tests/test_storage_io.py', 'tools/share_vm.py', 'tools/remote_compute.py', 'tools/resource_catalog.py', 'tools/prepare_cache.py', 'tools/cache_io.py', 'tools/browser_assets.py', 'tools/source_release.py', 'tools/service_identity.py', 'tools/diagnostics.py', 'tools/ota_mirror.py', 'tests/test_system_maintenance.py', 'tests/test_system_status.py', 'tests/test_source_release.py', 'tests/test_storage_windows.py', '.github/workflows/source-only-release.yml']
+    paths: ['desktop/**', 'runtime/app/**', 'runtime/models/**', 'runtime/tests/test_storage_io.py', 'tools/share_vm.py', 'tools/remote_compute.py', 'tools/resource_catalog.py', 'tools/prepare_cache.py', 'tools/cache_io.py', 'tools/browser_assets.py', 'tools/source_release.py', 'tools/service_identity.py', 'tools/diagnostics.py', 'tools/ota_mirror.py', 'tests/test_system_maintenance.py', 'tests/test_system_status.py', 'tests/test_source_release.py', 'tests/test_storage_windows.py', '.github/workflows/source-only-release.yml']
   push:
     branches: [main]
-    paths: ['runtime/app/**', 'runtime/models/**', 'runtime/tests/test_storage_io.py', 'tools/share_vm.py', 'tools/remote_compute.py', 'tools/resource_catalog.py', 'tools/prepare_cache.py', 'tools/cache_io.py', 'tools/browser_assets.py', 'tools/source_release.py', 'tools/service_identity.py', 'tools/diagnostics.py', 'tools/ota_mirror.py', 'tests/test_system_maintenance.py', 'tests/test_system_status.py', 'tests/test_source_release.py', 'tests/test_storage_windows.py', '.github/workflows/source-only-release.yml']
+    paths: ['desktop/**', 'runtime/app/**', 'runtime/models/**', 'runtime/tests/test_storage_io.py', 'tools/share_vm.py', 'tools/remote_compute.py', 'tools/resource_catalog.py', 'tools/prepare_cache.py', 'tools/cache_io.py', 'tools/browser_assets.py', 'tools/source_release.py', 'tools/service_identity.py', 'tools/diagnostics.py', 'tools/ota_mirror.py', 'tests/test_system_maintenance.py', 'tests/test_system_status.py', 'tests/test_source_release.py', 'tests/test_storage_windows.py', '.github/workflows/source-only-release.yml']
   workflow_dispatch:
 permissions:
   contents: read
