@@ -130,11 +130,11 @@ def build(manager,tabs):
     manager.btn(row,'登录 / 授权 Tailscale',lambda:action('登录 Tailscale',login))
     manager.btn(row,'连接 Tailscale',lambda:action('连接 Tailscale',lambda root:manager.note(connect(root))))
     manager.btn(row,'刷新安装 / 登录状态',lambda:action('检测环境',lambda root:manager.note(detect(root))))
-    cfg=C.network(manager.root);fields={}
+    cfg=C.network(manager.root);fields={};manager.setup_fields=fields;manager.parameter_fields=[]
     for key,label in [('resource_host','资源监听 IPv4'),('resource_port','资源端口'),('inference_port','本地推理端口'),('funnel_port','Funnel HTTPS 端口')]:
         row=ttk.Frame(frame);row.pack(anchor='w',pady=3);ttk.Label(row,text=label,width=23).pack(side='left')
         value=tk.StringVar(value=str(cfg[key]));fields[key]=value
-        ttk.Entry(row,textvariable=value,width=24).pack(side='left')
+        entry=ttk.Entry(row,textvariable=value,width=24);entry.pack(side='left');manager.parameter_fields.append(entry)
     def save():
         try:cfg={key:(value.get().strip() if key=='resource_host' else int(value.get())) for key,value in fields.items()}
         except ValueError:messagebox.showerror('网络配置','端口必须是整数。');return

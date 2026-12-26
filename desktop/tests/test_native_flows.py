@@ -50,7 +50,7 @@ class ManagerActions(unittest.TestCase):
         def stop(*args):entered.set();finish.wait(2);self.live=False;self.funnel=False
         with patch.object(self.m,'stop_all_impl',side_effect=stop):
             self.button('stop').invoke();entered.wait(1);self.assertTrue(self.button('stop').instate(['disabled']));self.assertTrue(self.button('start').instate(['disabled']));self.assertEqual(str(self.m.path_entry.cget('state')),'disabled');finish.set();self.pump(lambda:not self.m.busy and self.m.action_known)
-        self.assertFalse(self.button('start').instate(['disabled']));self.assertTrue(self.button('stop').instate(['disabled']))
+        self.assertFalse(self.button('start').instate(['disabled']));self.assertTrue(self.button('stop').instate(['disabled']));self.assertTrue(all(str(field.cget('state'))=='normal' for field in self.m.parameter_fields))
         with patch.object(self.m,'start_impl',side_effect=lambda *a:setattr(self,'live',True)):
             self.button('start').invoke();self.pump(lambda:not self.m.busy and self.m.action_known)
         self.assertTrue(self.button('start').instate(['disabled']));self.assertFalse(self.funnel)
@@ -127,6 +127,7 @@ class FlasherActions(unittest.TestCase):
         for address in ('1','invalid','0x400000'):
             self.v['addr'].set(address);self.assertTrue(self.button('flash').instate(['disabled']));n=len(self.commands);self.c['flash']();self.assertEqual(len(self.commands),n)
         self.v['addr'].set('0x0');self.v['firm'].set('missing.bin');self.assertTrue(self.button('flash').instate(['disabled']))
+        self.v['firm'].set('invalid\0.bin');self.assertTrue(self.button('flash').instate(['disabled']))
     def test_native_geometry_tabs_short_fields_and_operation_groups(self):
         # Hosted Windows desktops can be narrower than the requested test viewport.
         # Override Tk's screen-derived maximum; keep the actual geometry checks.

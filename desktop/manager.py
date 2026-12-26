@@ -53,6 +53,11 @@ class Manager:
     def context_changed(self):
         if not hasattr(self,'status_epoch'):return
         self.status_epoch+=1;self.action_known=False;self.checking=False;self.checking_epoch=None;self.snapshot={'components':[]};self.public='';self.release=None;self.latest_sha='';self.next_check=0
+        if hasattr(self,'setup_fields'):
+            try:
+                cfg=C.network(Path(self.path.get()))
+                for key,value in self.setup_fields.items():value.set(str(cfg[key]))
+            except (ValueError,OSError,TypeError):pass
         self.status.set('配置已更改，请核验当前项目状态');self.update_controls()
     def request(self,key,fn):
         why=self.control_rules().get(key,'请等待当前操作结束' if self.busy else '')
@@ -81,6 +86,7 @@ class Manager:
         for button in self.buttons:
             if button.winfo_exists():button.configure(state='disabled' if rules.get(getattr(button,'_action_key','operation'),'请等待当前操作结束' if self.busy else '') else 'normal')
         for field in (self.path_entry,self.pybox):field.configure(state='disabled' if self.busy or self.jobs else 'normal')
+        for field in getattr(self,'parameter_fields',[]):field.configure(state='disabled' if self.busy else 'normal')
         self.availability.set(rules.get('start') or ('可启动未运行的服务；不会自动开启 Funnel。'))
         self.compute_text.set('远程推理已启用' if (Path(self.path.get())/'private/compute-token.txt').is_file() else '远程推理未启用')
         self.update_info.set('管理器：'+(R.version_label(self.release) if self.release else '尚无已核验更新')+'\n服务源码：'+(self.latest_sha[:12] if self.latest_sha else '尚无已核验更新'))

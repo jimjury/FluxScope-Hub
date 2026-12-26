@@ -288,7 +288,8 @@ def main():
         reason=P.flash_reason(port.get(),chip.get(),size.get(),addr.get(),firm.get())
         if not engine_ready:reason='请先检测内置烧录引擎'
         if identity_required:reason='设备状态待核验，请先重新识别芯片'
-        selected=downloaded.get('path')==str(Path(firm.get()).resolve()) if firm.get() else False
+        try:selected=downloaded.get('path')==str(Path(firm.get()).resolve()) if firm.get() else False
+        except (OSError,ValueError):selected=False
         if selected and not reason and (downloaded['profile']!=profile.get() or chip.get()!='esp32s3' or size.get()!='16' or int(addr.get(),0)!=0):reason='所选正式镜像与 USB 模式、芯片、容量或地址不一致'
         reasons={'flash':reason,'backup':'请先选择串口并检测引擎' if not port.get() or not engine_ready else '请先重新识别芯片' if identity_required else '',
                  'identify':'请先选择串口并检测引擎' if not port.get() or not engine_ready else '',
