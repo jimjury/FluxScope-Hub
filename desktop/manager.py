@@ -14,53 +14,18 @@ import diagnostics
 import service_identity as I
 import component_status as D
 import system_status as S
+import manager_view as V
+import control_state as P
 
 class Manager:
     def __init__(self,w):
         self.w=w;self.root=C.ROOT;self.jobs={};self.busy=False;self.events=queue.Queue();self.public='';self.latest_sha='';self.release=None;self.buttons=[]
         self.snapshot={'components':[]};self.snapshot_root=None;self.checking=False;self.next_check=0;self.identity={'component':'manager','version':R.VERSION,'revision':R.COMMIT}
         if D.CURRENT:self.identity=dict(D.CURRENT)
-        w.title('FluxScope / 资源服务管理');w.geometry('1080x790');w.minsize(850,680);w.configure(bg='#f3f6f3')
-        style=ttk.Style();style.theme_use('clam');style.configure('.',font=('Microsoft YaHei UI',10));style.configure('TFrame',background='#f3f6f3');style.configure('TLabel',background='#f3f6f3',foreground='#1b382a');style.configure('TButton',padding=6);style.configure('Accent.TButton',background='#17694d',foreground='white')
-        head=ttk.Frame(w,padding=18);head.pack(fill='x');ttk.Label(head,text='FluxScope / 资源服务管理',font=('Microsoft YaHei UI',19,'bold')).pack(anchor='w')
-        self.path=tk.StringVar(value=str(self.root));self.py=tk.StringVar(value=(C.python_candidates(self.root) or [''])[0])
-        config=ttk.Frame(w,padding=(18,0));config.pack(fill='x')
-        ttk.Label(config,text='项目目录').grid(row=0,column=0,sticky='w');self.path_entry=ttk.Entry(config,textvariable=self.path);self.path_entry.grid(row=0,column=1,sticky='ew',padx=8);ttk.Button(config,text='浏览',command=self.choose_root).grid(row=0,column=2)
-        ttk.Label(config,text='Python 环境').grid(row=1,column=0,sticky='w');self.pybox=ttk.Combobox(config,textvariable=self.py,values=C.python_candidates(self.root));self.pybox.grid(row=1,column=1,sticky='ew',padx=8,pady=6);ttk.Button(config,text='选择',command=self.choose_python).grid(row=1,column=2);config.columnconfigure(1,weight=1);ttk.Button(config,text='打开目录',command=lambda:self.open_directory(self.path.get())).grid(row=0,column=3,padx=6);ttk.Button(config,text='打开目录',command=lambda:self.open_directory(Path(self.py.get()).parent)).grid(row=1,column=3,padx=6)
-        self.status=tk.StringVar(value='等待启动');ttk.Label(w,textvariable=self.status,font=('Microsoft YaHei UI',11,'bold'),padding=(18,10)).pack(fill='x')
-        tabs=ttk.Notebook(w);tabs.pack(fill='both',expand=True,padx=18,pady=(0,18))
-        a=ttk.Frame(tabs,padding=14);b_outer,b,self.maintenance_canvas=L.scrollable(tabs);d=ttk.Frame(tabs,padding=14);tabs.add(a,text='服务与连接');tabs.add(b_outer,text='资源与维护');tabs.add(d,text='诊断日志')
-        self.metrics=tk.StringVar(value='正在检查系统状态');ttk.Label(a,textvariable=self.metrics,justify='left',wraplength=760).pack(anchor='w',pady=(0,6))
-        table_frame=ttk.Frame(a)
-        self.system_table=ttk.Treeview(table_frame,columns=('component','installed','running','state'),show='headings',height=9,selectmode='browse')
-        style.configure('Treeview',rowheight=max(24,tkfont.Font(family='Microsoft YaHei UI',size=10).metrics('linespace')+6))
-        for col,title,width in [('component','组件',110),('installed','已安装',115),('running','实际运行',115),('state','状态',260)]:
-            self.system_table.heading(col,text=title);self.system_table.column(col,width=width,minwidth=90,stretch=True)
-        scroll=ttk.Scrollbar(table_frame,orient='vertical',command=self.system_table.yview);scroll.pack(side='right',fill='y');self.system_table.configure(yscrollcommand=scroll.set)
-        self.system_table.pack(side='left',fill='both',expand=True)
-        self.system_table.bind('<Double-1>',self.status_details)
-        self.system_table.bind('<Return>',self.status_details)
-        row=ttk.Frame(a);service_actions=row
-        self.btn(row,'启动全部',self.start_all,True);self.btn(row,'停止服务',self.stop_all);self.btn(row,'检查本地 / 公网',self.check)
-        more=ttk.Menubutton(row,text='更多操作',padding=6);menu=tk.Menu(more,tearoff=False);more.configure(menu=menu)
-        self.service_menu=menu
-        for label,command in [('重启服务',self.restart),('清理旧服务',self.clear_old),('打开推理网页',lambda:webbrowser.open(C.local_url(self.root,True))),('开启 Funnel',self.enable),('关闭 Funnel',self.disable_funnel),('复制公网地址',self.copy_url),('复制令牌',self.copy_token)]:menu.add_command(label=label,command=command)
-        more.place(x=0,y=0);row._buttons.append(more);self.buttons.append(more)
-        footer=ttk.Label(a,text='关闭窗口后，后台服务与 Funnel 继续运行。',wraplength=740)
-        footer.pack(side='bottom',fill='x',pady=6);service_actions.pack(side='bottom',fill='x',pady=3);table_frame.pack(fill='both',expand=True,pady=(0,8))
-        self.cache=tk.StringVar(value='缓存统计尚未生成');ttk.Label(b,textvariable=self.cache,justify='left',wraplength=950).pack(anchor='w',pady=10)
-        row=ttk.Frame(b);row.pack(fill='x',pady=6)
-        self.btn(row,'导入实验资源 ZIP',self.import_zip);self.btn(row,'准备全部数据缓存',self.prepare,True);self.btn(row,'安装 Parquet 依赖',self.deps);self.btn(row,'清理旧版缓存',self.clean)
-        row=ttk.Frame(b);row.pack(fill='x',pady=6)
-        self.btn(row,'更新访问令牌',self.rotate);self.check_button=self.btn(row,'检测更新',self.check_update);self.check_button.configure(width=10);self.btn(row,'应用源码更新',self.apply_update);self.btn(row,'更新软件',self.update_self)
-        row=ttk.Frame(b);row.pack(fill='x',pady=6)
-        self.btn(row,'准备浏览器模型',self.prepare_browser);self.btn(row,'启用 / 更新远程推理令牌',self.enable_compute);self.btn(row,'复制推理令牌',self.copy_compute);self.btn(row,'禁用远程推理',self.disable_compute)
-        row=ttk.Frame(b);row.pack(fill='x',pady=6);self.btn(row,'同步固件镜像',self.sync_ota_mirror)
-        ttk.Label(b,text='更新仅替换程序文件；数据、配置、令牌和实验记录保留。更新前停止服务并备份旧源码。软件与服务源码分别检测更新。',wraplength=850).pack(anchor='w',pady=12)
-        self.tabs=tabs;self.maintenance_tab=b_outer;self.diagnostic_tab=d;self.service_tab=a
-        W.build(self,tabs)
-        self.log=tk.Text(d,bg='#172820',fg='#d9eadf',insertbackground='white',font=('Consolas',10),wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
-        row=ttk.Frame(d);row.pack(fill='x');self.btn(row,'导出诊断包',self.export_log);self.btn(row,'最近 HTTP 请求',self.recent);self.btn(row,'清空显示',self.clear_log);self.btn(row,'日志目录',lambda:self.open_directory(C.service_log(self.root,'资源').parent))
+        self.status_epoch=0;self.checking_epoch=None;self.action_known=False;self.last_result='';self.selected_component=None;self.verified_snapshot=None;self.last_public=None
+        V.build(self,w,C,R)
+        self.path.trace_add('write',lambda *args:self.context_changed())
+        self.py.trace_add('write',lambda *args:self.context_changed())
         w.protocol('WM_DELETE_WINDOW',self.close);w.after(300,self.tick)
         for label in ('资源','推理'):
             log=C.service_log(self.root,label)
@@ -69,7 +34,7 @@ class Manager:
                     previous.seek(max(0,log.stat().st_size-8192));tail=previous.read().decode('utf-8',errors='replace')
                 self.note(label+' 后台日志（最近片段）\n'+tail)
     def btn(self,parent,label,fn,accent=False):
-        b=ttk.Button(parent,text=label,command=fn,style='Accent.TButton' if accent else 'TButton');self.buttons.append(b)
+        key=V.ROLES.get(label,'operation');b=ttk.Button(parent,text=label,command=lambda:self.request(key,fn),style='Accent.TButton' if accent else 'TButton');b._action_key=key;self.buttons.append(b)
         if not hasattr(parent,'_buttons'):
             parent._buttons=[]
             try:parent.pack_configure(fill='x')
@@ -85,6 +50,57 @@ class Manager:
         parent._buttons.append(b);b.place(x=0,y=0)
         parent.after_idle(parent._layout_buttons)
         return b
+    def context_changed(self):
+        if not hasattr(self,'status_epoch'):return
+        self.status_epoch+=1;self.action_known=False;self.checking=False;self.checking_epoch=None;self.snapshot={'components':[]};self.public='';self.release=None;self.latest_sha='';self.next_check=0
+        self.status.set('配置已更改，请核验当前项目状态');self.update_controls()
+    def request(self,key,fn):
+        why=self.control_rules().get(key,'请等待当前操作结束' if self.busy else '')
+        if why:self.status.set(why);return
+        fn()
+    def control_rules(self):
+        snapshot=self.snapshot if self.action_known else {'components':[]}
+        try:software=bool(self.release and R.update_available(self.release))
+        except Exception:software=False
+        source_row=next((r for r in snapshot.get('components',[]) if r['component']=='source'),{})
+        source=bool(self.latest_sha and (not self.latest_sha.startswith(str(source_row.get('installed','unknown'))) or source_row.get('state')!='VERIFIED'))
+        rules=P.manager(snapshot,self.busy,self.checking,software,source)
+        root=Path(self.path.get())
+        rules['copy_url']='请先检查本地 / 公网取得地址' if not self.public else ''
+        rules['copy_token']='尚无资源访问令牌' if not (root/'private/read-token.txt').is_file() else ''
+        enabled=(root/'private/compute-token.txt').is_file()
+        rules['copy_compute']='远程推理尚未启用' if not enabled else ''
+        rules['disable_compute']='请等待当前操作结束' if self.busy else '' if enabled else '远程推理已禁用'
+        if self.busy:
+            for key in ('copy_token','copy_compute','choose','compute','operation'):rules[key]='请等待当前操作结束'
+        if (root/'runtime/main.py').is_file():rules['bootstrap']=rules['offline']
+        return rules
+    def update_controls(self):
+        if not hasattr(self,'availability'):return
+        rules=self.control_rules()
+        for button in self.buttons:
+            if button.winfo_exists():button.configure(state='disabled' if rules.get(getattr(button,'_action_key','operation'),'请等待当前操作结束' if self.busy else '') else 'normal')
+        for field in (self.path_entry,self.pybox):field.configure(state='disabled' if self.busy or self.jobs else 'normal')
+        self.availability.set(rules.get('start') or ('可启动未运行的服务；不会自动开启 Funnel。'))
+        self.compute_text.set('远程推理已启用' if (Path(self.path.get())/'private/compute-token.txt').is_file() else '远程推理未启用')
+        self.update_info.set('管理器：'+(R.version_label(self.release) if self.release else '尚无已核验更新')+'\n服务源码：'+(self.latest_sha[:12] if self.latest_sha else '尚无已核验更新'))
+    def verify_device(self):
+        self.refresh_status()
+    def device_settings(self):
+        if self.busy:return
+        root=Path(self.path.get()).resolve();cfg=C.read_json(root/'private/manager-settings.json',{})
+        dialog=tk.Toplevel(self.w);dialog.title('设备检测地址');dialog.transient(self.w);dialog.resizable(True,False)
+        ttk.Label(dialog,text='填写从这台电脑可访问的设备网页地址。只读版本，不扫描其他设备。',wraplength=520).pack(padx=18,pady=14)
+        ttk.Label(dialog,text='设备网页地址').pack(anchor='w',padx=18)
+        value=tk.StringVar(value=cfg.get('device_url','http://192.168.10.1'));entry=ttk.Entry(dialog,textvariable=value,width=52);entry.pack(fill='x',padx=18,pady=8)
+        def save():
+            try:url=P.device_origin(value.get())
+            except ValueError as error:messagebox.showerror('设备地址',str(error),parent=dialog);return
+            # Preserve settings written while this dialog was open.
+            current=C.read_json(root/'private/manager-settings.json',{});current['device_url']=url;C.atom(root/'private/manager-settings.json',json.dumps(current).encode())
+            dialog.destroy();self.status_epoch+=1;self.checking=False;self.refresh_status()
+        row=ttk.Frame(dialog);row.pack(fill='x',padx=18,pady=(4,14));ttk.Button(row,text='取消',command=dialog.destroy).pack(side='right');ttk.Button(row,text='保存并核验',command=save).pack(side='right',padx=8)
+        dialog.bind('<Escape>',lambda e:dialog.destroy());dialog.grab_set();entry.focus_set()
     def validate(self,need_python=True,need_project=True):
         root=Path(self.path.get()).resolve()
         if need_project and (not (root/'tools/share_vm.py').is_file() or not (root/'runtime/main.py').is_file()):raise RuntimeError('请选择 FluxScope-Hub 项目根目录。')
@@ -109,6 +125,9 @@ class Manager:
         try:self.validate(need_python,need_project)
         except Exception as e:messagebox.showerror('配置',str(e));return
         self.busy=True;self.status.set(name+'…');[b.configure(state='disabled') for b in self.buttons]
+        if hasattr(self,'status_epoch'):
+            self.status_epoch+=1;self.checking=False;self.checking_epoch=None;self.verified_snapshot=None;self.action_known=False;self.progress.start(12)
+            self.update_controls()
         py=self.py.get();root=self.root
         def worker():
             phase=diagnostics.ACTION_PHASES.get(name,'operation')
@@ -197,7 +216,7 @@ class Manager:
         def fn(r,p):
             local=C.probe(C.local_url(r)+'/health',timeout=3)
             if local.get('status')!=200 or local.get('body',{}).get('service')!='FluxScope resource gateway':raise RuntimeError('本地资源服务健康检查失败。')
-            snapshot=S.collect(r,public=True);self.events.put(('snapshot',(str(r),snapshot)))
+            snapshot=S.collect(r,public=True);self.events.put(('verified_snapshot',(str(r),getattr(self,'status_epoch',0),snapshot)))
             for row in snapshot['components']:self.note(S.LABELS[row['component']]+'：'+S.STATES.get(row['state'],row['state']))
             _,self.public=C.tailscale(r)
             auth=C.token(r)
@@ -212,7 +231,10 @@ class Manager:
             self.public=C.set_funnel(r,True);self.note('Funnel 已开启 / 更新。')
         self.action('开启 Funnel',fn,False)
     def disable_funnel(self):
-        def fn(r,p):C.set_funnel(r,False);self.public='';self.note('公网已关闭，本地服务保留。')
+        if not messagebox.askyesno('关闭 Funnel','关闭本项目公网入口，本地服务继续运行。确认关闭？'):return
+        def fn(r,p):
+            if I.compare(r,'resource',C.probe(C.local_url(r)+'/health',timeout=2))=='WRONG_PROJECT':raise RuntimeError('资源端口属于其他项目，未关闭其公网映射。')
+            C.set_funnel(r,False);self.public='';self.note('公网已关闭，本地服务保留。')
         self.action('关闭 Funnel',fn,False)
     def copy_url(self):
         try:
@@ -320,22 +342,47 @@ class Manager:
     def status_details(self,event=None):
         selected=self.system_table.selection()
         if not selected:return
-        index=self.system_table.index(selected[0]);row=self.snapshot['components'][index]
-        dialog=tk.Toplevel(self.w);dialog.title(S.LABELS[row['component']]);dialog.geometry('680x270');dialog.transient(self.w)
+        key=selected[0];row=next((r for r in self.snapshot.get('components',[]) if r['component']==key),None)
+        if row is None:return
+        dialog=tk.Toplevel(self.w);dialog.title(S.LABELS[row['component']]);dialog.geometry('680x300');dialog.transient(self.w)
         text=tk.Text(dialog,wrap='word',height=8,font=('Consolas',10));text.pack(fill='both',expand=True,padx=14,pady=14)
         content=json.dumps(row,ensure_ascii=False,indent=2);text.insert('1.0',content);text.configure(state='disabled')
-        ttk.Button(dialog,text='复制详情',command=lambda:(dialog.clipboard_clear(),dialog.clipboard_append(content))).pack(side='left',padx=14,pady=(0,12))
-        ttk.Button(dialog,text='关闭',command=dialog.destroy).pack(side='right',padx=14,pady=(0,12))
+        ttk.Button(dialog,text='复制详情',command=lambda:(dialog.clipboard_clear(),dialog.clipboard_append(content),self.status.set('详情已复制'))).pack(side='left',padx=14,pady=(0,12))
+        dialog.bind('<Escape>',lambda e:dialog.destroy())
     def refresh_status(self):
-        if self.checking:return
+        if self.checking or self.busy:return
         try:root=Path(self.path.get()).resolve()
         except (OSError,ValueError):self.metrics.set('项目目录无效');return
-        self.checking=True
+        epoch=self.status_epoch;self.checking=True;self.checking_epoch=epoch
         def work():
-            try:self.events.put(('snapshot',(str(root),S.collect(root))))
-            except Exception as error:self.events.put(('status_error',type(error).__name__))
-            finally:self.events.put(('status_finished',''))
-        threading.Thread(target=work,daemon=True).start()
+            try:self.events.put(('snapshot',(str(root),epoch,S.collect(root))))
+            except Exception as error:self.events.put(('status_error',(epoch,type(error).__name__)))
+            finally:self.events.put(('status_finished',epoch))
+        threading.Thread(target=work,daemon=True).start();self.update_controls()
+    def accept_snapshot(self,root,snapshot):
+        previous={r['component']:r for r in self.snapshot.get('components',[])} if self.snapshot_root==root else {}
+        for row in snapshot.get('components',[]):
+            if row['component']=='esp32' and row['installed']=='unknown':
+                old=previous.get('esp32',{});row['last_version']=old.get('last_version') or (old.get('installed') if old.get('installed')!='unknown' else None)
+        self.snapshot=snapshot;self.snapshot_root=root;self.action_known=not snapshot.get('check_failed',False)
+        selected=self.system_table.selection();focus=selected[0] if selected else None;y=self.system_table.yview()
+        for child in self.system_table.get_children():self.system_table.delete(child)
+        for row in snapshot.get('components',[]):
+            installed=S.STATES.get(row['installed'],row['installed']) if row['installed']!='unknown' else '—';running=row['running'] if row['running']!='unknown' else '—';state=S.STATES.get(row['state'],row['state'])
+            self.system_table.insert('','end',iid=row['component'],values=(S.LABELS[row['component']],installed,running,state))
+        if focus and self.system_table.exists(focus):self.system_table.selection_set(focus);self.system_table.focus(focus)
+        if y:self.system_table.yview_moveto(y[0])
+        self.metrics.set('本机组件 · 最近核验 '+time.strftime('%Y-%m-%d %H:%M:%S',time.localtime(snapshot['checked'])))
+        by={r['component']:r for r in snapshot.get('components',[])}
+        f=by.get('funnel',{})
+        if snapshot.get('public_checked'):self.last_public=(root,snapshot['checked'],S.STATES.get(f.get('state'),'检查失败'))
+        text=S.STATES.get(f.get('state'),'尚未核验')
+        if self.last_public and self.last_public[0]==root:text+='\n上次公网核验 '+time.strftime('%Y-%m-%d %H:%M:%S',time.localtime(self.last_public[1]))+' · '+self.last_public[2]
+        self.funnel_text.set(text)
+        ota=by.get('ota',{});self.mirror_text.set(str(ota.get('installed','—'))+' · '+S.STATES.get(ota.get('state'),'未核验'))
+        dev=by.get('esp32',{});last='；上次记录 '+dev['last_version']+'（已过期）' if dev.get('last_version') else ''
+        self.device_text.set(dev.get('target','http://192.168.10.1')+' · '+S.STATES.get(dev.get('state'),'未核验')+last)
+        self.update_controls()
     def clear_log(self):
         self.log.configure(state='normal');self.log.delete('1.0','end');self.log.configure(state='disabled')
     def tick(self):
@@ -344,28 +391,25 @@ class Manager:
             except queue.Empty:break
             if k=='python':self.py.set(v);continue
             if k=='exit':self.w.destroy();return
-            if k=='status_finished':self.checking=False;continue
-            if k=='status_error':self.metrics.set('状态检查失败：'+v);continue
-            if k=='snapshot':
-                root,snapshot=v
-                if Path(root)!=Path(self.path.get()).resolve():continue
-                previous=next((x for x in self.snapshot.get('components',[]) if x['component']=='funnel'),None) if self.snapshot_root==root else None
-                if previous:
-                    for row in snapshot['components']:
-                        if row['component']=='funnel' and row['state']=='NOT_CHECKED':row.update(previous)
-                self.snapshot=snapshot;self.snapshot_root=root
-                for child in self.system_table.get_children():self.system_table.delete(child)
-                for row in snapshot['components']:
-                    installed=S.STATES.get(row['installed'],row['installed']) if row['installed']!='unknown' else '未核验'
-                    running=row['running'] if row['running']!='unknown' else '—'
-                    state=S.STATES.get(row['state'],row['state'])
-                    if row['component']=='funnel' and row['state']!='NOT_CHECKED':state+=' · '+time.strftime('%H:%M:%S',time.localtime(row['checked']))
-                    self.system_table.insert('','end',values=(S.LABELS[row['component']],installed,running,state))
-                self.metrics.set('本机组件 · 最近检查 '+time.strftime('%H:%M:%S',time.localtime(snapshot['checked'])))
+            if k=='status_finished':
+                if v==self.checking_epoch:self.checking=False;self.checking_epoch=None
                 continue
+            if k=='status_error':
+                if v[0]==self.status_epoch:self.action_known=False;self.metrics.set('状态核验失败：'+v[1])
+                continue
+            if k=='verified_snapshot':
+                if v[1]==self.status_epoch:self.verified_snapshot=v
+                continue
+            if k=='snapshot':
+                root,epoch,snapshot=v
+                if epoch!=self.status_epoch or self.busy or Path(root)!=Path(self.path.get()).resolve():continue
+                self.accept_snapshot(root,snapshot);continue
             v=R.display_message(v)
             if k=='done':
-                self.busy=False;self.status.set(v);[b.configure(state='normal') for b in self.buttons]
+                self.busy=False;self.status.set(v);self.progress.stop();self.action_known=False;self.next_check=0;self.last_result=v
+                if self.verified_snapshot:
+                    root,epoch,snapshot=self.verified_snapshot;self.verified_snapshot=None
+                    if epoch==self.status_epoch and Path(root)==Path(self.path.get()).resolve():self.accept_snapshot(root,snapshot);self.next_check=time.monotonic()+15
             else:
                 self.log.configure(state='normal');self.log.insert('end',R.dated(v)+'\n')
                 if int(self.log.index('end-1c').split('.')[0])>2000:self.log.delete('1.0','201.0')
@@ -377,10 +421,10 @@ class Manager:
             self.next_check=time.monotonic()+15;self.refresh_status()
         r=C.read_json(self.root/'runtime/library/hub_parquet/report.json',{})
         self.cache.set(f"已检查数据 {r.get('total','—')} 项；优先 Parquet {r.get('preferred_parquet','—')} 项\n原始大小 {r.get('original_bytes',0)/1024**2:.2f} MiB；优先格式 {r.get('preferred_bytes',0)/1024**2:.2f} MiB\n转换状态：{dict(__import__('collections').Counter(x.get('reason','unknown') for x in r.get('datasets',[])))}\n磁盘剩余：{C.shutil.disk_usage(self.root if self.root.exists() else Path.home()).free/1024**3:.1f} GiB")
-        self.w.after(1500,self.tick)
+        self.update_controls();self.w.after(500,self.tick)
     def close(self):
         if self.busy:messagebox.showinfo('处理中','请先等待当前操作结束。');return
-        self.w.destroy()
+        if messagebox.askyesno('关闭管理器','仅关闭窗口，后台服务与 Funnel 继续运行。要全部停止，请先点击停止服务。确认关闭窗口？'):self.w.destroy()
 
 def main():
     if R.special_mode():return

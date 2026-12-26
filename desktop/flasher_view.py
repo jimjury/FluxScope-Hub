@@ -1,0 +1,61 @@
+"""Native flasher workspace with independent software/download settings."""
+import tkinter as tk
+from tkinter import ttk
+import native_controls as N
+import native_layout as L
+
+def build(w,v,cmd,buttons,fields):
+    N.theme(w);w.title('FluxScope / ESP32 固件烧录');w.geometry('1080x850');w.minsize(850,730)
+    head=ttk.Frame(w,padding=(18,15,18,10));head.pack(fill='x');ttk.Label(head,text='FluxScope / ESP32 固件烧录',font=('Microsoft YaHei UI',17,'bold')).pack(side='left')
+    footer=ttk.Frame(w,padding=(18,7));footer.pack(side='bottom',fill='x');ttk.Label(footer,textvariable=v['status'],wraplength=1000).pack(fill='x');progress=ttk.Progressbar(footer,mode='indeterminate');progress.pack(fill='x',pady=5)
+    tabs=ttk.Notebook(w);tabs.pack(fill='both',expand=True,padx=18,pady=(0,8));body,flash,canvas=L.scrollable(tabs,14);settings_outer,settings,settings_canvas=L.scrollable(tabs,14);logs=ttk.Frame(tabs,padding=14)
+    tabs.add(body,text='固件烧录');tabs.add(settings_outer,text='软件与下载设置');tabs.add(logs,text='运行日志')
+    controls={}
+    def button(parent,text,key,accent=False):
+        b=ttk.Button(parent,text=text,command=cmd[key],style='Accent.TButton' if accent else 'TButton');b._action_key=key;buttons.append(b);controls.setdefault(key,[]).append(b)
+        if not hasattr(parent,'_flow'):
+            parent._flow=[]
+            def arrange(event=None):
+                width=max(parent.winfo_width(),1);x=0;y=0;h=0
+                for child in parent._flow:
+                    cw=child.winfo_reqwidth();ch=child.winfo_reqheight()
+                    if x and x+cw>width:y+=h+8;x=0;h=0
+                    child.place(x=x,y=y,width=cw,height=ch);x+=cw+8;h=max(h,ch)
+                parent.configure(height=y+h)
+            parent.bind('<Configure>',arrange,add='+');parent._arrange=arrange
+        parent._flow.append(b);b.place(x=0,y=0);parent.after_idle(parent._arrange);return b
+    def row(parent):r=N.grouped(parent);r.pack(fill='x',pady=(8,0));return r
+    def section(parent,title):outer,inner=N.card(parent,title);outer.pack(fill='x',pady=(0,12));return inner
+    toolbar=ttk.Frame(flash);toolbar.pack(fill='x',pady=(0,10));ttk.Label(toolbar,textvariable=v['engine_status']).pack(side='left');engine_row=ttk.Frame(toolbar);engine_row.pack(side='right');engine_button=ttk.Button(engine_row,text='检测引擎',command=cmd['engine']);engine_button._action_key='engine';engine_button.pack();buttons.append(engine_button);controls['engine']=[engine_button]
+    grid=ttk.Frame(flash);grid.pack(fill='both',expand=True);left=ttk.Frame(grid);right=ttk.Frame(grid)
+    form=section(left,'设备与串口');form.columnconfigure(0,weight=0);form.columnconfigure(1,weight=0);form.columnconfigure(2,weight=1)
+    def field(label,key,r,c,values=None,width=12,editable=False):
+        N.label(form,text=label).grid(row=r,column=c,sticky='w',padx=(0,14),pady=(0,3))
+        item=ttk.Combobox(form,textvariable=v[key],values=values,state='normal' if editable else 'readonly',width=width) if values is not None else ttk.Entry(form,textvariable=v[key],width=width)
+        item.grid(row=r+1,column=c,sticky='w',padx=(0,14),pady=(0,12));fields.append(item);item._readonly=values is not None and not editable;return item
+    ports=field('串口','port',0,0,[''],18,True);field('芯片','chip',0,1,['esp32s3','esp32','esp32s2','esp32c3','esp32c6']);field('波特率','baud',0,2,['115200','230400','460800','921600'])
+    field('Flash 容量 / MiB','size',2,0,['4','8','16','32'],8);field('烧录地址','addr',2,1,width=12)
+    actions=N.grouped(form);button(actions,'刷新串口','scan');button(actions,'识别芯片','identify')
+    device_label=N.label(form,variable=v['device_status'],muted=True)
+    # The form uses grid exclusively; operation rows live below it.
+    actions.grid(row=4,column=0,columnspan=3,sticky='ew',pady=(0,7));device_label.grid(row=5,column=0,columnspan=3,sticky='ew')
+    firmware=section(left,'烧录固件');N.label(firmware,variable=v['firmware_status']).pack(fill='x')
+    acquire=row(firmware);button(acquire,'检测更新','updates');button(acquire,'下载最新固件','download')
+    profile_row=N.grouped(firmware);profile_row.pack(fill='x',pady=(10,0));N.label(profile_row,text='USB 模式').pack(side='left',padx=(0,10));profiles=ttk.Combobox(profile_row,textvariable=v['profile'],values=['rndis','ncm'],state='readonly',width=9);profiles.pack(side='left');profiles._readonly=True;fields.append(profiles)
+    N.label(firmware,text='固件文件（完整合并 BIN）').pack(anchor='w',pady=(12,5));file_row=N.grouped(firmware);file_row.pack(fill='x');file_entry=ttk.Entry(file_row,textvariable=v['firm']);file_entry.pack(fill='x');fields.append(file_entry)
+    file_actions=row(firmware);manual_button=button(file_actions,'手动选择 BIN','manual');folder_button=button(file_actions,'打开目录','folder');N.label(firmware,variable=v['file_status'],muted=True).pack(fill='x',pady=(8,0))
+    commit=section(right,'烧录与备份');check=ttk.Checkbutton(commit,text='烧录前备份完整 Flash',variable=v['backup'],style='Card.TCheckbutton');check.pack(anchor='w');fields.append(check)
+    N.label(commit,text='备份失败即停止，不继续写入。',muted=True).pack(fill='x',pady=(3,8));button(row(commit),'备份保存位置','backup_path');N.label(commit,variable=v['backup_status'],muted=True).pack(fill='x',pady=(5,0))
+    burn_row=row(commit);burn_button=button(burn_row,'开始烧录','flash',True);backup_button=button(row(commit),'仅备份','backup');N.label(commit,variable=v['readiness'],muted=True).pack(fill='x',pady=(9,0));N.label(commit,text='设备操作时请勿关闭程序、改参数或拔出设备。',muted=True).pack(fill='x',pady=(6,0))
+    entry=section(right,'设备网页');button(row(entry),'设备网页','web');button(row(entry),'设备插入提醒','watch');button(row(entry),'创建网页快捷方式','shortcut');N.label(entry,variable=v['watcher_status'],muted=True).pack(fill='x',pady=(8,0))
+    def arrange(event=None):
+        stack=grid.winfo_width()<900;left.grid(row=0,column=0,sticky='new',padx=(0,0 if stack else 14));right.grid(row=1 if stack else 0,column=0 if stack else 1,sticky='new');grid.columnconfigure(0,weight=1);grid.columnconfigure(1,weight=0)
+    grid.bind('<Configure>',arrange,add='+');grid.after_idle(arrange)
+    software=section(settings,'烧录工具软件');N.label(software,variable=v['update_status']).pack(fill='x');button(row(software),'检测更新','updates');button(row(software),'更新软件','software')
+    software_check=ttk.Checkbutton(software,text='更新后保留旧版 EXE 备份',variable=v['software_backup'],style='Card.TCheckbutton');software_check.pack(anchor='w',pady=9);fields.append(software_check)
+    N.label(software,text='与设备 Flash 备份独立。新软件启动成功前保留临时回滚文件。',muted=True).pack(fill='x')
+    network=section(settings,'下载连接');button(row(network),'下载连接设置','network');button(row(network),'连接诊断','diagnose');N.label(network,text='只影响本软件的下载，不修改系统代理。清单可读不等于大文件传输完成。',muted=True).pack(fill='x',pady=(8,0))
+    ttk.Label(logs,text='清空显示不删除磁盘日志。').pack(anchor='w',pady=(0,8));log=tk.Text(logs,bg='#182821',fg='#d8eee1',insertbackground='white',wrap='word',font=('Consolas',10),state='disabled');log.pack(fill='both',expand=True)
+    logbar=ttk.Frame(logs);logbar.pack(fill='x',pady=(8,0));clear_button=button(logbar,'清空显示','clear');diagnostic_button=button(logbar,'导出诊断包','export');button(logbar,'日志目录','logs')
+    # Return concrete widgets for the existing updater and compatibility smoke callbacks.
+    return dict(body=body,tabs=tabs,flash_tab=body,settings_tab=settings_outer,logs_tab=logs,ports=ports,profiles=profiles,manual_button=manual_button,folder_button=folder_button,engine_button=engine_button,check_button=controls['updates'][0],download_button=controls['download'][0],diagnostic_button=diagnostic_button,clear_button=clear_button,log=log,progress=progress,controls=controls,canvas=canvas,settings_canvas=settings_canvas)

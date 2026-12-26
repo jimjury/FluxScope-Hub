@@ -30,6 +30,8 @@ def validate_paths(paths,desktop_tested=False):
             product=True
         elif desktop_tested and (((len(parts)==2 and parts[0]=='desktop' or len(parts)==3 and parts[:2]==['desktop','tests']) and path.endswith('.py') or path in ('desktop/requirements-build.txt','desktop/versions/manager','desktop/versions/pc','desktop/versions/flasher')) or path in ('tools/windows_version.py','tools/build_manager.py','tools/publish_desktop.sh','.github/workflows/desktop-components.yml','.github/workflows/desktop-validation.yml','.github/workflows/windows-tools.yml')):
             # Only used by the workflow requiring all three packaged desktop builds.
+            # Desktop program files are also distributed by source-stable.
+            if path.startswith('desktop/') and not path.startswith('desktop/tests/'):product=True
             # Firmware, device web bundle and inference mathematics remain outside this exception.
             continue
         elif path in SUPPORT_FILES or path.startswith(('tests/','runtime/tests/','docs/')):

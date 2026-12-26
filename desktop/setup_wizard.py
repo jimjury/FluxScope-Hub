@@ -102,21 +102,9 @@ def build(manager,tabs):
     ttk.Label(frame,text='① 下载项目源码 → ② 安装 Python 并选择解释器 → ③ 创建独立环境 → ④ 导入自己的 ZIP 并准备缓存\n⑤ 下载/安装 Tailscale → 登录并授权 → 保存网络配置 → 启动全部 → 开启 Funnel',wraplength=970).pack(anchor='w',pady=10)
     def action(name,fn):
         if manager.busy:return
-        # Bootstrap must work before project sources or Python exist.
-        root=Path(manager.path.get()).resolve();root.mkdir(parents=True,exist_ok=True);manager.root=root
-        manager.busy=True;manager.status.set(name+'…');[b.configure(state='disabled') for b in manager.buttons]
-        def work():
-            import diagnostics
-            phase='update_source' if name=='下载项目' else 'operation'
-            identity=getattr(manager,'identity',{'component':'manager','revision':R.COMMIT,'version':R.VERSION})
-            diagnostics.emit(root,identity,phase,'OPERATION_STARTED')
-            try:
-                fn(root);diagnostics.emit(root,identity,phase,'OPERATION_OK');manager.events.put(('done',name+'完成'))
-            except Exception as e:
-                diagnostics.emit(root,identity,phase,'OPERATION_FAILED',**diagnostics.exception_fields(e))
-                manager.note(str(e));manager.events.put(('done',name+'失败：'+str(e)))
-        import threading
-        threading.Thread(target=work,daemon=True).start()
+        # Bootstrap remains usable before project sources or Python exist.
+        root=Path(manager.path.get()).resolve();root.mkdir(parents=True,exist_ok=True)
+        manager.action(name,lambda target,python:fn(target),False,False)
     row=ttk.Frame(frame);row.pack(anchor='w')
     def source(root):
         backup,n=install_source(root);manager.note('源码已就绪；程序文件 '+str(n)+'，旧文件已备份。')
