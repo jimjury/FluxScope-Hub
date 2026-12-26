@@ -20,12 +20,16 @@ ROUTES = {'/health': 'health', '/api/resources': 'catalog', '/api/jobs': 'job',
           '/api/bootstrap': 'bootstrap', '/api/events': 'events', '/api/run': 'run',
           '/api/history': 'history', '/api/download': 'download'}
 FIELDS = {'time', 'component', 'revision', 'version', 'instance', 'request_id', 'method',
-          'route', 'status', 'ms', 'phase', 'code', 'error_type', 'errno','error_site'}
+          'route', 'status', 'ms', 'phase', 'code', 'error_type', 'cause_type','errno','error_site','exit_code'}
 SITES={'manager.py','common.py','system_status.py','service_identity.py','diagnostics.py','releases.py','component_status.py','pc.py','flasher.py','server.py','remote_compute.py','share_vm.py','ota_mirror.py','ota_package.py','request.py','client.py','ssl.py'}
 COMPONENTS={'resource','inference','manager','pc','flasher','source','ota','funnel','esp32'}
 PHASES=set(ROUTES.values())|{'ota','blob','other','startup','operation','worker_start','worker_exit','local_catalog','public_catalog','check_source','update_source','check_release','update_software','download','flash','network','mirror'}
 CODES={'OK','LISTENING','GUI_STARTED','HTTP_ERROR','REQUEST_EXCEPTION','OPERATION_FAILED','WORKER_START_FAILED','WORKER_OK','WORKER_REQUEUED','WORKER_FAILED','JOB_REJECTED','JOB_INVALID','JOB_LOCAL_SERVICE','JOB_BODY','JOB_RESOURCE','JOB_LOCAL_SIZE','JOB_LOCAL_REJECTED','JOB_LOCAL_OFFLINE','COMPUTE_DISABLED','COMPUTE_AUTH','OTA_VERIFY_FAILED','OTA_FILE_UNREADABLE','OTA_PAYLOAD_MISMATCH','OTA_MANIFEST_INVALID','OTA_INDEX_INVALID','OTA_SIGNATURE_FORMAT','OTA_PATH_UNSAFE','OTA_FILE_SIZE','OTA_FILE_CHANGED','NOT_CHECKED'}
 ERROR_TYPES={'OSError','FileNotFoundError','PermissionError','ValueError','TypeError','KeyError','TimeoutError','TimeoutExpired','RuntimeError','ConnectionError','ConnectionResetError','BrokenPipeError','URLError','HTTPError','JSONDecodeError','JobError','MirrorUnavailable','InvalidSignature','ImportError','ModuleNotFoundError','AssertionError','NotImplementedError'}
+ERROR_TYPES.update({'ConnectionRefusedError','ConnectionAbortedError','SSLError','SSLCertVerificationError','gaierror','AttributeError'})
+CODES.update({'PREVIEW_FAILED','FUNNEL_DISCOVERY_FAILED','FUNNEL_STATUS_FAILED','FUNNEL_CONFIG_CONFLICT'})
+PHASES.add('preview')
+SITES.add('worker.py')
 CODES.update({'OTA_SIGNATURE_INVALID','OTA_FILE_INVALID','FUNNEL_CHECK_FAILED','FUNNEL_PUBLIC_UNREACHABLE','FUNNEL_INSTANCE_MISMATCH','CLIENT_DISCONNECTED','HEALTH_UNREACHABLE'})
 CODES.update({'OPERATION_STARTED','OPERATION_OK'})
 CODES.add('STATUS_CHECK_FAILED')
@@ -50,6 +54,7 @@ def safe_event(value):
             result[key] = v
         elif key in ('status', 'errno') and type(v) is int and -1 <= v <= 65535:
             result[key] = v
+        elif key=='exit_code' and type(v) is int and -(2**31)<=v<2**32:result[key]=v
         elif key in ('instance', 'request_id') and isinstance(v, str) and re.fullmatch('[a-f0-9]{32}', v):
             result[key] = v
         elif key == 'revision' and isinstance(v, str) and re.fullmatch('[a-f0-9]{40}|unknown|development', v):
@@ -57,11 +62,11 @@ def safe_event(value):
         elif key == 'version' and isinstance(v, str) and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', v):
             result[key] = v
         elif key=='error_site' and isinstance(v,str) and ':' in v and v.rsplit(':',1)[0] in SITES and v.rsplit(':',1)[1].isdigit():result[key]=v
-        elif key in ('component','method','route','phase','code','error_type'):
-            choices={'component':COMPONENTS,'method':{'GET','POST','HEAD'},'route':set(ROUTES.values())|{'ota','blob','other'},'phase':PHASES,'code':CODES,'error_type':ERROR_TYPES}[key]
+        elif key in ('component','method','route','phase','code','error_type','cause_type'):
+            choices={'component':COMPONENTS,'method':{'GET','POST','HEAD'},'route':set(ROUTES.values())|{'ota','blob','other'},'phase':PHASES,'code':CODES,'error_type':ERROR_TYPES,'cause_type':ERROR_TYPES}[key]
             if isinstance(v,str) and v in choices:result[key]=v
             elif key=='code':result[key]='UNCLASSIFIED_ERROR'
-            elif key=='error_type' and v:result[key]='Exception'
+            elif key in ('error_type','cause_type') and v:result[key]='Exception'
     return result
 
 
@@ -70,7 +75,11 @@ def exception_fields(error):
     for frame in traceback.extract_tb(error.__traceback__):
         name=Path(frame.filename).name
         if name in SITES:site=name+':'+str(frame.lineno)
-    return {'error_type':type(error).__name__,'errno':getattr(error,'errno',None),'error_site':site}
+    cause=error.__cause__ or getattr(error,'reason',None)
+    cause=cause if isinstance(cause,BaseException) else None
+    number=getattr(error,'errno',None)
+    return {'error_type':type(error).__name__,'cause_type':type(cause).__name__ if cause else None,
+            'errno':number if number is not None else getattr(cause,'errno',None),'error_site':site}
 
 
 def emit(root, identity, phase, code, **fields):
@@ -157,7 +166,7 @@ def export_bundle(root, destination, snapshot, additional_roots=()):
             value=row.get(key,'')
             if isinstance(value,str) and (re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+|[a-f0-9]{12}|hub-fw-[0-9]+\.[0-9]+\.[0-9]+',value) or value in ('unknown','NOT_INSTALLED','UNVERIFIED')):item[key]=value
         if row.get('code') in CODES:item['code']=row['code']
-        item.update(safe_event({key:row.get(key) for key in ('error_type','error_site','errno')}))
+        item.update(safe_event({key:row.get(key) for key in ('error_type','cause_type','error_site','errno','status','ms','exit_code')}))
         for key in ('installed_ref','running_ref'):
             value=row.get(key)
             if isinstance(value,str) and re.fullmatch('[a-f0-9]{40}|development|unknown',value):item[key]=value

@@ -24,10 +24,26 @@ TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.RLock()
 JOBS = {}
 STARTED = time.time()
+SERVICE_IDENTITY=None
 
 
 def project_root():
     return ROOT.parent if (ROOT.parent/'tools/share_vm.py').is_file() else ROOT
+
+
+def process_identity():
+    return SERVICE_IDENTITY or {'component':'inference','revision':'unknown'}
+
+
+def failure_fields(folder):
+    try:
+        with (folder/'failure.json').open('rb') as stream:raw=stream.read(131073)
+        if len(raw)>131072:return {}
+        value=json.loads(raw)
+        detail=value.get('diagnostic',{}) if isinstance(value,dict) else {}
+        if not isinstance(detail,dict):return {}
+        return diagnostics.safe_event({key:detail.get(key) for key in ('error_type','cause_type','errno','error_site')})
+    except (OSError,ValueError,RecursionError):return {}
 
 
 def inspect_file(body, out):
@@ -36,6 +52,7 @@ def inspect_file(body, out):
                        cwd=str(ROOT), env=child_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, **subprocess_options())
     if p.returncode:
         error = read_json(out / 'failure.json', {})
+        diagnostics.emit(project_root(),process_identity(),'preview','PREVIEW_FAILED',request_id=diagnostics.REQUEST_ID.get(),exit_code=p.returncode,**failure_fields(out))
         raise ValueError(error.get('error') or p.stderr.decode('utf-8', errors='replace')[-4000:])
     return read_json(out / 'preview.json')
 
@@ -144,7 +161,7 @@ def queue_worker_locked(run_id):
     write_json(folder/'runtime.json',runtime)
     log=(folder/'worker.log').open('a',encoding='utf-8')
     request_id=diagnostics.REQUEST_ID.get() or secrets.token_hex(16)
-    diagnostic_identity=service_identity.capture(project_root(),'inference')
+    diagnostic_identity=process_identity()
     try:
         process=subprocess.Popen([interpreter,'-u','-B',str(ROOT/'app/worker.py'),str(folder/'request.json')],
                                  cwd=str(ROOT),stdout=log,stderr=subprocess.STDOUT,env=child_env(),**subprocess_options())
@@ -155,7 +172,8 @@ def queue_worker_locked(run_id):
     JOBS[run_id]={'process':process,'log':log}
     def reap():
         code=process.wait();log.close()
-        diagnostics.emit(project_root(),diagnostic_identity,'worker_exit','WORKER_OK' if code==0 else 'WORKER_REQUEUED' if code==75 else 'WORKER_FAILED',request_id=request_id,errno=code)
+        detail=failure_fields(folder) if code not in (0,75) else {}
+        diagnostics.emit(project_root(),diagnostic_identity,'worker_exit','WORKER_OK' if code==0 else 'WORKER_REQUEUED' if code==75 else 'WORKER_FAILED',request_id=request_id,exit_code=code,**detail)
         with LOCK:
             JOBS.pop(run_id,None)
             if code==75 and not (folder/'summary.json').exists() and not (folder/'failure.json').exists():
@@ -611,10 +629,18 @@ class LocalServer(ThreadingHTTPServer):
     allow_reuse_address = False
 
     def __init__(self,*args,**kwargs):
+        global SERVICE_IDENTITY
         self.identity=service_identity.capture(project_root(),'inference')
+        SERVICE_IDENTITY=self.identity
         self.diagnostic_root=project_root()
         super().__init__(*args,**kwargs)
         diagnostics.emit(self.diagnostic_root,self.identity,'startup','LISTENING')
+
+    def server_close(self):
+        global SERVICE_IDENTITY
+        try:return super().server_close()
+        finally:
+            if SERVICE_IDENTITY is self.identity:SERVICE_IDENTITY=None
 
     def server_bind(self):
         if os.name == 'nt':

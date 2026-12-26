@@ -395,6 +395,11 @@ if __name__ == '__main__':
     except Exception as exc:
         if str(exc)=='WORKER_LOCK_BUSY':
             sys.exit(75)
-        write_json(request_path.parent / 'failure.json', {'status': 'failed', 'error': str(exc), 'traceback': traceback.format_exc()})
+        diagnostic={}
+        try:
+            from app.diagnostics import exception_fields
+            diagnostic=exception_fields(exc)
+        except Exception:pass
+        write_json(request_path.parent / 'failure.json', {'status': 'failed', 'error': str(exc), 'traceback': traceback.format_exc(), 'diagnostic':diagnostic})
         traceback.print_exc()
         sys.exit(1)

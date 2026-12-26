@@ -9,6 +9,9 @@ import unittest
 from unittest.mock import patch
 import urllib.request
 import zipfile
+import shutil
+import subprocess
+import urllib.error
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'tools'),str(ROOT/'desktop')]
@@ -18,6 +21,27 @@ import common as C
 
 
 class Maintenance(unittest.TestCase):
+    def test_transport_cause_is_typed_without_exporting_its_message(self):
+        error=urllib.error.URLError(PermissionError(13,'PRIVATE_TOKEN_MUST_STAY_PRIVATE'))
+        fields=D.safe_event(D.exception_fields(error))
+        self.assertEqual(fields['error_type'],'URLError');self.assertEqual(fields['cause_type'],'PermissionError');self.assertEqual(fields['errno'],13)
+        self.assertNotIn('PRIVATE_TOKEN',json.dumps(fields))
+        self.assertEqual(D.safe_event({'exit_code':3221225781})['exit_code'],3221225781)
+
+    def test_worker_failures_preserve_safe_reasons(self):
+        with tempfile.TemporaryDirectory() as temp:
+            runtime=Path(temp);app=runtime/'app';app.mkdir();(app/'__init__.py').touch()
+            for name in ('worker.py','storage.py','run_lock.py','diagnostics.py'):shutil.copy2(ROOT/'runtime/app'/name,app/name)
+            out=runtime/'runs/RUN_fixture';out.mkdir(parents=True);request=out/'request.json';request.write_text('{}')
+            result=subprocess.run([sys.executable,'-B',str(app/'worker.py'),str(request)],cwd=runtime,capture_output=True,timeout=15)
+            self.assertEqual(result.returncode,1)
+            failure=json.loads((out/'failure.json').read_text())
+            self.assertEqual(failure['diagnostic']['error_type'],'ModuleNotFoundError')
+            from app import server
+            fields=server.failure_fields(out)
+            self.assertEqual(fields['error_type'],'ModuleNotFoundError')
+            self.assertNotIn(str(runtime),json.dumps(fields))
+
     def test_real_project_sources_match_the_running_resource_service(self):
         import share_vm
         server=share_vm.ReadServer(('127.0.0.1',0),'x'*43,({'models':[],'weights':[],'datasets':[]},{}))

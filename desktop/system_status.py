@@ -52,7 +52,7 @@ def _collect(root,public=False):
         health[role]=result
         state=I.compare(root,role,result)
         body=result.get('body',{});identity=body.get('identity',{}) if isinstance(body,dict) else {}
-        rows.append(dict(component=role,installed=version(rev),running=version(identity.get('revision')),state=state,installed_ref=rev,running_ref=identity.get('revision','unknown'),code='HEALTH_UNREACHABLE' if result.get('status')!=200 else 'OK',**diagnostics.safe_event({k:result.get(k) for k in ('error_type','error_site','errno')})))
+        rows.append(dict(component=role,installed=version(rev),running=version(identity.get('revision')),state=state,installed_ref=rev,running_ref=identity.get('revision','unknown'),code='HEALTH_UNREACHABLE' if result.get('status')!=200 else 'OK',status=result.get('status',0),ms=result.get('ms',0),**diagnostics.safe_event({k:result.get(k) for k in ('error_type','cause_type','error_site','errno')})))
     # A complete OTA result is a full local verification, not a cached green label.
     ota_state='MISSING';tag='unknown';ota_code='NOT_CHECKED'
     try:
@@ -65,19 +65,24 @@ def _collect(root,public=False):
     rows.append(dict(component='ota',installed=tag,running='unknown',state=ota_state,code=ota_code))
     funnel={'component':'funnel','installed':'unknown','running':'unknown','state':'NOT_CHECKED','checked':time.time(),'code':'NOT_CHECKED'}
     if public:
+        phase_code='FUNNEL_DISCOVERY_FAILED'
         try:
             exe,url=C.tailscale(root)
+            phase_code='FUNNEL_STATUS_FAILED'
             code,out=C.command(exe,['funnel','status','--json'],root,10)
+            funnel['exit_code']=code
             if code:raise ValueError('FUNNEL_STATUS')
+            phase_code='FUNNEL_CONFIG_CONFLICT'
             config=json.loads(out or '{}');host=C.own_funnel(config,root)
             if not host or not config.get('AllowFunnel',{}).get(host):funnel.update(state='DISABLED',code='OK')
             else:
                 remote=C.probe(url+'/health',timeout=8)
+                funnel.update(status=remote.get('status',0),ms=remote.get('ms',0))
                 expected=health['resource'].get('body',{}).get('identity',{}).get('instance')
                 actual=remote.get('body',{}).get('identity',{}).get('instance')
                 funnel['state']='CONNECTED' if expected and actual==expected and I.compare(root,'resource',remote)=='CURRENT' else 'FAILED'
                 funnel['code']='OK' if funnel['state']=='CONNECTED' else 'FUNNEL_PUBLIC_UNREACHABLE' if remote.get('status')!=200 else 'FUNNEL_INSTANCE_MISMATCH'
-        except Exception as error:funnel.update(state='FAILED',code='FUNNEL_CHECK_FAILED',error_type=type(error).__name__)
+        except Exception as error:funnel.update(state='FAILED',code=phase_code,**diagnostics.exception_fields(error))
         diagnostics.emit(root,{'component':'manager','revision':R.COMMIT,'version':R.VERSION},'network',funnel['code'],error_type=funnel.get('error_type',''))
     rows.append(funnel)
     # The existing default USB endpoint only; never sweep LAN hosts or change a device.
