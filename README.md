@@ -19,5 +19,6 @@ ESP32 提供设备与 SD 卡资源入口，浏览器执行兼容模型推理；�
 - [扫码与连接设备管理](docs/DEVICE_ACCESS_CN.md)
 - [OTA 配置](docs/OTA_SETUP_CN.md) · [下载网络诊断](docs/UPDATER_NETWORK.md)
 - [本次维护设计与验收范围](docs/SYSTEM_MAINTENANCE_CN.md) · [历史文档与版本记录](docs/history/README.md)
+- [下一轮更新设计：可靠传输、实验方案、批量对比与结果追溯](docs/NEXT_UPDATE_PLAN_CN.md)（规划，尚未实现）
 
 只发布程序与公开示例；用户数据、模型权重、令牌、地址和实验记录留在用户自己的设备中。
