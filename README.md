@@ -6,7 +6,7 @@ ESP32 提供设备与 SD 卡资源入口，浏览器执行兼容模型推理；�
 
 | 组件 | 独立版本 | 发布入口 |
 | --- | --- | --- |
-| ESP32 固件 | 1.2.27 | [固件](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-fw-1.2.27) |
+| ESP32 固件 | 1.2.28 | [固件](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-fw-1.2.28) |
 | 资源服务管理器 | 1.2.7 | [管理器](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-manager-1.2.7) |
 | 电脑专业版入口 | 1.2.4 | [电脑入口](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-pc-1.2.4) |
 | ESP32 烧录工具 | 1.2.4 | [烧录工具](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-flasher-1.2.4) |
@@ -16,6 +16,7 @@ ESP32 提供设备与 SD 卡资源入口，浏览器执行兼容模型推理；�
 - [首次部署](docs/FIRST_RUN_SETUP.md) · [服务生命周期](docs/MANAGER_SERVICE_LIFECYCLE.md) · [发布规则](docs/COMPONENT_RELEASE_POLICY_CN.md)
 - [SD 卡使用](docs/SD_CARD_GUIDE_CN.md) · [硬件接线与模块照片](docs/hardware/README.md)
 - [资源库](docs/RESOURCE_LIBRARY_CN.md) · [SOC / SOH 工作流](docs/SOC_SOH_TASKS_CN.md) · [实验契约](docs/EXPERIMENT_PROFILE_CONTRACT.md)
+- [扫码与连接设备管理](docs/DEVICE_ACCESS_CN.md)
 - [OTA 配置](docs/OTA_SETUP_CN.md) · [下载网络诊断](docs/UPDATER_NETWORK.md)
 - [本次维护设计与验收范围](docs/SYSTEM_MAINTENANCE_CN.md) · [历史文档与版本记录](docs/history/README.md)
 
