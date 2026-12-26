@@ -22,6 +22,7 @@ class SourceOnlyScope(unittest.TestCase):
         self.assertTrue(module.validate_paths(['runtime/app/storage.py','runtime/models/network.py','tools/remote_compute.py','runtime/tests/test_storage_io.py','tests/test_source_release.py','docs/修复记录.md','.github/workflows/source-only-release.yml']))
 
     def test_support_only_is_not_a_product_release(self):
+        self.assertFalse(module.validate_paths(['tools/build_manual.py','.github/workflows/guide-screenshots.yml']))
         self.assertFalse(module.validate_paths(['docs/guide.md','README.md','tests/test_x.py']))
         self.assertFalse(module.validate_paths([]))
         self.assertFalse(module.validate_paths(['.github/workflows/hub3-tests.yml','.github/workflows/v1212-validation.yml']))

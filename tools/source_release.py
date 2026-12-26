@@ -14,6 +14,7 @@ PRODUCT_FILES={'tools/share_vm.py','tools/remote_compute.py','tools/resource_cat
                'tools/prepare_cache.py','tools/cache_io.py','tools/browser_assets.py',
                'tools/service_identity.py','tools/diagnostics.py','tools/ota_mirror.py'}
 SUPPORT_FILES={'README.md','CHANGELOG.md','AGENTS.md','tools/source_release.py',
+               'tools/build_manual.py','.github/workflows/guide-screenshots.yml',
                '.github/workflows/source-only-release.yml',
                '.github/workflows/hub3-tests.yml','.github/workflows/v1212-validation.yml'}
 
