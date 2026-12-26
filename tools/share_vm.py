@@ -1,5 +1,5 @@
 """Authenticated resources and opt-in constrained jobs via Funnel; no general admin API."""
-import argparse, hashlib, json, os, re, secrets, shutil, sys, tempfile, threading, time, gzip
+import argparse, hashlib, json, os, re, secrets, shutil, sys, tempfile, threading, time, gzip, stat, marshal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -130,10 +130,69 @@ def load_token(path=TOKEN_PATH):
     if not re.fullmatch(r'[A-Za-z0-9_-]{32,128}',token):raise ValueError('Invalid private read token')
     return token
 
+class MirrorUnavailable(Exception):
+    def __init__(self,code,file='',cause=None):
+        super().__init__(code);self.code=code;self.file=file
+        self.detail={'code':code,'file':file}
+        if cause is not None:self.detail.update(error_type=type(cause).__name__,errno=getattr(cause,'errno',None),winerror=getattr(cause,'winerror',None))
+
+class OTAGateway:
+    """One server-owned mirror root; no discovery result before complete payloads.
+
+    Payload hashes and signature presence are checked here. Cryptographic trust
+    remains with the verified synchronizer and the device's signature verifier.
+    No downloading, rewriting, remounting or automatic service restart occurs.
+    """
+    contract=2
+    def __init__(self,root):self.root=Path(os.path.abspath(root))
+    def read_file(self,tag,name):
+        p=self.root/tag/name if tag else self.root/name
+        limit=ota_mirror.FILES[name] if tag else 63
+        try:
+            resolved_root=self.root.resolve()
+            if p.is_symlink() or (tag and (p.parent.is_symlink() or getattr(p.parent,'is_junction',lambda:False)())) or not p.resolve().is_relative_to(resolved_root):raise MirrorUnavailable('OTA_PATH_UNSAFE',name)
+            with p.open('rb') as stream:
+                before=os.fstat(stream.fileno())
+                if not stat.S_ISREG(before.st_mode) or not 0<before.st_size<=limit:raise MirrorUnavailable('OTA_FILE_SIZE',name)
+                data=stream.read(limit+1);after=os.fstat(stream.fileno())
+            if len(data)!=before.st_size or (before.st_size,before.st_mtime_ns,before.st_ctime_ns)!=(after.st_size,after.st_mtime_ns,after.st_ctime_ns):raise MirrorUnavailable('OTA_FILE_CHANGED',name)
+            return data
+        except MirrorUnavailable:raise
+        except OSError as error:raise MirrorUnavailable('OTA_FILE_UNREADABLE',name,error) from error
+    def current_tag(self):
+        try:
+            tag=self.read_file('', 'firmware-release.txt').decode('ascii');ota_mirror.tag_version(tag);return tag
+        except (ValueError,UnicodeError) as error:raise MirrorUnavailable('OTA_INDEX_INVALID','firmware-release.txt',error) from error
+    def inspect(self,tag=None):
+        tag=tag or self.current_tag()
+        try:ota_mirror.tag_version(tag)
+        except ValueError as error:raise MirrorUnavailable('OTA_INDEX_INVALID','firmware-release.txt',error) from error
+        files={name:self.read_file(tag,name) for name in ota_mirror.FILES}
+        try:
+            m=json.loads(files['ota-manifest.json'])
+            if not isinstance(m,dict) or type(m.get('schema')) is not int or m.get('schema')!=1 or m.get('tag')!=tag or m.get('version')!=tag[7:] or m.get('target')!='esp32s3' or type(m.get('flash_bytes')) is not int or m.get('flash_bytes')!=16777216 or not re.fullmatch('[a-f0-9]{40}',str(m.get('commit',''))):raise ValueError('identity')
+            expected=[(m['firmware'][p],ota_mirror.ota.ASSETS[p]) for p in ('rndis','ncm')]+[(m['web'],ota_mirror.ota.ASSETS['web'])]
+            for entry,name in expected:
+                if entry['name']!=name or type(entry['size']) is not int or entry['size']!=len(files[name]) or entry['sha256']!=hashlib.sha256(files[name]).hexdigest():raise MirrorUnavailable('OTA_PAYLOAD_MISMATCH',name)
+            sig=files['ota-manifest.sig']
+            if not 8<=len(sig)<=128 or sig[0]!=0x30:raise MirrorUnavailable('OTA_SIGNATURE_FORMAT','ota-manifest.sig')
+        except MirrorUnavailable:raise
+        except (ValueError,KeyError,TypeError,UnicodeError) as error:raise MirrorUnavailable('OTA_MANIFEST_INVALID','ota-manifest.json',error) from error
+        return tag,files
+    def route(self,path):
+        if path=='/api/ota/firmware-release.txt':
+            tag,_=self.inspect();return tag.encode('ascii')
+        match=re.fullmatch(r'/api/ota/(hub-fw-[0-9]+\.[0-9]+\.[0-9]+)/([A-Za-z0-9_.-]+)',path)
+        if not match or match[2] not in ota_mirror.FILES:return None
+        tag,name=match.groups()
+        if not (self.root/tag).exists():
+            if tag!=self.current_tag():return None
+        _,files=self.inspect(tag);return files[name]
+
 class ReadServer(ThreadingHTTPServer):
     daemon_threads=True
     allow_reuse_address=False
-    def __init__(self,addr,token,resource_index,metrics_path=None,runtime=None):
+    def __init__(self,addr,token,resource_index,metrics_path=None,runtime=None,ota_root=None):
         self.token=token;self.catalog,self.blobs=resource_index
         self.compute=RemoteCompute(Path(runtime),self.catalog,ROOT/'private'/'compute-token.txt') if runtime is not None else None
         self.compact={};self.bulk_payload={};self.selection={}
@@ -144,8 +203,44 @@ class ReadServer(ThreadingHTTPServer):
         self.index_generation()
         self.catalog_details={(group,row['id']):row for group,rows in self.catalog.items() for row in rows}
         self.metrics_path=Path(metrics_path) if metrics_path else None;self.metrics_lock=threading.Lock();self.metrics={'pid':os.getpid(),'started':time.time(),'requests':0,'active':0,'bytes_sent':0,'errors':0,'last_status':0,'last_ms':0,'last_route':'','recent':[],'counts':{k:len(v) for k,v in self.catalog.items()}}
+        self.ota=OTAGateway(ota_root if ota_root is not None else ROOT/'private'/'ota-mirror')
+        self.ota_lock=threading.RLock();self.ota_last=None;self.ota_diagnostic_error=None
         super().__init__(addr,ReadHandler)
         self.publish_metrics()
+    def ota_state(self,error=None,validated_tag=None):
+        with self.ota_lock:
+            tag=''
+            if error is None:
+                try:
+                    tag=validated_tag if validated_tag is not None else self.ota.inspect()[0]
+                    state={'ready':True,'tag':tag,'code':'OK','contract':self.ota.contract}
+                except MirrorUnavailable as failure:error=failure
+            if error is not None:state={'ready':False,'code':error.code,'contract':self.ota.contract}
+            detail=error.detail if error else {}
+            identity=(state,detail)
+            if identity!=self.ota_last and self.metrics_path:
+                path=self.metrics_path.parent/'service-logs'/'ota-status.json'
+                previous={}
+                try:previous=json.loads(path.read_text(encoding='utf-8'))
+                except (OSError,ValueError):pass
+                if not isinstance(previous,dict):previous={}
+                events=previous.get('events',[])
+                if not isinstance(events,list):events=[]
+                modules={}
+                for key,source in [('gateway',Path(__file__)),('mirror',Path(ota_mirror.__file__)),('package',Path(ota_mirror.ota.__file__))]:
+                    try:modules[key]={'file':str(source.resolve()),'sha256':hashlib.sha256(source.read_bytes()).hexdigest()}
+                    except OSError:modules[key]={'file':str(source)}
+                stamp=time.strftime('%Y-%m-%d %H:%M:%S%z',time.localtime())
+                record={'time':stamp,'pid':os.getpid(),'state':state,'detail':detail}
+                loaded={name:hashlib.sha256(marshal.dumps(fn.__code__)).hexdigest() for name,fn in [('gateway',OTAGateway.route),('mirror',ota_mirror.response),('package',ota_mirror.ota.manifest)]}
+                record.update(python=sys.executable,root=str(self.ota.root),modules=modules,loaded_code_sha256=loaded)
+                diagnostic={'pid':os.getpid(),'python':sys.executable,'python_version':sys.version.split()[0],'root':str(self.ota.root),'modules':modules,'loaded_code_sha256':loaded,'state':state,'detail':detail,'events':(events+[record])[-20:]}
+                try:atomic_json(path,diagnostic);self.ota_diagnostic_error=None
+                except OSError as failure:
+                    if type(failure).__name__!=self.ota_diagnostic_error:print('OTA诊断记录写入失败：'+type(failure).__name__,flush=True);self.ota_diagnostic_error=type(failure).__name__
+                self.ota_last=identity
+            self.metrics['ota']=state
+            return state
     def index_generation(self):
         current=self._catalog_index
         revision=self.catalog_revision
@@ -215,9 +310,13 @@ class ReadHandler(BaseHTTPRequestHandler):
                 self.server.publish_metrics()
     def handle_get(self):
         if urlsplit(self.path).path.startswith('/api/ota/'):
-            data=ota_mirror.response(ROOT/'private'/'ota-mirror',urlsplit(self.path).path)
+            try:data=self.server.ota.route(urlsplit(self.path).path)
+            except MirrorUnavailable as error:
+                self.server.ota_state(error)
+                return self.reply(503,canonical({'error':error.code,'message':'固件镜像暂不可用，请查看管理器诊断日志。'}))
+            if data is not None and urlsplit(self.path).path=='/api/ota/firmware-release.txt':self.server.ota_state(validated_tag=data.decode('ascii'))
             return self.reply(200,data,'application/octet-stream') if data is not None else self.reply(404,b'OTA mirror unavailable','text/plain')
-        if self.path=='/health' or (self.path=='/' and 'text/html' not in self.headers.get('Accept','')):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True,'pc_workspace':True}))
+        if self.path=='/health' or (self.path=='/' and 'text/html' not in self.headers.get('Accept','')):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True,'pc_workspace':True,'ota':self.server.ota_state()}))
         public={'/action-icons.js':'action-icons.js','/':'pc.html','/pc.html':'pc.html','/pc.js':'pc.js','/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js','/mobile-history.js':'mobile-history.js','/resource-catalog.js':'resource-catalog.js','/device-session.js':'device-session.js'}
         if urlsplit(self.path).path in public:
             name=public[urlsplit(self.path).path]
@@ -341,6 +440,7 @@ def main():
         from prepare_cache import prepare
         prepare(a.runtime);return
     srv=ReadServer((a.host,a.port),load_token(),index(a.runtime),ROOT/'private'/'service-metrics.json',a.runtime)
+    ota=srv.ota_state();print('固件镜像就绪：'+ota['tag'] if ota['ready'] else '固件镜像未就绪：'+ota['code']+'；请查看管理器诊断日志，首次使用请同步固件镜像。',flush=True)
     print('Resource service:',{k:len(v) for k,v in srv.catalog.items()},flush=True)
     print('http://127.0.0.1:'+str(a.port),flush=True)
     print('Read token saved in private/read-token.txt. Do not publish.',flush=True)

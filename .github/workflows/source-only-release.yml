@@ -30,6 +30,10 @@ jobs:
       - if: matrix.os == 'windows-latest'
         run: python -m unittest discover -s tests -p test_storage_windows.py -v
       - run: python -m unittest discover -s tests -p test_source_release.py -v
+      - if: matrix.os == 'windows-latest'
+        run: python -m pip install cryptography psutil
+      - if: matrix.os == 'windows-latest'
+        run: python tests/ota_service_lifecycle.py
   publish:
     if: github.ref == 'refs/heads/main'
     needs: [regression, storage]
