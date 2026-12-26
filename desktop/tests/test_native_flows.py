@@ -65,6 +65,14 @@ class ManagerActions(unittest.TestCase):
         self.m.latest_sha='b'*40;self.m.update_controls();self.assertTrue(self.button('source').instate(['disabled']))
         self.live=False;self.funnel=False;self.m.accept_snapshot(str(self.root),self.snapshot());self.assertFalse(self.button('source').instate(['disabled']))
         self.m.latest_sha='';self.m.update_controls();self.assertTrue(self.button('source').instate(['disabled']))
+    def test_interpreter_change_preserves_network_draft_but_project_change_reloads(self):
+        self.m.setup_fields['resource_port'].set('19876')
+        self.m.py.set(sys.executable+'-fixture')
+        self.assertEqual(self.m.setup_fields['resource_port'].get(),'19876')
+        target=self.root/'another-project';(target/'private').mkdir(parents=True)
+        (target/'private/network.json').write_text('{"resource_port":19877}')
+        self.m.path.set(str(target))
+        self.assertEqual(self.m.setup_fields['resource_port'].get(),'19877')
 
 @unittest.skipUnless(os.name=='nt','Native Windows controls')
 class FlasherActions(unittest.TestCase):

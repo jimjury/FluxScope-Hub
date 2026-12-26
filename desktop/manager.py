@@ -55,8 +55,11 @@ class Manager:
         self.status_epoch+=1;self.action_known=False;self.checking=False;self.checking_epoch=None;self.snapshot={'components':[]};self.public='';self.release=None;self.latest_sha='';self.next_check=0
         if hasattr(self,'setup_fields'):
             try:
-                cfg=C.network(Path(self.path.get()))
-                for key,value in self.setup_fields.items():value.set(str(cfg[key]))
+                target=Path(self.path.get()).resolve()
+                if target!=getattr(self,'setup_root',None):
+                    cfg=C.network(target)
+                    for key,value in self.setup_fields.items():value.set(str(cfg[key]))
+                    self.setup_root=target
             except (ValueError,OSError,TypeError):pass
         self.status.set('配置已更改，请核验当前项目状态');self.update_controls()
     def request(self,key,fn):
