@@ -65,7 +65,7 @@ const fmt=n=>Number.isFinite(n)?(n/1024/1024).toFixed(2)+' MiB':'—';
 let pending=null,watching=false;
 try{pending=JSON.parse(sessionStorage.getItem('fluxscope-ota-target')||'null')}catch(_){}
 function setPending(value){pending=value;try{if(value)sessionStorage.setItem('fluxscope-ota-target',JSON.stringify(value));else sessionStorage.removeItem('fluxscope-ota-target')}catch(_){}}
-const otaTraceLabels={source:{mirror:'镜像',release:'正式发布源'},file:{index:'版本索引',manifest:'发布清单',signature:'签名',web:'网页包',app:'固件',other:'请求'},destination:{mirror:'镜像',github:'GitHub','github-raw':'GitHub 索引','github-cdn':'GitHub 下载节点',other:'其他节点'},cause:{ok:'完成',dns:'DNS 解析失败',timeout:'连接或读取超时',tls:'TLS 连接失败',connect:'连接失败',http:'HTTP 响应异常',payload:'接收或写入失败',incomplete:'响应不完整',memory:'内存不足',other:'请求失败'}};
+const otaTraceLabels={source:{mirror:'镜像',release:'正式发布源'},file:{index:'版本索引',manifest:'发布清单',signature:'签名',web:'网页包',app:'固件',other:'请求'},destination:{mirror:'镜像',github:'GitHub','github-raw':'GitHub 索引','github-cdn':'GitHub 下载节点',other:'其他节点'},cause:{ok:'完成',dns:'DNS 解析失败',timeout:'连接或读取超时',tls:'TLS 连接失败',connect:'连接失败',http:'HTTP 响应异常',payload:'接收或写入失败',incomplete:'响应不完整',memory:'内存不足',verify:'校验失败',storage:'备用槽写入失败',other:'请求失败'}};
 const otaNumber=value=>Number.isFinite(value)?value:0;
 let otaTraceRendered='';
 let otaTraceStatusKey='',otaTraceLoadedKey='',otaTraceRead=null;
@@ -78,7 +78,7 @@ function safeOtaTrace(trace){
  for(const raw of Array.isArray(trace.requests)?trace.requests.slice(-16):[]){
   if(!raw||typeof raw!=='object')continue;
   const row={};
-  for(const key of ['sequence','operation','started_ms','attempt','redirects','http_status','error','socket_errno','tls_error','tls_code','tls_flags','received_bytes','expected_bytes','content_length','elapsed_ms','internal_free_after','internal_largest_after'])row[key]=otaNumber(raw[key]);
+  for(const key of ['sequence','operation','started_ms','attempt','redirects','http_status','error','transport_error','post_error','socket_errno','tls_error','tls_code','tls_flags','received_bytes','expected_bytes','content_length','elapsed_ms','internal_free_after','internal_largest_after'])row[key]=otaNumber(raw[key]);
   for(const key of ['source','file','destination','cause'])row[key]=Object.hasOwn(otaTraceLabels[key],raw[key])?raw[key]:'other';
   row.action=raw.action==='install'?'install':'check';row.reused=raw.reused===true;row.response_seen=raw.response_seen===true;
   row.error_name=/^ESP_[A-Z0-9_]{1,60}$/.test(raw.error_name||'')?raw.error_name:'UNKNOWN';result.requests.push(row);

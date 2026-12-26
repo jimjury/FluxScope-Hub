@@ -56,7 +56,7 @@ static size_t s_latest_size=0,s_web_size=0;
 static char s_web_sha[65];static int64_t checked_at;
 static int64_t s_phase_started;
 static wifi_ps_type_t s_saved_ps;static bool s_restore_ps;
-typedef struct {uint8_t *buffer;size_t capacity,received,expected;esp_ota_handle_t handle;bool write_ota,memory_web,redirected,response_seen;unsigned redirects;ota_host_t destination;int64_t write_us,max_write_us,hash_us;esp_err_t error;mbedtls_sha256_context sha;} http_context_t;
+typedef struct {uint8_t *buffer;size_t capacity,received,expected;esp_ota_handle_t handle;bool write_ota,memory_web,redirected,response_seen;unsigned redirects;uint32_t trace_sequence;ota_host_t destination;int64_t write_us,max_write_us,hash_us;esp_err_t error;mbedtls_sha256_context sha;} http_context_t;
 typedef struct {char version[32],commit[41],tag[64],asset[64],sha256[65],web_sha[65];size_t size,web_size;} release_info_t;
 static void set_state(const char *phase,const char *error){s_phase_started=esp_timer_get_time();strlcpy(s_phase,phase?phase:"idle",sizeof(s_phase));strlcpy(s_error,error?error:"",sizeof(s_error));}
 static void restore_wifi_ps(void){if(s_restore_ps){esp_wifi_set_ps(s_saved_ps);s_restore_ps=false;}}
@@ -94,7 +94,7 @@ static ota_cause_t http_failure_cause(esp_err_t result,int status,int socket_err
  if(result==ESP_ERR_HTTP_CONNECT||tls_error==ESP_ERR_ESP_TLS_FAILED_CONNECT_TO_HOST||tls_error==ESP_ERR_ESP_TLS_CANNOT_CREATE_SOCKET)return OTA_CAUSE_CONNECT;
  return OTA_CAUSE_OTHER;
 }
-static void record_http_request(const char *url,const http_context_t *ctx,esp_http_client_handle_t client,esp_err_t result,int status,int64_t length,int64_t started,unsigned attempt,bool reused){
+static uint32_t record_http_request(const char *url,const http_context_t *ctx,esp_http_client_handle_t client,esp_err_t result,int status,int64_t length,int64_t started,unsigned attempt,bool reused){
  /* Read SDK errors before cleanup or another request clears the transport. */
  int tls_code=0,tls_flags=0,socket_error=client?esp_http_client_get_errno(client):0;
  int tls_error=client?esp_http_client_get_and_clear_last_tls_error(client,&tls_code,&tls_flags):0;
@@ -105,6 +105,17 @@ static void record_http_request(const char *url,const http_context_t *ctx,esp_ht
  record.response_seen=ctx->response_seen;
  taskENTER_CRITICAL(&s_http_lock);uint32_t sequence=ota_history_append(&s_http_history,record);taskEXIT_CRITICAL(&s_http_lock);
  ESP_LOGI(TAG,"OTA_TRACE seq=%u source=%s file=%s attempt=%u reused=%d status=%d result=%d cause=%s errno=%d tls=%d code=%d flags=%d redirects=%u destination=%s bytes=%u",(unsigned)sequence,ota_source_name(record.source),ota_file_name(file),attempt,reused,status,result,ota_cause_name(record.cause),socket_error,tls_error,tls_code,tls_flags,ctx->redirects,ota_host_name(ctx->destination),(unsigned)ctx->received);
+ return sequence;
+}
+static void record_post_error(uint32_t sequence,esp_err_t error,ota_cause_t cause){
+ if(!sequence||error==ESP_OK)return;
+ taskENTER_CRITICAL(&s_http_lock);
+ for(unsigned i=0;i<s_http_history.count;i++){
+  ota_http_record_t *record=&s_http_history.records[i];
+  if(record->sequence==sequence&&record->result==ESP_OK&&record->http_status==200){record->post_error=error;if(record->cause==OTA_CAUSE_OK)record->cause=cause;break;}
+ }
+ taskEXIT_CRITICAL(&s_http_lock);
+ ESP_LOGI(TAG,"OTA_TRACE_POST seq=%u result=%d cause=%s",(unsigned)sequence,error,ota_cause_name(cause));
 }
 /* OTA HTTP diagnostics end */
 static void add_http_diagnostics(cJSON *json){
@@ -123,7 +134,7 @@ static void add_http_diagnostics(cJSON *json){
   cJSON_AddStringToObject(item,"source",ota_source_name(r->source));cJSON_AddStringToObject(item,"file",ota_file_name(r->file));cJSON_AddStringToObject(item,"destination",ota_host_name(r->destination));cJSON_AddStringToObject(item,"cause",ota_cause_name(r->cause));
   cJSON_AddNumberToObject(item,"attempt",r->attempt);cJSON_AddBoolToObject(item,"reused",r->reused);cJSON_AddNumberToObject(item,"redirects",r->redirects);cJSON_AddNumberToObject(item,"http_status",r->http_status);
   cJSON_AddBoolToObject(item,"response_seen",r->response_seen);
-  cJSON_AddNumberToObject(item,"error",r->result);cJSON_AddStringToObject(item,"error_name",esp_err_to_name(r->result));cJSON_AddNumberToObject(item,"socket_errno",r->socket_errno);cJSON_AddNumberToObject(item,"tls_error",r->tls_error);cJSON_AddNumberToObject(item,"tls_code",r->tls_code);cJSON_AddNumberToObject(item,"tls_flags",r->tls_flags);
+  cJSON_AddNumberToObject(item,"error",r->post_error?r->post_error:r->result);cJSON_AddNumberToObject(item,"transport_error",r->result);cJSON_AddNumberToObject(item,"post_error",r->post_error);cJSON_AddStringToObject(item,"error_name",esp_err_to_name(r->post_error?r->post_error:r->result));cJSON_AddNumberToObject(item,"socket_errno",r->socket_errno);cJSON_AddNumberToObject(item,"tls_error",r->tls_error);cJSON_AddNumberToObject(item,"tls_code",r->tls_code);cJSON_AddNumberToObject(item,"tls_flags",r->tls_flags);
   cJSON_AddNumberToObject(item,"received_bytes",r->received);cJSON_AddNumberToObject(item,"expected_bytes",r->expected);cJSON_AddNumberToObject(item,"content_length",(double)r->content_length);cJSON_AddNumberToObject(item,"elapsed_ms",r->elapsed_ms);cJSON_AddNumberToObject(item,"internal_free_after",r->internal_free);cJSON_AddNumberToObject(item,"internal_largest_after",r->internal_largest);
   cJSON_AddItemToArray(records,item);
  }
@@ -180,7 +191,7 @@ static esp_err_t perform_https(https_session_t *session,const char *url,http_con
   if(status)*status=response;
   if(content_length)*content_length=length;
   if(ctx->error!=ESP_OK)err=ctx->error;
-   record_http_request(url,ctx,session->client,err,response,length,started,(unsigned)attempt+1,reused);
+   ctx->trace_sequence=record_http_request(url,ctx,session->client,err,response,length,started,(unsigned)attempt+1,reused);
   /* Release stack context even on successful keep-alive requests. */
   if(esp_http_client_set_user_data(session->client,NULL)!=ESP_OK)close_https(session);
   ESP_LOGI(TAG,"OTA_HTTP result=%d status=%d bytes=%u reused=%d elapsed_ms=%lld",err,response,(unsigned)ctx->received,reused,(long long)((esp_timer_get_time()-started)/1000));
@@ -235,6 +246,7 @@ static esp_err_t fetch_release_from(https_session_t *session,const char *index_u
  http_context_t index={.buffer=(uint8_t*)tag,.capacity=sizeof(tag),.expected=sizeof(tag)-1,.error=ESP_OK};
  esp_err_t err=perform_https(session,index_url,&index,&status,&length);
  if(err!=ESP_OK||status!=200||!index.received||strlen(tag)!=index.received||strncmp(tag,"hub-fw-",7)||!valid_tag(tag)){
+  record_post_error(index.trace_sequence,ESP_ERR_INVALID_RESPONSE,OTA_CAUSE_VERIFY);
   snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_INDEX · HTTP %d · %s",status,esp_err_to_name(err));free(buffer);return status==404?ESP_ERR_NOT_FOUND:ESP_ERR_INVALID_RESPONSE;
  }
  snprintf(url,sizeof(url),"%s%s/ota-manifest.json",base,tag);
@@ -244,8 +256,10 @@ static esp_err_t fetch_release_from(https_session_t *session,const char *index_u
   uint8_t sig[129]={0};http_context_t sc={.buffer=sig,.capacity=sizeof(sig),.expected=128,.error=ESP_OK};int st=0;int64_t sl=-1;
   snprintf(url,sizeof(url),"%s%s/ota-manifest.sig",base,tag);
   err=perform_https(session,url,&sc,&st,&sl);
-  if(err==ESP_OK&&st==200&&sc.received&&signature_ok(buffer,ctx.received,sig,sc.received))err=parse_release(buffer,ctx.received,release);else {snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_SIGNATURE · HTTP %d · %s",st,esp_err_to_name(err));err=ESP_ERR_INVALID_CRC;}
+   bool verified=err==ESP_OK&&st==200&&sc.received&&signature_ok(buffer,ctx.received,sig,sc.received);
+   if(verified)err=parse_release(buffer,ctx.received,release);else {snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_SIGNATURE · HTTP %d · %s",st,esp_err_to_name(err));err=ESP_ERR_INVALID_CRC;}
   if(err==ESP_OK&&(strcmp(release->tag,tag)||strcmp(tag+7,release->version)))err=ESP_ERR_INVALID_RESPONSE;
+   if(err!=ESP_OK)record_post_error(verified?ctx.trace_sequence:sc.trace_sequence,err,OTA_CAUSE_VERIFY);
   if(err!=ESP_OK&&!s_fetch_error[0])snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_MANIFEST_INVALID · %s",esp_err_to_name(err));
  }else {snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_MANIFEST · HTTP %d · %s",status,esp_err_to_name(err));if(status==404)err=ESP_ERR_NOT_FOUND;else if(err==ESP_OK)err=ESP_FAIL;}
  free(buffer);return err;
@@ -292,10 +306,11 @@ static esp_err_t stage_web(https_session_t *session){
  http_context_t ctx={.buffer=package,.capacity=s_web_size+1,.memory_web=true,.expected=s_web_size,.error=ESP_OK};
  int status=0;int64_t length=-1;char url[384];uint8_t hash[32];char hex[65];s_progress=0;set_state("staging-web","");
  snprintf(url,sizeof(url),"%s%s/FluxScope-Hub-web.bin",s_release_base,s_latest_tag);
- esp_err_t e=perform_https(session,url,&ctx,&status,&length);
+  esp_err_t e=perform_https(session,url,&ctx,&status,&length);bool writing=false;
  if(e==ESP_OK&&(status!=200||ctx.received!=s_web_size||(length>0&&(size_t)length!=s_web_size)||mbedtls_sha256(package,s_web_size,hash,0)!=0))e=ESP_FAIL;
  if(e==ESP_OK){for(int i=0;i<32;i++)snprintf(hex+i*2,3,"%02x",hash[i]);if(strcmp(hex,s_web_sha))e=ESP_ERR_INVALID_CRC;}
- if(e==ESP_OK){s_progress=0;set_state("writing-web","");e=web_ota_prepare_memory(s_latest_version,s_latest_commit,package,s_web_size,web_progress);}
+  if(e==ESP_OK){s_progress=0;set_state("writing-web","");writing=true;e=web_ota_prepare_memory(s_latest_version,s_latest_commit,package,s_web_size,web_progress);}
+  if(e!=ESP_OK)record_post_error(ctx.trace_sequence,e,writing?OTA_CAUSE_STORAGE:ctx.received!=s_web_size?OTA_CAUSE_INCOMPLETE:OTA_CAUSE_VERIFY);
  if(e!=ESP_OK)snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_WEB HTTP %d / %s / %u of %u bytes",status,esp_err_to_name(e),(unsigned)ctx.received,(unsigned)s_web_size);
  free(package);return e;
 }
@@ -328,7 +343,7 @@ static void update_task(void *arg){
  if(err!=ESP_OK||status!=200||ctx.received!=release.size||(length>0&&(size_t)length!=release.size)){esp_ota_abort(handle);mbedtls_sha256_free(&ctx.sha);snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_APP_DOWNLOAD HTTP %d / %s / %u of %u bytes",status,esp_err_to_name(err),(unsigned)ctx.received,(unsigned)release.size);if(attempt==0&&alternate_source()){s_progress=0;continue;}fail_update(&session,s_fetch_error);}
  uint8_t digest[32];char hex[65];if(mbedtls_sha256_finish(&ctx.sha,digest)!=0){esp_ota_abort(handle);mbedtls_sha256_free(&ctx.sha);fail_update(&session,"SHA256 计算失败");}mbedtls_sha256_free(&ctx.sha);
  for(int i=0;i<32;i++)snprintf(hex+i*2,3,"%02x",digest[i]);
- if(strcmp(hex,release.sha256)){esp_ota_abort(handle);if(attempt==0&&alternate_source()){s_progress=0;continue;}fail_update(&session,"SHA256 不匹配；旧固件保持不变");}
+  if(strcmp(hex,release.sha256)){record_post_error(ctx.trace_sequence,ESP_ERR_INVALID_CRC,OTA_CAUSE_VERIFY);esp_ota_abort(handle);if(attempt==0&&alternate_source()){s_progress=0;continue;}fail_update(&session,"SHA256 不匹配；旧固件保持不变");}
  set_state("verifying","");err=esp_ota_end(handle);if(err!=ESP_OK)fail_update(&session,"固件镜像结构校验失败；旧固件保持不变");
  esp_app_desc_t desc={0};if(esp_ota_get_partition_description(target,&desc)!=ESP_OK||strcmp(desc.version,release.version)||strcmp(desc.project_name,"fluxscope_hub"))fail_update(&session,"固件版本或项目标识与发布清单不一致");
  if(esp_ota_set_boot_partition(target)!=ESP_OK)fail_update(&session,"无法切换到新固件；旧固件保持不变");

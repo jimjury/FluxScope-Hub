@@ -91,11 +91,15 @@ with sync_playwright() as pw:
        const separated=(b.left-a.right>=8)||(a.left-b.right>=8)||(b.top-a.bottom>=8)||(a.top-b.bottom>=8);
        const cs=getComputedStyle(group),vr=version.getBoundingClientRect(),cr=card.getBoundingClientRect();
        const br=backup.getBoundingClientRect();
+       // Gecko can return 1000.0000305 for a 1000px boundary. Normalize only
+       // float noise, to a grid much finer than a browser's 1/64px layout unit.
+       const inside=(x,m)=>Math.round(x.left*1024)>=Math.round(m.left*1024)&&Math.round(x.right*1024)<=Math.round(m.right*1024);
        return {
          pageOverflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
          cardOverflow:card.scrollWidth-card.clientWidth,
          versionInside:vr.left>=cr.left&&vr.right<=cr.right,
-        deviceIdInside:(()=>{const x=document.querySelector('#device-id').getBoundingClientRect(),m=document.querySelector('main').getBoundingClientRect();return x.left>=m.left&&x.right<=m.right})(),
+        deviceIdInside:inside(document.querySelector('#device-id').getBoundingClientRect(),document.querySelector('main').getBoundingClientRect()),
+         deviceIdRejectsLayoutUnitOverflow:!inside({left:24,right:1000+1/64},{left:24,right:1000}),
          deviceIdBounds:(()=>{const x=document.querySelector('#device-id').getBoundingClientRect(),m=document.querySelector('main').getBoundingClientRect();return {left:x.left,right:x.right,parentLeft:m.left,parentRight:m.right,dpr:devicePixelRatio}})(),
          versionEllipsis:getComputedStyle(version).overflow==='hidden'&&getComputedStyle(version).textOverflow==='ellipsis',
          versionTitle:version.title,
@@ -113,6 +117,7 @@ with sync_playwright() as pw:
      assert m['cardOverflow']<=1, f"{width}px device card overflow: {m}"
      if not m['deviceIdInside']:page.screenshot(path=str(out/('failed-device-id-'+str(width)+'.png')),full_page=True)
      assert m['deviceIdInside'], f"{width}px device ID bounds: {m}"
+     assert m['deviceIdRejectsLayoutUnitOverflow'],'coordinate normalization must still reject a real layout-unit overflow'
      assert m['versionInside'] and m['versionEllipsis'], f"{width}px version label bounds: {m}"
      assert m['versionTitle']=='完整提交：'+state['sha'], f"{width}px full SHA not accessible: {m}"
      assert m['actionGap']>=8 and m['actionMargin']>=12, f"{width}px action spacing: {m}"

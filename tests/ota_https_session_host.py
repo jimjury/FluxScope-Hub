@@ -26,6 +26,7 @@ typedef int esp_err_t;
 #define ESP_ERR_INVALID_ARG 2
 #define ESP_ERR_NO_MEM 3
 #define ESP_ERR_TIMEOUT 4
+#define ESP_ERR_INVALID_CRC 0x109
 #define ESP_ERR_HTTP_CONNECT 0x7002
 #define ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME 0x8001
 #define ESP_ERR_ESP_TLS_CANNOT_CREATE_SOCKET 0x8002
@@ -139,6 +140,10 @@ int main(void){
  begin_http_operation(false);success();assert(request(&a,OTA_INDEX_URL,false)==0);close_https(&a);
  assert(s_http_history.count==3&&ota_history_at(&s_http_history,0)->cause==OTA_CAUSE_DNS);
  last=ota_history_at(&s_http_history,2);assert(!last->install&&last->operation==2&&last->cause==OTA_CAUSE_OK&&last->tls_error==0&&last->tls_code==0&&last->tls_flags==0&&last->expected==0);
+ uint32_t successful_sequence=last->sequence;record_post_error(successful_sequence,ESP_ERR_INVALID_CRC,OTA_CAUSE_VERIFY);
+ last=ota_history_at(&s_http_history,2);assert(last->result==ESP_OK&&last->post_error==ESP_ERR_INVALID_CRC&&last->cause==OTA_CAUSE_VERIFY);
+ record_post_error(ota_history_at(&s_http_history,1)->sequence,ESP_ERR_INVALID_CRC,OTA_CAUSE_VERIFY);
+ assert(ota_history_at(&s_http_history,1)->cause==OTA_CAUSE_TLS&&ota_history_at(&s_http_history,1)->post_error==0);
  http_context_t empty={0};
  assert(http_failure_cause(ESP_ERR_HTTP_CONNECT,302,ETIMEDOUT,0,0,0,&empty,-1)==OTA_CAUSE_TIMEOUT);
  assert(http_failure_cause(ESP_ERR_HTTP_CONNECT,0,0,ESP_ERR_ESP_TLS_CONNECTION_TIMEOUT,0,0,&empty,-1)==OTA_CAUSE_TIMEOUT);

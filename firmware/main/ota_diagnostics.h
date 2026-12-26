@@ -9,10 +9,10 @@
 typedef enum {OTA_FROM_MIRROR,OTA_FROM_RELEASE} ota_source_t;
 typedef enum {OTA_FILE_OTHER,OTA_FILE_INDEX,OTA_FILE_MANIFEST,OTA_FILE_SIGNATURE,OTA_FILE_WEB,OTA_FILE_APP} ota_file_t;
 typedef enum {OTA_HOST_MIRROR,OTA_HOST_GITHUB,OTA_HOST_RAW,OTA_HOST_CDN,OTA_HOST_OTHER} ota_host_t;
-typedef enum {OTA_CAUSE_OK,OTA_CAUSE_DNS,OTA_CAUSE_TIMEOUT,OTA_CAUSE_TLS,OTA_CAUSE_CONNECT,OTA_CAUSE_HTTP,OTA_CAUSE_PAYLOAD,OTA_CAUSE_INCOMPLETE,OTA_CAUSE_MEMORY,OTA_CAUSE_OTHER} ota_cause_t;
+typedef enum {OTA_CAUSE_OK,OTA_CAUSE_DNS,OTA_CAUSE_TIMEOUT,OTA_CAUSE_TLS,OTA_CAUSE_CONNECT,OTA_CAUSE_HTTP,OTA_CAUSE_PAYLOAD,OTA_CAUSE_INCOMPLETE,OTA_CAUSE_MEMORY,OTA_CAUSE_VERIFY,OTA_CAUSE_STORAGE,OTA_CAUSE_OTHER} ota_cause_t;
 typedef struct {
  uint32_t sequence,operation,elapsed_ms,internal_free,internal_largest;
- int result,http_status,socket_errno,tls_error,tls_code,tls_flags;
+ int result,http_status,socket_errno,tls_error,tls_code,tls_flags,post_error;
  int64_t content_length,started_ms;
  size_t received,expected;
  ota_source_t source;ota_file_t file;ota_host_t destination;ota_cause_t cause;
@@ -46,5 +46,5 @@ static inline const char *ota_host_name(ota_host_t value){
  switch(value){case OTA_HOST_MIRROR:return "mirror";case OTA_HOST_GITHUB:return "github";case OTA_HOST_RAW:return "github-raw";case OTA_HOST_CDN:return "github-cdn";default:return "other";}
 }
 static inline const char *ota_cause_name(ota_cause_t value){
- switch(value){case OTA_CAUSE_OK:return "ok";case OTA_CAUSE_DNS:return "dns";case OTA_CAUSE_TIMEOUT:return "timeout";case OTA_CAUSE_TLS:return "tls";case OTA_CAUSE_CONNECT:return "connect";case OTA_CAUSE_HTTP:return "http";case OTA_CAUSE_PAYLOAD:return "payload";case OTA_CAUSE_INCOMPLETE:return "incomplete";case OTA_CAUSE_MEMORY:return "memory";default:return "other";}
+ switch(value){case OTA_CAUSE_OK:return "ok";case OTA_CAUSE_DNS:return "dns";case OTA_CAUSE_TIMEOUT:return "timeout";case OTA_CAUSE_TLS:return "tls";case OTA_CAUSE_CONNECT:return "connect";case OTA_CAUSE_HTTP:return "http";case OTA_CAUSE_PAYLOAD:return "payload";case OTA_CAUSE_INCOMPLETE:return "incomplete";case OTA_CAUSE_MEMORY:return "memory";case OTA_CAUSE_VERIFY:return "verify";case OTA_CAUSE_STORAGE:return "storage";default:return "other";}
 }

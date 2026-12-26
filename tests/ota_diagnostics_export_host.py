@@ -58,5 +58,6 @@ with tempfile.TemporaryDirectory() as directory:
     assert rows[0]['started_ms']==100 and rows[1]['started_ms']==110 and rows[1]['elapsed_ms']==13
     assert not any(secret in raw for secret in ('private.example','private-token','https://','Location','Authorization'))
     assert rows[0]['response_seen'] is False and rows[1]['response_seen'] is True
-    assert set(rows[0])=={'sequence','operation','action','started_ms','source','file','destination','cause','attempt','reused','redirects','http_status','response_seen','error','error_name','socket_errno','tls_error','tls_code','tls_flags','received_bytes','expected_bytes','content_length','elapsed_ms','internal_free_after','internal_largest_after'}
+    assert rows[0]['transport_error']==28674 and rows[0]['post_error']==0
+    assert set(rows[0])=={'sequence','operation','action','started_ms','source','file','destination','cause','attempt','reused','redirects','http_status','response_seen','error','transport_error','post_error','error_name','socket_errno','tls_error','tls_code','tls_flags','received_bytes','expected_bytes','content_length','elapsed_ms','internal_free_after','internal_largest_after'}
 print('PASS actual C/cJSON snapshot: both failures and firmware/target identity, pre-cleanup TLS details, monotonic time, fixed field set without URLs/credentials, allocation failure stays unavailable and preserves history')
