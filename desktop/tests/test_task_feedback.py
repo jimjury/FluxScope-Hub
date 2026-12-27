@@ -36,6 +36,8 @@ class TaskTests(unittest.TestCase):
     def test_window_ack_rejects_wrong_commit(self):
         import releases as U
         self.assertRaisesRegex(RuntimeError,'回执',U.validate_ack,{'commit':'wrong','target':'x'},'x.exe')
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'ack.json';U.write_ack(path,Path(d)/'target.exe');U.validate_ack(json.loads(path.read_text(encoding='utf-8')),Path(d)/'target.exe');self.assertEqual(len(list(Path(d).iterdir())),1)
     def test_bounded_history_redacts_and_retains_result(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'history.json'

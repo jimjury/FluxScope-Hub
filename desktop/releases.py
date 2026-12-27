@@ -215,13 +215,21 @@ def install_candidate(stage,target,expected,timeout=90,backup_path=None):
 def validate_ack(receipt,target):
     if receipt!={'commit':COMMIT,'target':str(Path(target).resolve())}:raise RuntimeError('UPDATE_START: 启动回执不一致')
 
+def write_ack(path,target):
+    path=Path(path);fd,tmp=tempfile.mkstemp(dir=path.parent,prefix='.startup-')
+    try:
+        with os.fdopen(fd,'w',encoding='utf-8') as out:json.dump({'commit':COMMIT,'target':str(Path(target).resolve())},out)
+        os.replace(tmp,path)
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
+
 def confirm_update(window):
     marker=os.environ.pop('FLUXSCOPE_UPDATE_ACK','');expected=os.environ.pop('FLUXSCOPE_UPDATE_COMMIT','')
     if not marker or expected!=COMMIT:return
     target=Path(sys.executable).resolve();path=Path(marker)
     if path.parent.resolve()!=target.parent or not path.name.startswith('.'+target.name+'.startup-'):return
     def ack():
-        path.write_text(json.dumps({'commit':COMMIT,'target':str(target)}),encoding='utf-8')
+        write_ack(path,target)
         from tkinter import messagebox
         messagebox.showinfo('更新软件','软件已更新至 '+version_label()+'，新版本启动核验通过。',parent=window)
     window.after_idle(ack)

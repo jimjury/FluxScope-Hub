@@ -68,13 +68,18 @@ class Manager:
             except (ValueError,OSError,TypeError):pass
         self.load_refresh();self.status.set('配置已更改，请核验当前项目状态');self.update_controls()
     def load_refresh(self):
-        root=Path(self.path.get()).resolve();self.refresh_seconds,invalid=RP.load(C.read_json(root/'private/manager-settings.json',{}))
+        try:root=Path(self.path.get()).resolve()
+        except (OSError,ValueError):
+            self.refresh_seconds=RP.DEFAULT;self.refresh_choice.set(RP.label(RP.DEFAULT));self.next_check=float('inf');return
+        self.refresh_seconds,invalid=RP.load(C.read_json(root/'private/manager-settings.json',{}))
         self.refresh_choice.set(RP.label(self.refresh_seconds));self.next_check=0
         if hasattr(self,'task_panel'):self.task_panel.path=root/'private/manager-operations.json'
         if invalid:self.note('自动刷新设置无效，已使用30分钟；请选择并保存间隔。')
     def set_refresh(self,seconds):
         seconds=RP.validate(seconds);root=Path(self.path.get()).resolve()
-        cfg=C.read_json(root/'private/manager-settings.json',{});cfg['refresh_seconds']=seconds
+        cfg=C.read_json(root/'private/manager-settings.json',{})
+        if not isinstance(cfg,dict):cfg={}
+        cfg['refresh_seconds']=seconds
         C.atom(root/'private/manager-settings.json',json.dumps(cfg).encode())
         self.refresh_seconds=seconds;self.refresh_choice.set(RP.label(seconds));self.next_check=RP.deadline(time.monotonic(),seconds)
         self.status.set('自动刷新已关闭' if not seconds else '自动刷新间隔已保存：'+RP.label(seconds))
