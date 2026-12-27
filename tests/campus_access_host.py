@@ -167,9 +167,10 @@ ota_stub=r'''
 #include <stdio.h>
 typedef int esp_err_t;
 typedef struct {int status;char message[256];}httpd_req_t;
-static bool authorized=true,transferring,sd_busy,restarting,campus;
+static bool authorized=true,transferring,sd_busy,restarting,campus,live_busy;
 static int started;
 static bool flux_sd_busy(void){return sd_busy;}
+static bool flux_live_busy(void){return live_busy;}
 static bool campus_busy(void){return campus;}
 static int error(httpd_req_t*r,const char*s,const char*m){r->status=atoi(s);strcpy(r->message,m);return -1;}
 #define REQUIRE_USB(r) do{if(!authorized)return error(r,"403 Forbidden","DEVICE_AUTH_REQUIRED");}while(0)
@@ -180,6 +181,7 @@ int main(void){httpd_req_t r={0};assert(ota_start_route(&r)==0&&started==1);
 authorized=false;assert(ota_start_route(&r)==-1&&r.status==403&&started==1);authorized=true;
 transferring=true;assert(ota_start_route(&r)==-1&&!strcmp(r.message,"HUB_BUSY")&&started==1);transferring=false;
 sd_busy=true;assert(ota_start_route(&r)==-1&&!strcmp(r.message,"HUB_BUSY"));sd_busy=false;
+live_busy=true;assert(ota_start_route(&r)==-1&&!strcmp(r.message,"HUB_BUSY")&&started==1);live_busy=false;
 restarting=true;assert(ota_start_route(&r)==-1&&!strcmp(r.message,"HUB_BUSY"));restarting=false;
 campus=true;assert(ota_start_route(&r)==-1&&strstr(r.message,"临时认证通道")&&started==1);campus=false;
 assert(ota_start_route(&r)==0&&started==2);puts("PASS actual OTA route: authentication, original transfer/SD/restart guard, campus/probe guard and recovery");}

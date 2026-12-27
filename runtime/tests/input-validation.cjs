@@ -212,3 +212,22 @@ test('a numeric chart coordinate is separate from pacing and validated before re
   rows[2].cycle=9;
   assert.match((await run({...request(rows),axis_column:'cycle'})).error,/横轴列「cycle」.*非递减/);
 });
+
+test('portable primary-output aliases are lossless and keep non-duplicate and multiple outputs', () => {
+  const W=require('../browser/workflow-core.js');
+  const primary={prediction:0.12345678901234566,truth:null,error:null,is_scored:false,rmse:null,mae:null,scored:0};
+  const point={row:0,time:1,features:[1.0000000000000002],...primary,outputs:{trend:{...primary}}};
+  const record={id:'RUN_alias',status:'completed',request:{model:{features:['x'],outputs:[{id:'trend'}]}},points:[point]};
+  const compact=W.publicRecord(record);
+  assert.equal(compact.points[0].outputs,undefined);
+  for(const [key,value] of Object.entries(primary))assert.equal(compact.points[0][key],value);
+  assert.equal(compact.points[0].features[0],point.features[0]);
+  assert.ok(point.outputs,'the in-memory original is unchanged');
+  assert.equal(W.validateRecord(JSON.parse(JSON.stringify(compact))).points.length,1);
+  point.outputs.trend.additional=42;
+  assert.equal(W.publicRecord(record).points[0].outputs.trend.additional,42);
+  delete point.outputs.trend.additional;point.outputs.trend.prediction=0.5;
+  assert.equal(W.publicRecord(record).points[0].outputs.trend.prediction,0.5);
+  record.request.model.outputs.push({id:'other'});point.outputs.other={...primary,prediction:2};
+  assert.equal(W.publicRecord(record).points[0].outputs.other.prediction,2);
+});

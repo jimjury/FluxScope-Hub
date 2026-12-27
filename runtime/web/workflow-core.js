@@ -35,6 +35,10 @@
   validateRecord(record);const m=record.request.model;
   const model=Object.fromEntries(['id','name','architecture','adapter','features','outputs','output_factor','output_name','output_unit','task_profile'].filter(k=>m[k]!==undefined).map(k=>[k,clone(m[k])]));
   const result={id:record.id,status:record.status,request:{...request(record.request),model},runtime:clone(record.runtime||{}),summary:clone(record.summary||null),points:clone(record.points),display_sample:record.display_sample||null};
+  // Single-output records already carry these exact values at the point root.
+  // The existing archive contract accepts that primary-output representation.
+  const outputIds=(m.outputs||[{id:'prediction'}]).map(o=>o.id);
+  if(outputIds.length===1)for(const p of result.points){const outputs=p.outputs,primary=outputs?.[outputIds[0]];if(primary&&Object.keys(outputs).length===1&&Object.entries(primary).every(([k,v])=>Object.hasOwn(p,k)&&stable(p[k])===stable(v)))delete p.outputs;}
     for(const key of ['python','pid','root','cwd','settings','token','authorization'])delete result.runtime[key];
     if(record.experiment_context)result.experiment_context=clone(record.experiment_context);
     if(record.manifest){const v=record.manifest;result.manifest=Object.fromEntries(['format','run_id','submission_id','created_at','plan','batch','source','transport','fields','session_id','integrity','ended_at','point_count','last_sample_key','end_reason','engine'].filter(k=>v[k]!==undefined).map(k=>[k,clone(v[k])]));result.manifest.execution=request(v.execution||{});if(v.environment)result.manifest.environment=Object.fromEntries(['schema','component','revision','source_sha256','started'].filter(k=>v.environment[k]!==undefined).map(k=>[k,clone(v.environment[k])]));if(v.resources)result.manifest.resources=v.resources.map(r=>Object.fromEntries(['role','id','name','sha256','source','declaration'].filter(k=>r[k]!==undefined).map(k=>[k,clone(r[k])])));}

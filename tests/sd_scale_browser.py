@@ -54,6 +54,19 @@ try:
    rows=sum(1 for _ in csv.DictReader(io.StringIO(archive.read('predictions.csv').decode())))
    assert rows==100000
    assert json.loads(archive.read('summary.json'))['processed']==100000
+   packet=json.loads(archive.read('record.json'))
+   assert hashlib.sha256(packet['record_json'].encode()).hexdigest()==packet['sha256']
+   record=json.loads(packet['record_json']);assert len(record['points'])==100000
+   for i in [0,50000,99999]:
+    original=page.evaluate('(i)=>S.points[i]',i);saved=record['points'][i]
+    assert saved['row']==i and saved['features']==original['features']
+    for key in ('time','prediction','truth','error','inference_ms','is_scored','rmse','mae','scored'):
+     assert saved[key]==original[key],(i,key)
+   # Round-trip through the production importer; do not accept an export-only fix.
+   saved_id=page.evaluate('''async text=>await FluxWorkflowUI.importResult(new File([text],'record.json',{type:'application/json'}))''',archive.read('record.json').decode())
+   page.wait_for_function('S.points.length===100000 && !S.active',timeout=120000)
+   assert saved_id and page.evaluate('S.points.length')==100000
+   assert path.stat().st_size<=32*1024**2,'the representative SD result must remain within the device upload contract'
   page.screenshot(path=str(OUT/'complete.png'))
   assert not errors,errors
   metrics.update(import_wall_seconds=imported-begin,run_wall_seconds=completed-imported,zip_bytes=path.stat().st_size,

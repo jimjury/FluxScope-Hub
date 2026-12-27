@@ -41,7 +41,8 @@ jobs:
         run: |
           $v=(Get-Content desktop/versions/pc -Raw).Trim()
           Set-Content desktop/build_info.py -Encoding ascii -Value @(('COMMIT = "'+$env:GITHUB_SHA+'"'),('VERSION = "'+$v+'"'))
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name FluxScope-PC desktop/pc.py
+          python tools/windows_version.py pc
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --paths tools --paths runtime --version-file build/pc-version.txt --name FluxScope-PC desktop/pc.py
           if ($LASTEXITCODE -ne 0) { throw 'PC build failed' }
       - name: Exercise packaged PC callbacks
         shell: pwsh
