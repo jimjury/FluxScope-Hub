@@ -37,6 +37,12 @@ def assert_idle(root):
             raw=response.read(4*1024**2+1)
         if len(raw)>4*1024**2:raise ValueError('更新前任务检查响应过大')
         return json.loads(raw)
+    # A worker can outlive a stopped legacy API process. Port/history snapshots
+    # cannot establish that replacing its Python modules is safe.
+    from app.run_lock import held
+    compute_lock=Path(root)/'runtime/runs/.compute.lock'
+    if compute_lock.is_file() and held(compute_lock):
+        raise ValueError('存在正在执行的推理任务，请先结束任务')
     if not C.services_open(root):return
     if C.probe(base+'/health',timeout=2).get('status')!=200:
         # A resource-only installation has no executor to interrupt.

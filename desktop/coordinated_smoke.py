@@ -14,6 +14,14 @@ def schedule(window,manager):
     report=Path(sys.argv[sys.argv.index('--coordinated-smoke')+1]).resolve()
     temporary=tempfile.TemporaryDirectory();root=Path(temporary.name);calls=[];patches=[];phase=[0];deadline=time.monotonic()+30
     original=U.Workflow
+    # Exercise the packaged legacy preflight with a real held OS lock before
+    # replacing external update dependencies for the GUI workflow below.
+    from app.run_lock import RunLock
+    with patch.object(U.C,'services_open',return_value=False):
+        with RunLock(root/'runtime/runs/.compute.lock'):
+            try:U.assert_idle(root)
+            except ValueError as error:assert '正在执行' in str(error)
+            else:raise AssertionError('packaged preflight ignored the live worker lock')
     def workflow(*args,**kwargs):
         f=original(root,'a'*40,stop=lambda:calls.append('stop'),start=lambda:calls.append('start'),reader=lambda *a:b'',sync=lambda *a:'hub-fw-1.2.32',inspect=lambda *a:'hub-fw-1.2.32')
         f.source=lambda:calls.append('source')

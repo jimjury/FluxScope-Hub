@@ -44,4 +44,12 @@ class UpdateWorkflow(unittest.TestCase):
         self.assertEqual(value['stage'],'核验实际代码');self.assertEqual(len(value['steps']),1)
         self.assertNotIn('secret',json.dumps(value));self.assertNotIn('backup_name',value)
 
+    def test_a_live_worker_blocks_update_even_after_legacy_api_port_closed(self):
+        from app.run_lock import RunLock
+        path=self.root/'runtime/runs/.compute.lock'
+        with patch.object(U.C,'services_open',return_value=False):
+            with RunLock(path):
+                with self.assertRaisesRegex(ValueError,'正在执行'):U.assert_idle(self.root)
+            U.assert_idle(self.root)
+
 if __name__=='__main__':unittest.main()
