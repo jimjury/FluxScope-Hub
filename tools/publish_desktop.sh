@@ -4,7 +4,7 @@ c=$1
 case "$c" in flasher) name=FluxScope-ESP32-Flasher.exe;; manager) name=FluxScope-Manager.exe;; pc) name=FluxScope-PC.exe;; *) exit 2;; esac
 [[ "$GITHUB_REF" == refs/heads/main ]]
 [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" == "$GITHUB_SHA" ]]
-v=$(cat "desktop/versions/$c")
+v=$(tr -d '\r\n' < "desktop/versions/$c")
 tag="hub-$c-$v"
 branch="$c-stable"
 oldref=$(git ls-remote --refs origin "refs/heads/$branch")
@@ -52,3 +52,4 @@ git push origin "$new:refs/heads/$branch"
 echo "PASS: $c $v independent publication"
 # Source deployment is separately gated by source-only-release.yml, including
 # cross-platform storage, packaged desktop compatibility and released firmware.
+
