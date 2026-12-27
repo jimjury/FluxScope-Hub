@@ -2,6 +2,22 @@
 import tkinter as tk
 from tkinter import ttk
 
+def window_box(area,width,height):
+    left,top,right,bottom=area
+    width=min(width,max(320,right-left-40));height=min(height,max(300,bottom-top-80))
+    return width,height,left+max(12,(right-left-width)//2),top+16
+
+def fit_window(window,width,height,min_width=850,min_height=680):
+    area=(0,0,window.winfo_screenwidth(),window.winfo_screenheight())
+    try:
+        import ctypes
+        from ctypes import wintypes
+        rect=wintypes.RECT()
+        if ctypes.windll.user32.SystemParametersInfoW(0x0030,0,ctypes.byref(rect),0):area=(rect.left,rect.top,rect.right,rect.bottom)
+    except (AttributeError,OSError):pass
+    width,height,x,y=window_box(area,width,height)
+    window.minsize(min(min_width,width),min(min_height,height));window.geometry(f'{width}x{height}+{x}+{y}')
+
 
 def scrollable(parent,padding=14):
     outer=ttk.Frame(parent);canvas=tk.Canvas(outer,highlightthickness=0,borderwidth=0,background='#f3f6f3')

@@ -134,7 +134,7 @@ def build(manager,tabs):
     for key,label in [('resource_host','资源监听 IPv4'),('resource_port','资源端口'),('inference_port','本地推理端口'),('funnel_port','Funnel HTTPS 端口')]:
         row=ttk.Frame(frame);row.pack(anchor='w',pady=3);ttk.Label(row,text=label,width=23).pack(side='left')
         value=tk.StringVar(value=str(cfg[key]));fields[key]=value
-        entry=ttk.Entry(row,textvariable=value,width=24);entry.pack(side='left');manager.parameter_fields.append(entry)
+        entry=ttk.Entry(row,textvariable=value,width=17 if key=='resource_host' else 8);entry.pack(side='left');manager.parameter_fields.append(entry)
     def save():
         try:cfg={key:(value.get().strip() if key=='resource_host' else int(value.get())) for key,value in fields.items()}
         except ValueError:messagebox.showerror('网络配置','端口必须是整数。');return

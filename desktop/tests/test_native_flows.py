@@ -65,6 +65,20 @@ class ManagerActions(unittest.TestCase):
         self.m.latest_sha='b'*40;self.m.update_controls();self.assertTrue(self.button('source').instate(['disabled']))
         self.live=False;self.funnel=False;self.m.accept_snapshot(str(self.root),self.snapshot());self.assertFalse(self.button('source').instate(['disabled']))
         self.m.latest_sha='';self.m.update_controls();self.assertTrue(self.button('source').instate(['disabled']))
+    def test_start_waits_for_both_services_even_when_periodic_refresh_is_off(self):
+        self.live=False;self.m.accept_snapshot(str(self.root),self.snapshot());self.m.set_refresh(0);count=[]
+        def collect(*a,**kw):
+            count.append(1);self.live=len(count)>=2;return self.snapshot()
+        with patch.object(self.m,'start_impl'),patch.object(M.S,'collect',side_effect=collect):
+            self.button('start').invoke();self.pump(lambda:not self.m.busy and self.m.action_known)
+        self.assertGreaterEqual(len(count),2);self.assertIn('资源服务',self.m.last_result);self.assertIn('推理服务',self.m.last_result)
+        self.assertEqual(self.m.next_check,float('inf'));self.assertTrue(self.button('start').instate(['disabled']))
+    def test_start_rejects_a_port_that_changed_to_another_project(self):
+        self.live=False;self.m.accept_snapshot(str(self.root),self.snapshot());foreign=self.snapshot()
+        next(r for r in foreign['components'] if r['component']=='resource')['state']='WRONG_PROJECT'
+        with patch.object(self.m,'start_impl'),patch.object(M.S,'collect',return_value=foreign):
+            self.button('start').invoke();self.pump(lambda:not self.m.busy)
+        self.assertIn('失败',self.m.last_result);self.assertIn('其他项目',self.m.last_result)
     def test_interpreter_change_preserves_network_draft_but_project_change_reloads(self):
         self.m.setup_fields['resource_port'].set('19876')
         self.m.py.set(sys.executable+'-fixture')

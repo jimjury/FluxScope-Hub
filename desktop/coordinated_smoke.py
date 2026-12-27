@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 import tkinter as tk
 from tkinter import ttk
+from tkinter import messagebox
 import update_workflow as U
 
 def cleanup_temporary(temporary,*,clock=time.monotonic,sleep=time.sleep):
@@ -23,7 +24,7 @@ def cleanup_temporary(temporary,*,clock=time.monotonic,sleep=time.sleep):
 def schedule(window,manager):
     report=Path(sys.argv[sys.argv.index('--coordinated-smoke')+1]).resolve()
     temporary=tempfile.TemporaryDirectory();root=Path(temporary.name);calls=[];patches=[];phase=[0];deadline=time.monotonic()+30
-    original=U.Workflow
+    original=U.Workflow;notices=[];errors=[]
     # Exercise the packaged legacy preflight with a real held OS lock before
     # replacing external update dependencies for the GUI workflow below.
     from app.run_lock import RunLock
@@ -40,8 +41,15 @@ def schedule(window,manager):
             if phase[0]==2:raise ValueError('controlled runtime mismatch')
         f.verify_services=verify
         return f
-    for replacement in (patch.object(manager,'validate',return_value=None),patch.object(U,'Workflow',side_effect=workflow),patch.object(U,'assert_idle',return_value=None),patch.object(U,'reserve',return_value=lambda:None)):
+    for replacement in (patch.object(manager,'validate',return_value=None),patch.object(U,'Workflow',side_effect=workflow),patch.object(U,'assert_idle',return_value=None),patch.object(U,'reserve',return_value=lambda:None),patch.object(messagebox,'showinfo',side_effect=lambda title,message,**kw:notices.append((title,message))),patch.object(messagebox,'showerror',side_effect=lambda title,message,**kw:errors.append((title,message)))):
         replacement.start();patches.append(replacement)
+    # The workflow under test has simulated services. A real asynchronous status
+    # collector would probe that disposable project, spawning children whose cwd
+    # can outlive the dialog and hold its directory open on Windows. Status
+    # collection has separate packaged/watch coverage; isolate it here.
+    replacement=patch.object(manager,'refresh_status',return_value=None)
+    replacement.start();patches.append(replacement)
+    manager.next_check=float('inf')
     manager.root=root;manager.path.set(str(root));manager.latest_sha='a'*40;manager.snapshot={'components':[]}
     def descendants(node):
         for child in node.winfo_children():
@@ -82,6 +90,8 @@ def schedule(window,manager):
             elif not manager.busy and phase[0]==3:
                 state=json.loads((root/'private/update-workflow.json').read_text(encoding='utf-8'));assert state['state']=='complete' and state['device_update']=='manual'
                 assert calls==['stop','source','start','verify']*2
+                assert len(errors)==1 and 'runtime mismatch' in errors[0][1]
+                assert len(notices)==1 and notices[0][0]=='联合更新' and 'V1.2.32' in notices[0][1]
                 finish('PASS: packaged review/cancel/start/failure/retry journal; update dependencies explicitly simulated');return
             if time.monotonic()>deadline:raise TimeoutError('coordinated callback timeout')
             window.after(100,step)
@@ -89,3 +99,4 @@ def schedule(window,manager):
             import traceback
             finish('FAIL: phase='+str(phase[0])+' calls='+str(calls)+'\n'+traceback.format_exc())
     window.after(500,step)
+

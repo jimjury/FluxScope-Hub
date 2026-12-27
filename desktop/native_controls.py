@@ -2,12 +2,21 @@
 import math
 import tkinter as tk
 from tkinter import ttk
+from tkinter import font as tkfont
 
 BG='#f3f6f3';FG='#203b30';MUTED='#687c6e'
+BODY_FONT=('Microsoft YaHei UI',10)
+TITLE_FONT=('Microsoft YaHei UI',17,'bold')
+CARD_FONT=('Microsoft YaHei UI',11,'bold')
 
 def theme(window):
     style=ttk.Style(window);style.theme_use('clam')
-    style.configure('.',font=('Microsoft YaHei UI',10))
+    for name in ('TkDefaultFont','TkTextFont','TkMenuFont','TkHeadingFont','TkCaptionFont','TkSmallCaptionFont','TkIconFont','TkTooltipFont'):
+        try:tkfont.nametofont(name,root=window).configure(family=BODY_FONT[0],size=BODY_FONT[1])
+        except tk.TclError:pass
+    style.configure('.',font=BODY_FONT)
+    for name in ('TEntry','TCombobox','TButton','TLabel','Treeview'):style.configure(name,font=BODY_FONT)
+    window.option_add('*TCombobox*Listbox.font',BODY_FONT)
     for name,color in [('TFrame',BG),('Card.TFrame','white')]:style.configure(name,background=color,bordercolor='#dce5db')
     style.configure('Card.TFrame',relief='solid',borderwidth=1)
     for name,color in [('TLabel',BG),('Card.TLabel','white'),('Muted.TLabel','white')]:style.configure(name,background=color,foreground=MUTED if name=='Muted.TLabel' else FG)
@@ -22,7 +31,7 @@ def theme(window):
 
 def card(parent,title):
     frame=ttk.Frame(parent,padding=14,style='Card.TFrame')
-    ttk.Label(frame,text=title,style='Card.TLabel',font=('Microsoft YaHei UI',11,'bold')).pack(anchor='w',pady=(0,9))
+    ttk.Label(frame,text=title,style='Card.TLabel',font=CARD_FONT).pack(anchor='w',pady=(0,9))
     body=ttk.Frame(frame,style='Card.TFrame');body.configure(relief='flat',borderwidth=0);body.pack(fill='both',expand=True)
     return frame,body
 

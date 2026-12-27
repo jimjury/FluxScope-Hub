@@ -39,20 +39,24 @@ def read_remote(url,limit):
         data=r.read(limit+1)
     if not 0<len(data)<=limit:raise ValueError('OTA_MIRROR_SIZE')
     return data
-def sync(root,reader=read_remote,public_key=PUBLIC_KEY):
+def sync(root,reader=read_remote,public_key=PUBLIC_KEY,progress=None):
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     tag=reader(INDEX,63).decode('ascii');version=tag_version(tag)
     pointer=root/'firmware-release.txt'
     if pointer.is_file() and version<tag_version(pointer.read_text('ascii')):raise ValueError('OTA_MIRROR_DOWNGRADE')
     with tempfile.TemporaryDirectory(dir=root,prefix='.stage-') as work:
         stage=Path(work)
-        for name,limit in FILES.items():(stage/name).write_bytes(reader(BASE+tag+'/'+name,limit))
+        for index,(name,limit) in enumerate(FILES.items()):
+            if progress:progress(f'下载镜像文件 {index+1}/{len(FILES)}：{name}')
+            (stage/name).write_bytes(reader(BASE+tag+'/'+name,limit))
+        if progress:progress('验证镜像签名和 SHA256')
         m=json.loads((stage/'ota-manifest.json').read_bytes())
         if m!=ota.manifest(stage,tag[7:],m['commit'],tag):raise ValueError('OTA_MIRROR_MANIFEST_HASH')
         sig=(stage/'ota-manifest.sig').read_bytes()
         if not 8<=len(sig)<=128 or sig[0]!=0x30:raise ValueError('OTA_MIRROR_SIGNATURE_FORMAT')
         verify_signature((stage/'ota-manifest.json').read_bytes(),sig,public_key)
         # The device independently verifies the same signature and hashes.
+        if progress:progress('提交已验证镜像')
         final=root/tag
         if final.exists():
             if any((final/n).read_bytes()!=(stage/n).read_bytes() for n in FILES):raise ValueError('OTA_MIRROR_IMMUTABLE')

@@ -16,6 +16,9 @@ import component_status as D
 import system_status as S
 import manager_view as V
 import control_state as P
+import refresh_policy as RP
+import task_feedback as F
+import operation_view as OV
 import update_workflow as U
 
 class Manager:
@@ -25,6 +28,8 @@ class Manager:
         if D.CURRENT:self.identity=dict(D.CURRENT)
         self.status_epoch=0;self.checking_epoch=None;self.action_known=False;self.last_result='';self.selected_component=None;self.verified_snapshot=None;self.last_public=None
         V.build(self,w,C,R)
+        self.load_refresh();self.task_panel=OV.Panel(self.progress.master,self.progress,self.status,self.root/'private/manager-operations.json')
+        R.confirm_update(w)
         self.path.trace_add('write',lambda *args:self.context_changed())
         self.py.trace_add('write',lambda *args:self.context_changed())
         w.protocol('WM_DELETE_WINDOW',self.close);w.after(300,self.tick)
@@ -62,7 +67,46 @@ class Manager:
                     for key,value in self.setup_fields.items():value.set(str(cfg[key]))
                     self.setup_root=target
             except (ValueError,OSError,TypeError):pass
-        self.status.set('配置已更改，请核验当前项目状态');self.update_controls()
+        self.load_refresh();self.status.set('配置已更改，请核验当前项目状态');self.update_controls()
+    def load_refresh(self):
+        try:root=Path(self.path.get()).resolve()
+        except (OSError,ValueError):
+            self.refresh_seconds=RP.DEFAULT;self.refresh_choice.set(RP.label(RP.DEFAULT));self.next_check=float('inf');return
+        self.refresh_seconds,invalid=RP.load(C.read_json(root/'private/manager-settings.json',{}))
+        self.refresh_choice.set(RP.label(self.refresh_seconds));self.next_check=0
+        if hasattr(self,'task_panel'):self.task_panel.path=root/'private/manager-operations.json'
+        if invalid:self.note('自动刷新设置无效，已使用30分钟；请选择并保存间隔。')
+    def set_refresh(self,seconds):
+        seconds=RP.validate(seconds);root=Path(self.path.get()).resolve()
+        cfg=C.read_json(root/'private/manager-settings.json',{})
+        if not isinstance(cfg,dict):cfg={}
+        cfg['refresh_seconds']=seconds
+        C.atom(root/'private/manager-settings.json',json.dumps(cfg).encode())
+        self.refresh_seconds=seconds;self.refresh_choice.set(RP.label(seconds));self.next_check=RP.deadline(time.monotonic(),seconds)
+        self.status.set('自动刷新已关闭' if not seconds else '自动刷新间隔已保存：'+RP.label(seconds))
+    def refresh_selected(self,event=None):
+        if getattr(self,'refresh_dialog',None) is not None and self.refresh_dialog.winfo_exists():self.refresh_dialog.lift();self.refresh_dialog.focus_set();return
+        choice=self.refresh_choice.get()
+        if choice in RP.PRESETS:
+            try:self.set_refresh(RP.PRESETS[choice])
+            except (OSError,ValueError) as e:self.refresh_choice.set(RP.label(self.refresh_seconds));messagebox.showerror('自动刷新',str(e))
+            return
+        self.refresh_choice.set(RP.label(self.refresh_seconds));dialog=tk.Toplevel(self.w);self.refresh_dialog=dialog;dialog.title('自定义刷新间隔');dialog.transient(self.w);dialog.resizable(False,False)
+        body=ttk.Frame(dialog,padding=18);body.pack(fill='both',expand=True)
+        ttk.Label(body,text='刷新间隔（1分钟至52周）').grid(row=0,column=0,columnspan=2,sticky='w',pady=(0,8))
+        number=tk.StringVar(value='1');unit=tk.StringVar(value='天');entry=ttk.Entry(body,textvariable=number,width=10);entry.grid(row=1,column=0,padx=(0,8))
+        ttk.Combobox(body,textvariable=unit,values=list(RP.UNITS),state='readonly',width=8).grid(row=1,column=1)
+        def save():
+            try:self.set_refresh(RP.parse(number.get(),unit.get()))
+            except (OSError,ValueError) as e:messagebox.showerror('自动刷新',str(e),parent=dialog);entry.focus_set();return
+            dialog.destroy()
+        ttk.Button(body,text='保存',command=save).grid(row=2,column=0,pady=(14,0));ttk.Button(body,text='取消',command=dialog.destroy).grid(row=2,column=1,pady=(14,0));dialog.bind('<Escape>',lambda e:dialog.destroy())
+        dialog.update_idletasks();dialog.geometry('+'+str(max(0,self.w.winfo_rootx()+(self.w.winfo_width()-dialog.winfo_reqwidth())//2))+'+'+str(max(0,self.w.winfo_rooty()+(self.w.winfo_height()-dialog.winfo_reqheight())//2)));entry.focus_set()
+    def retry_operation(self):
+        if self.busy:return
+        if self.task_context!=str(Path(self.path.get()).resolve()):messagebox.showinfo('重试','项目已切换，请在当前项目重新选择操作。');return
+        callback={'同步固件镜像':self.sync_ota_mirror,'检测更新':self.check_update,'连接诊断':self.check,'准备 Parquet 缓存':self.prepare,'准备浏览器模型':self.prepare_browser,'安装独立缓存依赖':self.deps}.get(self.task_name)
+        if callback:callback()
     def request(self,key,fn):
         why=self.control_rules().get(key,'请等待当前操作结束' if self.busy else '')
         if why:self.status.set(why);return
@@ -89,11 +133,15 @@ class Manager:
     def update_controls(self):
         if not hasattr(self,'availability'):return
         rules=self.control_rules()
+        self.refresh_box.configure(state='disabled' if self.busy else 'readonly')
         for button in self.buttons:
             if button.winfo_exists():button.configure(state='disabled' if rules.get(getattr(button,'_action_key','operation'),'请等待当前操作结束' if self.busy else '') else 'normal')
         for field in (self.path_entry,self.pybox):field.configure(state='disabled' if self.busy or self.jobs else 'normal')
         for field in getattr(self,'parameter_fields',[]):field.configure(state='disabled' if self.busy else 'normal')
         self.availability.set(rules.get('start') or ('可启动未运行的服务；不会自动开启 Funnel。'))
+        show_hint=rules.get('start')!='服务已全部运行'
+        if show_hint and not self.service_hint.winfo_manager():self.service_hint.pack(fill='x',pady=(5,0))
+        elif not show_hint and self.service_hint.winfo_manager():self.service_hint.pack_forget()
         self.compute_text.set('远程推理已启用' if (Path(self.path.get())/'private/compute-token.txt').is_file() else '远程推理未启用')
         self.update_info.set('管理器：'+(R.version_label(self.release) if self.release else '尚无已核验更新')+'\n服务源码：'+(self.latest_sha[:12] if self.latest_sha else '尚无已核验更新'))
     def verify_device(self):
@@ -141,15 +189,32 @@ class Manager:
             self.status_epoch+=1;self.checking=False;self.checking_epoch=None;self.verified_snapshot=None;self.action_known=False;self.progress.start(12)
             self.update_controls()
         py=self.py.get();root=self.root
+        self.task_name=name;self.task_context=str(root);identity=self.task_panel.begin(name,self.retry_operation if name in ('同步固件镜像','检测更新','连接诊断','准备 Parquet 缓存','准备浏览器模型','安装独立缓存依赖') else None)
+        notify=name not in ('检测更新','连接诊断') and '--smoke-online' not in sys.argv
         def worker():
             phase=diagnostics.ACTION_PHASES.get(name,'operation')
             diagnostics.emit(root,self.identity,phase,'OPERATION_STARTED')
             try:
-                fn(root,py);diagnostics.emit(root,self.identity,phase,'OPERATION_OK');self.events.put(('done',name+'完成'))
+                with F.reporting(lambda *args:self.events.put(('task_progress',(identity,*args)))):
+                    result=fn(root,py)
+                    if name in ('启动服务','重启服务'):
+                        F.stage('等待资源与推理服务就绪');deadline=time.monotonic()+60
+                        while True:
+                            snapshot=S.collect(root);rows={r['component']:r for r in snapshot['components']}
+                            states=[rows.get(role,{}).get('state') for role in ('resource','inference')]
+                            if all(state in P.LIVE for state in states):
+                                self.events.put(('verified_snapshot',(str(root),self.status_epoch,snapshot)))
+                                result='；'.join(S.LABELS[role]+'：'+S.STATES.get(rows[role]['state'],rows[role]['state']) for role in ('resource','inference'));break
+                            if any(state in ('WRONG_PROJECT','WRONG_SERVICE') for state in states):raise RuntimeError('端口属于其他项目或服务，请检查目录和端口设置')
+                            if time.monotonic()>deadline:raise RuntimeError('服务等待就绪超时，请查看诊断日志并刷新核验；未自动停止已启动的后台')
+                            time.sleep(.5)
+                output=result.path if isinstance(result,F.Result) else None
+                text=result.message if isinstance(result,F.Result) else result if isinstance(result,str) else name+'完成；可在操作记录及诊断日志查看详情。'
+                diagnostics.emit(root,self.identity,phase,'OPERATION_OK');self.events.put(('task_result',(identity,True,text,notify,output)));self.events.put(('done',text))
             except Exception as e:
                 fields=diagnostics.exception_fields(e)
                 diagnostics.emit(root,self.identity,phase,'OPERATION_FAILED',**fields)
-                self.events.put(('done',name+'失败：'+str(e)));self.note('ERROR '+type(e).__name__+': '+str(e)+' ['+fields['error_site']+']')
+                self.events.put(('task_result',(identity,False,name+'失败：'+str(e)+'；请查看诊断日志后重试。','--smoke-online' not in sys.argv)));self.events.put(('done',name+'失败：'+str(e)));self.note('ERROR '+type(e).__name__+': '+str(e)+' ['+fields['error_site']+']')
         threading.Thread(target=worker,daemon=True).start()
     def spawn(self,key,root,py,args,port):
         if key in self.jobs and self.jobs[key].poll() is None:
@@ -222,7 +287,7 @@ class Manager:
             def fn(r,p):self.stop_impl(r,p);self.start_impl(r,p)
             self.action('重启服务',fn)
     def run(self,r,p,args,timeout=600):
-        code,out=C.command(p,args,r,timeout);self.note(out)
+        F.stage('正在执行 '+Path(args[0]).name+'，详细输出见诊断日志');code,out=C.command(p,args,r,timeout);self.note(out)
         if code:raise RuntimeError('进程退出代码 '+str(code))
     def check(self):
         def fn(r,p):
@@ -262,13 +327,18 @@ class Manager:
     def import_zip(self):
         path=filedialog.askopenfilename(filetypes=[('ZIP','*.zip')])
         if path:
-            def fn(r,p):self.offline();self.run(r,p,['tools/import_local_archive.py',path],1800)
+            def fn(r,p):
+                self.offline();self.run(r,p,['tools/import_local_archive.py',path],1800)
+                cfg=C.read_json(r/'runtime/config/catalog.json',{})
+                return '资源导入完成；当前目录：'+str(len(cfg.get('datasets',[])))+'项数据、'+str(len(cfg.get('models',[])))+'个模型、'+str(len(cfg.get('weights',[])))+'项权重。'
             self.action('导入资源',fn)
     def prepare(self):
         if not messagebox.askyesno('准备压缩缓存','在独立缓存环境中校验并转换数据，缺少依赖时只安装到 private/parquet-env。不会改动训练环境。继续？'):return
         def fn(r,p):
             self.offline();helper=self.cache_environment(r,p)
             self.run(r,str(helper),['tools/prepare_cache.py'],1800)
+            report=C.read_json(r/'runtime/library/hub_parquet/report.json',{})
+            return '数据缓存准备完成：已检查 '+str(report.get('total','—'))+' 项，优先 Parquet '+str(report.get('preferred_parquet','—'))+' 项。'
         self.action('准备 Parquet 缓存',fn)
     def prepare_browser(self):
         if not messagebox.askyesno('准备浏览器模型','准备已登记的兼容 GRU / SOHUDA，使用现有推理 Python 环境，不修改原权重。请先停止服务。继续？'):return
@@ -287,7 +357,10 @@ class Manager:
             self.action('安装独立缓存依赖',lambda r,p:self.cache_environment(r,p))
     def clean(self):
         if messagebox.askyesno('缓存维护','清理已退役的 v1 Parquet 缓存，不删除原始数据或当前缓存？'):
-            self.action('清理旧缓存',lambda r,p:(self.offline(),self.note('释放字节 '+str(C.cleanup_cache(r)[0]))),False)
+            def fn(r,p):
+                self.offline();size=C.cleanup_cache(r)[0]
+                return f'旧缓存清理完成，释放 {size/1024**2:.2f} MiB；原始数据和当前缓存保留。'
+            self.action('清理旧缓存',fn,False)
     def rotate(self):
         if messagebox.askyesno('更新令牌','停止资源服务后生成新令牌；所有旧 ESP32 令牌失效，需要重新保存配置。确认？'):
             def fn(r,p):self.offline();C.rotate(r);self.note('令牌已更新；请复制并重新配置 ESP32。')
@@ -314,9 +387,13 @@ class Manager:
                 with R.request(url,timeout=60) as response:data=response.read(limit+1)
                 if not 0<len(data)<=limit:raise ValueError('OTA_MIRROR_SIZE')
                 return data
-            tag=ota_mirror.sync(r/'private'/'ota-mirror',reader)
+            F.preflight(r/'private'/'ota-mirror',64*1024**2);F.stage('检查正式固件版本')
+            tag=ota_mirror.sync(r/'private'/'ota-mirror',reader,progress=lambda text:F.stage(text))
+            verified=ota_mirror.inspect_local(r/'private'/'ota-mirror')
+            if verified!=tag:raise RuntimeError('镜像就绪版本不一致')
             self.note(tag)
             self.note('已同步正式固件镜像；设备更新仍独立验证签名和 SHA256。')
+            return '本地固件镜像已就绪：V'+tag[7:]+'\n签名及 SHA256 校验通过。此操作未烧录 ESP32。'
         self.action('同步固件镜像',fn,False)
     def coordinated_update(self):
         try:
@@ -339,8 +416,10 @@ class Manager:
                     with R.request(url,timeout=60) as response:data=response.read(limit+1)
                     if not 0<len(data)<=limit:raise ValueError('OTA_MIRROR_SIZE')
                     return data
-                workflow=U.Workflow(root,review['revision'],stop=lambda:self.stop_impl(root,py),start=lambda:self.start_impl(root,py),reader=reader,note=self.note)
+                def progress(text):self.note(text);F.stage(text)
+                workflow=U.Workflow(root,review['revision'],stop=lambda:self.stop_impl(root,py),start=lambda:self.start_impl(root,py),reader=reader,note=progress)
                 result=workflow.run();self.note('实际服务代码与签名镜像已核验：'+result['mirror'])
+                return '联合更新完成：源码 '+review['revision'][:12]+'；签名固件镜像 V'+result['mirror'][7:]+'。设备升级仍需手动确认 OTA。'
             self.action('联合更新',work)
         decisions=[ttk.Button(actions,text='开始联合更新',command=begin,style='Accent.TButton'),ttk.Button(actions,text='取消',command=dialog.destroy)]
         arrangement=[None]
@@ -375,7 +454,8 @@ class Manager:
             try:
                 self.latest_sha=R.source_release();self.note('服务源码发布 '+self.latest_sha[:8]+' / 本地源码 '+((r/'private/installed-commit.txt').read_text().strip() if (r/'private/installed-commit.txt').is_file() else '未知'))
             except Exception as e:errors.append('源码：'+str(e))
-            if errors:raise RuntimeError('；'.join(errors))
+            if errors:raise RuntimeError('部分检测失败：'+'；'.join(errors))
+            return '管理器：'+R.version_label(self.release)+('，有可用更新' if R.update_available(self.release) else '，无需更新')+'；服务源码：'+self.latest_sha[:12]
         self.action('检测更新',fn,False)
     def apply_update(self):
         if not self.latest_sha:messagebox.showinfo('更新','请先检测更新');return
@@ -383,7 +463,9 @@ class Manager:
         if installed.is_file() and installed.read_text(encoding='ascii').strip()==self.latest_sha and I.source_integrity(self.root)=='VERIFIED':
             self.note('源码已是当前发布版本且文件校验通过。');self.status.set('源码已是当前版本');return
         if messagebox.askyesno('更新','确认停止服务后同步源码？旧文件将备份，保留实验数据、令牌和配置。'):
-            def fn(r,p):self.offline();b,n=C.update(r,self.latest_sha);self.note(f'已更新 {n} 个源码文件，备份：{b}')
+            def fn(r,p):
+                self.offline();F.preflight(r/'private/updates',256*1024**2);F.stage('下载并校验服务源码');b,n=C.update(r,self.latest_sha)
+                return f'服务源码已更新至 {self.latest_sha[:12]}，替换 {n} 个文件。\n备份：{b}\n服务保持停止，可点击启动全部。'
             self.action('应用更新',fn,False)
     def update_self(self):
         if not self.release:messagebox.showinfo('更新','请先检测更新');return
@@ -397,7 +479,7 @@ class Manager:
     def export_log(self):
         p=filedialog.asksaveasfilename(initialfile='FluxScope-diagnostics.zip',defaultextension='.zip',filetypes=[('ZIP','*.zip')])
         if p:
-            self.action('导出诊断包',lambda r,py:S.export(r,p,S.collect(r)),False,False)
+            self.action('导出诊断包',lambda r,py:(S.export(r,p,S.collect(r)),F.Result('诊断包导出完成：'+p,p))[1],False,False)
     def status_details(self,event=None):
         selected=self.system_table.selection()
         if not selected:return
@@ -410,6 +492,7 @@ class Manager:
         dialog.bind('<Escape>',lambda e:dialog.destroy())
     def refresh_status(self):
         if self.checking or self.busy:return
+        self.next_check=float('inf')
         try:root=Path(self.path.get()).resolve()
         except (OSError,ValueError):self.metrics.set('项目目录无效');return
         epoch=self.status_epoch;self.checking=True;self.checking_epoch=epoch
@@ -419,6 +502,7 @@ class Manager:
             finally:self.events.put(('status_finished',epoch))
         threading.Thread(target=work,daemon=True).start();self.update_controls()
     def accept_snapshot(self,root,snapshot):
+        if not self.busy and not self.last_result:self.status.set('组件状态已核验')
         previous={r['component']:r for r in self.snapshot.get('components',[])} if self.snapshot_root==root else {}
         for row in snapshot.get('components',[]):
             if row['component']=='esp32' and row['installed']=='unknown':
@@ -428,10 +512,16 @@ class Manager:
         for child in self.system_table.get_children():self.system_table.delete(child)
         for row in snapshot.get('components',[]):
             installed=S.STATES.get(row['installed'],row['installed']) if row['installed']!='unknown' else '—';running=row['running'] if row['running']!='unknown' else '—';state=S.STATES.get(row['state'],row['state'])
-            self.system_table.insert('','end',iid=row['component'],values=(S.LABELS[row['component']],installed,running,state))
+            self.system_table.insert('','end',iid=row['component'],values=(S.LABELS[row['component']],installed,running,state),tags=('healthy' if row['state'] in ('CURRENT','CONNECTED','COMPLETE','VERIFIED') else 'attention' if row['state'] in ('FAILED','WRONG_PROJECT','WRONG_SERVICE','INVALID_HEALTH','RESTART_REQUIRED','MODIFIED') else '',))
         if focus and self.system_table.exists(focus):self.system_table.selection_set(focus);self.system_table.focus(focus)
         if y:self.system_table.yview_moveto(y[0])
-        self.metrics.set('本机组件 · 最近核验 '+time.strftime('%Y-%m-%d %H:%M:%S',time.localtime(snapshot['checked'])))
+        self.metrics.set('最近核验 '+time.strftime('%Y-%m-%d %H:%M:%S',time.localtime(snapshot['checked'])))
+        names={'resource':'资源服务','inference':'推理服务'}
+        summary=[]
+        for role,title in names.items():
+            row=next((r for r in snapshot['components'] if r['component']==role),{})
+            state=row.get('state','NOT_CHECKED');summary.append(title+'：'+('运行正常' if state=='CURRENT' else S.STATES.get(state,'尚未核验')))
+        self.service_summary.set(' · '.join(summary))
         by={r['component']:r for r in snapshot.get('components',[])}
         f=by.get('funnel',{})
         if snapshot.get('public_checked'):self.last_public=(root,snapshot['checked'],S.STATES.get(f.get('state'),'检查失败'))
@@ -448,13 +538,15 @@ class Manager:
         while True:
             try:k,v=self.events.get_nowait()
             except queue.Empty:break
+            if k=='task_progress':self.task_panel.update(*v);continue
+            if k=='task_result':self.task_panel.finish(*v);continue
             if k=='python':self.py.set(v);continue
             if k=='exit':self.w.destroy();return
             if k=='status_finished':
-                if v==self.checking_epoch:self.checking=False;self.checking_epoch=None
+                if v==self.checking_epoch:self.checking=False;self.checking_epoch=None;self.next_check=RP.deadline(time.monotonic(),self.refresh_seconds)
                 continue
             if k=='status_error':
-                if v[0]==self.status_epoch:self.action_known=False;self.metrics.set('状态核验失败：'+v[1])
+                if v[0]==self.status_epoch:self.action_known=False;self.metrics.set('本次核验失败：'+v[1]);self.service_summary.set('当前状态未核验，请手动刷新；组件表保留上次结果。')
                 continue
             if k=='verified_snapshot':
                 if v[1]==self.status_epoch:self.verified_snapshot=v
@@ -465,10 +557,10 @@ class Manager:
                 self.accept_snapshot(root,snapshot);continue
             v=R.display_message(v)
             if k=='done':
-                self.busy=False;self.status.set(v);self.progress.stop();self.action_known=False;self.next_check=0;self.last_result=v
+                self.busy=False;self.status.set(F.summary(v));self.progress.stop();self.action_known=False;self.next_check=0;self.last_result=v
                 if self.verified_snapshot:
                     root,epoch,snapshot=self.verified_snapshot;self.verified_snapshot=None
-                    if epoch==self.status_epoch and Path(root)==Path(self.path.get()).resolve():self.accept_snapshot(root,snapshot);self.next_check=time.monotonic()+15
+                    if epoch==self.status_epoch and Path(root)==Path(self.path.get()).resolve():self.accept_snapshot(root,snapshot);self.next_check=RP.deadline(time.monotonic(),self.refresh_seconds)
             else:
                 self.log.configure(state='normal');self.log.insert('end',R.dated(v)+'\n')
                 if int(self.log.index('end-1c').split('.')[0])>2000:self.log.delete('1.0','201.0')
@@ -477,7 +569,7 @@ class Manager:
             if p.poll() is not None:self.jobs.pop(k,None)
         self.path_entry.configure(state='disabled' if self.busy or self.jobs else 'normal');self.pybox.configure(state='disabled' if self.busy or self.jobs else 'normal')
         if time.monotonic()>=self.next_check:
-            self.next_check=time.monotonic()+15;self.refresh_status()
+            self.next_check=RP.deadline(time.monotonic(),self.refresh_seconds);self.refresh_status()
         r=C.read_json(self.root/'runtime/library/hub_parquet/report.json',{})
         self.cache.set(f"已检查数据 {r.get('total','—')} 项；优先 Parquet {r.get('preferred_parquet','—')} 项\n原始大小 {r.get('original_bytes',0)/1024**2:.2f} MiB；优先格式 {r.get('preferred_bytes',0)/1024**2:.2f} MiB\n转换状态：{dict(__import__('collections').Counter(x.get('reason','unknown') for x in r.get('datasets',[])))}\n磁盘剩余：{C.shutil.disk_usage(self.root if self.root.exists() else Path.home()).free/1024**3:.1f} GiB")
         self.update_controls();self.w.after(500,self.tick)
