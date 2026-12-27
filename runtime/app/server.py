@@ -371,7 +371,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(catalog())
             if parsed.path == '/api/history':
                 runs = []
-                for p in sorted((ROOT / 'runs').glob('RUN_*'), reverse=True)[:100]:
+                for p in sorted((p for p in (ROOT / 'runs').glob('RUN_*') if p.is_dir()), key=lambda p:((p/'request.json').stat().st_mtime_ns if (p/'request.json').exists() else p.stat().st_mtime_ns,p.name), reverse=True)[:100]:
                     r = run_info(p.name)
                     runs.append({'id': p.name, 'status': r['status'], 'summary': r['summary'],
                                  'model': r['request'].get('model', {}).get('name'), 'task_profile':r['request'].get('model',{}).get('task_profile'), 'dataset_id': r['request'].get('dataset_id')})

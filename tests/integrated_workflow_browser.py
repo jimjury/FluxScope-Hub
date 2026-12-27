@@ -68,6 +68,14 @@ def main():
             # Paused and offline time cannot turn into a false ETA.
             result=page.evaluate('''()=>{const c=new FluxWorkflow.ProgressClock(),r=[];r.push(c.observe('a',0,100,'running',0));r.push(c.observe('a',10,100,'running',10000));r.push(c.observe('a',10,100,'paused',11000));r.push(c.observe('a',10,100,'running',900000));r.push(c.observe('a',20,100,'running',910000));r.push(c.observe('a',20,100,'offline',920000));r.push(c.observe('a',20,100,'running',990000));return r;}''');assert result==[None,{'min':72,'max':113},None,None,{'min':64,'max':100},None,None],result
             checks.append('independent clock verifies pause/offline exclusion and reset before ETA resumes')
+            # Actual IndexedDB boundary: a named quota fault retains memory data,
+            # reports unsaved state and blocks another computation until export.
+            quota=browser.new_context(accept_downloads=True);qp=quota.new_page();qp.goto(url);qp.wait_for_function('window.FluxExperimentTools&&window.FluxWorkflowUI&&S.catalog.weights.length===2');qp.locator('#speedRange').fill('6');qp.locator('#speedRange').dispatch_event('input')
+            qp.evaluate('()=>{const put=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(value,...args){if(this.name==="runs"&&value.status==="completed"&&value.points?.length)throw new DOMException("explicit quota fixture","QuotaExceededError");return put.call(this,value,...args);};}')
+            qp.locator('#startBtn').click();qp.wait_for_function('!S.active&&S.summary?.processed===32');expect(qp.locator('#transportSubtitle')).to_contain_text('尚未保存');unsaved=qp.evaluate('S.run');qp.locator('[data-tab=history]').first.click()
+            with qp.expect_download() as dl:qp.locator('#exportPortableResult').click()
+            retained=json.loads(json.loads(Path(dl.value.path()).read_text())['record_json']);assert retained['id']==unsaved and len(retained['points'])==32
+            qp.locator('[data-tab=studio]').first.click();qp.locator('#startBtn').click();qp.wait_for_function('!S.active&&!S.starting');assert len(qp.evaluate('async()=>api("/api/history")'))==1;quota.close();checks.append('explicit IndexedDB quota fault reports unsaved state, exports all 32 real worker samples and prevents another run')
             assert not errors,errors;page.screenshot(path=str(out/(engine+'.png')));browser.close()
         report={'engine':engine,'checks':checks,'data':'generated public models; actual workers; no physical serial device'};(out/(engine+'.json')).write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print('PASS integrated workflows:',len(checks),engine)
     finally:server.shutdown();server.server_close()

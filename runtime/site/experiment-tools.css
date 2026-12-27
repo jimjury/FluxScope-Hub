@@ -14,3 +14,5 @@
 
 .tool-navigation{display:flex;align-items:center;gap:12px;min-width:0;margin-bottom:12px}.tool-navigation .tool-tabs{flex:1;min-width:0;margin:0}.tool-navigation #presentMode{flex:0 0 auto;margin:0}.tool-body fieldset label{overflow-wrap:anywhere}.queue-row-actions{flex:0 0 auto}#workspaceConflict .tool-actions{margin:0}#toolStorageConflict[hidden]{display:none}
 @media(max-width:600px){.tool-navigation{flex-wrap:wrap;gap:8px}.tool-navigation .tool-tabs{flex-basis:100%;order:2}.tool-navigation #presentMode{margin-left:auto}.queue-row-actions{flex-wrap:wrap}}
+
+.experiment-tools .tool-tabs{scroll-behavior:auto;overflow-anchor:none}

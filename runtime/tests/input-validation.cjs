@@ -87,6 +87,7 @@ test('prediction-only export has zero scoring flags and keeps causal state', asy
 });
 test('application API imports, rejects before replay, and exports from a safe rerun', async () => {
   const persisted = new Map();
+  let rejectFinalPut=false;
   const finish = value => {
     const req = {result:value};
     queueMicrotask(() => req.onsuccess?.());
@@ -99,7 +100,7 @@ test('application API imports, rejects before replay, and exports from a safe re
     tx.objectStore=()=>({
       get:key=>result(values.get(key)),
       getAll:()=>result([...values.values()]),
-      put:job=>{values.set(job.id,job);return result(job.id);},
+      put:job=>{if(rejectFinalPut&&job.points?.length)throw new DOMException('Fixture quota','QuotaExceededError');values.set(job.id,job);return result(job.id);},
       add:job=>{if(values.has(job.id))throw new DOMException('Duplicate identity','ConstraintError');values.set(job.id,structuredClone(job));return result(job.id);},
       delete:key=>{values.delete(key);return result(null);},
       clear:()=>{values.clear();return result(null);},
@@ -150,6 +151,17 @@ test('application API imports, rejects before replay, and exports from a safe re
   assert.equal(valid.summary.scored,0);
   const out=await (await window.fetch('/api/download?path=runs/'+valid.id+'/predictions.csv')).text();
   assert.ok(out.trim().split('\n').slice(1).every(row=>row.split(',')[5]==='false'));
+  const earlier=await getResult({...req,target_column:'',submission_id:'f'.repeat(32)});
+  const later=await getResult({...req,target_column:'',submission_id:'0'.repeat(32)});
+  assert.equal((await api('history'))[0].id,later.id,'history must use time rather than opaque submission hashes');
+  for(let i=0;i<9;i++)await getResult({...req,target_column:''});
+  const restored=await api('run?id='+earlier.id);
+  assert.equal(restored.points.length,4,'old durable runs remain available after cache eviction');
+  rejectFinalPut=true;
+  const unsaved=await getResult({...req,target_column:'',submission_id:'e'.repeat(32)});
+  assert.match(unsaved.storage_warning,/未能保存/);
+  assert.match((await api('start',{...req,target_column:'',submission_id:'d'.repeat(32)})).error,/未保存/);
+  assert.equal((await api('run?id='+unsaved.id)).points.length,4,'unsaved results remain available for explicit export');
 });
 
 test('multi-target GRU enforces ordered dimensions and scores each output independently', async () => {

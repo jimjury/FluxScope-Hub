@@ -129,6 +129,8 @@
    if(invalid>=0)throw Error('第'+(invalid+1)+'条数据不是有效的数据记录');
    return rows;
  }
+ function savedAt(job){const value=job.imported_at||job.manifest?.created_at;return typeof value==='number'?value*1000:Date.parse(value)||0;}
+ function trimJobs(){const saved=[...jobs.values()].filter(j=>j.durable&&!j.worker&&['completed','stopped','failed','interrupted'].includes(j.status)).sort((a,b)=>savedAt(a)-savedAt(b));while(jobs.size>8&&saved.length)jobs.delete(saved.shift().id);}
  async function getJob(runId){
    const j=jobs.get(runId)||await persisted('get',runId);
    if(!j)throw Error('运行记录不存在');if(!jobs.has(runId)&&!['completed','stopped','failed','interrupted'].includes(j.status)){j.status='interrupted';j.summary={status:'interrupted',processed:j.points?.length||0,scored:0};await persisted('put',null,j);}return j;
@@ -287,7 +289,7 @@
     if(action==='/api/workflow/import-result'){
       const job=FluxWorkflow.publicRecord(FluxWorkflow.validateRecord(body.record)),existing=jobs.get(job.id)||await persisted('get',job.id);if(existing){if(JSON.stringify(FluxWorkflow.publicRecord(existing))===JSON.stringify(FluxWorkflow.publicRecord(job)))return json({id:job.id});throw Error('此运行档案已存在且内容不同');}job.request.imported_result=true;
       job.status=['completed','stopped','failed','interrupted'].includes(job.status)?job.status:'interrupted';
-      await persisted('put',null,job);jobs.set(job.id,job);return json({id:job.id});
+      job.imported_at=new Date().toISOString();await persisted('put',null,job);job.durable=true;jobs.set(job.id,job);trimJobs();return json({id:job.id});
     }
     if(action==='/api/submission'){
       const sid=u.searchParams.get('id');if(!/^[a-f0-9]{32}$/.test(sid||''))throw Error('提交编号无效');
@@ -296,7 +298,7 @@
     if(action==='/api/start'){
       if(body.submission_id){if(!/^[a-f0-9]{32}$/.test(body.submission_id))throw Error('提交编号无效');const existing=jobs.get('RUN_submission_'+body.submission_id)||await persisted('get','RUN_submission_'+body.submission_id);if(existing){if(existing.workflow_intent!==FluxWorkflow.stable(FluxWorkflow.request(body)))throw Error('提交编号对应其他配置');return json({id:existing.id,status:existing.status});}}
 
-     if(active||creating)throw Error('请先结束当前运行');creating=true;try{
+     if(active||creating)throw Error('请先结束当前运行');if([...jobs.values()].some(j=>j.storage_warning&&!j.durable))throw Error('请先导出未保存的运行结果，释放浏览器空间后刷新页面');creating=true;try{
      const m=catalog.models.find(m=>m.id===body.model_id),w=catalog.weights.find(w=>w.id===body.weight_id),d=catalog.datasets.find(d=>d.id===body.dataset_id);
      if(!m||!w||!d||m.id!==w.model_id)throw Error('模型、权重和数据不兼容');
      if((m.imported||w.imported)&&!body.trusted_model)throw Error('请确认信任导入模型');
@@ -325,10 +327,10 @@
      async function finish(status){
        worker.terminate();delete job.worker;job.status='finalizing';
        if(m.id!=='example-model'){
-         try{await persisted('put',null,{...job,status});}
+         try{await persisted('put',null,{...job,status});job.durable=true;}
          catch(error){job.storage_warning='浏览器未能保存运行档案。请在关闭页面前导出结果。';}
        }
-       job.status=status;active=null;
+       job.status=status;active=null;trimJobs();
      }
       worker.postMessage({type:'start',request:{...body,data,model,scaler,experiment}});
      return json({id:runId,status:'loading'});
@@ -353,7 +355,7 @@
    if(action==='/api/run')return json(await getJob(u.searchParams.get('id')));
    if(action==='/api/history'){
      const saved=await persisted('all').catch(()=>[]);const combined=new Map(saved.map(j=>[j.id,j]));for(const [k,j] of jobs)combined.set(k,j);
-     return json([...combined.values()].filter(j=>j.id.startsWith('RUN_')&&j.request.model.id!=='example-model').sort((a,b)=>b.id.localeCompare(a.id)).map(j=>({id:j.id,status:j.status,summary:j.summary,model:j.request.model.name,dataset_id:j.request.dataset_id,remote_source:j.remote_source||null,display_sample:j.display_sample||null,task_profile:j.request.model.task_profile})));
+     return json([...combined.values()].filter(j=>j.id.startsWith('RUN_')&&j.request.model.id!=='example-model').sort((a,b)=>savedAt(b)-savedAt(a)||b.id.localeCompare(a.id)).map(j=>({id:j.id,status:j.status,summary:j.summary,model:j.request.model.name,dataset_id:j.request.dataset_id,remote_source:j.remote_source||null,display_sample:j.display_sample||null,task_profile:j.request.model.task_profile})));
    }
    if(action==='/api/delete-run'){
      if(active===body.id)throw Error('请先结束推理');

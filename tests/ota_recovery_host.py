@@ -60,7 +60,8 @@ static int esp_wifi_get_ps(int *ps){*ps=1;return ESP_OK;}
 static int esp_wifi_set_ps(int ps){return ESP_OK;}
 static void log_ota_memory(const char *stage){}
 static void *heap_caps_malloc(size_t n,int flags){return malloc(n);}
-static size_t strlcpy(char *dst,const char *src,size_t n){size_t len=strlen(src);if(n)snprintf(dst,n,"%s",src);return len;}
+static size_t host_strlcpy(char *dst,const char *src,size_t n){size_t len=strlen(src);if(n)snprintf(dst,n,"%s",src);return len;}
+#define strlcpy host_strlcpy
 static const char *esp_err_to_name(int e){return "injected";}
 static void record_post_error(unsigned seq,int e,int cause){}
 static void web_progress(size_t n,size_t total){}

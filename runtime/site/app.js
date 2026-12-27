@@ -1006,7 +1006,7 @@ async function poll(runId) {
       if(reply.failure){log(reply.failure.error,true);toast(reply.failure.error,true);$('chartEmpty').querySelector('b').textContent='运行失败，请查看诊断日志';}
       else log('运行结束：'+S.points.length+'条观测；评分'+(S.summary?.scored||0)+'点。');
       $('resultActions').classList.remove('hidden');$('savedRun').textContent='runs/'+runId;
-      $('transportSubtitle').textContent=S.remoteSource?.id===runId?(S.remoteSource.sample?'云端计算 · 抽样展示；指标来自全量':'云端计算 · 全量结果已保存至当前浏览器'):'结果、配置和代码快照已保留';
+      $('transportSubtitle').textContent=reply.storage_warning?'结果尚未保存，请立即导出':S.remoteSource?.id===runId?(S.remoteSource.sample?'云端计算 · 抽样展示；指标来自全量':'云端计算 · 全量结果已保存至当前浏览器'):'结果、配置和代码快照已保留';
       return;
     }
     $('transportSubtitle').textContent=reply.status==='loading'?'正在加载所选环境、数据与权重':'正在逐点计算';

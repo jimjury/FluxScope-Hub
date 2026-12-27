@@ -26,7 +26,7 @@ def main():
             for width,height in [(320,780),(375,812),(390,844),(844,390),(390,844)]:
                 page.set_viewport_size({'width':width,'height':height});page.wait_for_timeout(120);assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(width,height)
                 for selector in ['#experimentTools','#workflowLivePanel']:assert page.locator(selector).evaluate('e=>e.scrollWidth<=e.clientWidth+1'),(width,height,selector)
-                active=page.locator('#toolTab-live');expect(active).to_have_attribute('aria-selected','true');assert active.evaluate('e=>{const a=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect();return a.left>=b.left-2&&a.right<=b.right+2}'),(width,height,'active tab clipped')
+                active=page.locator('#toolTab-live');expect(active).to_have_attribute('aria-selected','true');geometry=active.evaluate('e=>{const a=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect();return {left:a.left,right:a.right,containerLeft:b.left,containerRight:b.right,scroll:e.parentElement.scrollLeft}}');assert geometry['left']>=geometry['containerLeft']-2 and geometry['right']<=geometry['containerRight']+2,(width,height,geometry)
                 for selector in ['#liveStart','#liveStop','#liveFields','#liveSource']:
                     box=page.locator(selector).bounding_box();assert box['height']>=44,(width,height,selector,box)
                 assert page.locator('#liveFields').evaluate('e=>getComputedStyle(e).fontSize')=='16px'

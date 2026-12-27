@@ -78,4 +78,8 @@ class Workflow(unittest.TestCase):
             changed=copy.deepcopy(record);changed['points'][0]['prediction']=4
             self.assertEqual(request('/api/workflow/import-result',{'record':changed})[0],400)
             self.assertEqual(request('/api/events?id=RUN_imported&offset=0')[1]['points'][0]['prediction'],3)
+            second=request('/api/start',self.body|{'submission_id':'0'*32})[1]
+            import os
+            for run_id,stamp in [(first['id'],1000),('RUN_imported',2000),(second['id'],3000)]:os.utime(self.root/'runs'/run_id/'request.json',(stamp,stamp))
+            self.assertEqual(request('/api/history')[1][0]['id'],second['id'])
 if __name__=='__main__':unittest.main()
