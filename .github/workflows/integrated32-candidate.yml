@@ -1,0 +1,20 @@
+name: Integrated update candidate artifacts
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'firmware/**'
+      - 'desktop/**'
+      - '.github/workflows/integrated32-*.yml'
+permissions:
+  contents: read
+concurrency:
+  group: integrated32-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  firmware:
+    uses: ./.github/workflows/firmware.yml
+  manager:
+    uses: ./.github/workflows/desktop-validation.yml
+    with:
+      components: '["manager"]'

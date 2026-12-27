@@ -5,7 +5,7 @@ import native_layout as L
 import native_controls as N
 import setup_wizard as W
 
-ROLES={'启动全部':'start','停止服务':'stop','重启服务':'restart','打开推理网页':'web','清理旧服务':'cleanup','检查本地 / 公网':'check','开启 Funnel':'enable','关闭 Funnel':'disable','刷新状态':'refresh','核验设备':'device','检测更新':'updates','更新软件':'software','应用源码更新':'source','同步固件镜像':'sync','导入实验资源 ZIP':'offline','准备全部数据缓存':'offline','准备浏览器模型':'offline','清理旧版缓存':'offline','更新访问令牌':'offline','安装 Parquet 依赖':'deps','下载 / 更新项目源码':'bootstrap','准备独立 CPU 环境':'offline','保存网络配置（先停止服务）':'network','复制公网地址':'copy_url','复制令牌':'copy_token','复制推理令牌':'copy_compute','禁用远程推理':'disable_compute','启用 / 更新远程推理令牌':'compute','导出诊断包':'export'}
+ROLES={'联合更新':'coordinated','打开设备更新':'device','启动全部':'start','停止服务':'stop','重启服务':'restart','打开推理网页':'web','清理旧服务':'cleanup','检查本地 / 公网':'check','开启 Funnel':'enable','关闭 Funnel':'disable','刷新状态':'refresh','核验设备':'device','检测更新':'updates','更新软件':'software','应用源码更新':'source','同步固件镜像':'sync','导入实验资源 ZIP':'offline','准备全部数据缓存':'offline','准备浏览器模型':'offline','清理旧版缓存':'offline','更新访问令牌':'offline','安装 Parquet 依赖':'deps','下载 / 更新项目源码':'bootstrap','准备独立 CPU 环境':'offline','保存网络配置（先停止服务）':'network','复制公网地址':'copy_url','复制令牌':'copy_token','复制推理令牌':'copy_compute','禁用远程推理':'disable_compute','启用 / 更新远程推理令牌':'compute','导出诊断包':'export'}
 
 def build(m,w,C,R):
     N.theme(w);w.title('FluxScope / 资源服务管理');w.geometry('1120x860');w.minsize(850,680)
@@ -76,7 +76,7 @@ def build(m,w,C,R):
     actions(body,[('启用 / 更新远程推理令牌',m.enable_compute)]);actions(body,[('复制推理令牌',m.copy_compute),('禁用远程推理',m.disable_compute)])
     body=section(mr,'软件与服务源码');m.update_info=tk.StringVar(value='管理器：尚未检测\n服务源码：尚未检测');N.label(body,variable=m.update_info).pack(fill='x')
     row=N.grouped(body);row.pack(fill='x',pady=(8,0));m.check_button=m.btn(row,'检测更新',m.check_update);m.btn(row,'更新软件',m.update_self)
-    actions(body,[('应用源码更新',m.apply_update)])
+    actions(body,[('联合更新',m.coordinated_update,True),('打开设备更新',m.open_device_ota)]);actions(body,[('应用源码更新',m.apply_update)])
     N.label(body,text='更新前停止服务；旧程序备份，数据、配置、令牌和实验记录保留。',muted=True).pack(fill='x',pady=(10,0))
     body=section(mr,'OTA 固件镜像');m.mirror_text=tk.StringVar(value='尚未核验');N.label(body,variable=m.mirror_text).pack(fill='x');actions(body,[('同步固件镜像',m.sync_ota_mirror)])
     body=section(mr,'访问安全');N.label(body,text='更新后，旧资源访问令牌失效。',muted=True).pack(fill='x');actions(body,[('更新访问令牌',m.rotate)])

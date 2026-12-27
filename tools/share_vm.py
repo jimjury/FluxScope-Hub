@@ -318,6 +318,8 @@ class ReadHandler(BaseHTTPRequestHandler):
                 m['recent']=(m['recent']+[{'time':time.time(),'route':route,'status':self.metric_status,'ms':m['last_ms'],'bytes':self.metric_bytes}])[-30:]
                 self.server.publish_metrics()
     def handle_get(self):
+        if urlsplit(self.path).path=='/api/projects' or urlsplit(self.path).path.startswith('/api/projects/'):
+            return self.project_forward()
         if urlsplit(self.path).path.startswith('/api/ota/'):
             try:data=self.server.ota.route(urlsplit(self.path).path)
             except MirrorUnavailable as error:
@@ -335,7 +337,7 @@ class ReadHandler(BaseHTTPRequestHandler):
             return self.reply(200,p.read_bytes(),kind)
         # Public, strictly allowlisted UI assets; no library/config/runs or arbitrary filesystem access.
         studio_path=urlsplit(self.path).path
-        studio_files={'index.html','app.js','bridge.js','workspace-ui.js','device-ui.js','style.css','favicon.svg','gru-worker.js','parquet-worker.js','catalog.json','demo/raw.csv','demo/processed.csv','demo/model.flux.json','task-context.js','task-profiles.js','task-profiles.css','experiment-contract.js','sohuda-kernel.js','sd-client.js','navigation.js','experiment-tools.js','experiment-tools.css','workflow-core.js','offline-report.js','workflow-ui.js','sd-client.js','submission.js','resource-catalog.js'}
+        studio_files={'index.html','app.js','bridge.js','workspace-ui.js','device-ui.js','style.css','favicon.svg','gru-worker.js','parquet-worker.js','catalog.json','demo/raw.csv','demo/processed.csv','demo/model.flux.json','task-context.js','task-profiles.js','task-profiles.css','experiment-contract.js','sohuda-kernel.js','sd-client.js','navigation.js','experiment-tools.js','record-identity.js','analysis-plot.js','project-core.js','project-browser.js','project-ui.js','project-ui.css','instrument-ui.js','recording-ui.js','experiment-tools.css','workflow-core.js','offline-report.js','workflow-ui.js','sd-client.js','submission.js','resource-catalog.js'}
         if studio_path.startswith('/fluxscope/'):
             rel=studio_path[len('/fluxscope/'):] or 'index.html'
             if rel not in studio_files:return self.reply(404,b'Not found','text/plain')
@@ -421,6 +423,8 @@ class ReadHandler(BaseHTTPRequestHandler):
                 self.server.publish_metrics()
     def handle_post(self):
         self.metric_bytes=0
+        if urlsplit(self.path).path=='/api/projects' or urlsplit(self.path).path.startswith('/api/projects/'):
+            return self.project_forward()
         if self.path!='/api/jobs':return self.reply(405,b'{"error":"Read only"}')
         # Single-token inference is explicit; ordinary resource GET authorization is unchanged.
         # Browser requests are same-origin; reject cross-origin form submissions.
@@ -431,6 +435,9 @@ class ReadHandler(BaseHTTPRequestHandler):
             self.connection.settimeout(15)
             body=json.loads(self.rfile.read(n))
             if not isinstance(body,dict):raise JobError(400,'JOB_BODY')
+            if body.get('action')=='project_api':
+                if not self.server.compute:raise JobError(503,'PROJECT_SERVICE_UNAVAILABLE')
+                return self.reply(200,canonical(self.server.compute.project_api(body)))
             if body.get('compute_only') is True:
                 if not self.server.compute:raise JobError(403,'COMPUTE_DISABLED')
                 self.server.compute.authenticate(body)
@@ -449,6 +456,47 @@ class ReadHandler(BaseHTTPRequestHandler):
         except (ValueError,TypeError,TimeoutError) as e:
             self.diagnostic_error_type=type(e).__name__
             return self.reply(400,b'{"error":"JOB_INVALID"}')
+
+    def project_forward(self):
+        """Only this stable project namespace; never forward a local control URL."""
+        import urllib.request,urllib.error
+        if not self.server.compute:return self.reply(503,b'{"error":"PROJECT_SERVICE_UNAVAILABLE"}')
+        auth=self.headers.get('Authorization','')
+        if not auth.startswith('Bearer ') or not re.fullmatch(r'[A-Za-z0-9_-]{40,128}',auth[7:]):
+            return self.reply(401,b'{"error":"PROJECT_AUTH_REQUIRED"}')
+        if len(self.path)>2048 or any(c in self.path for c in ('\r','\n','\0')):
+            return self.reply(400,b'{"error":"PROJECT_ROUTE_INVALID"}')
+        headers={'X-Project-Key':auth[7:]};data=None
+        if self.command=='POST':
+            if self.headers.get('Content-Type','').split(';')[0]!='application/json':
+                return self.reply(415,b'{"error":"PROJECT_JSON_REQUIRED"}')
+            try:
+                size=int(self.headers.get('Content-Length','0'))
+                if not 0<size<=2*1024**2:raise ValueError()
+                self.connection.settimeout(15)
+                data=self.rfile.read(size)
+                if len(data)!=size:raise ValueError()
+                body=json.loads(data)
+                if not isinstance(body,dict):raise ValueError()
+                headers['Content-Type']='application/json'
+            except (ValueError,TypeError,JobError,TimeoutError):
+                return self.reply(400,b'{"error":"PROJECT_BODY_INVALID"}')
+        target='http://127.0.0.1:'+os.environ.get('HUB_INFERENCE_PORT','8879')+self.path
+        request=urllib.request.Request(target,data=data,headers=headers,method=self.command)
+        try:
+            class NoRedirect(urllib.request.HTTPRedirectHandler):
+                def redirect_request(self,*args,**kwargs):return None
+            opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+            with opener.open(request,timeout=30) as response:
+                raw=response.read(260*1024**2+1)
+                if len(raw)>260*1024**2:return self.reply(502,b'{"error":"PROJECT_RESPONSE_LIMIT"}')
+                return self.reply(response.status,raw,response.headers.get('Content-Type','application/json'))
+        except urllib.error.HTTPError as error:
+            raw=error.read(65537)
+            if len(raw)>65536:return self.reply(502,b'{"error":"PROJECT_RESPONSE_LIMIT"}')
+            return self.reply(error.code,raw,'application/json')
+        except (urllib.error.URLError,TimeoutError,OSError):
+            return self.reply(503,b'{"error":"PROJECT_SERVICE_UNAVAILABLE"}')
         except Exception as e:
             self.diagnostic_error_type=type(e).__name__
             return self.reply(502,b'{"error":"JOB_LOCAL_SERVICE"}')

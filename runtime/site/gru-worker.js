@@ -243,7 +243,7 @@ function liveSamples(frames){
   const x=Float32Array.from(physical,(v,j)=>live.scaling[j]?(v-live.scaling[j].offset)/live.scaling[j].scale:v);if(x.some(v=>!Number.isFinite(v)))throw Error('实时输入超出模型范围');
   const tick=performance.now(),values=infer(x),dt=performance.now()-tick;
   const outputs=Object.fromEntries(specs.map((spec,i)=>{const prediction=values[i]*spec.factor;if(!Number.isFinite(prediction))throw Error('实时输出数值无效');return [spec.id,{prediction,truth:null,error:null,is_scored:false,rmse:null,mae:null,scored:0}];}));
-  points.push({row:live.row++,sample_key:String(seq),time:frame.time??(performance.now()-live.started)/1000,features:physical,...outputs[specs[0].id],outputs,inference_ms:dt,memory_MiB:null});live.total+=dt;live.min=Math.min(live.min,dt);live.max=Math.max(live.max,dt);live.last=seq;
+  points.push({row:live.row++,sample_key:String(seq),...Object.fromEntries(['source_id','session_id','sample_time','clock_domain','receive_time','receive_clock','source_seq','transport_session','transport_receive_time','transport_receive_clock','retained','profile_revision','calibration_versions','calibrated_values'].filter(k=>frame[k]!==undefined).map(k=>[k,frame[k]])),time:frame.time??(performance.now()-live.started)/1000,features:physical,...outputs[specs[0].id],outputs,inference_ms:dt,memory_MiB:null});live.total+=dt;live.min=Math.min(live.min,dt);live.max=Math.max(live.max,dt);live.last=seq;
  }}finally{if(points.length)postMessage({type:'points',points});}
 }
 function liveStop(status='stopped'){

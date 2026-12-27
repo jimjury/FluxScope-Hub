@@ -14,6 +14,35 @@ class RemoteCompute:
     def enabled(self):
         try:return bool(re.fullmatch(r'[A-Za-z0-9_-]{32,128}',self.token_path.read_text(encoding='ascii').strip()))
         except OSError:return False
+
+    def project_api(self,body):
+        """Compact JSON project calls for the existing device HTTPS relay.
+
+        A project credential is checked by the inference API; neither resource
+        nor compute tokens grant project access. No client URL is forwarded.
+        """
+        key=body.get('project_key');path=body.get('route');method=body.get('verb','GET')
+        if not isinstance(key,str) or not re.fullmatch(r'[A-Za-z0-9_-]{40,128}',key):raise JobError(401,'PROJECT_AUTH_REQUIRED')
+        if not isinstance(path,str) or len(path)>2048 or not re.fullmatch(r'/api/projects(?:/[A-Za-z0-9_./?-]+(?:[=&][A-Za-z0-9_%-]+)*)?',path) or re.search(r'/capsule(?:[/?]|$)',path) or method not in ('GET','POST'):
+            raise JobError(400,'PROJECT_RELAY_ROUTE')
+        payload=body.get('payload') if method=='POST' else None
+        if method=='POST' and not isinstance(payload,dict):raise JobError(400,'PROJECT_BODY_INVALID')
+        headers={'X-Project-Key':key,'Content-Type':'application/json'}
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self,*args,**kwargs):return None
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+        request=urllib.request.Request('http://127.0.0.1:'+os.environ.get('HUB_INFERENCE_PORT','8879')+path,
+                                       data=json.dumps(payload,allow_nan=False).encode() if payload is not None else None,headers=headers,method=method)
+        try:
+            with opener.open(request,timeout=30) as response:
+                raw=response.read(8*1024**2+1)
+                if len(raw)>8*1024**2:raise JobError(413,'PROJECT_RELAY_RESPONSE_LIMIT')
+                return json.loads(raw)
+        except urllib.error.HTTPError as error:
+            try:code=json.loads(error.read(65536)).get('error','PROJECT_REJECTED')
+            except (ValueError,TypeError):code='PROJECT_REJECTED'
+            raise JobError(error.code,code if re.fullmatch('[A-Z0-9_]{1,100}',str(code)) else 'PROJECT_REJECTED') from None
+        except (urllib.error.URLError,TimeoutError,OSError):raise JobError(503,'PROJECT_SERVICE_UNAVAILABLE') from None
     def authenticate(self,body):
         if not isinstance(body,dict):raise JobError(400,'JOB_BODY')
         if not self.enabled():raise JobError(403,'COMPUTE_DISABLED')

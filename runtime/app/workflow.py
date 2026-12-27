@@ -1,7 +1,7 @@
 """Content identities and immutable per-run provenance; no model execution."""
 import hashlib,json,re,time
 from pathlib import Path
-FIELDS=('model_id','weight_id','dataset_id','mapping','targets','target_column','target_factor','input_kind','time_column','axis_column','sample_interval','warmup','max_points','group_selection','threads','device','speed','format','capture_only')
+FIELDS=('model_id','weight_id','dataset_id','mapping','targets','target_column','target_factor','input_kind','time_column','axis_column','sample_interval','warmup','max_points','group_selection','threads','device','speed','format','capture_only','validation_only')
 DECLARATION=('architecture','adapter','features','outputs','output_factor','output_name','output_unit','task_profile','feature_units','options')
 def intent(body):
     return hashlib.sha256(json.dumps({k:body[k] for k in (*FIELDS,'scaler_path','trusted_model','python') if k in body},sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
@@ -16,6 +16,7 @@ def resource_bindings(catalog,body,local,sha):
         if not row:raise ValueError('Missing registered '+role)
         value={'role':role,'id':row['id'],'name':row.get('name',row['id']),'source':'local','sha256':sha(local(row['path'])) if row.get('path') else None}
         if role=='model':value['declaration']={k:row[k] for k in DECLARATION if k in row}
+        if role=='dataset':value['metadata']={k:row[k] for k in ('dataset','temperature','condition','kind','column_units','experiment_id','task_profile') if k in row}
         if role=='weight' and row.get('sha256') and value['sha256']!=row['sha256']:raise ValueError('Registered weight content changed')
         result.append(value)
     if result[1]['id'] and next(r for r in catalog['weights'] if r['id']==result[1]['id'])['model_id']!=body['model_id']:raise ValueError('Model and weight differ')
@@ -29,7 +30,7 @@ def verify_bindings(expected,actual):
     if not isinstance(expected,list):raise ValueError('Invalid resource identities')
     for value in expected:
         found=next((r for r in actual if r['role']==value.get('role') and r['id']==value.get('id')),None)
-        if not found or value.get('sha256') and found['sha256']!=value['sha256'] or value.get('declaration') and value['declaration']!=found.get('declaration'):raise ValueError('Resource changed; select and validate the original resources again')
+        if not found or value.get('sha256') and found['sha256']!=value['sha256'] or value.get('declaration') and value['declaration']!=found.get('declaration') or value.get('metadata') is not None and value['metadata']!=found.get('metadata'):raise ValueError('Resource changed; select and validate the original resources again')
 
 def check(catalog,body,local,sha):
     import math
@@ -49,7 +50,7 @@ def check(catalog,body,local,sha):
     if body.get('resource_bindings'):verify_bindings(body['resource_bindings'],resources)
     return {'compatible':True,'resources':resources}
 def manifest(run_id,body,resources,environment):
-    return {'format':'fluxscope.run.v1','run_id':run_id,'submission_id':body.get('submission_id'),'created_at':time.time(),'plan':body.get('plan_ref'),'batch':body.get('batch_ref'),'resources':resources,'execution':{k:body[k] for k in FIELDS if k in body},'environment':environment,'integrity':'resources_verified_at_submission'}
+    return {'format':'fluxscope.run.v1','run_id':run_id,'submission_id':body.get('submission_id'),'created_at':time.time(),'plan':body.get('plan_ref'),'project':body.get('project_ref'),'batch':body.get('batch_ref'),'alias':body.get('weight_alias_ref'),'validation':body.get('admission_ref'),'purpose':'reference_validation' if body.get('validation_only') else 'prediction','resources':resources,'execution':{k:body[k] for k in FIELDS if k in body},'environment':environment,'integrity':'resources_verified_at_submission'}
 
 def validate_import(record):
     import math

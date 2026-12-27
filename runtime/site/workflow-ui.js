@@ -9,7 +9,9 @@
  async function prepare(body){
   const report=core.check(body,S.catalog);if(!report.compatible)throw Error(report.issues.map(r=>r.message).join('；'));
   const checked=S.capabilities?.workflow?await api('/api/workflow/check',body):{resources:core.bindings(S.catalog,body)};
-  if(checked.compatible===false)throw Error('资源未通过兼容检查');
+   if(checked.compatible===false)throw Error('资源未通过兼容检查');
+   if(body.project_ref===undefined&&S.projectRef)body.project_ref=structuredClone(S.projectRef);
+   if(body.project_ref&&body.validation_only===undefined)body.validation_only=!!body.project_ref.validation_only;
    if(body.resource_bindings)core.verifyBindings(body.resource_bindings,checked.resources);
    return Object.assign(body,{resource_bindings:checked.resources,submission_id:body.submission_id||newId(),plan_ref:body.plan_ref||(S.planRef?{...S.planRef,modified:S.planIntent!==core.stable(core.request(body))}:null)});
  }
@@ -52,7 +54,8 @@
    const body=raw?{capture_only:true,input_kind:'raw',warmup:0,mapping:{},sample_interval:1}:{model_id:m.id,weight_id:selectedWeight()?.id,input_kind:get('inputKind')?.value||'normalized',warmup:Number(get('warmup')?.value)||0,mapping:Object.fromEntries(inputSelectors().map(el=>[el.dataset.feature,el.value||el.dataset.feature])),scaler_path:get('scalerSelect')?.value||'',sample_interval:Number(get('sampleInterval')?.value)||1};if(!raw&&!body.weight_id)throw Error('请先选择权重');
   let model,scaler=null,weightHash=null,scalerHash=null;
   if(!raw){
-   if(!get('trustedModel')?.checked&&(m.imported||selectedWeight()?.imported))throw Error('请先确认信任所选模型');
+    if(get('liveSource').value==='instrument')FluxInstrumentUI.validateForModel(m,body);
+    if(!get('trustedModel')?.checked&&(m.imported||selectedWeight()?.imported))throw Error('请先确认信任所选模型');
    if(window.FluxBrowserWorkflow){const blob=await FluxBrowserWorkflow.assetBlob(selectedWeight().path);weightHash=await FluxSD.hashBlob(blob);model=JSON.parse((await blob.text()).replace(/^\uFEFF/,''));}else{const loaded=await api('/api/workflow/model',body);model=loaded.model;weightHash=loaded.sha256;}if(selectedWeight().sha256&&selectedWeight().sha256!==weightHash)throw Error('权重内容已变化，请重新登记原资源');if(core.stable(model.features)!==core.stable(m.features)||core.stable(schema(model))!==core.stable(schema(m)))throw Error('权重与所选模型声明不一致');
    if(!['fluxscope.gru.fp32.v1','fluxscope.sohuda.fp32.v1'].includes(model?.format))throw Error('此权重不支持实时浏览器推理，可选择只采集曲线');
    for(const f of m.features)if(!names.includes(body.mapping?.[f]||f))throw Error('采样字段缺少模型输入：'+f);
@@ -67,12 +70,14 @@
    if(!navigator.serial||!isSecureContext)throw Error('当前页面不支持浏览器串口，请使用电脑本地采集桥或ESP32转发');
    const port=await navigator.serial.requestPort();await port.open({baudRate:Number(get('liveBaud').value)});const reader=port.readable.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
     let closed=false;run.close=async()=>{if(closed)return;closed=true;await reader.cancel().catch(()=>{});reader.releaseLock();await port.close().catch(()=>{});};read=async()=>{const item=await reader.read();if(item.done)throw Error('串口已断开');return decoder.decode(item.value,{stream:true});};
-  }else{
-   const base=source==='device'?(S.browserEdition?new URL('/api/live/',location.href).href:'/api/live/device/'):'/api/live/';
+   }else if(source==='instrument'){
+    const opened=await FluxInstrumentUI.open();Object.assign(run.manifest,opened.manifest);run.close=opened.close;read=opened.read;
+   }else{
+    const base=source==='device'?(S.browserEdition?new URL('/api/live/',location.href).href:'/api/live/device/'):'/api/live/';
    const call=async(path,body)=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);try{const response=await fetch(base+path,body?{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json','X-Flux-Token':S.token},body:JSON.stringify(body)}:{signal:controller.signal,cache:'no-store'});const value=await response.json();if(!response.ok)throw Error(response.status===404?'此连接方式尚不可用，请更新对应固件或服务':value.error||'采集连接失败');return value;}finally{clearTimeout(timer);}};
    const opened=await call('session',{action:'start',port:get('livePort').value,rx:Number(get('livePin').value),baud:Number(get('liveBaud').value)});let after=opened.first_seq||0;
     let closed=false;run.close=()=>{if(closed)return;closed=true;return call('session',{action:'stop',session_id:opened.session_id});};run.manifest.session_id=opened.session_id;
-   let ended='';read=async()=>{if(ended)throw Error(ended);const response=await call('samples?session='+encodeURIComponent(opened.session_id)+'&after='+after);if(response.session_id!==opened.session_id||!Array.isArray(response.lines)||response.lines.length>64||response.next!==after+response.lines.length||response.lines.some((r,i)=>r.seq!==after+i||typeof r.line!=='string'))throw Error('采集响应序号不连续，请开始新段');after=response.next;if(response.error||!response.active)ended=response.error||'采集源已停止';if(ended&&!response.lines.length)throw Error(ended);await new Promise(r=>setTimeout(r,150));return response.lines.map(r=>r.line).join('\n')+(response.lines.length?'\n':'');};
+   let ended='';read=async()=>{if(ended)throw Error(ended);const response=await call('samples?session='+encodeURIComponent(opened.session_id)+'&after='+after);if(response.session_id!==opened.session_id||!Array.isArray(response.lines)||response.lines.length>64||response.next!==after+response.lines.length||response.lines.some((r,i)=>r.seq!==after+i||typeof r.line!=='string'))throw Error('采集响应序号不连续，请开始新段');after=response.next;run.readMetadata=response.lines.filter(r=>r.line.trim()&&r.line.split(',').map(v=>v.trim()).join(',')!==names.join(',')).map(r=>({transport_session:opened.session_id,...(Number.isFinite(r.receive_time)?{transport_receive_time:r.receive_time,transport_receive_clock:r.receive_clock||null}:{})}));if(response.error||!response.active)ended=response.error||'采集源已停止';if(ended&&!response.lines.length)throw Error(ended);await new Promise(r=>setTimeout(r,150));return response.lines.map(r=>r.line).join('\n')+(response.lines.length?'\n':'');};
   }
   capture=run;beginRecord(m,body);run.manifest.run_id=S.run;get('liveStart').disabled=true;get('liveStop').disabled=false;
   if(!raw){
@@ -81,9 +86,9 @@
    worker.onerror=e=>{toast(e.message,true);finishLive({status:'failed',processed:S.points.length,scored:0},run)};
    worker.postMessage({type:'live-start',request:{...body,model,scaler}});
   }
-  (async()=>{try{while(!run.stopped){const text=await read();if(run.stopped)break;const frames=parser.push(text);if(!frames.length)continue;if(run.worker){run.pending+=frames.length;if(run.pending>128)throw Error('推理速度低于采样速度，请停止后降低采样率');run.worker.postMessage({type:'live-samples',frames});}else{for(const frame of frames){if(S.points.length>=100000)throw Error('已达到本段100000点上限');S.points.push({row:S.points.length,sample_key:frame.seq,time:(Date.now()-S.started)/1000,features:names.map(n=>frame.values[n]),prediction:null,truth:null,error:null,is_scored:false,inference_ms:null});}get('chartEmpty').classList.add('hidden');scheduleDraw();get('progressText').textContent=S.points.length+' / 未知总量';}}}catch(e){if(!run.stopped){run.failure=e.message;toast(e.message,true);if(run.worker){run.worker.postMessage({type:'live-stop'});}else await finishLive({status:'interrupted',processed:S.points.length,scored:0},run);}}})();
+  (async()=>{try{while(!run.stopped){const text=await read();if(run.stopped)break;const frames=parser.push(text);for(const [i,frame] of frames.entries()){frame.source_id||=run.manifest.source_id||run.manifest.session_id||source;Object.assign(frame,run.readMetadata?.[i]||{transport_session:run.manifest.session_id||S.run,transport_receive_time:performance.now()/1000,transport_receive_clock:'browser.page.monotonic'});}run.readMetadata=null;if(!frames.length)continue;if(run.worker){run.pending+=frames.length;if(run.pending>128)throw Error('推理速度低于采样速度，请停止后降低采样率');run.worker.postMessage({type:'live-samples',frames});}else{for(const frame of frames){if(S.points.length>=100000)throw Error('已达到本段100000点上限');S.points.push({row:S.points.length,sample_key:frame.seq,...Object.fromEntries(['source_id','session_id','sample_time','clock_domain','receive_time','receive_clock','source_seq','transport_session','transport_receive_time','transport_receive_clock','retained','profile_revision','calibration_versions','calibrated_values'].filter(k=>frame[k]!==undefined).map(k=>[k,frame[k]])),time:(Date.now()-S.started)/1000,features:names.map(n=>frame.values[n]),prediction:null,truth:null,error:null,is_scored:false,inference_ms:null});}get('chartEmpty').classList.add('hidden');scheduleDraw();get('progressText').textContent=S.points.length+' / 未知总量';}}}catch(e){if(!run.stopped){run.failure=e.message;toast(e.message,true);if(run.worker){run.worker.postMessage({type:'live-stop'});}else await finishLive({status:'interrupted',processed:S.points.length,scored:0},run);}}})();
  }
- window.FluxWorkflowUI={prepare,newId,resultPackage,importResult,stopLive,engineIdentity};
+ window.FluxWorkflowUI={prepare,readRecord,newId,resultPackage,importResult,stopLive,engineIdentity};
  function init(){
   if(typeof S==='undefined'||!S.token||!window.FluxExperimentTools||get('workbenchLoading')){setTimeout(init,100);return;}
   const tools=FluxExperimentTools,state=tools.state,planPanel=document.querySelector('[data-tool-panel=plans]');

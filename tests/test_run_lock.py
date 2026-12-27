@@ -22,7 +22,9 @@ class LockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/'worker.lock'
             code="import sys,time;sys.path.insert(0,sys.argv[1]);from app.run_lock import RunLock;lock=RunLock(sys.argv[2]);assert lock.acquire();print('ready',flush=True);time.sleep(60)"
-            proc=subprocess.Popen([sys.executable,'-c',code,str(ROOT/'runtime'),str(p)],stdout=subprocess.PIPE,text=True)
+            # This stdlib-only child must be the lock-owning OS process, not a
+            # Windows virtualenv launcher whose interpreter survives its death.
+            proc=subprocess.Popen([getattr(sys,'_base_executable',sys.executable),'-c',code,str(ROOT/'runtime'),str(p)],stdout=subprocess.PIPE,text=True)
             try:
                 self.assertEqual(proc.stdout.readline().strip(),'ready')
                 self.assertTrue(held(p))

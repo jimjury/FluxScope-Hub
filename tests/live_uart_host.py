@@ -14,6 +14,8 @@ typedef int esp_err_t;
 #define ESP_OK 0
 #define ESP_FAIL -1
 #define ESP_ERR_NO_MEM 2
+#define ESP_ERR_INVALID_STATE 3
+#define ESP_ERR_INVALID_ARG 4
 #define UART_NUM_1 1
 #define UART_PIN_NO_CHANGE -1
 #define UART_DATA_8_BITS 8
@@ -57,9 +59,12 @@ static int httpd_req_get_url_query_str(httpd_req_t*r,char*out,size_t n){if(!r->q
 static int httpd_query_key_value(const char*q,const char*k,char*out,size_t n){size_t len=strlen(k);for(const char*p=q;*p;){if(!strncmp(p,k,len)&&p[len]=='='){p+=len+1;size_t size=strcspn(p,"&");if(size>=n)return -1;memcpy(out,p,size);out[size]=0;return 0;}const char*next=strchr(p,'&');if(!next)break;p=next+1;}return -1;}
 '''
 HARNESS=r'''
-static int uart_read_bytes(int id,void*out,size_t n,int timeout){clock_us+=1000000;if(feed_pos<feed_len){size_t size=feed_len-feed_pos;if(size>n)size=n;memcpy(out,feed+feed_pos,size);feed_pos+=size;return size;}if(!lease_test)stopping=true;return 0;}
+static int uart_read_bytes(int id,void*out,size_t n,int timeout){clock_us+=1000000;if(feed_pos<feed_len){size_t size=feed_len-feed_pos;if(size>n)size=n;memcpy(out,feed+feed_pos,size);feed_pos+=size;return size;}if(!lease_test||(sink_callback&&clock_us>=35000000))stopping=true;return 0;}
 static int start(const char *body){httpd_req_t request={.body=body,.content_len=(int)strlen(body)};flux_live_control(&request);return request.status;}
 static void collect(const char *text,bool expire){feed=text;feed_len=strlen(text);feed_pos=0;lease_test=expire;uart_task(NULL);}
+static int sink_lines,sink_ended;
+static bool consume(uint32_t seq,const char *line,int64_t received,void *context){assert(seq==0&&!strcmp(line,"7,8")&&received>0);sink_lines++;return true;}
+static void ended(const char *error,void *context){assert(!error[0]);sink_ended++;}
 int main(void){
  assert(start("{\"action\":\"start\",\"rx\":4}")==400);
  const char *bad[]={"{\"action\":\"start\",\"rx\":10,\"baud\":115200}","{\"action\":\"start\",\"rx\":19,\"baud\":115200}","{\"action\":\"start\",\"rx\":4.5,\"baud\":115200}","{\"action\":\"start\",\"rx\":4,\"baud\":1}"};
@@ -73,6 +78,7 @@ int main(void){
  assert(start(valid)==200);snprintf(query,sizeof(query),"session=%s&after=0",old_session);request=(httpd_req_t){.query=query};flux_live_samples(&request);assert(request.status==409);collect("1,2\n",true);assert(strstr(failure,"\xe5\xae\xa2\xe6\x88\xb7\xe7\xab\xaf")&&!flux_live_busy());
  assert(start(valid)==200);memset(text,'a',600);text[600]='\n';text[601]=0;collect(text,false);assert(failure[0]&&!flux_live_busy());
  assert(start(valid)==200);next_seq=UINT32_MAX;collect("1,2\n",false);assert(next_seq==UINT32_MAX&&failure[0]);
+  clock_us=0;char sink_session[17];assert(flux_live_start_sink(4,115200,consume,ended,NULL,sink_session)==ESP_OK);assert(!flux_live_stop_sink("old-session"));collect("7,8\n",true);assert(clock_us>=35000000&&sink_lines==1&&sink_ended==1&&!failure[0]&&!flux_live_busy());
  free(ring);puts("PASS actual UART handlers: reserved/fractional/missing pins, memory/task/driver failure, one active session, bounded buffer/cursors, 24-line response, lease expiry, oversized line and sequence wrap");
 }
 '''
