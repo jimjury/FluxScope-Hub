@@ -4,6 +4,14 @@ import sys
 
 ROOT=Path(__file__).resolve().parents[1]
 COPIES={
+    'runtime/site/ui-theme.css':['runtime/web/ui-theme.css'],
+    'runtime/site/workbench-layout.css':['runtime/web/workbench-layout.css'],
+    'runtime/site/workbench-refinement.css':['runtime/web/workbench-refinement.css'],
+    'runtime/site/workbench-layout.js':['runtime/web/workbench-layout.js'],
+    'runtime/site/canvas-axis.js':['runtime/web/canvas-axis.js'],
+    'runtime/site/correlation-core.js':['runtime/web/correlation-core.js'],
+    'runtime/site/correlation-ui.js':['runtime/web/correlation-ui.js'],
+    'runtime/site/correlation-worker.js':['runtime/web/correlation-worker.js'],
     'runtime/site/record-identity.js':['runtime/web/record-identity.js'],
     'runtime/site/analysis-plot.js':['runtime/web/analysis-plot.js'],
     'runtime/browser/project-core.js':['runtime/site/project-core.js','runtime/web/project-core.js'],
@@ -69,6 +77,15 @@ def sync(check=False):
         expected=begin+'\n'+payload+'\n'+end
         if check:
             if actual!=expected:raise ValueError('Embedded health helpers differ')
+        else:content=content.replace(actual,expected)
+    for begin,end,payload in [
+        ('/* Embedded device design: begin */','/* Embedded device design: end */',(ROOT/'web/portal/device-design.css').read_text(encoding='utf-8')+'\n'+(ROOT/'web/portal/device-adapter.css').read_text(encoding='utf-8')),
+        ('/* Embedded device shell: begin */','/* Embedded device shell: end */',(ROOT/'web/portal/device-shell.js').read_text(encoding='utf-8')),
+    ]:
+        actual=content[content.index(begin):content.index(end)+len(end)]
+        expected=begin+'\n'+payload+'\n'+end
+        if check:
+            if actual!=expected:raise ValueError('Embedded health design differs: '+begin)
         else:content=content.replace(actual,expected)
     if not check:health.write_bytes(content.encode('utf-8'))
 

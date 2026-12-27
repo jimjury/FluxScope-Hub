@@ -900,7 +900,7 @@ function syncReplayButton(err){
   if(S.queueActive){$('startBtn').disabled=true;return}if(S.taskController)return S.taskController.lock();
   document.dispatchEvent(new Event('fluxscope-run-change'));
   const remote=!!(S.remoteSource?.id===S.run&&S.remoteData);
-  $('startBtn').textContent=remote?'▶ 回放云端结果':'▶ 开始本地推理';
+  $('startBtn').textContent=remote?'▶ 回放云端结果':'▶ 执行推理';
   $('startBtn').disabled=!!(S.active||S.starting||S.loadingRun||(remote?!S.remoteData.length:(err??mappingError())));
   if($('remoteDelete'))$('remoteDelete').disabled=!!(S.active||S.loadingRun||S.deletingRemote||!$('remoteRunSelect').value);
   if($('remoteLocal'))$('remoteLocal').disabled=!!(S.active||S.loadingRun||!remote);
@@ -1418,12 +1418,13 @@ async function importModel(){
 }
 function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompare=false,axis=dataAxis(),config={}){
   if(!canvas||!canvas.clientWidth)return;
+  const axisView=window.FluxAxisView?.prepare(canvas,points,series,axis,config)||null;
   const ratio=window.devicePixelRatio||1,w=canvas.clientWidth,h=canvas.clientHeight;
   if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);}
   const ctx=canvas.getContext('2d');ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
   const first=points[0],end=points[points.length-1];
   const key=JSON.stringify([w,h,ratio,small,signalCompare,axisTitle,axis.id,axis.name,
-    document.documentElement.dataset.theme,S.requestWarmup,config.noWarmup,config.axes,config.noXCaption,config.key,series.map(s=>[s.color,!!s.dash])]);
+    document.documentElement.dataset.theme,S.requestWarmup,config.noWarmup,config.axes,config.noXCaption,config.key,axisView?.key||null,series.map(s=>[s.color,!!s.dash])]);
   const cache=canvas._base;
   if(!first){canvas._chart=null;canvas._base=null;return;}
   if(config.key&&cache?.key===key&&cache.first===first&&cache.end===end&&cache.length===points.length){
@@ -1436,6 +1437,7 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
   for(const p of points)for(const s of series){const v=s.value(p);if(v!=null&&Number.isFinite(v)){low=Math.min(low,v);high=Math.max(high,v);}}
   const empty=!Number.isFinite(low);
   if(empty||!points.length){canvas._chart=null;canvas._base=null;return;}
+  if(axisView?.range){[low,high]=axisView.range;}
   if(low===high){
     const wiggle=low===0?1:Math.max(Math.abs(low)*.05,Number.MIN_VALUE);
     low=Math.max(-Number.MAX_VALUE,low-wiggle);high=Math.min(Number.MAX_VALUE,high+wiggle);
@@ -1443,7 +1445,7 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
   const xValue=axis.value,t0=xValue(points[0]),t1=xValue(points[points.length-1]);
   const scale=(x,a,b)=>a===b?.5:Number.isFinite(b-a)?(x-a)/(b-a):(x/2-a/2)/(b/2-a/2);
   const lerp=(a,b,t)=>a*(1-t)+b*t;
-  const yScale=scaleLabels(low,high,small?2:4),withAxes=!small||compactAxes;
+  const yScale=axisView?axisView.ticks(low,high,small?2:4):scaleLabels(low,high,small?2:4),withAxes=!small||compactAxes;
   ctx.font=(small?'10':'11')+'px Consolas';
   const needed=withAxes?Math.max(...yScale.ticks.map(mark=>ctx.measureText(mark.label).width),0):0;
   const pad=compactAxes?{l:Math.max(46,Math.min(w*.36,Math.ceil(needed)+12)),r:12,t:yScale.base?24:13,b:24}:
@@ -1451,7 +1453,7 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
   const pw=w-pad.l-pad.r,ph=h-pad.t-pad.b;
   if(pw<=0||ph<=0)return;
   const xx=x=>pad.l+scale(x,t0,t1)*pw;
-  const yy=y=>pad.t+(1-scale(y,low,high))*ph;
+  const yy=axisView?y=>pad.t+(1-axisView.fraction(y,low,high))*ph:y=>pad.t+(1-scale(y,low,high))*ph;
   ctx.lineWidth=1;ctx.strokeStyle=line;ctx.fillStyle=muted;ctx.textAlign='right';
   for(const {value,label} of yScale.ticks){
     const y=yy(value);ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();
@@ -1460,7 +1462,7 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
   if(compactAxes||!small){
     if(!small){
       ctx.textAlign='left';ctx.fillStyle=css.getPropertyValue('--text').trim();
-      const title=[axisTitle,yScale.base?'相对 '+displayNum(yScale.base):''].filter(Boolean).join(' · ');
+      const title=[axisTitle,axisView?.caption,yScale.base?'相对 '+displayNum(yScale.base):''].filter(Boolean).join(' · ');
       if(title)ctx.fillText(fitCanvasText(ctx,title,Math.max(20,pw)),pad.l,14,Math.max(20,pw));
       ctx.fillStyle=muted;
       if(!config.noXCaption){ctx.textAlign='center';ctx.fillText(axis.name,pad.l+pw/2,h-5,pw);}
@@ -1496,6 +1498,7 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
     }
     flush();return out;
   };
+  if(axisView){ctx.save();ctx.beginPath();ctx.rect(pad.l,pad.t,pw,ph);ctx.clip();}
   for(const s of series){
     ctx.strokeStyle=s.color;ctx.lineWidth=small?1.4:1.7;ctx.lineJoin='round';
     ctx.setLineDash(s.dash?[5,4]:[]);ctx.beginPath();
@@ -1511,7 +1514,8 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
     ctx.fillStyle=s.color;
     for(const [x,y] of singletons){ctx.beginPath();ctx.arc(x,y,small?2:3,0,Math.PI*2);ctx.fill();}
   }
-  canvas._chart={points,xx,yy,pad,w,h,t0,t1,xValue,low,high,yScale};
+  if(axisView)ctx.restore();
+  canvas._chart={points,xx,yy,pad,w,h,t0,t1,xValue,low,high,yScale,axisView};
   if(config.key){
     const bitmap=cache?.bitmap||document.createElement('canvas');
     bitmap.width=canvas.width;bitmap.height=canvas.height;bitmap.getContext('2d').drawImage(canvas,0,0);
@@ -1523,7 +1527,7 @@ function drawCursor(ctx,c,series,row,small=false,signalCompare=false){
   if(!c||(small&&!signalCompare))return;
   const p=pointAtRow(c.points,row===undefined?S.cursorRow:row);if(!p)return;
   const x=c.xx(c.xValue(p));
-  ctx.save();ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();ctx.lineWidth=1;ctx.setLineDash([4,4]);
+  ctx.save();if(c.axisView){ctx.beginPath();ctx.rect(c.pad.l,c.pad.t,c.w-c.pad.l-c.pad.r,c.h-c.pad.t-c.pad.b);ctx.clip();}ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();ctx.lineWidth=1;ctx.setLineDash([4,4]);
   ctx.beginPath();ctx.moveTo(x,c.pad.t);ctx.lineTo(x,c.h-c.pad.b);ctx.stroke();ctx.setLineDash([]);
   for(const s of series){const v=s.value(p);if(!Number.isFinite(v))continue;ctx.beginPath();ctx.fillStyle=s.color;ctx.arc(x,c.yy(v),4,0,Math.PI*2);ctx.fill();}
   ctx.restore();
@@ -1973,6 +1977,7 @@ guard(boot)();
 
 // Mobile work areas share the original controls, results and chart renderers.
 (()=>{
+ if(window.FluxWorkbenchLayout)return;
  const root=document.documentElement,rail=document.querySelector('.rail'),brand=rail.querySelector('.brand'),panel=rail.querySelector('.config-panel'),actions=document.querySelector('.top-actions'),studio=$('studioPage'),bar=$('transport');
  const home=document.createComment('configuration position'),brandHome=document.createComment('brand position'),actionHome=document.createComment('tools position');panel.before(home);brand.before(brandHome);actions.before(actionHome);
  function sheet(title){const d=document.createElement('dialog');d.className='mobile-sheet';d.setAttribute('aria-label',title);const h=document.createElement('div');h.className='mobile-sheet-head';const t=document.createElement('h2');t.textContent=title;const close=dialogCloseButton('');close.onclick=()=>d.close();h.append(t,close);d.append(h);document.body.append(d);d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});return d;}

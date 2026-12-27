@@ -1,0 +1,23 @@
+/* Appearance only. Original layout contracts and control callbacks take precedence. */
+:root,[data-theme=light]{--bg:#f6f7f9;--panel:#fff;--rail:#fafbfd;--ink:#253043;--text:#455166;--muted:#667085;--line:#e4e7ec;--accent:#3b6fb6;--accent-soft:#edf3fa;--soft:#edf3fa;--orange:#a26e2d;--danger:#b63f46;--shadow:0 3px 14px #25304306;--glass:#edf3fa;--chart:#fff;--forecast-1:#3b6fb6;--actual-1:#7e8a9a}
+[data-theme=dark]{--bg:#151a22;--panel:#1e2530;--rail:#19202a;--ink:#e5eaf1;--text:#c2cbd8;--muted:#9aa8ba;--line:#364153;--accent:#8db7ef;--accent-soft:#263b56;--soft:#263b56;--glass:#263b56;--chart:#1e2530;--forecast-1:#8db7ef;--actual-1:#bac5d4;--danger:#f0a2a6;color-scheme:dark}
+body{background:var(--bg);color:var(--text)}h1,h2,h3,.brand,.logo{color:var(--ink)}h1,.brand,.brand>span{font-family:"Segoe UI Variable Text","Microsoft YaHei UI","Microsoft YaHei",sans-serif;letter-spacing:-.02em}a{color:var(--accent)}
+.card,.panel,.metric-card,.cards article{border-color:var(--line);box-shadow:none;border-radius:11px;background:var(--panel)}
+.primary,.btn{background-color:var(--accent);border-color:var(--accent);color:#fff}
+:where(body:not(:has(#mainChart))) button{background-color:var(--accent);color:#fff}
+.secondary,.btn.secondary{background:var(--panel);color:var(--text);border-color:#cdd4df}.secondary:hover,.btn.secondary:hover{background:var(--accent-soft);border-color:#b9c9df}
+.nav.active{background:var(--accent-soft);color:var(--accent)}.nav.active:before{background:var(--accent)}
+.crystal{background:var(--accent-soft);border-color:#d7e3f2;box-shadow:none}.lcd-value,.lcd-value>span{color:var(--accent);text-shadow:none}.lcd-meter{background:#dce6f3}.lcd-meter>i{background:var(--accent)}
+.signal-icon{background:var(--accent-soft);color:var(--accent)}.run-badge,.trusted-box{background:var(--accent-soft);color:var(--accent)}
+dialog{border-color:var(--line);box-shadow:0 18px 60px #20324a24}dialog::backdrop{background:#1c2b4033;backdrop-filter:blur(2px)}
+/* One original message node in the reserved header slot. Never a floating stack. */
+#toast{position:static!important;inset:auto!important;z-index:auto!important;max-width:100%;min-width:0;box-shadow:none!important;pointer-events:none;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;background:var(--accent-soft);color:var(--accent)}
+#toast.feedback-error{background:transparent;color:var(--danger)}
+#preview-mode{display:inline-flex;align-items:center;flex:0 0 auto;font:11px/1.5 "Microsoft YaHei UI",sans-serif;color:var(--muted);white-space:nowrap;padding:3px 6px;border:1px solid var(--line);border-radius:4px;background:var(--panel)}
+#preview-boundary{font-size:12px;line-height:1.5;color:var(--muted);margin:0 0 16px;padding:0;background:none}
+header>#preview-mode{margin-right:12px}.topbar>#preview-mode{margin-right:0}.topbar .breadcrumb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:1}
+body:has(#home-uptime) .metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.metrics strong,.value{color:var(--ink)}
+.logo svg{background:var(--accent)}.logo svg path{stroke:#fff}.ico{background:var(--accent-soft)}.ico svg{stroke:var(--accent)}
+.danger,button.danger{color:var(--danger);background:#fdf0f0;border-color:#e7c7ca}
+@media(max-width:700px){body:has(#home-uptime) .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#preview-mode{font-size:10px;padding:2px 5px}.topbar{min-width:0}.topbar #toast{min-width:0}.mobile-layout .topbar>#preview-mode{margin:2px 0}.cards article,.panel{border-radius:10px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation-duration:.001ms!important;transition-duration:.001ms!important}}

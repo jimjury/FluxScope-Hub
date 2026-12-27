@@ -33,7 +33,7 @@ def build():
     html = (ROOT / 'web/index.html').read_text(encoding='utf-8')
     html = html.replace('href="/favicon.svg"', 'href="./favicon.svg"').replace('href="/style.css"', 'href="./style.css"')
     html = html.replace('src="/workspace-ui.js"', 'src="./workspace-ui.js"')
-    for name in ['resource-catalog.js','experiment-contract.js','task-context.js','task-profiles.js','task-profiles.css','experiment-tools.js','experiment-tools.css','workflow-core.js','offline-report.js','workflow-ui.js','sd-client.js','submission.js']:
+    for name in ['ui-theme.css','workbench-layout.css','workbench-refinement.css','workbench-layout.js','canvas-axis.js','correlation-core.js','correlation-ui.js','correlation-worker.js','resource-catalog.js','experiment-contract.js','task-context.js','task-profiles.js','task-profiles.css','experiment-tools.js','experiment-tools.css','workflow-core.js','offline-report.js','workflow-ui.js','sd-client.js','submission.js']:
         html=html.replace('/'+name,'./'+name)
     html=html.replace('src="/app.js"','src="./app.js"')
     html=html.replace('<script defer src="./experiment-contract.js">','<script defer src="./bridge.js"></script><script defer src="./experiment-contract.js">')
