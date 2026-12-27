@@ -55,7 +55,7 @@ def main():
             page.locator('#enqueuePlan').click();page.locator('[data-tool-tab="queue"]').click();page.locator('#queueStart').click();page.wait_for_function('FluxExperimentTools.state.jobs.some(j=>j.status==="running"&&j.run)')
             page.locator('#queuePause').click();page.wait_for_function('FluxExperimentTools.state.paused');active=page.evaluate('FluxExperimentTools.state.jobs.find(j=>j.status==="paused").run')
             paused=page.evaluate('async id=>api("/api/run?id="+id)',active);assert paused['control']['paused'] is True;count=len(paused['points']);page.wait_for_timeout(250);assert page.evaluate('async id=>(await api("/api/run?id="+id)).points.length',active)<=count+1
-            decision['accept']=False;page.locator('#queueStop').click();assert page.evaluate('FluxExperimentTools.state.queue&&FluxExperimentTools.state.paused');decision['accept']=True;page.locator('#queueStop').click();page.wait_for_function('!FluxExperimentTools.state.queue');assert all(j['status'] in ['completed','cancelled'] for j in page.evaluate('FluxExperimentTools.state.jobs'))
+            decision['accept']=False;page.locator('#queueStop').click();cancelled=page.evaluate('({queue:FluxExperimentTools.state.queue,paused:FluxExperimentTools.state.paused,stop:FluxExperimentTools.state.stop,jobs:FluxExperimentTools.state.jobs.map(j=>({status:j.status,error:j.error})),message:document.getElementById("experimentMessage").textContent})');assert cancelled['queue'] and cancelled['paused'],cancelled;decision['accept']=True;page.locator('#queueStop').click();page.wait_for_function('!FluxExperimentTools.state.queue');assert all(j['status'] in ['completed','cancelled'] for j in page.evaluate('FluxExperimentTools.state.jobs'))
             before=page.evaluate('FluxExperimentTools.state.jobs.length');decision['accept']=False;page.locator('#queueClear').click();assert page.evaluate('FluxExperimentTools.state.jobs.length')==before;decision['accept']=True;page.locator('#queueClear').click();assert page.evaluate('FluxExperimentTools.state.jobs.length')==0
             checks.append('plan snapshots, actual worker pause, cancelled stop, explicit stop and selective clear')
             # Refresh destroys a browser Worker. Recovery must report interruption,
@@ -123,8 +123,6 @@ def main():
                 phone.evaluate('document.documentElement.dataset.theme="light"');phone.wait_for_timeout(180)
             phone.screenshot(path=str(out/'tools-mobile.png'));phone.locator('#closeExperimentTools').click();assert phone.locator('.mobile-sheet[open]').count()==0;mobile.close();checks.append('mobile first entry, real parameter/more menus, all tool tabs and return navigation')
             assert not errors,errors;browser.close()
-    except Exception:
-        print(page.evaluate('({queue:FluxExperimentTools.state.queue,paused:FluxExperimentTools.state.paused,pending:FluxExperimentTools.state.controlPending,jobs:FluxExperimentTools.state.jobs.map(j=>({id:j.id,run:j.run,status:j.status,error:j.error})),message:document.getElementById("experimentMessage").textContent})'));raise
     finally:
         server.shutdown();(out/'report.json').write_text(json.dumps({'checks':checks,'errors':errors},ensure_ascii=False,indent=2),encoding='utf-8')
     print('PASS:',len(checks),'real experimental-tool behavior chains with generated CNN data')

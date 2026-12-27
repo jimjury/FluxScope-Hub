@@ -316,7 +316,7 @@
      const worker=new Worker(new URL('gru-worker.js',base));job.worker=worker;
      worker.onmessage=e=>{
        const msg=e.data;
-       if(msg.type==='runtime'){job.runtime=msg.runtime;job.status='running';}
+       if(msg.type==='runtime'){job.runtime=msg.runtime;job.status=job.control.stop?'stopping':job.control.paused?'paused':'running';}
        if(msg.type==='points'){job.points.push(...msg.points);if(job.points.length%512<msg.points.length&&!job.saving){job.saving=true;const saved={...job,status:'interrupted'};delete saved.worker;delete saved.saving;persisted('put',null,saved).catch(()=>{job.storage_warning='浏览器未能保存中间结果，请在关闭前导出';}).finally(()=>job.saving=false);}}
        if(msg.type==='summary'){job.summary=msg.summary;finish(msg.summary.status);}
        if(msg.type==='error'){job.failure={error:msg.error};finish('failed');}

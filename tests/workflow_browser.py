@@ -1,5 +1,5 @@
 """Generated data, actual workers and visible workflow controls; device UART is a named HTTP simulation."""
-import json,hashlib,sys,os,tempfile
+import json,hashlib,sys,os,tempfile,time
 from pathlib import Path
 from threading import Thread
 from http.server import ThreadingHTTPServer
@@ -54,7 +54,13 @@ def main():
             assert other.evaluate('sohProfile.state.received[0].sample_key')==record['points'][0]['sample_key'];fresh.close();checks.append('portable result reopens through visible file chooser with original sparse sample keys and full experiment domain')
             page.locator('[data-tab=studio]').first.click()
             page.evaluate('()=>{const before=window.fetch;let lose=true;window.fetch=async(...args)=>{if(String(args[0]).startsWith("/api/submission"))throw new TypeError("synthetic query unavailable");const response=await before(...args);if(lose&&String(args[0])==="/api/start"){lose=false;window.unconfirmedRun=(await response.clone().json()).id;throw new TypeError("synthetic lost response")}return response}}')
-            page.locator('#startBtn').click();page.wait_for_function('!sohProfile.state.active&&FluxSubmission.hasPending()');unconfirmed=page.evaluate('window.unconfirmedRun');page.wait_for_function('async id=>(await api("/api/run?id="+id)).status==="completed"',arg=unconfirmed);page.reload();page.wait_for_function('window.sohProfile?.state.task&&document.getElementById("queryPendingSubmission")');page.locator('[data-tab=history]').first.click();page.locator('#queryPendingSubmission').click();page.wait_for_function('(id)=>S.run===id&&sohProfile.state.received?.length===9&&!FluxSubmission.hasPending()',arg=unconfirmed)
+            page.locator('#startBtn').click();page.wait_for_function('!sohProfile.state.active&&FluxSubmission.hasPending()');unconfirmed=page.evaluate('window.unconfirmedRun')
+            # Explicitly await HTTP evaluation; WebKit's predicate polling can
+            # otherwise treat a pending Promise as truthy before it resolves.
+            deadline=time.monotonic()+10
+            while page.evaluate('async id=>(await api("/api/run?id="+id)).status',unconfirmed)!='completed':
+                assert time.monotonic()<deadline,'worker did not finish';page.wait_for_timeout(40)
+            page.reload();page.wait_for_function('window.sohProfile?.state.task&&document.getElementById("queryPendingSubmission")');page.locator('[data-tab=history]').first.click();page.locator('#queryPendingSubmission').click();page.wait_for_function('(id)=>S.run===id&&sohProfile.state.received?.length===9&&!FluxSubmission.hasPending()',arg=unconfirmed)
             assert len(page.evaluate('async()=>api("/api/history")'))==2;checks.append('unknown single submission survives reload; visible query restores the original archive without starting another model')
             page.locator('#experimentToolsOpen').click();page.locator('#toolTab-live').click();page.select_option('#liveSource','device');page.select_option('#livePin','4');page.locator('#liveStart').click();page.wait_for_function('S.live&&S.points.length===12');assert page.evaluate('S.points.every(p=>p.truth===null&&p.is_scored===false&&Number.isFinite(p.prediction))')
             page.locator('#liveStop').click();page.wait_for_function('!S.active&&S.liveRecord?.points.length===12');assert live['stop']==1;assert page.evaluate('S.summary.RMSE===null&&S.summary.scored===0')

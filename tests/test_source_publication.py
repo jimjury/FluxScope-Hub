@@ -34,10 +34,20 @@ class SourcePublication(unittest.TestCase):
  def test_only_identical_concurrent_publication_is_accepted(self):
   r,_=self.run_case(fail=True);self.assertEqual(r.returncode,0,r.stderr)
   r,_=self.run_case(fail=True,concurrent='c'*40);self.assertNotEqual(r.returncode,0)
+class SourceWorkflowContract(unittest.TestCase):
  def test_called_after_released_byte_validation(self):
   for file,marker in [('publish_esp32.sh','cmp "dist/$asset"')]:
    s=(ROOT/'tools'/file).read_text();self.assertGreater(s.index('bash tools/publish_source_index.sh'),s.index(marker))
   self.assertNotIn('bash tools/publish_source_index.sh',(ROOT/'tools/publish_desktop.sh').read_text())
   workflow=(ROOT/'.github/workflows/source-only-release.yml').read_text()
-  self.assertIn('needs: [regression, storage, desktop-validation]',workflow)
+  self.assertIn('needs: validation',workflow)
+  self.assertIn('uses: ./.github/workflows/source-validation.yml',workflow)
+  validation=(ROOT/'.github/workflows/source-validation.yml').read_text()
+  self.assertIn('contents: read',validation)
+  for gate in ('regression:','storage:','desktop-validation:'):self.assertIn(gate,validation)
+  self.assertIn('uses: ./.github/workflows/hub3-tests.yml',validation)
+  self.assertIn('uses: ./.github/workflows/desktop-validation.yml',validation)
+  self.assertNotIn('contents: write',validation)
+  self.assertNotIn('publish_source_index.sh',validation)
+  self.assertLess(workflow.index('python tools/version_policy.py'),workflow.index('deferred_to_signed_firmware'))
 if __name__=='__main__':unittest.main()
