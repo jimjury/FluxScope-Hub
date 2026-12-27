@@ -276,7 +276,7 @@ def reference_check(record, reference):
             if len(checks)>10000:
                 raise ProjectError('PROJECT_REFERENCE_CHECK_LIMIT')
     return {'format': 'fluxscope.admission.v1', 'status': 'passed' if all(c['passed'] for c in checks) else 'failed',
-            'weight_sha256': actual, 'reference_sha256': digest(reference), 'run_id': record['id'], 'checks': checks}
+            'weight_sha256': actual, 'model_declaration':reference_context(record)['model_declaration'], 'scaler_sha256':reference_context(record)['resources']['scaler'], 'reference_sha256': digest(reference), 'run_id': record['id'], 'checks': checks}
 
 
 def coverage(expected, records, regression_fraction=.05):

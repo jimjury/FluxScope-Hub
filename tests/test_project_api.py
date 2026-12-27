@@ -76,7 +76,7 @@ class ProjectAPI(unittest.TestCase):
 
     def test_alias_proof_is_rechecked_and_lists_keep_full_proof_by_id(self):
         api=S.projects();owner=api.store.actor(local=True);weight=self.catalog['weights'][0]['sha256']
-        proof={'status':'passed','weight_sha256':weight,'reference_sha256':'a'*64,'run_id':'RUN_fixture','checks':[{'passed':True}]*1000}
+        proof={'status':'passed','weight_sha256':weight,'reference_sha256':'a'*64,'run_id':'RUN_fixture','checks':[{'passed':True}]*1000,'model_declaration':{k:self.model[k] for k in S.workflow.DECLARATION if k in self.model}}
         api.store.put_document(owner,self.pid,'admission','proof',0,proof,verified=True)
         api.store.put_document(owner,self.pid,'alias','preferred',0,{'name':'经确认原权重','admission_id':'proof','weight_id':'w','weight_sha256':weight},verified=True)
         rows=self.owner.documents(self.pid,'admission');self.assertEqual(rows[0]['document']['checks_count'],1000);self.assertNotIn('checks',rows[0]['document'])
@@ -88,6 +88,31 @@ class ProjectAPI(unittest.TestCase):
         api.store.put_document(owner,self.pid,'admission','proof',1,dict(proof,status='pending'),verified=True)
         with self.assertRaises(APIError) as stale:self.owner._request('/api/start',request)
         self.assertEqual(str(stale.exception),'PROJECT_ALIAS_NOT_VERIFIED')
+
+    def test_prior_model_declaration_does_not_admit_changed_output_semantics(self):
+        api=S.projects();owner=api.store.actor(local=True);weight=self.catalog['weights'][0]
+        proof={'status':'passed','weight_sha256':weight['sha256'],'reference_sha256':'a'*64,'run_id':'RUN_reference','model_declaration':{k:self.model[k] for k in S.workflow.DECLARATION if k in self.model}}
+        api.store.put_document(owner,self.pid,'admission','original',0,proof,verified=True)
+        doc=api.store.get(owner,self.pid);api.store.update(owner,self.pid,doc['revision'],dict(doc,admission_required=True))
+        self.assertEqual(api.admission_gate(self.pid,weight)['id'],'original')
+        changed=json.loads(json.dumps(self.catalog));changed['models'][0]['outputs'][0]['unit']='N'
+        storage.write_json(self.root/'config/catalog.json',changed)
+        from app.project_store import ProjectError
+        with self.assertRaisesRegex(ProjectError,'PROJECT_MODEL_NOT_VERIFIED'):api.admission_gate(self.pid,weight)
+        self.assertEqual(storage.sha(self.root/weight['path']),weight['sha256'])
+
+    def test_original_scaler_change_invalidates_reference_proof(self):
+        api=S.projects();owner=api.store.actor(local=True)
+        path=self.root/'library/scaler.json';path.write_text('{"scale":1}',encoding='utf-8')
+        self.catalog['weights'][0]['scaler']='library/scaler.json';storage.write_json(self.root/'config/catalog.json',self.catalog)
+        weight=self.catalog['weights'][0]
+        proof={'status':'passed','weight_sha256':weight['sha256'],'reference_sha256':'a'*64,'run_id':'RUN_reference','scaler_sha256':storage.sha(path),'model_declaration':{k:self.model[k] for k in S.workflow.DECLARATION if k in self.model}}
+        api.store.put_document(owner,self.pid,'admission','original',0,proof,verified=True)
+        doc=api.store.get(owner,self.pid);api.store.update(owner,self.pid,doc['revision'],dict(doc,admission_required=True))
+        self.assertEqual(api.admission_gate(self.pid,weight)['id'],'original')
+        path.write_text('{"scale":2}',encoding='utf-8')
+        from app.project_store import ProjectError
+        with self.assertRaisesRegex(ProjectError,'PROJECT_MODEL_NOT_VERIFIED'):api.admission_gate(self.pid,weight)
 
     def test_preparation_failure_does_not_publish_half_an_accepted_run(self):
         request=dict(self.body,python=sys.executable,trusted_model=True,submission_id='d'*32)

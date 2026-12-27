@@ -16,6 +16,7 @@
 | 原模型/评分、SOC/SOH、SD/云/本地关联 | 已执行关联回归 | remote_gru_e2e真实CPU GRU与中断前缀恢复、remote_soh_e2e真实CPU CNN/分组/全曲线回放；workflow、integrated_workflow、live_worker、soh_workspace、experiment_tools、sd_resources等实际浏览器；均为隔离构造数据，无用户资产改写 |
 | 真实浏览器按钮链及布局 | Chromium/Firefox/WebKit通过 | projects/project_service/recording/instrument/live_worker/workflow浏览器脚本；320/375/680/768/1024/1440与200%等效宽度检查文档及卡片横溢出、按钮至少44px；截图补充人工检查。属于浏览器移动视口，不是实体手机 |
 | 桌面已有功能 | 101项通过 | desktop/tests完整执行；源与实际进程、未知归属、停止/退出/备份、状态晚回、窗口几何及旧组件关联 |
+| 全量单元、原生适配器与最终开发EXE | 通过，平台项单列 | 全量一轮155项中152通过、3项Linux专属发布测试交由CI，后续准入声明绑定修复另跑关联回归；原生隔离适配器23项全部通过，含真实GRU/TorchScript/ONNX多输出及存储并发；Manager最终开发EXE的PE/加载身份、实际导出和联合更新小窗口大字号/取消/失败/重试回调通过。更新依赖在该回调测试中明确使用替身，不冒称更新真实云主机 |
 | 本地固件构建 | NCM/RNDIS通过 | IDF5.5.6附加兼容构建，生产C全部参与；本地镜像OTA禁用且不作为正式资产上传。正式固定IDF5.5.3由候选与发布CI构建 |
 | 最终EXE、正式CI、发布资产 | 独立门禁 | desktop-validation实际PE/启动身份/导出/联合更新按钮、候选双固件构建、hub3含integrated32验证，正式发布仅main签名；完成状态以该提交Actions结果及稳定索引为准 |
 | 真实仪器、实体手机、断电拔卡、24小时现场 | 未验证 | 仪器未确定；手机调试已由用户停止 |

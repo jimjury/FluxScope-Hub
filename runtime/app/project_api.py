@@ -29,6 +29,14 @@ class API:
         self.transfer_lock = threading.Lock()
         self.batches = Batches(self.store, self.prepare, self.start_project_run, self.inspect_run, self.control_run)
 
+    def proof_matches(self, proof, weight):
+        model=next((m for m in self.b.catalog()['models'] if m['id']==weight['model_id']),None)
+        declared={k:model[k] for k in workflow.DECLARATION if k in model} if model else None
+        if declared is None or not analysis.same_json(proof.get('model_declaration'),declared):return False
+        if proof.get('scaler_sha256'):
+            if not weight.get('scaler') or self.b.sha(self.b.local(weight['scaler']))!=proof['scaler_sha256']:return False
+        return True
+
     def admission_gate(self, project, weight, validation_only=False):
         owner = self.store.actor(local=True)
         document = self.store.get(owner, project)
@@ -42,7 +50,7 @@ class API:
             after = page[-1]['id']
         if any(v['document']['status'] == 'disabled' for v in records):
             raise ProjectError('PROJECT_MODEL_DISABLED', 409)
-        passed = [v for v in records if v['document']['status'] == 'passed']
+        passed = [v for v in records if v['document']['status'] == 'passed' and self.proof_matches(v['document'],weight)]
         if document.get('admission_required') and not passed and not validation_only:
             raise ProjectError('PROJECT_MODEL_NOT_VERIFIED', 409)
         return {'id': passed[-1]['id'], 'revision': passed[-1]['revision'], 'reference_sha256': passed[-1]['document']['reference_sha256']} if passed else None
@@ -56,6 +64,7 @@ class API:
         target = next((w for w in self.b.catalog()['weights'] if w['id'] == value['weight_id']), None)
         if not target or self.b.sha(self.b.local(target['path'])) != value['weight_sha256'] or weight_id is not None and target['id'] != weight_id:
             raise ProjectError('PROJECT_ALIAS_CHANGED', 409)
+        if not self.proof_matches(approved['document'],target):raise ProjectError('PROJECT_ALIAS_NOT_VERIFIED',409)
         return target, dict(id=alias, name=value['name'], revision=selected['revision'], weight_id=target['id'], weight_sha256=value['weight_sha256'], admission_id=approved['id'], admission_revision=approved['revision'])
 
     def start_project_run(self, body):
@@ -553,13 +562,13 @@ class API:
             return Response(self.store.put_document(actor, project, 'admission', body.get('id'), body.get('revision'), checked, verified=True))
         if action == 'recommend' and method == 'POST':
             self.store.authorize(actor, project, 'maintain')
-            admissions = self.store.documents(actor, project, 'admission')
-            selected = next((a for a in admissions if a['id'] == body.get('admission_id')), None)
+            selected = self.store.document(actor, project, 'admission', body.get('admission_id'))
             weight = next((w for w in self.b.catalog()['weights'] if w['id'] == body.get('weight_id')), None)
             if weight and not any(a['id'] == weight['id'] and a['role'] == 'weight' for a in self.store.get(actor, project)['assets']):
                 raise ProjectError('PROJECT_RESOURCE_OUT_OF_SCOPE', 403)
             if not selected or selected['document']['status'] != 'passed' or not weight or self.b.sha(self.b.local(weight['path'])) != selected['document']['weight_sha256']:
                 raise ProjectError('PROJECT_RECOMMENDATION_NOT_VERIFIED')
+            if not self.proof_matches(selected['document'],weight):raise ProjectError('PROJECT_RECOMMENDATION_NOT_VERIFIED',409)
             value = {'name': body.get('name'), 'admission_id': selected['id'], 'weight_id': weight['id'], 'weight_sha256': selected['document']['weight_sha256']}
             return Response(self.store.put_document(actor, project, 'alias', body.get('id'), body.get('revision'), value, verified=True))
         if action == 'admission-control' and method == 'POST':

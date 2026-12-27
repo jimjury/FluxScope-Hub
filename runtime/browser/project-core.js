@@ -187,7 +187,7 @@
     if(checks.length>10000)fail('参考输出检查超过10000项');
    }
   }
-  return {format:'fluxscope.admission.v1',status:checks.every(c=>c.passed)?'passed':'failed',weight_sha256:w.sha256,run_id:record.id,checks};
+  return {format:'fluxscope.admission.v1',status:checks.every(c=>c.passed)?'passed':'failed',weight_sha256:w.sha256,model_declaration:referenceContext(record).model_declaration,scaler_sha256:referenceContext(record).resources.scaler,run_id:record.id,checks};
  }
  function coverage(expected,records,fraction=.05){
   if(!Array.isArray(expected)||expected.length>10000||!finite(fraction)||fraction<0)fail('覆盖矩阵配置无效');
