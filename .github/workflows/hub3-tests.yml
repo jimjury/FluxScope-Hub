@@ -43,6 +43,7 @@ jobs:
       - run: python tests/remote_gru_e2e.py
       - run: python tests/ota_firmware_contract.py
       - run: python tests/recovery_policy_host.py
+      - run: python tests/cloud_config_host.py
       - run: python tests/ota_recovery_host.py
       - run: sudo apt-get update && sudo apt-get install -y libcjson-dev
       - run: python tests/live_uart_host.py

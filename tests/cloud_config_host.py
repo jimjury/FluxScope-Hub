@@ -1,6 +1,6 @@
 """Execute actual firmware URL validation/cloud handler; persistence and HTTP are host fixtures."""
 from pathlib import Path
-import shutil, subprocess, tempfile
+import shutil, subprocess, tempfile, os, json
 
 ROOT=Path(__file__).resolve().parents[1]
 source=(ROOT/'firmware/main/main.c').read_text(encoding='utf-8')
@@ -15,7 +15,7 @@ typedef int esp_err_t;
 typedef struct { int unused; } httpd_req_t;
 typedef struct { const char *url, *token; } cJSON;
 static cJSON input;
-static bool transferring, fault, authorized=true;
+static bool transferring, fault, authorized=true,live_busy;
 static char cloud_url[192],cloud_token[192],saved_url[192],saved_token[192];
 typedef struct {char name[32],url[192],token[192];} server_profile_t;
 static server_profile_t server_profiles[8];
@@ -24,6 +24,7 @@ static int settings,server_count,active_server=-1,writes;
 #define REQUIRE_USB(r) do { if(!authorized) return 403; } while(0)
 static size_t strlcpy(char *to,const char *from,size_t n){size_t len=strlen(from);if(n){size_t k=len<n-1?len:n-1;memcpy(to,from,k);to[k]=0;}return len;}
 static bool flux_sd_busy(void){return false;}
+static bool flux_live_busy(void){return live_busy;}
 static bool flux_ota_busy(void){return false;}
 static cJSON *read_body(httpd_req_t *r){(void)r;return &input;}
 static const char *jstr(cJSON *j,const char *key){return !strcmp(key,"url")?j->url:j->token;}
@@ -45,13 +46,14 @@ int main(void){
  apply("https://node-b.test","");assert(!strcmp(server_profiles[0].token,a)&&!strcmp(server_profiles[1].token,b));
  httpd_req_t r={0};int previous=writes;input=(cJSON){"http://insecure.test",""};assert(cloud_handler(&r)==400&&writes==previous&&!strcmp(cloud_token,a));
  input=(cJSON){"https://node-b.test","short"};assert(cloud_handler(&r)==400&&writes==previous);
- authorized=false;assert(cloud_handler(&r)==403&&writes==previous);
+  live_busy=true;input=(cJSON){"https://other.test",b};assert(cloud_handler(&r)==400&&writes==previous&&!strcmp(cloud_url,"https://node-b.test")&&!strcmp(cloud_token,a));live_busy=false;
+  authorized=false;assert(cloud_handler(&r)==403&&writes==previous);
  puts("PASS actual cloud handler: same address/trailing slash preserve, explicit replacement, different-address compute-only clears, other node unchanged, invalid input/auth cannot persist");
 }
 '''
 with tempfile.TemporaryDirectory() as directory:
     path=Path(directory);(path/'test.c').write_text(program,encoding='utf-8')
-    compiler=shutil.which('gcc') or shutil.which('clang') or 'cc'
+    compiler=json.loads(os.environ['FLUX_TEST_CC']) if os.environ.get('FLUX_TEST_CC') else [shutil.which('gcc') or shutil.which('clang') or 'cc']
     executable=path/('test.exe' if __import__('os').name=='nt' else 'test')
-    subprocess.run([compiler,'-std=c99',str(path/'test.c'),'-o',str(executable)],check=True)
+    subprocess.run([*compiler,'-std=c99',str(path/'test.c'),'-o',str(executable)],check=True)
     subprocess.run([str(executable)],check=True)
