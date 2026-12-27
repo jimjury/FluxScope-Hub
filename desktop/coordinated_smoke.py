@@ -10,6 +10,16 @@ import tkinter as tk
 from tkinter import ttk
 import update_workflow as U
 
+def cleanup_temporary(temporary,*,clock=time.monotonic,sleep=time.sleep):
+    # A read-only status probe may still hold the fixture as its Windows cwd.
+    # Retry only this test-owned directory; persistent failures still fail smoke.
+    deadline=clock()+3
+    while True:
+        try:temporary.cleanup();return
+        except PermissionError:
+            if clock()>=deadline:raise
+            sleep(.05)
+
 def schedule(window,manager):
     report=Path(sys.argv[sys.argv.index('--coordinated-smoke')+1]).resolve()
     temporary=tempfile.TemporaryDirectory();root=Path(temporary.name);calls=[];patches=[];phase=[0];deadline=time.monotonic()+30
@@ -61,7 +71,7 @@ def schedule(window,manager):
         target.invoke()
     def finish(text):
         for p in reversed(patches):p.stop()
-        report.write_text(text,encoding='utf-8');temporary.cleanup();window.destroy()
+        report.write_text(text,encoding='utf-8');cleanup_temporary(temporary);window.destroy()
     def step():
         try:
             if phase[0]==0:
