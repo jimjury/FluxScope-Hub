@@ -43,6 +43,13 @@ def schedule(window,manager):
         return f
     for replacement in (patch.object(manager,'validate',return_value=None),patch.object(U,'Workflow',side_effect=workflow),patch.object(U,'assert_idle',return_value=None),patch.object(U,'reserve',return_value=lambda:None),patch.object(messagebox,'showinfo',side_effect=lambda title,message,**kw:notices.append((title,message))),patch.object(messagebox,'showerror',side_effect=lambda title,message,**kw:errors.append((title,message)))):
         replacement.start();patches.append(replacement)
+    # The workflow under test has simulated services. A real asynchronous status
+    # collector would probe that disposable project, spawning children whose cwd
+    # can outlive the dialog and hold its directory open on Windows. Status
+    # collection has separate packaged/watch coverage; isolate it here.
+    replacement=patch.object(manager,'refresh_status',return_value=None)
+    replacement.start();patches.append(replacement)
+    manager.next_check=float('inf')
     manager.root=root;manager.path.set(str(root));manager.latest_sha='a'*40;manager.snapshot={'components':[]}
     def descendants(node):
         for child in node.winfo_children():
@@ -92,3 +99,4 @@ def schedule(window,manager):
             import traceback
             finish('FAIL: phase='+str(phase[0])+' calls='+str(calls)+'\n'+traceback.format_exc())
     window.after(500,step)
+
