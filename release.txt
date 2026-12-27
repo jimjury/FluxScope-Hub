@@ -1,1 +1,1 @@
-hub-flasher-1.2.6
+hub-flasher-1.2.7
