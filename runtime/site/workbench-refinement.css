@@ -130,3 +130,4 @@ html body.flux-workbench #signalDialog #signalDetailInfo{margin:16px 0 8px!impor
 }
 
 html body.flux-workbench .preview-nav>button{display:flex;align-items:center;gap:8px;padding:9px 13px;min-height:42px;border:0;border-radius:7px;background:transparent;color:var(--muted);font:inherit;font-size:14px;white-space:nowrap}html body.flux-workbench .preview-nav>button.active{background:var(--accent-soft);color:var(--accent);font-weight:600}html body.flux-workbench .preview-nav>button:hover{background:var(--accent-soft)}
+html body.flux-workbench.presentation-mode .rail{display:none!important}html body.flux-workbench.presentation-mode .preview-observe-shell{grid-template-columns:minmax(0,1fr)!important}html body.flux-workbench.presentation-mode>.preview-header{display:none!important}

@@ -78,7 +78,7 @@ try:
      page.get_by_role('button',name=label,exact=True).click();geometry(page)
      if panel=='ap':
       cards=page.locator('#ap-panel .share-card');a,b=cards.nth(0).bounding_box(),cards.nth(1).bounding_box()
-      if width>=1024:
+      if width>680:
        assert abs(a['y']-b['y'])<0.1 and abs(a['height']-b['height'])<0.1,(width,a,b)
        qa,qb=page.locator('#ap-wifi-qr').bounding_box(),page.locator('#ap-page-qr').bounding_box()
        assert abs(qa['y']-qb['y'])<0.1,(width,qa,qb)

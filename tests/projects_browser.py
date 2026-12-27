@@ -6,6 +6,7 @@ from threading import Thread
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'tests'))
 import soh_workspace_browser as host
+from ui_navigation_support import click_control
 OUT=ROOT/'reports/projects-browser';OUT.mkdir(parents=True,exist_ok=True)
 
 def main():
@@ -22,7 +23,7 @@ def main():
             assert migration['version']==3 and set(migration['stores'])>={'runs','resources','projects'};assert migration['resource']['marker']=='原始存储保留';assert migration['run']['points'][0]['features'][0]==1.2345678901234567;checks.append('real IndexedDB2→3 migration preserves existing results, resource metadata and original numeric precision')
             mobile_context=browser.new_context(viewport={'width':375,'height':812},has_touch=True,accept_downloads=True)
             mobile=mobile_context.new_page();mobile.on('pageerror',lambda e:errors.append(str(e)));mobile.goto(base);mobile.wait_for_function('window.FluxProjectUI&&window.sohProfile?.state.task')
-            mobile.locator('.mobile-head-actions button',has_text='更多').click();mobile.locator('#experimentToolsOpen').click();mobile.locator('#toolTab-projects').click()
+            mobile.locator('#experimentToolsOpen').click();mobile.locator('#toolTab-projects').click()
             expect(mobile.locator('#projectTransferCancel')).to_be_disabled()
             long_name='Panasonic LG - temperature - condition - original experiment '+'arbitrary_feature_'*5
             mobile.fill('#projectName',long_name);mobile.locator('#projectCreate').click();mobile.wait_for_function('(n)=>FluxProjectUI.project?.name===n',arg=long_name)
@@ -31,9 +32,9 @@ def main():
             assert mobile.locator('#projectPanel-projects').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
             assert mobile.locator('#projectIdentity').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
             mobile.screenshot(path=str(OUT/'project-mobile-first-375.png'))
-            mobile.locator('#closeExperimentTools').click();mobile.locator('.mobile-head-actions button',has_text='更多').click();mobile.locator('#themeToggle').click()
+            mobile.locator('#closeExperimentTools').click();click_control(mobile,'#themeToggle')
             if mobile.locator('.mobile-sheet[open]').count():mobile.keyboard.press('Escape')
-            mobile.locator('.mobile-head-actions button',has_text='更多').click();mobile.locator('#experimentToolsOpen').click();mobile.locator('#toolTab-projects').click()
+            mobile.locator('#experimentToolsOpen').click();mobile.locator('#toolTab-projects').click()
             assert mobile.locator('#projectName').input_value()==long_name;mobile.screenshot(path=str(OUT/'project-mobile-theme-375.png'));mobile_context.close()
             checks.append('mobile-first More entry, actual IndexedDB creation/reopen, full-width long project name and theme rendering')
             assert not errors,errors
@@ -73,7 +74,7 @@ def main():
             assert other.evaluate('FluxProjectUI.project.admission_required===true')
             other.select_option('#projectPlan',other.locator('#projectPlan option').nth(1).get_attribute('value'));other.locator('#projectApply').click();other.wait_for_function('S.projectRef!=null');expect(other.locator('#experimentMessage')).to_contain_text('已恢复');other.locator('#closeExperimentTools').click();other.locator('#startBtn').click();other.wait_for_function('''[...document.querySelectorAll('.connection-feedback,.toast,#experimentMessage,#projectMessage,#transportSubtitle')].some(n=>n.textContent.includes('参考验证'))''');assert other.evaluate('async()=>(await api("/api/history")).length')==0
             other.locator('#experimentToolsOpen').click();other.locator('#toolTab-projects').click();other.check('#projectValidationOnly');other.locator('#projectApply').click();other.wait_for_function('S.projectRef?.validation_only===true');other.locator('#closeExperimentTools').click();other.locator('#startBtn').click();other.wait_for_function('!sohProfile.state.active&&sohProfile.state.received?.length===9');assert other.evaluate('async()=>((await api("/api/run?id="+S.run)).manifest.purpose)')=='reference_validation';checks.append('fresh browser restores atomically, keeps admission policy, blocks pending ordinary execution, and explicitly runs actual reference validation')
-            other.locator('[data-tab=history]').first.click()
+            click_control(other,'[data-tab=history]')
             with other.expect_file_chooser() as chooser:other.locator('#importPortableResult').click()
             chooser.value.set_files(original_file);other.wait_for_function('(id)=>S.run===id',arg=original_id);other.locator('#experimentToolsOpen').click();other.locator('#toolTab-review').click();other.locator('#reviewCurrent').click();other.wait_for_function('document.getElementById("reviewOutput").options.length>1');other.select_option('#reviewSection','labels');other.locator('#labelRefresh').click();other.wait_for_function('document.getElementById("labelSelect").options.length===2')
             with other.expect_download() as dl:other.locator('#labelExport').click()

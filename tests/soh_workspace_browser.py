@@ -7,6 +7,7 @@ from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'tests'))
 from soh_fixture import fixture
+from ui_navigation_support import click_control
 MODEL,PACKET,CATALOG=fixture();OUT=ROOT/'reports/soh-workspace';OUT.mkdir(parents=True,exist_ok=True)
 encode=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':')).encode()
 FILES={'data':encode(PACKET),'model':encode(MODEL)};state={'mounted':False,'ejected':False,'mounts':0,'writes':[]}
@@ -62,7 +63,7 @@ def main():
             page.route('**/experiment-tools.js',delay_last_script)
             page.goto(base);page.wait_for_selector('#taskProfile');page.wait_for_function("!document.documentElement.classList.contains('workbench-loading')");assert not errors,errors
             assert page.locator('#taskProfile').input_value()=='soc';assert page.evaluate('S.catalog.models.length')==0
-            page.evaluate('()=>{window.testOpen=window.open;window.testDownloads=[];window.open=url=>testDownloads.push(url)}');page.locator('#exportPackage').click();assert page.evaluate('window.testDownloads')==['https://github.com/jimjury/FluxScope-Hub/archive/refs/heads/main.zip'];page.evaluate('window.open=window.testOpen;delete window.testOpen;delete window.testDownloads')
+            page.evaluate('()=>{window.testOpen=window.open;window.testDownloads=[];window.open=url=>testDownloads.push(url)}');click_control(page,'#exportPackage');assert page.evaluate('window.testDownloads')==['https://github.com/jimjury/FluxScope-Hub/archive/refs/heads/main.zip'];page.evaluate('window.open=window.testOpen;delete window.testOpen;delete window.testDownloads')
             page.select_option('#taskProfile','soh');page.wait_for_function('window.sohProfile?.state.task!=null');assert page.locator('#warmupCurve').count()==0
             assert page.evaluate('S.points.length')==41;assert page.evaluate('INDEX_AXIS.value(S.points.at(-1))')==40
             for id in ['mainPredLegend','mainTruthLegend']:
@@ -72,23 +73,23 @@ def main():
             info=page.evaluate("api('/api/run?id='+S.run)");assert info['summary']['processed']==9 and list(info['summary']['group_metrics'])==['1'];assert info['experiment_context']['format']==PACKET['format']
             assert all(abs(p['prediction']-80)<1e-4 for p in info['points']);first_run=info['id'];checks.append('real single group worker + independent known prediction')
             # Pause, cancelled stop and explicit stop through the actual controls.
-            page.locator('#speedRange').fill('2');page.locator('#speedRange').dispatch_event('input');page.locator('#startBtn').click();page.wait_for_function('sohProfile.state.active&&sohProfile.state.received.length>0')
+            page.locator('#mobileSpeed').select_option('2');page.locator('#startBtn').click();page.wait_for_function('sohProfile.state.active&&sohProfile.state.received.length>0')
             page.locator('#pauseBtn').click();page.wait_for_function('sohProfile.state.paused');before=page.evaluate('sohProfile.state.received.length');page.wait_for_timeout(300);assert page.evaluate('sohProfile.state.received.length')<=before+1
             page.locator('#stopBtn').click();page.locator('#endRunDialog button[value="cancel"]').click();assert page.evaluate('sohProfile.state.active&&sohProfile.state.paused')
             page.locator('#stopBtn').click();page.locator('#endRunDialog button[value="end"]').click();page.wait_for_function('!sohProfile.state.active');assert page.locator('#transportTitle').inner_text()=='已结束';checks.append('pause / cancel stop / stop / explicit rerun')
-            page.locator('#speedRange').fill('6');page.locator('#speedRange').dispatch_event('input');page.select_option('#sohMode','multi')
+            page.locator('#mobileSpeed').select_option('6');page.select_option('#sohMode','multi')
             # Empty selection cannot execute. Restore a non-contiguous subset.
             page.locator('#sohSubset input').evaluate_all('(nodes)=>nodes.forEach(n=>{n.checked=false;n.dispatchEvent(new Event("change"))})');expect(page.locator('#startBtn')).to_be_disabled()
             page.locator('#sohSubset input[value="2"]').check();page.locator('#sohSubset input[value="7"]').check();page.locator('#startBtn').click();page.wait_for_function('!sohProfile.state.active&&sohProfile.state.received?.length===18')
             assert page.evaluate('[...sohProfile.state.results.keys()]')==['2','7'];assert page.evaluate("document.querySelectorAll('#sohGrid article').length")==2
             checks.append('empty scope rejected; non-contiguous groups restrict actual inference')
             # History must reconstruct complete display without running a worker.
-            page.locator('.nav[data-tab="history"]').click();page.wait_for_selector('[data-load-run="'+first_run+'"]');page.locator('[data-load-run="'+first_run+'"]').click();page.wait_for_function('(id)=>S.run===id&&S.points.length===41',arg=first_run)
+            click_control(page,'.nav[data-tab="history"]');page.wait_for_selector('[data-load-run="'+first_run+'"]');page.locator('[data-load-run="'+first_run+'"]').click();page.wait_for_function('(id)=>S.run===id&&S.points.length===41',arg=first_run)
             assert page.evaluate('sohProfile.state.received.length')==9;checks.append('history restores full display with original keys without new inference')
             expect(page.locator('#weightSelect option:checked')).to_have_text(CATALOG['weights'][0]['name'])
             assert page.evaluate('sohProfile.state.canRun') is True,'registered native/browser resources stay executable after history restore'
             # Actual SD button, model validation, persistence, result ZIP and explicit remount.
-            page.locator('#sdOpen').click();expect(page.locator('#sdLoad')).to_be_enabled();page.locator('#sdEject').click();expect(page.locator('#sdRefresh')).to_be_disabled();mounts=state['mounts'];page.locator('#sdClose').click();page.locator('#sdOpen').click();assert state['mounts']==mounts
+            click_control(page,'#sdOpen');expect(page.locator('#sdLoad')).to_be_enabled();page.locator('#sdEject').click();expect(page.locator('#sdRefresh')).to_be_disabled();mounts=state['mounts'];page.locator('#sdClose').click();click_control(page,'#sdOpen');assert state['mounts']==mounts
             page.locator('#sdRemount').click();expect(page.locator('#sdLoad')).to_be_enabled();page.locator('#sdLoad').click();expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)
             assert page.evaluate("sohProfile.state.weight.source.kind")=="sd";page.locator('#startBtn').click();page.wait_for_function('!sohProfile.state.active&&sohProfile.state.received?.length===9')
             page.locator('#openResults').click();page.locator('#sdSaveResult').click();expect(page.locator('#sdSaved')).to_contain_text('run-123-abcdef12.zip',timeout=30000)
@@ -97,7 +98,9 @@ def main():
             page.screenshot(path=str(OUT/'desktop.png'))
             for width,height in [(320,740),(375,812),(390,844),(680,900),(768,900),(1024,640),(1440,900)]:
                 page.set_viewport_size({'width':width,'height':height});page.wait_for_timeout(70);assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(width,'overflow')
-                if width>950:assert page.evaluate("['.readout-card','.inputs-card','.metric-grid'].every(s=>document.querySelector(s).getBoundingClientRect().bottom<=document.getElementById('transport').getBoundingClientRect().top+2)"),(width,'same-screen')
+                if width>950:
+                    assert page.evaluate("(()=>{const plot=document.querySelector('.chart-card').getBoundingClientRect(),bar=document.getElementById('transport').getBoundingClientRect(),input=document.querySelector('.inputs-card').getBoundingClientRect();return bar.bottom<=plot.bottom&&input.top>=plot.bottom-1&&document.querySelector('.metric-grid').closest('.readout-card')!==null})()"),(width,'chart transport, input and readout organization')
+                    if width>=1280 and height>=800:assert page.evaluate("['.readout-card','.inputs-card','.metric-grid'].every(s=>document.querySelector(s).getBoundingClientRect().bottom<=innerHeight+1)"),(width,'desktop same-screen')
             page.set_viewport_size({'width':390,'height':844});page.screenshot(path=str(OUT/'mobile.png'));checks.append('seven widths, desktop same-screen and mobile geometry')
             page.goto(base);page.wait_for_selector('#taskProfile');assert page.locator('#taskProfile').input_value()=='soc';checks.append('fresh entry remains SOC after SOH use')
             assert not errors,errors;browser.close()

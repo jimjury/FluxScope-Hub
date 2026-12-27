@@ -60,13 +60,19 @@ jobs:
       - run: node tests/candidate-axis-browser.cjs
       - run: node tests/candidate-correlation-browser.cjs
       - run: node tests/candidate-spacing-browser.cjs
-      - run: python -m pip install playwright
+      - run: node tests/candidate-professional-browser.cjs
+      - run: python -m pip install playwright pandas pyarrow pillow zxing-cpp
       - run: python -m playwright install chromium --only-shell
       - run: python tests/curve_controls_browser.py
       - run: python tests/soh_workspace_browser.py
       - run: python tests/experiment_tools_browser.py
       - run: python tests/device_health_browser.py
       - run: python tests/device_access_browser.py
+      - run: python tests/projects_browser.py
+      - run: python tests/recording_browser.py
+      - run: python tests/catalog_library_browser.py
+      - run: python tests/compute_initialization_browser.py
+      - run: python tests/qr_access_browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

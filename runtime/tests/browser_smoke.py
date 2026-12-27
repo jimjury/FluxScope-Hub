@@ -16,6 +16,16 @@ from playwright.sync_api import expect, sync_playwright
 
 
 def ensure_mobile_control(page,selector):
+    page.wait_for_function('!window.FluxWorkbenchLayout || !!document.body.dataset.workbenchLayout')
+    if page.evaluate('!!window.FluxWorkbenchLayout'):
+        target=page.locator(selector).first
+        if target.count() and target.evaluate("node=>!!node.closest('.config-panel')") and not page.locator('.rail').is_visible():
+            ensure_mobile_control(page,'[data-tab=studio]')
+            page.locator('[data-tab=studio]').first.click()
+        for parent in page.locator(selector).first.locator('xpath=ancestor::details').all():
+            if not parent.evaluate('node=>node.open'):parent.locator(':scope>summary').click()
+        return
+
     # Let viewport-driven DOM moves settle before choosing the mobile or desktop entry.
     page.evaluate('async()=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))}')
     if not page.locator('body').evaluate("e=>e.classList.contains('mobile-layout')"):return
@@ -396,7 +406,7 @@ def chart_detail(browser, port, errors):
     page.locator('#importDataBtn').click()
     expect(page.locator('#importDataResult')).to_contain_text('已登记 1200 行')
     # Plot/PNG checks below explicitly use percent units rather than the new raw default.
-    page.locator('[data-tab=studio]').click();page.locator('#targetDisplay').select_option('declared')
+    ensure_mobile_control(page,'[data-tab=studio]');page.locator('[data-tab=studio]').click();page.locator('#targetDisplay').select_option('declared')
     ensure_mobile_control(page,'[data-tab=studio]')
     page.locator('[data-tab=studio]').click()
     ensure_mobile_control(page,'#trustedModel')
