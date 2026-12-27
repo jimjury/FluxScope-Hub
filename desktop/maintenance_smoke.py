@@ -12,8 +12,11 @@ import releases as R
 def schedule(window,button,component,details=None,idle=None):
     report=Path(sys.argv[sys.argv.index('--maintenance-smoke')+1]).resolve()
     destination=report.with_suffix('.zip');deadline=time.monotonic()+40;started=False;issued=0;completed=False
-    from tkinter import filedialog
+    from tkinter import filedialog,messagebox
     mocked=patch.object(filedialog,'asksaveasfilename',return_value=str(destination));mocked.start()
+    notices=[];errors=[]
+    acknowledged=patch.object(messagebox,'showinfo',side_effect=lambda title,message,**kw:notices.append((title,message)));acknowledged.start()
+    rejected=patch.object(messagebox,'showerror',side_effect=lambda title,message,**kw:errors.append((title,message)));rejected.start()
     def finish():
         nonlocal started,issued,completed
         try:
@@ -38,6 +41,7 @@ def schedule(window,button,component,details=None,idle=None):
                 issued=time.time();button.invoke()
             fresh=False
             ready=idle is None or idle()
+            assert not errors,'export reported an error: '+str(errors)
             if ready and destination.is_file():
                 try:
                     with zipfile.ZipFile(destination) as archive:fresh=json.loads(archive.read('status.json')).get('created',0)>=issued
@@ -59,6 +63,8 @@ def schedule(window,button,component,details=None,idle=None):
                 assert set(archive.namelist())=={'status.json','events.jsonl','README.txt'}
                 assert json.loads(archive.read('status.json'))['schema']==1
             assert D.CURRENT and D.CURRENT['component']==component and D.CURRENT['version']==R.VERSION,'startup identity missing'
+            if component in ('manager','flasher'):
+                assert len(notices)==1 and notices[0][0]=='导出诊断包' and '完成' in notices[0][1],'export completion notification missing or duplicated'
             if getattr(sys,'frozen',False):
                 active=D.running(component)
                 assert any(x['version']==R.VERSION and x['revision']==R.COMMIT for x in active),'running identity missing'
@@ -69,5 +75,5 @@ def schedule(window,button,component,details=None,idle=None):
             report.write_text('FAIL: '+str(error),encoding='utf-8')
             completed=True
         finally:
-            if completed:mocked.stop();window.destroy()
+            if completed:mocked.stop();acknowledged.stop();rejected.stop();window.destroy()
     window.after(500,finish)
