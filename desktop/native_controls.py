@@ -27,7 +27,13 @@ def card(parent,title):
     return frame,body
 
 def label(parent,text='',variable=None,muted=False):
-    return ttk.Label(parent,text=text,textvariable=variable,style='Muted.TLabel' if muted else 'Card.TLabel',justify='left',wraplength=280)
+    widget=ttk.Label(parent,text=text,textvariable=variable,style='Muted.TLabel' if muted else 'Card.TLabel',justify='left',wraplength=280)
+    def fit(event):
+        if event.width<=20:return
+        width=max(80,event.width-2)
+        if int(widget.cget('wraplength'))!=width:widget.configure(wraplength=width)
+    widget.bind('<Configure>',fit,add='+')
+    return widget
 
 def icon(window,name):
     cache=getattr(window,'_native_icons',None)
