@@ -2,7 +2,7 @@
 This verifies software error paths, not SD electrical behavior or card power loss.
 Requires gcc, libcjson-dev and libmbedtls-dev in isolated Linux CI.
 """
-import subprocess,tempfile,shutil
+import subprocess,tempfile,shutil,os,json
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 COMMON=r'''
@@ -16,6 +16,8 @@ COMMON=r'''
 #include <assert.h>
 #include <unistd.h>
 #include <sys/stat.h>
+static size_t host_strlcpy(char *d,const char *s,size_t n){size_t k=strlen(s);if(n){size_t copied=k<n-1?k:n-1;memcpy(d,s,copied);d[copied]=0;}return k;}
+#define strlcpy host_strlcpy
 static int resource_stat_calls=0;
 static int host_stat(const char *path,struct stat *info){resource_stat_calls++;return stat(path,info);}
 #define stat(path,info) host_stat(path,info)
@@ -69,13 +71,13 @@ static int64_t clock_value=100;static bool clock_frozen=false;
 static int64_t esp_timer_get_time(void){return clock_frozen?clock_value:clock_value++;}
 static const char *esp_err_to_name(int e){return e?"ESP_FAIL":"ESP_OK";}
 typedef void *httpd_handle_t;
-typedef struct {httpd_handle_t handle;const char *query,*range,*body,*expected;size_t content_len,read,response_len;int status,complete;char response[4096],content_range[100];}httpd_req_t;
+typedef struct {httpd_handle_t handle;const char *query,*range,*body,*expected,*save_id;size_t content_len,read,response_len;int status,complete;char response[4096],content_range[100];}httpd_req_t;
 static int httpd_resp_set_status(httpd_req_t*r,const char*s){r->status=atoi(s);return 0;}
 static int httpd_resp_set_type(httpd_req_t*r,const char*s){return 0;}
 static int httpd_resp_set_hdr(httpd_req_t*r,const char*k,const char*v){if(!strcmp(k,"Content-Range"))snprintf(r->content_range,sizeof(r->content_range),"%s",v);return 0;}
 static int httpd_resp_sendstr(httpd_req_t*r,const char*s){if(!r->status)r->status=200;snprintf(r->response,sizeof(r->response),"%s",s);r->response_len=strlen(s);return 0;}
 static int httpd_resp_send_chunk(httpd_req_t*r,const char*s,size_t n){if(!r->status)r->status=200;if(n){if(send_failure)return ESP_FAIL;assert(r->response_len+n<sizeof(r->response));memcpy(r->response+r->response_len,s,n);r->response_len+=n;r->response[r->response_len]=0;}return 0;}
-static int httpd_req_get_hdr_value_str(httpd_req_t*r,const char*k,char*out,size_t n){const char*v=!strcmp(k,"Range")?r->range:!strcmp(k,"X-Content-SHA256")?r->expected:NULL;if(!v||strlen(v)>=n)return ESP_FAIL;strcpy(out,v);return 0;}
+static int httpd_req_get_hdr_value_str(httpd_req_t*r,const char*k,char*out,size_t n){const char*v=!strcmp(k,"Range")?r->range:!strcmp(k,"X-Content-SHA256")?r->expected:!strcmp(k,"X-Save-ID")?r->save_id:NULL;if(!v||strlen(v)>=n)return ESP_FAIL;strcpy(out,v);return 0;}
 static int httpd_req_get_url_query_str(httpd_req_t*r,char*out,size_t n){if(!r->query||strlen(r->query)>=n)return ESP_FAIL;strcpy(out,r->query);return 0;}
 static int httpd_query_key_value(const char*q,const char*k,char*out,size_t n){size_t len=strlen(k);for(const char*p=q;*p;){if(!strncmp(p,k,len)&&p[len]=='='){p+=len+1;size_t v=strcspn(p,"&");if(v>=n)return ESP_FAIL;memcpy(out,p,v);out[v]=0;return 0;}const char*next=strchr(p,'&');if(!next)break;p=next+1;}return ESP_FAIL;}
 static int httpd_req_recv(httpd_req_t*r,char*out,size_t n){if(r->read>=r->content_len||r->read>=strlen(r->body))return 0;if(n>r->content_len-r->read)n=r->content_len-r->read;if(n>strlen(r->body)-r->read)n=strlen(r->body)-r->read;memcpy(out,r->body+r->read,n);r->read+=n;return n;}
@@ -164,7 +166,16 @@ int main(void){
  rename_failure=1;request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==503&&!flux_sd_busy());rename_failure=0;
  request=(httpd_req_t){.body="",.expected=expected,.content_len=0};flux_sd_save(&request);assert(request.status==400&&!flux_sd_busy());
  request=(httpd_req_t){.body=body,.expected=expected,.content_len=MAX_FILE+1};flux_sd_save(&request);assert(request.status==400&&!flux_sd_busy());
- clock_value=999;clock_frozen=true;
+   /* Commit succeeded but the reply was lost: query and retry must return
+     the same durable file without receiving/writing another payload. */
+  request=(httpd_req_t){.body=body,.expected=expected,.save_id=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==200);
+  char receipt_query[80];snprintf(receipt_query,sizeof(receipt_query),"id=%s",expected);
+  request=(httpd_req_t){.query=receipt_query};flux_sd_receipt(&request);assert(request.status==200);j=cJSON_Parse(request.response);assert(!strcmp(cJSON_GetObjectItemCaseSensitive(j,"sha256")->valuestring,expected));cJSON_Delete(j);
+  request=(httpd_req_t){.body="",.expected=expected,.save_id=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==200&&request.read==0);
+  request=(httpd_req_t){.body=body,.expected="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",.save_id=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==409);
+  read_corruption=1;request=(httpd_req_t){.body=body,.expected=expected,.save_id=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==409);read_corruption=0;
+  char identified_path[256];snprintf(identified_path,sizeof(identified_path),ROOT "/results/save-%s.zip",expected);unlink(identified_path);
+  clock_value=999;clock_frozen=true;
  FILE*sentinel=fopen(ROOT "/results/run-999-00003039.zip","wb");assert(sentinel);fputs("keep",sentinel);fclose(sentinel);
  request=(httpd_req_t){.body=body,.expected=expected,.content_len=strlen(body)};flux_sd_save(&request);assert(request.status==409&&!flux_sd_busy());
  char saved[8]={0};sentinel=fopen(ROOT "/results/run-999-00003039.zip","rb");assert(fread(saved,1,4,sentinel)==4&&!strcmp(saved,"keep"));fclose(sentinel);unlink(ROOT "/results/run-999-00003039.zip");
@@ -188,18 +199,29 @@ int main(void){
 '''
 with tempfile.TemporaryDirectory() as tmp:
  root=Path(tmp);headers=root/'include';headers.mkdir()
- (headers/'common.h').write_text(COMMON)
+ common=COMMON
+ if os.name=='nt':
+  common=common.replace('#include <sys/stat.h>','#include <sys/stat.h>\n#include <direct.h>\n#include <io.h>\n#define mkdir(path,mode) _mkdir(path)').replace('flush_failure?-1:fsync(fd)','flush_failure?-1:_commit(fd)')
+ (headers/'common.h').write_text(common)
  for name in ['esp_http_server.h','freertos/FreeRTOS.h','freertos/task.h','freertos/semphr.h','driver/spi_master.h','driver/sdspi_host.h','esp_vfs_fat.h','esp_random.h','esp_timer.h']:
   p=headers/name;p.parent.mkdir(exist_ok=True,parents=True);p.write_text('#include "common.h"\n')
- (headers/'cJSON.h').write_text('#include <cjson/cJSON.h>\n')
- p=headers/'mbedtls/sha256.h';p.parent.mkdir();p.write_text('#include "/usr/include/mbedtls/sha256.h"\n#include <mbedtls/version.h>\n#if MBEDTLS_VERSION_MAJOR < 3\n#define mbedtls_sha256_starts mbedtls_sha256_starts_ret\n#define mbedtls_sha256_update mbedtls_sha256_update_ret\n#define mbedtls_sha256_finish mbedtls_sha256_finish_ret\n#endif\n')
+ if os.name=='nt':
+  cjson=Path(os.environ['FLUX_TEST_CJSON_SOURCE']);shutil.copy2(cjson.with_suffix('.h'),headers/'cJSON.h')
+ else:(headers/'cJSON.h').write_text('#include <cjson/cJSON.h>\n')
+ if os.name=='nt':
+  p=headers/'mbedtls/sha256.h';p.parent.mkdir();p.write_text((ROOT/'tests/ota_windows_sha.h').read_text())
+ else:
+  p=headers/'mbedtls/sha256.h';p.parent.mkdir();p.write_text('#include "/usr/include/mbedtls/sha256.h"\n#include <mbedtls/version.h>\n#if MBEDTLS_VERSION_MAJOR < 3\n#define mbedtls_sha256_starts mbedtls_sha256_starts_ret\n#define mbedtls_sha256_update mbedtls_sha256_update_ret\n#define mbedtls_sha256_finish mbedtls_sha256_finish_ret\n#endif\n')
  source=(ROOT/'firmware/main/sd_resources.c').read_text()
  mount=root/'card';(mount/'fluxscope/datasets').mkdir(parents=True)
  source=source.replace('/sdcard',mount.as_posix())
  (root/'sd_resources.h').write_text((ROOT/'firmware/main/sd_resources.h').read_text())
  (root/'test.c').write_text(source+'\n'+HARNESS)
  executable=root/'test'
- subprocess.run(['gcc','-std=gnu11','-Wall','-Werror=misleading-indentation','-g','-fsanitize=address,undefined','-I'+str(headers),str(root/'test.c'),'-o',str(executable),'-lcjson','-lmbedcrypto','-lm'],check=True)
+ if os.name=='nt':
+  compiler=json.loads(os.environ['FLUX_TEST_CC']);cmd=compiler+['-std=gnu11','-Wall','-Werror','-Wno-unused-function','-Wno-unused-variable','-Wno-deprecated-declarations','-I'+str(headers),str(root/'test.c'),str(cjson),'-o',str(executable.with_suffix('.exe')),'-lbcrypt'];executable=executable.with_suffix('.exe')
+ else:cmd=['gcc','-std=gnu11','-Wall','-Werror=misleading-indentation','-g','-fsanitize=address,undefined','-I'+str(headers),str(root/'test.c'),'-o',str(executable),'-lcjson','-lmbedcrypto','-lm']
+ subprocess.run(cmd,check=True)
  subprocess.run([str(executable)],check=True,timeout=30)
  assert not list((mount/"fluxscope/results").glob("*.part")),"failed writes left temporary files"
  assert len(list((mount/"fluxscope/results").glob("*.zip")))==1,"failed writes committed result files"

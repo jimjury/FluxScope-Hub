@@ -61,6 +61,8 @@ static void *esp_crt_bundle_attach;
 #define ESP_ERR_INVALID_SIZE 9
 typedef struct {void *user_data;int event_id,data_len;void *data;esp_http_client_handle_t client;const char *header_key,*header_value;} esp_http_client_event_t;
 static esp_err_t http_event(esp_http_client_event_t *event);
+static bool s_cancel;
+#define ESP_ERR_INVALID_STATE 0x103
 static int creates,destroys,performs,urls,timeouts;static int setter_error;
 typedef struct {int error,status;int64_t length;size_t bytes;bool redirected;int context_error;} Step;
 static Step plan[128];static int next_step,step_count;

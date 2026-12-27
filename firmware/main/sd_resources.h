@@ -9,3 +9,5 @@ esp_err_t flux_sd_blob(httpd_req_t *r);
 esp_err_t flux_sd_remount(httpd_req_t *r);
 esp_err_t flux_sd_eject(httpd_req_t *r);
 esp_err_t flux_sd_save(httpd_req_t *r);
+
+esp_err_t flux_sd_receipt(httpd_req_t *r);
