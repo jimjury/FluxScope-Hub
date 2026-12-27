@@ -37,7 +37,7 @@ class Panel:
     def finish(self,identity,ok,text,notify=False):
         if identity!=self.id or not self.active:return
         self.active=False;self.progress.stop();self.progress.configure(mode='determinate',maximum=100,value=100 if ok else 0)
-        elapsed=time.monotonic()-self.start;self.status.set(text);self.detail.set(self.name+'：'+text.splitlines()[0]+f' · 耗时 {elapsed:.1f}秒')
+        elapsed=time.monotonic()-self.start;self.status.set(text);self.detail.set(self.name+' · '+('成功' if ok else '失败')+f' · 耗时 {elapsed:.1f}秒')
         self.retry_button.configure(state='normal' if not ok and self.retry else 'disabled')
         try:F.record(self.path,dict(time=time.strftime('%Y-%m-%d %H:%M:%S'),action=self.name,status='成功' if ok else '失败',result=text,elapsed=round(elapsed,1)))
         except OSError:self.detail.set(self.detail.get()+' · 操作记录保存失败，请查看磁盘权限')

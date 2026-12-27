@@ -79,12 +79,13 @@ class Manager:
         self.refresh_seconds=seconds;self.refresh_choice.set(RP.label(seconds));self.next_check=RP.deadline(time.monotonic(),seconds)
         self.status.set('自动刷新已关闭' if not seconds else '自动刷新间隔已保存：'+RP.label(seconds))
     def refresh_selected(self,event=None):
+        if getattr(self,'refresh_dialog',None) is not None and self.refresh_dialog.winfo_exists():self.refresh_dialog.lift();self.refresh_dialog.focus_set();return
         choice=self.refresh_choice.get()
         if choice in RP.PRESETS:
             try:self.set_refresh(RP.PRESETS[choice])
             except (OSError,ValueError) as e:self.refresh_choice.set(RP.label(self.refresh_seconds));messagebox.showerror('自动刷新',str(e))
             return
-        self.refresh_choice.set(RP.label(self.refresh_seconds));dialog=tk.Toplevel(self.w);dialog.title('自定义刷新间隔');dialog.transient(self.w);dialog.resizable(False,False)
+        self.refresh_choice.set(RP.label(self.refresh_seconds));dialog=tk.Toplevel(self.w);self.refresh_dialog=dialog;dialog.title('自定义刷新间隔');dialog.transient(self.w);dialog.resizable(False,False)
         body=ttk.Frame(dialog,padding=18);body.pack(fill='both',expand=True)
         ttk.Label(body,text='刷新间隔（1分钟至52周）').grid(row=0,column=0,columnspan=2,sticky='w',pady=(0,8))
         number=tk.StringVar(value='1');unit=tk.StringVar(value='天');entry=ttk.Entry(body,textvariable=number,width=10);entry.grid(row=1,column=0,padx=(0,8))
@@ -421,6 +422,7 @@ class Manager:
             finally:self.events.put(('status_finished',epoch))
         threading.Thread(target=work,daemon=True).start();self.update_controls()
     def accept_snapshot(self,root,snapshot):
+        if not self.busy and not self.last_result:self.status.set('组件状态已核验')
         previous={r['component']:r for r in self.snapshot.get('components',[])} if self.snapshot_root==root else {}
         for row in snapshot.get('components',[]):
             if row['component']=='esp32' and row['installed']=='unknown':
