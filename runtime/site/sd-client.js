@@ -76,12 +76,12 @@ function validateCatalog(c){
 async function hashBlob(blob,signal){const h=new SHA256(),reader=blob.stream().getReader();try{for(;;){signal?.throwIfAborted();const {done,value}=await reader.read();if(done)break;h.update(value);}return h.hex();}finally{reader.releaseLock();}}
 function createTransport(nativeFetch){
  const url=path=>new URL('/api/sd/'+path,location.href).href;
- const request=async(path,options={})=>{
+ const request=async(path,options={},allowMissing=false)=>{
    let expired=false;
    const timeout=new AbortController(),id=setTimeout(()=>{expired=true;timeout.abort();},30000),signal=options.signal;
   const abort=()=>timeout.abort(signal.reason);signal?.addEventListener('abort',abort,{once:true});
   if(signal?.aborted)abort();
-  try{const r=await nativeFetch(url(path),{...options,signal:timeout.signal,cache:'no-store'});if(!r.ok)await error(r);
+  try{const r=await nativeFetch(url(path),{...options,signal:timeout.signal,cache:'no-store'});if(!r.ok&&!(allowMissing&&r.status===404))await error(r);
    const reader=r.body.getReader(),chunks=[];let count=0;
    try{for(;;){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>256*1024)throw Error('设备返回的数据超过传输上限');chunks.push(value);}}finally{reader.releaseLock();}
     return new Response(new Blob(chunks),{status:r.status,headers:r.headers});}
@@ -116,6 +116,8 @@ function createTransport(nativeFetch){
   async save(blob,signal,progress){
    if(!blob.size||blob.size>32*1024**2)throw Error('结果超过 32MiB，请使用电脑导出');
    const hash=await hashBlob(blob,signal);
+   const check=async()=>{const response=await request('results?id='+hash,{signal},true);if(response.status===404)return null;const saved=await response.json();if(!saved.ok||saved.sha256!==hash||saved.bytes!==blob.size||saved.path!=='/fluxscope/results/save-'+hash+'.zip')throw Error('设备保存回执与当前结果不符');return saved;};
+   const previous=await check();if(previous)return previous;
    return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();xhr.open('POST',url('results'));xhr.timeout=900000;
     xhr.setRequestHeader('Content-Type','application/zip');xhr.setRequestHeader('X-Content-SHA256',hash);xhr.setRequestHeader('X-Save-ID',hash);
