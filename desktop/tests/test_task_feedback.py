@@ -92,7 +92,9 @@ class NativeRefreshTests(unittest.TestCase):
                 status=tk.StringVar();panel=V.Panel(w,ttk.Progressbar(w),status,Path(d)/'history.json')
                 old=panel.begin('old');new=panel.begin('new');panel.finish(old,True,'stale',True);self.assertTrue(panel.active);info.assert_not_called()
                 panel.update(old,'wrong',10,10);self.assertEqual(panel.phase,'new')
-                panel.finish(new,True,'done',True);panel.finish(new,True,'duplicate',True);self.assertEqual(info.call_count,1);self.assertEqual(len(F.history(panel.path)),1)
+                output=Path(d)/'result.zip';output.write_bytes(b'fixture')
+                panel.finish(new,True,'done',True,output);panel.finish(new,True,'duplicate',True);self.assertEqual(info.call_count,1);self.assertEqual(len(F.history(panel.path)),1);self.assertEqual(panel.output,output.parent)
+                with patch('releases.open_folder') as opened:panel.open_output();opened.assert_called_once_with(output.parent)
             finally:
                 for timer in w.tk.call('after','info'):w.tk.call('after','cancel',timer)
                 w.destroy()

@@ -3,6 +3,9 @@ import contextlib,threading,time,json,os,tempfile,re,shutil
 from pathlib import Path
 _local=threading.local()
 
+class Result:
+    def __init__(self,message,path=None):self.message=message;self.path=path
+
 @contextlib.contextmanager
 def reporting(callback):
     previous=getattr(_local,'callback',None);_local.callback=callback

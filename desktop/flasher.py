@@ -89,7 +89,7 @@ def main():
     def export_diagnostics():
         from diagnostics import export_bundle
         destination=filedialog.asksaveasfilename(defaultextension='.zip',initialfile='FluxScope-Flasher-diagnostics.zip',filetypes=[('ZIP','*.zip')])
-        if destination:background('导出诊断包',lambda:export_bundle(CS.registry().parent,destination,{'components':[dict(component='flasher',state='RUNNING',installed=R.VERSION,running=identity['version'])]}))
+        if destination:background('导出诊断包',lambda:(export_bundle(CS.registry().parent,destination,{'components':[dict(component='flasher',state='RUNNING',installed=R.VERSION,running=identity['version'])]}),F.Result('诊断包导出完成：'+destination,destination))[1])
 
 
     def command(args):
@@ -110,8 +110,9 @@ def main():
             phase=ACTION_PHASES.get(label,'operation');emit(CS.registry().parent,identity,phase,'OPERATION_STARTED')
             try:
                 with F.reporting(lambda *args:events.put(('task_progress',(task_id,*args)))):result=fn()
-                text=result if isinstance(result,str) else label+'完成；详情见运行日志。'
-                emit(CS.registry().parent,identity,phase,'OPERATION_OK');events.put(('task_result',(task_id,True,text,label not in ('检测烧录引擎','检测更新','连接诊断') and not online_smoke)));events.put(('done',text))
+                output=result.path if isinstance(result,F.Result) else None
+                text=result.message if isinstance(result,F.Result) else result if isinstance(result,str) else label+'完成；详情见运行日志。'
+                emit(CS.registry().parent,identity,phase,'OPERATION_OK');events.put(('task_result',(task_id,True,text,label not in ('检测烧录引擎','检测更新','连接诊断') and not online_smoke,output)));events.put(('done',text))
             except Exception as ex:
                 emit(CS.registry().parent,identity,phase,'OPERATION_FAILED',**exception_fields(ex))
                 events.put(('task_result',(task_id,False,'失败：'+str(ex)+'；请查看运行日志后重试。',not online_smoke)));events.put(('done','失败：'+str(ex)))

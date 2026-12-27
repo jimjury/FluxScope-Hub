@@ -202,8 +202,9 @@ class Manager:
                             if any(state in ('WRONG_PROJECT','WRONG_SERVICE') for state in states):raise RuntimeError('端口属于其他项目或服务，请检查目录和端口设置')
                             if time.monotonic()>deadline:raise RuntimeError('服务等待就绪超时，请查看诊断日志并刷新核验；未自动停止已启动的后台')
                             time.sleep(.5)
-                text=result if isinstance(result,str) else name+'完成；可在操作记录及诊断日志查看详情。'
-                diagnostics.emit(root,self.identity,phase,'OPERATION_OK');self.events.put(('task_result',(identity,True,text,notify)));self.events.put(('done',text))
+                output=result.path if isinstance(result,F.Result) else None
+                text=result.message if isinstance(result,F.Result) else result if isinstance(result,str) else name+'完成；可在操作记录及诊断日志查看详情。'
+                diagnostics.emit(root,self.identity,phase,'OPERATION_OK');self.events.put(('task_result',(identity,True,text,notify,output)));self.events.put(('done',text))
             except Exception as e:
                 fields=diagnostics.exception_fields(e)
                 diagnostics.emit(root,self.identity,phase,'OPERATION_FAILED',**fields)
@@ -320,13 +321,18 @@ class Manager:
     def import_zip(self):
         path=filedialog.askopenfilename(filetypes=[('ZIP','*.zip')])
         if path:
-            def fn(r,p):self.offline();self.run(r,p,['tools/import_local_archive.py',path],1800)
+            def fn(r,p):
+                self.offline();self.run(r,p,['tools/import_local_archive.py',path],1800)
+                cfg=C.read_json(r/'runtime/config/catalog.json',{})
+                return '资源导入完成；当前目录：'+str(len(cfg.get('datasets',[])))+'项数据、'+str(len(cfg.get('models',[])))+'个模型、'+str(len(cfg.get('weights',[])))+'项权重。'
             self.action('导入资源',fn)
     def prepare(self):
         if not messagebox.askyesno('准备压缩缓存','在独立缓存环境中校验并转换数据，缺少依赖时只安装到 private/parquet-env。不会改动训练环境。继续？'):return
         def fn(r,p):
             self.offline();helper=self.cache_environment(r,p)
             self.run(r,str(helper),['tools/prepare_cache.py'],1800)
+            report=C.read_json(r/'runtime/library/hub_parquet/report.json',{})
+            return '数据缓存准备完成：已检查 '+str(report.get('total','—'))+' 项，优先 Parquet '+str(report.get('preferred_parquet','—'))+' 项。'
         self.action('准备 Parquet 缓存',fn)
     def prepare_browser(self):
         if not messagebox.askyesno('准备浏览器模型','准备已登记的兼容 GRU / SOHUDA，使用现有推理 Python 环境，不修改原权重。请先停止服务。继续？'):return
@@ -345,7 +351,10 @@ class Manager:
             self.action('安装独立缓存依赖',lambda r,p:self.cache_environment(r,p))
     def clean(self):
         if messagebox.askyesno('缓存维护','清理已退役的 v1 Parquet 缓存，不删除原始数据或当前缓存？'):
-            self.action('清理旧缓存',lambda r,p:(self.offline(),self.note('释放字节 '+str(C.cleanup_cache(r)[0]))),False)
+            def fn(r,p):
+                self.offline();size=C.cleanup_cache(r)[0]
+                return f'旧缓存清理完成，释放 {size/1024**2:.2f} MiB；原始数据和当前缓存保留。'
+            self.action('清理旧缓存',fn,False)
     def rotate(self):
         if messagebox.askyesno('更新令牌','停止资源服务后生成新令牌；所有旧 ESP32 令牌失效，需要重新保存配置。确认？'):
             def fn(r,p):self.offline();C.rotate(r);self.note('令牌已更新；请复制并重新配置 ESP32。')
@@ -415,7 +424,7 @@ class Manager:
     def export_log(self):
         p=filedialog.asksaveasfilename(initialfile='FluxScope-diagnostics.zip',defaultextension='.zip',filetypes=[('ZIP','*.zip')])
         if p:
-            self.action('导出诊断包',lambda r,py:S.export(r,p,S.collect(r)),False,False)
+            self.action('导出诊断包',lambda r,py:(S.export(r,p,S.collect(r)),F.Result('诊断包导出完成：'+p,p))[1],False,False)
     def status_details(self,event=None):
         selected=self.system_table.selection()
         if not selected:return
