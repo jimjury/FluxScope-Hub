@@ -64,6 +64,6 @@ def build(w,v,cmd,buttons,fields):
         settings_columns.columnconfigure(1,weight=0 if stack else 1,uniform='settings' if not stack else '')
     settings_columns.bind('<Configure>',arrange_settings,add='+');settings_columns.after_idle(arrange_settings)
     ttk.Label(logs,text='清空显示不删除磁盘日志。').pack(anchor='w',pady=(0,8));log=tk.Text(logs,bg='#182821',fg='#d8eee1',insertbackground='white',wrap='word',font=('Consolas',10),state='disabled');log.pack(fill='both',expand=True)
-    logbar=ttk.Frame(logs);logbar.pack(fill='x',pady=(8,0));clear_button=button(logbar,'清空显示','clear');diagnostic_button=button(logbar,'导出诊断包','export');button(logbar,'日志目录','logs')
+    logbar=ttk.Frame(logs);logbar.pack(fill='x',side='bottom',before=log,pady=(8,0));clear_button=button(logbar,'清空显示','clear');diagnostic_button=button(logbar,'导出诊断包','export');button(logbar,'日志目录','logs')
     # Return concrete widgets for the existing updater and compatibility smoke callbacks.
     return dict(body=body,tabs=tabs,flash_tab=body,settings_tab=settings_outer,logs_tab=logs,ports=ports,profiles=profiles,manual_button=manual_button,folder_button=folder_button,engine_button=engine_button,check_button=controls['updates'][0],download_button=controls['download'][0],diagnostic_button=diagnostic_button,clear_button=clear_button,log=log,progress=progress,controls=controls,canvas=canvas,settings_canvas=settings_canvas)

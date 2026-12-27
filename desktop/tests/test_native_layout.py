@@ -35,6 +35,10 @@ class NativeLayout(unittest.TestCase):
                             if ancestor==canvas and button.winfo_viewable():
                                 self.assertGreaterEqual(button.winfo_width(),button.winfo_reqwidth(),button.cget('text'))
                                 self.assertLessEqual(button.winfo_rootx()+button.winfo_width(),w.winfo_rootx()+w.winfo_width(),button.cget('text'))
+                    manager.tabs.select(manager.diagnostic_tab);w.update()
+                    export=next(b for b in manager.buttons if getattr(b,'_action_key','')=='export')
+                    self.assertTrue(export.winfo_ismapped());self.assertGreater(export.winfo_height(),10)
+                    self.assertLessEqual(export.winfo_rooty()+export.winfo_height(),w.winfo_rooty()+w.winfo_height())
                 finally:
                     for timer in w.tk.call('after','info'):w.tk.call('after','cancel',timer)
                     w.destroy()

@@ -191,6 +191,17 @@ class Manager:
             try:
                 with F.reporting(lambda *args:self.events.put(('task_progress',(identity,*args)))):
                     result=fn(root,py)
+                    if name in ('启动服务','重启服务'):
+                        F.stage('等待资源与推理服务就绪');deadline=time.monotonic()+60
+                        while True:
+                            snapshot=S.collect(root);rows={r['component']:r for r in snapshot['components']}
+                            states=[rows.get(role,{}).get('state') for role in ('resource','inference')]
+                            if all(state in P.LIVE for state in states):
+                                self.events.put(('verified_snapshot',(str(root),self.status_epoch,snapshot)))
+                                result='；'.join(S.LABELS[role]+'：'+S.STATES.get(rows[role]['state'],rows[role]['state']) for role in ('resource','inference'));break
+                            if any(state in ('WRONG_PROJECT','WRONG_SERVICE') for state in states):raise RuntimeError('端口属于其他项目或服务，请检查目录和端口设置')
+                            if time.monotonic()>deadline:raise RuntimeError('服务等待就绪超时，请查看诊断日志并刷新核验；未自动停止已启动的后台')
+                            time.sleep(.5)
                 text=result if isinstance(result,str) else name+'完成；可在操作记录及诊断日志查看详情。'
                 diagnostics.emit(root,self.identity,phase,'OPERATION_OK');self.events.put(('task_result',(identity,True,text,notify)));self.events.put(('done',text))
             except Exception as e:

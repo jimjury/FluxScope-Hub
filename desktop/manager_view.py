@@ -89,6 +89,6 @@ def build(m,w,C,R):
         stack=columns.winfo_width()<850;ml.grid(row=0,column=0,sticky='new',padx=(0,0 if stack else 14));mr.grid(row=1 if stack else 0,column=0 if stack else 1,sticky='new');columns.columnconfigure(0,weight=1);columns.columnconfigure(1,weight=0 if stack else 1)
     columns.bind('<Configure>',maintenance_layout,add='+');columns.after_idle(maintenance_layout)
     m.log=tk.Text(logs,bg='#172820',fg='#d9eadf',insertbackground='white',font=('Consolas',10),wrap='word',state='disabled');m.log.pack(fill='both',expand=True)
-    row=ttk.Frame(logs);row.pack(fill='x',pady=(8,0));actions_list=[('导出诊断包',m.export_log),('最近 HTTP 请求',m.recent),('清空显示',m.clear_log),('日志目录',lambda:m.open_directory(C.service_log(m.root,'资源').parent))]
+    row=ttk.Frame(logs);row.pack(fill='x',side='bottom',before=m.log,pady=(8,0));actions_list=[('导出诊断包',m.export_log),('最近 HTTP 请求',m.recent),('清空显示',m.clear_log),('日志目录',lambda:m.open_directory(C.service_log(m.root,'资源').parent))]
     for text,cmd in actions_list:m.btn(row,text,cmd)
     W.build(m,tabs)
