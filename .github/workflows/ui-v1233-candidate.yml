@@ -2,6 +2,8 @@ name: V1.2.33 firmware candidate
 on:
   push:
     branches: [firmware/v1.2.33-rc.1]
+    # Test/document maintenance runs through PR checks without rebuilding an immutable candidate.
+    paths: ['firmware/**', 'runtime/site/**', 'runtime/web/**', 'runtime/app/**', 'web/portal/**', 'tools/**']
   workflow_dispatch:
 permissions:
   contents: read

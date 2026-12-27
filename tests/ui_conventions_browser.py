@@ -6,6 +6,7 @@ from threading import Thread
 from urllib.parse import urlsplit,parse_qs
 import json,os
 from playwright.sync_api import sync_playwright,expect
+from ui_navigation_support import click_control
 
 ROOT=Path(__file__).resolve().parents[1]
 ENGINE=os.environ.get('FLUX_BROWSER','chromium')
@@ -39,7 +40,7 @@ class Handler(SimpleHTTPRequestHandler):
   return self.send({})
 
 def archive(page):
- page.locator('[data-tab="history"]').click();expect(page.locator('.history-row')).to_have_count(len(state['rows']))
+ click_control(page,'[data-tab="history"]');expect(page.locator('.history-row')).to_have_count(len(state['rows']))
 
 def geometry(page):
  return page.evaluate('''()=>{
@@ -94,7 +95,7 @@ with sync_playwright() as pw:
      page.evaluate('(t)=>document.documentElement.dataset.theme=t',theme)
      for width in (320,375,680,768,1024,1440):
       page.get_by_role('button',name='卡片',exact=True).click()
-      page.set_viewport_size({'width':width,'height':900});page.wait_for_function('()=>!window.matchMedia("(max-width:950px)").matches||document.body.classList.contains("mobile-layout")')
+      page.set_viewport_size({'width':width,'height':900});page.wait_for_function('document.documentElement.scrollWidth<=innerWidth+1')
       assert not geometry(page),(edition,theme,width,geometry(page))
       refresh=page.locator('#refreshHistory');assert refresh.evaluate('e=>getComputedStyle(e,"::before").borderRadius')=='50%'
       assert '8.5' in refresh.locator('path').get_attribute('d')

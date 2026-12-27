@@ -19,6 +19,8 @@ def ensure_mobile_control(page,selector):
     page.wait_for_function('!window.FluxWorkbenchLayout || !!document.body.dataset.workbenchLayout')
     if page.evaluate('!!window.FluxWorkbenchLayout'):
         target=page.locator(selector).first
+        if target.count() and target.evaluate("node=>!!node.closest('#plotExtras')") and page.locator('#plotMore').get_attribute('aria-expanded')!='true':
+            page.locator('#plotMore').click()
         if target.count() and target.evaluate("node=>!!node.closest('.config-panel')") and not page.locator('.rail').is_visible():
             ensure_mobile_control(page,'[data-tab=studio]')
             page.locator('[data-tab=studio]').first.click()
@@ -56,6 +58,9 @@ def set_playback_speed(page,value):
 
 
 def select_data_view(page,value):
+    # Closing an inspector can schedule history.back(); let that navigation finish
+    # before making the next explicit view selection.
+    page.wait_for_function("!history.state?.fluxscopeNavigation?.dialogs?.length && !document.querySelector('dialog[open]')")
     mobile=page.locator('body').evaluate("e=>e.classList.contains('mobile-layout')")
     if mobile:page.get_by_role('button',name='参数',exact=True).click()
     ensure_mobile_control(page,'#inputKind')
@@ -1136,7 +1141,8 @@ def main():
         expect(page.locator('#lcdValue')).to_have_text('6')
         expect(page.locator('#lcdUnit')).to_have_text('kWh')
         expect(page.locator('#rmseValue')).to_have_text('—')
-        expect(page.locator('#mainTruthLegend')).to_be_hidden()
+        expect(page.locator('#mainTruthLegend')).to_be_visible()
+        expect(page.locator('#mainTruthLegend')).to_be_disabled()
         ensure_mobile_control(page,'#openOtherTargets')
         page.locator('#openOtherTargets').click()
         expect(page.locator('#targetTruthLegend0')).to_be_visible()
