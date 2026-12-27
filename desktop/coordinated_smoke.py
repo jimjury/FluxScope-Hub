@@ -59,10 +59,10 @@ def schedule(window,manager):
             if phase[0]==0:
                 review(True);assert not calls and not (root/'private/update-workflow.json').exists();phase[0]=2;review()
             elif not manager.busy and phase[0]==2:
-                state=json.loads((root/'private/update-workflow.json').read_text());assert state['state']=='failed' and state['stage']=='核验实际代码';assert 'mirror' not in state
+                state=json.loads((root/'private/update-workflow.json').read_text(encoding='utf-8'));assert state['state']=='failed' and state['stage']=='核验实际代码';assert 'mirror' not in state
                 phase[0]=3;review()
             elif not manager.busy and phase[0]==3:
-                state=json.loads((root/'private/update-workflow.json').read_text());assert state['state']=='complete' and state['device_update']=='manual'
+                state=json.loads((root/'private/update-workflow.json').read_text(encoding='utf-8'));assert state['state']=='complete' and state['device_update']=='manual'
                 assert calls==['stop','source','start','verify']*2
                 finish('PASS: packaged review/cancel/start/failure/retry journal; update dependencies explicitly simulated');return
             if time.monotonic()>deadline:raise TimeoutError('coordinated callback timeout')

@@ -17,12 +17,12 @@ class UpdateWorkflow(unittest.TestCase):
         with patch.object(U,'assert_idle',side_effect=lambda root:self.calls.append('idle')),patch.object(f,'source',source),patch.object(f,'verify_services',verify):report=f.run()
         self.assertEqual(self.calls,['idle','stop','source','start','verify'])
         self.assertEqual(report['state'],'complete');self.assertEqual(report['device_update'],'manual')
-        self.assertEqual(json.loads((self.root/'private/update-workflow.json').read_text())['state'],'complete')
+        self.assertEqual(json.loads((self.root/'private/update-workflow.json').read_text(encoding='utf-8'))['state'],'complete')
     def test_failed_runtime_identity_stops_before_mirror_without_false_success(self):
         f=self.flow();f.sync=lambda *a:self.fail('must not sync before actual code verification')
         with patch.object(U,'assert_idle'),patch.object(f,'source'),patch.object(f,'verify_services',side_effect=ValueError('identity mismatch')):
             with self.assertRaises(ValueError):f.run()
-        report=json.loads((self.root/'private/update-workflow.json').read_text())
+        report=json.loads((self.root/'private/update-workflow.json').read_text(encoding='utf-8'))
         self.assertEqual(report['state'],'failed');self.assertEqual(report['stage'],'核验实际代码');self.assertNotIn('mirror',report)
     def test_active_tasks_reject_before_stop_or_source_changes(self):
         with patch.object(U,'assert_idle',side_effect=ValueError('busy')):

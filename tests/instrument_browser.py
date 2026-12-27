@@ -44,6 +44,7 @@ def main():
                 page.goto(fixture.origin);page.wait_for_function('window.FluxInstrumentUI&&document.getElementById("instrumentApply")')
                 page.locator('#experimentToolsOpen').click();page.locator('#toolTab-live').click();page.locator('#instrumentTemplates summary').click()
                 page.fill('#instrumentProfile',json.dumps(profile,ensure_ascii=False));page.locator('#instrumentApply').click();expect(page.locator('#liveRawOnly')).to_be_checked();expect(page.locator('#liveSource')).to_have_value('instrument')
+                expect(page.locator('#instrumentTLS')).to_be_hidden();expect(page.locator('#instrumentUser')).to_be_hidden();expect(page.locator('#instrumentPassword')).to_be_hidden()
                 page.fill('#instrumentHost','127.0.0.1');page.fill('#instrumentPort',str(peer.getsockname()[1]));page.fill('#instrumentSeconds','30');page.locator('#liveStart').click()
                 page.wait_for_function('S.points.length>=3');page.locator('#liveStop').click();page.wait_for_function('!S.active&&S.liveRecord?.points?.length>=3')
                 saved=page.evaluate('S.liveRecord');assert saved['points'][0]['features']==[-2]

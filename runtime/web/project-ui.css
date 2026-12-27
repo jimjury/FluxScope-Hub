@@ -11,3 +11,5 @@
 #experimentTools [data-tool-panel=projects] input[type=checkbox],#experimentTools [data-tool-panel=review] input[type=checkbox],#instrumentTemplates input[type=checkbox],#recordingTools input[type=checkbox]{width:24px;min-width:24px;height:24px;min-height:24px;margin:0;flex:0 0 24px}
 #projectPreview:empty,#projectIdentity:empty,#projectMessage:empty,#reviewMessage:empty,#admissionResult:empty{display:none}
 @media(max-width:680px){.project-resource{align-items:start;flex-direction:column;gap:4px}.project-job{align-items:stretch}.project-job>.tool-actions{width:100%}#experimentTools textarea{font-size:16px}#experimentTools [data-tool-panel=projects] .tool-actions,#experimentTools [data-tool-panel=review] .tool-actions{gap:8px;margin-top:12px;margin-bottom:16px}#experimentTools [data-tool-panel=projects] button:not(.symbol-button),#experimentTools [data-tool-panel=review] button:not(.symbol-button){min-height:48px}}
+
+#experimentTools .project-name-field{grid-column:1/-1}

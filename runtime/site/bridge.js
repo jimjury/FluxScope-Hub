@@ -18,9 +18,9 @@
  const db=new Promise((resolve,reject)=>{
    const req=indexedDB.open('FluxScope-browser',3);
    req.onupgradeneeded=event=>{
-     if(event.oldVersion<1)req.result.createObjectStore('runs',{keyPath:'id'});
-     if(event.oldVersion<2)req.result.createObjectStore('resources',{keyPath:'id'});
-      if(event.oldVersion<3)req.result.createObjectStore('projects',{keyPath:'id'});
+     if(!req.result.objectStoreNames.contains('runs'))req.result.createObjectStore('runs',{keyPath:'id'});
+     if(!req.result.objectStoreNames.contains('resources'))req.result.createObjectStore('resources',{keyPath:'id'});
+      if(!req.result.objectStoreNames.contains('projects'))req.result.createObjectStore('projects',{keyPath:'id'});
    };
    req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result);};
    req.onerror=()=>reject(req.error);
