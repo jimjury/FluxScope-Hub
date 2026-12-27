@@ -60,6 +60,10 @@ jobs:
           Run-Checked '--maintenance-smoke maintenance.txt' 90
           if (-not (Select-String -Path maintenance.txt -Pattern '^PASS')) { throw "maintenance callback failure: $(Get-Content maintenance.txt)" }
           Get-Content maintenance.txt
+           if ($env:COMPONENT -eq 'manager') {
+             Run-Checked '--coordinated-smoke coordinated.txt' 60
+             if (-not (Select-String -Path coordinated.txt -Pattern '^PASS')) { throw "coordinated callback failure: $(Get-Content coordinated.txt)" }
+           }
           Run-Checked '--maintenance-smoke maintenance.txt' 90
           if (-not (Select-String -Path maintenance.txt -Pattern '^PASS')) { throw "repeated export callback failure: $(Get-Content maintenance.txt)" }
       - uses: actions/upload-artifact@v4

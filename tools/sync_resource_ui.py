@@ -4,6 +4,14 @@ import sys
 
 ROOT=Path(__file__).resolve().parents[1]
 COPIES={
+    'runtime/site/record-identity.js':['runtime/web/record-identity.js'],
+    'runtime/site/analysis-plot.js':['runtime/web/analysis-plot.js'],
+    'runtime/browser/project-core.js':['runtime/site/project-core.js','runtime/web/project-core.js'],
+    'runtime/site/project-browser.js':['runtime/web/project-browser.js'],
+    'runtime/site/project-ui.js':['runtime/web/project-ui.js'],
+    'runtime/site/project-ui.css':['runtime/web/project-ui.css'],
+    'runtime/site/instrument-ui.js':['runtime/web/instrument-ui.js'],
+    'runtime/site/recording-ui.js':['runtime/web/recording-ui.js'],
     'runtime/site/task-profiles.js':['runtime/web/task-profiles.js'],
     'runtime/site/offline-report.js':['runtime/web/offline-report.js'],
     'runtime/site/submission.js':['runtime/web/submission.js'],

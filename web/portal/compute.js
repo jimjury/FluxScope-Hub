@@ -78,7 +78,9 @@ async function sendUpload(){
   offset=reply.next_offset;$('message').textContent='上传本地数据：'+offset+' / '+file.size+' 字节';
  }
 }
-function runsDb(){return new Promise((resolve,reject)=>{const request=indexedDB.open('FluxScope-browser',2);request.onupgradeneeded=e=>{if(e.oldVersion<1)request.result.createObjectStore('runs',{keyPath:'id'});if(e.oldVersion<2)request.result.createObjectStore('resources',{keyPath:'id'})};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);request.onblocked=()=>reject(Error('请关闭其他旧版观测台后重试'))})}
+// A portal consumes the stable stores; it must not request an older database
+// version after the workbench adds independent project stores.
+function runsDb(){return new Promise((resolve,reject)=>{const request=indexedDB.open('FluxScope-browser');request.onupgradeneeded=()=>{for(const name of ['runs','resources'])if(!request.result.objectStoreNames.contains(name))request.result.createObjectStore(name,{keyPath:'id'})};request.onsuccess=()=>{const db=request.result;db.onversionchange=()=>db.close();if(!['runs','resources'].every(name=>db.objectStoreNames.contains(name))){db.close();reject(Error('本地结果库结构不兼容，请更新网页后重试'));return;}resolve(db)};request.onerror=()=>reject(request.error);request.onblocked=()=>reject(Error('请关闭其他旧版观测台后重试'))})}
 async function readSaved(id=job){if(!/^[a-f0-9]{32}$/.test(id||''))return null;let db;try{db=await runsDb();return await new Promise((resolve,reject)=>{const req=db.transaction('runs','readonly').objectStore('runs').get('RUN_remote_'+id);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error)})}catch(_){return null}finally{db?.close()}}
 function validSaved(r){return !!r&&r.id==='RUN_remote_'+job&&r.server_key===serverKey&&r.result_version===result?.result_version&&r.points?.length===result?.full_rows&&r.summary?.processed===result?.full_rows}
 function openRecord(id,record){location.assign('/fluxscope/?run='+encodeURIComponent(id)+(record?.request?.model?.task_profile?.id==='soh'?'&profile=soh':''))}
@@ -97,9 +99,7 @@ async function openSample(){
 }
 $('open-sample').onclick=openSample;
 async function storeFull(record){
- const db=await new Promise((resolve,reject)=>{const request=indexedDB.open('FluxScope-browser',2);
- request.onupgradeneeded=e=>{if(e.oldVersion<1)request.result.createObjectStore('runs',{keyPath:'id'});if(e.oldVersion<2)request.result.createObjectStore('resources',{keyPath:'id'})};
- request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);request.onblocked=()=>reject(Error('请关闭其他旧版观测台后重试'))});
+ const db=await runsDb();
  try{await new Promise((resolve,reject)=>{const tx=db.transaction('runs','readwrite');tx.objectStore('runs').put(record);tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(tx.error||Error('保存完整结果失败'))})}finally{db.close()}
 }
 // Checkpoint each successfully validated block independently. A navigation or USB

@@ -11,7 +11,7 @@ from pathlib import PurePosixPath
 import re
 import subprocess
 
-PRODUCT_FILES={'runtime/app/requirements-serial.txt','tools/share_vm.py','tools/remote_compute.py','tools/resource_catalog.py',
+PRODUCT_FILES={'tools/fluxscope_cli.py','runtime/app/requirements-serial.txt','tools/share_vm.py','tools/remote_compute.py','tools/resource_catalog.py',
                'tools/prepare_cache.py','tools/cache_io.py','tools/browser_assets.py',
                'tools/service_identity.py','tools/diagnostics.py','tools/ota_mirror.py'}
 SUPPORT_FILES={'README.md','CHANGELOG.md','AGENTS.md','tools/source_release.py',
@@ -26,10 +26,10 @@ def validate_paths(paths,desktop_tested=False):
         parts=path.split('/')
         if not path or PurePosixPath(path).is_absolute() or '\\' in path or any(p in ('','.','..') for p in parts):
             raise ValueError('Invalid source path: '+path)
-        backend=path.endswith('.py') and path.startswith(('runtime/app/','runtime/models/'))
+        backend=path.endswith('.py') and path.startswith(('runtime/app/','runtime/models/','runtime/sdk/'))
         if backend or path in PRODUCT_FILES:
             product=True
-        elif desktop_tested and (((len(parts)==2 and parts[0]=='desktop' or len(parts)==3 and parts[:2]==['desktop','tests']) and path.endswith('.py') or path in ('desktop/requirements-build.txt','desktop/versions/manager','desktop/versions/pc','desktop/versions/flasher')) or path in ('tools/windows_version.py','tools/build_manager.py','tools/publish_desktop.sh','.github/workflows/desktop-components.yml','.github/workflows/desktop-validation.yml','.github/workflows/windows-tools.yml')):
+        elif desktop_tested and (((len(parts)==2 and parts[0]=='desktop' or len(parts)==3 and parts[:2]==['desktop','tests']) and path.endswith('.py') or path in ('desktop/compatibility.json','desktop/requirements-build.txt','desktop/versions/manager','desktop/versions/pc','desktop/versions/flasher')) or path in ('tools/windows_version.py','tools/build_manager.py','tools/publish_desktop.sh','.github/workflows/desktop-components.yml','.github/workflows/desktop-validation.yml','.github/workflows/windows-tools.yml')):
             # Only used by the workflow requiring all three packaged desktop builds.
             # Desktop program files are also distributed by source-stable.
             if path.startswith('desktop/') and not path.startswith('desktop/tests/'):product=True

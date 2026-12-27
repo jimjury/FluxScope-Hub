@@ -86,7 +86,7 @@ with sync_playwright() as pw:
     page.goto('http://127.0.0.1:'+str(server.server_port)+'/');page.wait_for_function("typeof S!=='undefined'&&!!S.overviewZoom&&!!$('warmupCurve').onclick")
     if edition=='site':
      # Seed synthetic records through the real IndexedDB schema; keep original bridge/API.
-     page.evaluate('''async rows=>{const db=await new Promise((resolve,reject)=>{const request=indexedDB.open('FluxScope-browser',2);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)});
+     page.evaluate('''async rows=>{const db=await new Promise((resolve,reject)=>{const request=indexedDB.open('FluxScope-browser');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)});
       await new Promise((resolve,reject)=>{const tx=db.transaction('runs','readwrite');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);for(const row of rows)tx.objectStore('runs').put({id:row.id,status:row.status,summary:row.summary,request:{dataset_id:row.dataset_id,model:{id:'fixture',name:row.model,features:['V'],outputs:[{id:'prediction',label:'输出值',unit:'W',factor:1}]},mapping:{V:'V'},warmup:0},runtime:{total:2},remote_source:{model:row.model,dataset:row.dataset_id},points:[0,1].map(i=>({row:i,prediction:i,truth:i,features:[i]}))})});db.close();}''',ROWS)
     page.evaluate('''()=>{window.fixtureCalls=[];const original=window.fetch;window.fetch=(input,init)=>{const url=new URL(typeof input==='string'?input:input.url,location.href);if(url.pathname.startsWith('/api/'))fixtureCalls.push({path:url.pathname,query:url.search,body:typeof init?.body==='string'?JSON.parse(init.body):null});return original(input,init)}}''')
     archive(page)
