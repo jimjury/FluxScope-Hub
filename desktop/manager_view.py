@@ -27,29 +27,34 @@ def build(m,w,C,R):
         folder.grid(row=index,column=3,pady=3);m.buttons.append(folder);folder._action_key='choose'
     config.unbind('<Configure>');config._buttons=[]
     m.status=tk.StringVar(value='正在核验组件状态');foot=ttk.Frame(w,padding=(18,7));foot.pack(side='bottom',fill='x')
-    m.feedback=ttk.Label(foot,textvariable=m.status,wraplength=1000);m.feedback.pack(fill='x')
+    m.feedback=ttk.Label(foot,textvariable=m.status,wraplength=1000);m.feedback.pack(fill='x');m.feedback.bind('<Configure>',lambda e:m.feedback.configure(wraplength=max(100,e.width-2)))
     m.progress=ttk.Progressbar(foot,mode='indeterminate');m.progress.pack(fill='x',pady=(5,0))
     tabs=ttk.Notebook(w);tabs.pack(fill='both',expand=True,padx=18,pady=(0,8));m.tabs=tabs
     service_outer,service,service_canvas=L.scrollable(tabs,14);maintenance_outer,maintenance,m.maintenance_canvas=L.scrollable(tabs,14);logs=ttk.Frame(tabs,padding=14)
     tabs.add(service_outer,text='服务与连接');tabs.add(maintenance_outer,text='资源与维护');tabs.add(logs,text='诊断日志')
     m.service_tab=service_outer;m.maintenance_tab=maintenance_outer;m.diagnostic_tab=logs;m.service_canvas=service_canvas
     toolbar=ttk.Frame(service);toolbar.pack(fill='x',pady=(0,12));m.metrics=tk.StringVar(value='本机组件 · 正在核验')
-    ttk.Label(toolbar,textvariable=m.metrics).pack(side='left')
+    ttk.Label(toolbar,textvariable=m.metrics).pack(anchor='w',pady=(0,6))
+    options=ttk.Frame(toolbar);options.pack(fill='x')
+    ttk.Label(options,text='自动刷新').pack(side='left',padx=(0,8));m.refresh_choice=tk.StringVar(value='30分钟')
+    m.refresh_box=ttk.Combobox(options,textvariable=m.refresh_choice,values=['关闭','30分钟','1小时','6小时','24小时','自定义'],state='readonly',width=12);m.refresh_box.pack(side='left');m.refresh_box.bind('<<ComboboxSelected>>',m.refresh_selected)
+    m.parameter_fields=[m.refresh_box]
     for text,cmd in [('检测更新',m.check_update),('刷新状态',m.refresh_status)]:
-        b=ttk.Button(toolbar,text=text,command=lambda t=text,c=cmd:m.request(ROLES[t],c));b.pack(side='right',padx=(8,0));b._action_key=ROLES[text];m.buttons.append(b)
+        b=ttk.Button(options,text=text,command=lambda t=text,c=cmd:m.request(ROLES[t],c));b.pack(side='right',padx=(8,0));b._action_key=ROLES[text];m.buttons.append(b)
     grid=ttk.Frame(service);grid.pack(fill='both',expand=True);left=ttk.Frame(grid);right=ttk.Frame(grid)
     table_frame=ttk.Frame(left);table_frame.pack(fill='both',expand=True)
     m.system_table=ttk.Treeview(table_frame,columns=('component','installed','running','state'),show='headings',height=9,selectmode='browse')
     for key,title,width in [('component','组件',110),('installed','本地文件',125),('running','实际运行',125),('state','状态',220)]:
         m.system_table.heading(key,text=title);m.system_table.column(key,width=width,minwidth=70,stretch=True)
     y=ttk.Scrollbar(table_frame,orient='vertical',command=m.system_table.yview);y.pack(side='right',fill='y');m.system_table.configure(yscrollcommand=y.set);m.system_table.pack(fill='both',expand=True)
+    m.system_table.tag_configure('healthy',foreground='#176044');m.system_table.tag_configure('attention',foreground='#9b371c')
     m.system_table.bind('<Double-1>',m.status_details);m.system_table.bind('<Return>',m.status_details)
     note=ttk.Label(left,text='设备版本从 ESP32 读取；本机 OTA 镜像版本不代表板上已安装。',wraplength=600);note.pack(fill='x',pady=8)
     row=ttk.Frame(left);row.pack(fill='x');m.btn(row,'核验设备',m.verify_device);m.btn(row,'设备地址',m.device_settings)
     m.device_text=tk.StringVar(value='USB 默认地址：http://192.168.10.1');ttk.Label(left,textvariable=m.device_text,wraplength=600).pack(fill='x',pady=(6,0))
     def card(title):
         outer,body=N.card(right,title);outer.pack(fill='x',pady=(0,12));return body
-    body=card('服务控制');row=N.grouped(body);row.pack(fill='x');m.btn(row,'启动全部',m.start_all,True);m.btn(row,'停止服务',m.stop_all)
+    body=card('服务控制');m.service_summary=tk.StringVar(value='资源服务：尚未核验\n推理服务：尚未核验');N.label(body,variable=m.service_summary).pack(fill='x',pady=(0,8));row=N.grouped(body);row.pack(fill='x');m.btn(row,'启动全部',m.start_all,True);m.btn(row,'停止服务',m.stop_all)
     row=N.grouped(body);row.pack(fill='x',pady=(8,0));m.btn(row,'重启服务',m.restart);m.btn(row,'打开推理网页',lambda:__import__('webbrowser').open(C.local_url(m.root,True)))
     row=N.grouped(body);row.pack(fill='x',pady=(8,0));m.btn(row,'清理旧服务',m.clear_old)
     m.availability=tk.StringVar(value='请先核验服务状态');N.label(body,variable=m.availability,muted=True).pack(fill='x',pady=(5,0))

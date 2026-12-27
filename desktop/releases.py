@@ -1,6 +1,7 @@
 """Public, CI-gated release discovery and integrity-checked update staging."""
 import os,sys,re,json,hashlib,urllib.request,urllib.error,tempfile,shutil,time,subprocess
 import download_network as NET
+import task_feedback as F
 from pathlib import Path
 try:from build_info import COMMIT,VERSION
 except ImportError:
@@ -135,6 +136,7 @@ def download(m,name,folder):
     validate_manifest(m,m['tag'])
     if name not in (*NAMES,PC_NAME) or name not in m['files']:raise ValueError('Invalid asset')
     folder=Path(folder);folder.mkdir(parents=True,exist_ok=True);dest=folder/name;expected=m['files'][name]
+    F.stage('检查下载目录与磁盘空间');F.preflight(folder,expected['size']*2+16*1024**2);meter=F.Transfer(expected['size'])
     if dest.is_file() and dest.stat().st_size==expected['size'] and sha(dest)==expected['sha256']:return dest
     timeout=NET.load()['transfer_timeout']
     curl=Path(os.environ.get('SystemRoot','C:/Windows'))/'System32/curl.exe'
@@ -147,7 +149,16 @@ def download(m,name,folder):
             part.unlink(missing_ok=True);meta.write_text(json.dumps(identity),encoding='utf-8')
         if part.exists() and part.stat().st_size>expected['size']:part.unlink()
         if not (part.is_file() and part.stat().st_size==expected['size'] and sha(part)==expected['sha256']):
-            NET.fetch_file('https://github.com/'+REPO+'/releases/download/'+m['tag']+'/'+name,part,timeout=timeout)
+            import threading
+            stop=threading.Event()
+            def observe():
+                while not stop.wait(.3):
+                    try:meter.update(part.stat().st_size)
+                    except OSError:pass
+            monitor=threading.Thread(target=observe,daemon=True);monitor.start()
+            try:NET.fetch_file('https://github.com/'+REPO+'/releases/download/'+m['tag']+'/'+name,part,timeout=timeout)
+            finally:stop.set();monitor.join(1)
+        meter.update(part.stat().st_size,True);F.stage('校验下载完整性')
         if part.stat().st_size!=expected['size']:raise ValueError('UPDATE_SIZE: incomplete download; partial file retained for retry')
         if sha(part)!=expected['sha256']:
             part.unlink();raise ValueError('UPDATE_HASH: download integrity failed; unsafe partial removed')
@@ -159,7 +170,8 @@ def download(m,name,folder):
             for b in iter(lambda:r.read(65536),b''):
                 n+=len(b)
                 if n>expected['size']:raise ValueError('UPDATE_SIZE: too many bytes')
-                h.update(b);out.write(b)
+                h.update(b);out.write(b);meter.update(n)
+        F.stage('校验下载完整性')
         if n!=expected['size'] or h.hexdigest()!=expected['sha256']:raise ValueError('UPDATE_HASH: download integrity failed')
         os.replace(tmp,dest);return dest
     finally:
@@ -171,7 +183,7 @@ def child_env():
 def start_update(m,name,keep_backup=True):
     if not update_available(m):raise ValueError("UPDATE_VERSION: no newer version")
     if not getattr(sys,'frozen',False) or os.name!='nt':raise RuntimeError('Self-update requires the packaged Windows EXE')
-    target=Path(sys.executable).resolve();stage=download(m,name,cache(m))
+    target=Path(sys.executable).resolve();F.preflight(target.parent,m['files'][name]['size']*3);stage=download(m,name,cache(m));F.stage('验证新程序，准备备份与替换')
     # Prevent overwriting the live process or running an incompatible candidate.
     if stage.resolve()==target:raise RuntimeError('UPDATE_PATH: move the EXE outside its download cache')
     with tempfile.TemporaryDirectory() as d:
@@ -200,6 +212,20 @@ def install_candidate(stage,target,expected,timeout=90,backup_path=None):
         return backup
     finally:
         if os.path.exists(tmp):os.unlink(tmp)
+def validate_ack(receipt,target):
+    if receipt!={'commit':COMMIT,'target':str(Path(target).resolve())}:raise RuntimeError('UPDATE_START: 启动回执不一致')
+
+def confirm_update(window):
+    marker=os.environ.pop('FLUXSCOPE_UPDATE_ACK','');expected=os.environ.pop('FLUXSCOPE_UPDATE_COMMIT','')
+    if not marker or expected!=COMMIT:return
+    target=Path(sys.executable).resolve();path=Path(marker)
+    if path.parent.resolve()!=target.parent or not path.name.startswith('.'+target.name+'.startup-'):return
+    def ack():
+        path.write_text(json.dumps({'commit':COMMIT,'target':str(target)}),encoding='utf-8')
+        from tkinter import messagebox
+        messagebox.showinfo('更新软件','软件已更新至 '+version_label()+'，新版本启动核验通过。',parent=window)
+    window.after_idle(ack)
+
 def special_mode():
     if len(sys.argv)==3 and sys.argv[1]=='--update-probe':
         Path(sys.argv[2]).write_text(COMMIT,encoding='ascii');return True
@@ -212,9 +238,32 @@ def special_mode():
             except psutil.NoSuchProcess:pass
             keep=len(sys.argv)==5 or sys.argv[5]=='keep'
             backup=install_candidate(Path(sys.executable),target,sys.argv[3],backup_path=None if keep else target.with_name(target.name+'.rollback-'+str(os.getpid())))
-            try:subprocess.Popen([str(target)],env=child_env(),creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-            except Exception:
-                os.replace(backup,target);raise
+            if target.name==PC_NAME:
+                # Retain the existing PC updater contract; this release does not replace PC.
+                try:subprocess.Popen([str(target)],env=child_env(),creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                except Exception:os.replace(backup,target);raise
+            else:
+                marker=target.with_name('.'+target.name+'.startup-'+str(os.getpid())+'.json')
+                env=child_env();env['FLUXSCOPE_UPDATE_ACK']=str(marker);env['FLUXSCOPE_UPDATE_COMMIT']=COMMIT
+                child=None
+                try:
+                    child=subprocess.Popen([str(target)],env=env,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                    deadline=time.monotonic()+60
+                    while not marker.is_file():
+                        if child.poll() is not None or time.monotonic()>deadline:raise RuntimeError('UPDATE_START: 新版本启动未确认，正在恢复备份')
+                        time.sleep(.2)
+                    receipt=json.loads(marker.read_text(encoding='utf-8'))
+                    validate_ack(receipt,target)
+                except Exception:
+                    if child and child.poll() is None:
+                        import psutil
+                        parent=psutil.Process(child.pid);children=parent.children(recursive=True)
+                        for process in reversed(children):
+                            try:process.terminate()
+                            except psutil.NoSuchProcess:pass
+                        child.terminate();child.wait(timeout=15)
+                    os.replace(backup,target);raise
+                finally:marker.unlink(missing_ok=True)
             if not keep:backup.unlink(missing_ok=True)
             with log.open('a',encoding='utf-8') as out:out.write(dated('Updated '+target.name+' to '+COMMIT)+'\n')
         except Exception as e:

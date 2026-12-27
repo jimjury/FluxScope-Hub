@@ -7,9 +7,9 @@ ESP32 提供设备与 SD 卡资源入口，浏览器执行兼容模型推理；�
 | 组件 | 独立版本 | 发布入口 |
 | --- | --- | --- |
 | ESP32 固件 | 1.2.31 | [固件](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-fw-1.2.31) |
-| 资源服务管理器 | 1.2.10 | [管理器](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-manager-1.2.10) |
+| 资源服务管理器 | 1.2.11 | [管理器](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-manager-1.2.11) |
 | 电脑专业版入口 | 1.2.4 | [电脑入口](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-pc-1.2.4) |
-| ESP32 烧录工具 | 1.2.6 | [烧录工具](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-flasher-1.2.6) |
+| ESP32 烧录工具 | 1.2.7 | [烧录工具](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-flasher-1.2.7) |
 
 以上为本分支组件版本；下载以对应组件稳定索引和已发布 release 为准。组件独立更新，服务源码使用 `source-stable`，不按仓库根 `VERSION` 或统一 latest 判断所有组件。
 

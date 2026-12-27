@@ -1,0 +1,50 @@
+"""Native, compact task feedback; all methods run on Tk's UI thread."""
+import time,uuid
+from pathlib import Path
+import tkinter as tk
+from tkinter import ttk,messagebox
+import task_feedback as F
+
+class Panel:
+    def __init__(self,parent,progress,status,path):
+        self.progress=progress;self.status=status;self.path=Path(path);self.id=None;self.active=False;self.retry=None
+        self.row=ttk.Frame(parent);self.row.pack(fill='x',pady=(3,0))
+        self.detail=tk.StringVar();label=ttk.Label(self.row,textvariable=self.detail,wraplength=850);label.pack(side='left',fill='x',expand=True);label.bind('<Configure>',lambda e:label.configure(wraplength=max(80,e.width-2)))
+        self.retry_button=ttk.Button(self.row,text='重试',command=self.retry_action,state='disabled');self.retry_button.pack(side='right',padx=(8,0))
+        ttk.Button(self.row,text='操作记录',command=self.show_history).pack(side='right',padx=(8,0))
+        self.row.after(500,self.tick)
+    def begin(self,name,retry=None):
+        self.id=uuid.uuid4().hex;self.name=name;self.start=time.monotonic();self.active=True;self.retry=retry;self.transfer=None;self.phase=name;self.last_progress=None
+        self.status.set(name+'…');self.retry_button.configure(state='disabled');self.progress.configure(mode='indeterminate');self.progress.start(12);self.tick_text();return self.id
+    def update(self,identity,text,current=None,total=None):
+        if identity!=self.id or not self.active:return
+        if self.phase!=text:self.transfer=None
+        self.phase=text
+        if total and current is not None:
+            now=time.monotonic()
+            if self.transfer is None:self.transfer=(now,current)
+            elapsed=now-self.transfer[0];amount=max(0,current-self.transfer[1]);speed=amount/elapsed if elapsed>=2 else 0
+            self.progress.stop();self.progress.configure(mode='determinate',maximum=total,value=min(current,total))
+            self.last_progress=f'{100*min(current,total)/total:.0f}% · {current/1024**2:.1f}/{total/1024**2:.1f} MiB'
+            if speed>0:self.last_progress+=f' · {speed/1024**2:.1f} MiB/s · 预计剩余 {max(0,(total-current)/speed):.0f}秒'
+        else:
+            self.last_progress=None;self.progress.stop();self.progress.configure(mode='indeterminate');self.progress.start(12)
+        self.tick_text()
+    def tick_text(self):
+        if self.active:self.detail.set(self.phase+' · '+((self.last_progress+' · ') if self.last_progress else '')+f'已用 {time.monotonic()-self.start:.0f}秒')
+    def tick(self):
+        self.tick_text();self.row.after(500,self.tick)
+    def finish(self,identity,ok,text,notify=False):
+        if identity!=self.id or not self.active:return
+        self.active=False;self.progress.stop();self.progress.configure(mode='determinate',maximum=100,value=100 if ok else 0)
+        elapsed=time.monotonic()-self.start;self.status.set(text);self.detail.set(self.name+'：'+text.splitlines()[0]+f' · 耗时 {elapsed:.1f}秒')
+        self.retry_button.configure(state='normal' if not ok and self.retry else 'disabled')
+        try:F.record(self.path,dict(time=time.strftime('%Y-%m-%d %H:%M:%S'),action=self.name,status='成功' if ok else '失败',result=text,elapsed=round(elapsed,1)))
+        except OSError:self.detail.set(self.detail.get()+' · 操作记录保存失败，请查看磁盘权限')
+        if notify:(messagebox.showinfo if ok else messagebox.showerror)(self.name,text,parent=self.row.winfo_toplevel())
+    def retry_action(self):
+        if not self.active and self.retry:self.retry()
+    def show_history(self):
+        rows=F.history(self.path);w=tk.Toplevel(self.row);w.title('操作记录');w.geometry('720x420');w.transient(self.row.winfo_toplevel())
+        text=tk.Text(w,wrap='word',font=('Microsoft YaHei UI',10));text.pack(fill='both',expand=True,padx=12,pady=12)
+        text.insert('1.0','\n\n'.join(f"{r.get('time','')}  {r.get('action','')} · {r.get('status','')}\n{r.get('result','')}" for r in reversed(rows)) or '暂无操作记录');text.configure(state='disabled');w.bind('<Escape>',lambda e:w.destroy())

@@ -36,5 +36,5 @@ class NativeLayout(unittest.TestCase):
                                 self.assertGreaterEqual(button.winfo_width(),button.winfo_reqwidth(),button.cget('text'))
                                 self.assertLessEqual(button.winfo_rootx()+button.winfo_width(),w.winfo_rootx()+w.winfo_width(),button.cget('text'))
                 finally:
-                    for timer in w.tk.call('after','info'):w.after_cancel(timer)
+                    for timer in w.tk.call('after','info'):w.tk.call('after','cancel',timer)
                     w.destroy()

@@ -4,6 +4,9 @@ from pathlib import Path
 import releases as R
 import download_network as NET
 import device_entry as D
+import task_feedback as F
+import operation_view as OV
+import re
 
 def engine():
     # Windowed PyInstaller executables have no stdout by default. Use a private
@@ -89,20 +92,29 @@ def main():
         if destination:background('导出诊断包',lambda:export_bundle(CS.registry().parent,destination,{'components':[dict(component='flasher',state='RUNNING',installed=R.VERSION,running=identity['version'])]}))
 
 
-    def command(args):return run_engine(args,logfile,lambda text:events.put(('log',text)))
+    def command(args):
+        def output(text):
+            events.put(('log',text))
+            percentages=re.findall(r'\(\s*(\d+)\s*%\)',text)
+            if percentages and panel.active:
+                value=min(100,int(percentages[-1]));events.put(('task_progress',(panel.id,('写入固件' if 'write_flash' in args else '读取备份')+f' {value}%',None,None)))
+        return run_engine(args,logfile,output)
     def background(label,fn):
         nonlocal busy
         if busy:return
         busy=True;status.set(label);progress.start(12)
+        task_id=panel.begin(label,{'检测更新':check_update,'下载固件':download_firmware,'连接诊断':diagnose_network}.get(label))
         update_controls()
         def worker():
             from diagnostics import emit,ACTION_PHASES,exception_fields
             phase=ACTION_PHASES.get(label,'operation');emit(CS.registry().parent,identity,phase,'OPERATION_STARTED')
             try:
-                fn();emit(CS.registry().parent,identity,phase,'OPERATION_OK');events.put(('done',label+'完成'))
+                with F.reporting(lambda *args:events.put(('task_progress',(task_id,*args)))):result=fn()
+                text=result if isinstance(result,str) else label+'完成；详情见运行日志。'
+                emit(CS.registry().parent,identity,phase,'OPERATION_OK');events.put(('task_result',(task_id,True,text,label not in ('检测烧录引擎','检测更新','连接诊断') and not online_smoke)));events.put(('done',text))
             except Exception as ex:
                 emit(CS.registry().parent,identity,phase,'OPERATION_FAILED',**exception_fields(ex))
-                events.put(('done','失败：'+str(ex)))
+                events.put(('task_result',(task_id,False,'失败：'+str(ex)+'；请查看运行日志后重试。',not online_smoke)));events.put(('done','失败：'+str(ex)))
         threading.Thread(target=worker,daemon=True).start()
 
 
@@ -140,7 +152,7 @@ def main():
         if firmware_release is None:messagebox.showinfo('更新','请先成功检测固件更新');return
         name='FluxScope-Hub-'+profile.get()+'.bin'
         def fn():
-            p=R.download(firmware_release,name,R.cache(firmware_release));events.put(('firmware',str(p)));events.put(('log','固件 SHA256 校验通过：'+R.sha(p)[:12]))
+            p=R.download(firmware_release,name,R.cache(firmware_release));events.put(('firmware',str(p)));events.put(('log','固件 SHA256 校验通过：'+R.sha(p)[:12]));return '完整固件已下载：'+R.version_label(firmware_release)+' / '+profile.get()+'\nSHA256 校验通过。未烧录 ESP32。\n目录：'+str(p.parent)
         background('下载固件',fn)
 
 
@@ -202,20 +214,22 @@ def main():
                 save=filedialog.asksaveasfilename(initialfile=Path(backup_destination).name if backup_destination else 'ESP32_backup_'+time.strftime('%Y%m%d-%H%M%S')+'.bin',initialdir=str(Path(backup_destination).parent) if backup_destination else str(Path.home()),defaultextension='.bin')
                 if not save:return
                 if Path(save).resolve()==path.resolve():raise ValueError('备份路径不能覆盖待烧录文件')
+                F.preflight(Path(save).parent,cap+16*1024**2)
             elif kind=='flash' and not messagebox.askyesno('无备份','跳过备份可能无法恢复原固件。继续？'):return
         except Exception as ex:messagebox.showerror('参数',str(ex));return
         base=['--chip',chip.get(),'-p',port.get()];rate=baud.get()
         busy=True;status.set('正在执行 '+kind);progress.start(12)
+        task_id=panel.begin({'identify':'识别芯片','backup':'备份设备','flash':'烧录设备'}[kind])
         update_controls()
         def worker():
             phase='identify'
             try:
-                command(base+['-b','115200','flash_id'])
+                events.put(('task_progress',(task_id,'识别目标芯片',None,None)));command(base+['-b','115200','flash_id'])
                 if save:
                     phase='backup'
                     tmp=Path(save+'.partial')
                     if tmp.exists():raise RuntimeError('备份临时文件已存在，请选择其他文件名')
-                    command(base+['-b','115200','read_flash','0x0',hex(cap),str(tmp)])
+                    events.put(('task_progress',(task_id,'备份设备 Flash',None,None)));command(base+['-b','115200','read_flash','0x0',hex(cap),str(tmp)])
                     if not tmp.is_file() or tmp.stat().st_size!=cap:raise RuntimeError('备份长度不正确')
                     os.replace(tmp,save);events.put(('log','备份成功：'+save))
                 if kind=='flash':
@@ -224,12 +238,13 @@ def main():
                     with path.open('rb') as inp:
                         for chunk in iter(lambda:inp.read(65536),b''):h.update(chunk)
                     events.put(('log','Firmware SHA256: '+h.hexdigest()))
-                    command(base+['-b',rate,'write_flash',hex(offset),str(path)])
+                    events.put(('task_progress',(task_id,'写入并校验固件',None,None)));command(base+['-b',rate,'write_flash',hex(offset),str(path)])
                 events.put(('serial_result',(kind,True,phase)))
-                events.put(('done','操作完成；烧录成功不代表硬件运行测试通过。'))
+                text={'identify':'芯片识别完成。','backup':'设备备份完成：'+str(save),'flash':'固件写入及引擎校验完成；烧录成功不代表设备启动与运行功能通过验收。'}[kind]
+                events.put(('task_result',(task_id,True,text,kind!='identify')));events.put(('done',text))
             except Exception as ex:
                 events.put(('serial_result',(kind,False,phase)))
-                events.put(('done','失败：'+str(ex)))
+                events.put(('task_result',(task_id,False,'失败：'+str(ex)+'；请查看运行日志后重试。',not online_smoke)));events.put(('done','失败：'+str(ex)))
         threading.Thread(target=worker,daemon=True).start()
 
 
@@ -250,6 +265,8 @@ def main():
         while True:
             try:k,s=events.get_nowait()
             except queue.Empty:break
+            if k=='task_progress':panel.update(*s);continue
+            if k=='task_result':panel.finish(*s);continue
             if k=='serial_result':
                 kind,ok,phase=s
                 if ok and kind=='identify':identity_required=False;device_status.set('芯片识别完成；固件运行功能仍需另行验收。')
@@ -310,6 +327,7 @@ def main():
     commands={'scan':scan,'identify':lambda:run('identify'),'backup':lambda:run('backup'),'flash':lambda:run('flash'),'engine':verify_engine,'manual':choose,'folder':open_firmware_folder,'updates':check_update,'download':download_firmware,'software':update_self,'network':network_settings,'diagnose':diagnose_network,'watch':watch_device,'shortcut':make_shortcut,'web':lambda:webbrowser.open('http://192.168.10.1'),'logs':lambda:os.startfile(logroot) if os.name=='nt' else None,'clear':clear_log,'export':export_diagnostics,'backup_path':choose_backup}
     view=V.build(w,variables,commands,buttons,fields)
     body=view['body'];tabs=view['tabs'];ports=view['ports'];profiles=view['profiles'];manual_button=view['manual_button'];folder_button=view['folder_button'];engine_button=view['engine_button'];check_button=view['check_button'];download_button=view['download_button'];diagnostic_button=view['diagnostic_button'];clear_button=view['clear_button'];log=view['log'];progress=view['progress']
+    panel=OV.Panel(progress.master,progress,status,Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope/flasher-operations.json');R.confirm_update(w)
     for var in (profile,port,chip,baud,size,addr,firm,backup):var.trace_add('write',lambda *args:update_controls())
     w._fluxscope={'variables':variables,'commands':commands,'view':view,'events':events,'tick':tick,'refresh':update_controls,'logfile':logfile}
     w.protocol('WM_DELETE_WINDOW',close);scan();tick()

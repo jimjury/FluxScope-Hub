@@ -29,9 +29,9 @@ class Features(unittest.TestCase):
             m.action=lambda name,fn,*args:fn(root,'unused')
             with self.assertRaisesRegex(RuntimeError,'服务源码'):m.sync_ota_mirror()
             (root/'tools'/'ota_mirror.py').touch()
-            with patch.object(M.ota_mirror,'sync',return_value='hub-fw-1.2.4') as sync:
+            with patch.object(M.ota_mirror,'sync',return_value='hub-fw-1.2.4') as sync,patch.object(M.ota_mirror,'inspect_local',return_value='hub-fw-1.2.4') as inspect:
                 m.sync_ota_mirror()
-                self.assertEqual(sync.call_args.args[0],root/'private'/'ota-mirror')
+                self.assertEqual(sync.call_args.args[0],root/'private'/'ota-mirror');inspect.assert_called_once_with(root/'private'/'ota-mirror')
             self.assertIn('hub-fw-1.2.4',[c.args[0] for c in m.note.call_args_list])
 
     def test_funnel_existing_own_configuration_can_be_enabled_and_disabled(self):
