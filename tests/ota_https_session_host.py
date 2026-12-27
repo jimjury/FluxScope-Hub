@@ -20,6 +20,7 @@ STUB=r'''
 #include <strings.h>
 #include <errno.h>
 #include "ota_diagnostics.h"
+#include "recovery_policy.h"
 typedef int esp_err_t;
 #define ESP_OK 0
 #define ESP_FAIL -1
@@ -62,6 +63,7 @@ static void *esp_crt_bundle_attach;
 typedef struct {void *user_data;int event_id,data_len;void *data;esp_http_client_handle_t client;const char *header_key,*header_value;} esp_http_client_event_t;
 static esp_err_t http_event(esp_http_client_event_t *event);
 static bool s_cancel;
+static int64_t s_transfer_deadline;
 #define ESP_ERR_INVALID_STATE 0x103
 static int creates,destroys,performs,urls,timeouts;static int setter_error;
 typedef struct {int error,status;int64_t length;size_t bytes;bool redirected;int context_error;} Step;

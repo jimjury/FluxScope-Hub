@@ -2,7 +2,7 @@
 (()=>{
  'use strict';
  const nativeFetch=window.fetch.bind(window),base=new URL('.',location.href);
- const uploads=new Map(),jobs=new Map();let catalog,active=null;
+ const uploads=new Map(),jobs=new Map();let catalog,active=null,creating=false;
 
  function parseJSON(text){return JSON.parse(text.replace(/^\uFEFF/,''));}
  async function storedResource(record){
@@ -32,7 +32,7 @@
    const database=await db;return new Promise((resolve,reject)=>{
      const read=action==='get'||action==='all';
      const tx=database.transaction(space,read?'readonly':'readwrite'),store=tx.objectStore(space);
-     const req=action==='get'?store.get(key):action==='all'?store.getAll():action==='put'?store.put(value):
+     const req=action==='get'?store.get(key):action==='all'?store.getAll():action==='put'?store.put(value):action==='add'?store.add(value):
        action==='clear'?store.clear():store.delete(key);
      tx.oncomplete=()=>resolve(req.result);
      tx.onabort=tx.onerror=()=>reject(tx.error||req.error||new Error('浏览器存储失败'));
@@ -72,6 +72,11 @@
    const response=await nativeFetch(new URL(path,base));if(!response.ok)throw Error('资源不存在：'+path);
    return response.text();
  }
+  async function assetBlob(path){
+    if(uploads.has(path)){const file=uploads.get(path);return file.blob||new Blob([file.text]);}
+    if(typeof path!=='string'||path.startsWith('library/imported/'))throw Error('找不到浏览器中的此资源，请重新登记。');
+    const response=await nativeFetch(new URL(path,base));if(!response.ok)throw Error('资源不存在：'+path);return response.blob();
+  }
  function numericCell(value){
    if(typeof value==='number')return Number.isFinite(value)?value:NaN;
    if(typeof value!=='string'||!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(value.trim()))return NaN;
@@ -126,7 +131,7 @@
  }
  async function getJob(runId){
    const j=jobs.get(runId)||await persisted('get',runId);
-   if(!j)throw Error('运行记录不存在');return j;
+   if(!j)throw Error('运行记录不存在');if(!jobs.has(runId)&&!['completed','stopped','failed','interrupted'].includes(j.status)){j.status='interrupted';j.summary={status:'interrupted',processed:j.points?.length||0,scored:0};await persisted('put',null,j);}return j;
  }
  function csv(job){
    const cols=['row','time','prediction','truth','error','is_scored','inference_ms'].map(k=>[k,p=>p[k]]);
@@ -143,7 +148,7 @@
  async function route(path,options){
    await initialize();const u=new URL(path,location.href),body=options?.body?JSON.parse(options.body):{};
    const action=u.pathname.slice(u.pathname.indexOf('/api/'));
-   if(action==='/api/bootstrap')return json({token,version:catalog.version,catalog,
+   if(action==='/api/bootstrap')return json({token,version:catalog.version,catalog,capabilities:{workflow:1},
      envs:[{path:'browser',name:'本机浏览器 · CPU',current:true}],settings:{python:'browser'},storage_warning:storageIssue,root:'GitHub Pages · 浏览器本地计算'});
    if(action==='/api/catalog')return json(catalog);
    if(action==='/api/demo'){
@@ -266,13 +271,32 @@
      return json({files_preserved:false});
    }
     if(action==='/api/experiment-context'){
+      if(body.run_id){const job=await getJob(body.run_id);if(job.experiment_context)return json(job.experiment_context);}
       const d=catalog.datasets.find(d=>d.id===body.dataset_id);
       if(!d)throw Error('请选择已登记的实验数据');
       const packet=parseJSON(await asset(d.path));
       FluxExperiment.validate(packet);return json(packet);
     }
+    if(action==='/api/workflow/check'){
+      const checked=FluxWorkflow.check(body,catalog);if(!checked.compatible)throw Error(checked.issues.map(i=>i.message).join('；'));
+      const resources=FluxWorkflow.bindings(catalog,body);
+      for(const [role,resource] of Object.entries(checked.resources)){
+       if(resource?.path){const blob=await assetBlob(resource.path);resources.find(r=>r.role===role).sha256=await FluxSD.hashBlob(blob);}
+      }return json({compatible:true,resources});
+    }
+    if(action==='/api/workflow/import-result'){
+      const job=FluxWorkflow.publicRecord(FluxWorkflow.validateRecord(body.record)),existing=jobs.get(job.id)||await persisted('get',job.id);if(existing){if(JSON.stringify(FluxWorkflow.publicRecord(existing))===JSON.stringify(FluxWorkflow.publicRecord(job)))return json({id:job.id});throw Error('此运行档案已存在且内容不同');}job.request.imported_result=true;
+      job.status=['completed','stopped','failed','interrupted'].includes(job.status)?job.status:'interrupted';
+      await persisted('put',null,job);jobs.set(job.id,job);return json({id:job.id});
+    }
+    if(action==='/api/submission'){
+      const sid=u.searchParams.get('id');if(!/^[a-f0-9]{32}$/.test(sid||''))throw Error('提交编号无效');
+      const job=jobs.get('RUN_submission_'+sid)||await persisted('get','RUN_submission_'+sid);return json(job?{found:true,id:job.id,status:job.status}:{found:false});
+    }
     if(action==='/api/start'){
-     if(active)throw Error('请先结束当前运行');
+      if(body.submission_id){if(!/^[a-f0-9]{32}$/.test(body.submission_id))throw Error('提交编号无效');const existing=jobs.get('RUN_submission_'+body.submission_id)||await persisted('get','RUN_submission_'+body.submission_id);if(existing){if(existing.workflow_intent!==FluxWorkflow.stable(FluxWorkflow.request(body)))throw Error('提交编号对应其他配置');return json({id:existing.id,status:existing.status});}}
+
+     if(active||creating)throw Error('请先结束当前运行');creating=true;try{
      const m=catalog.models.find(m=>m.id===body.model_id),w=catalog.weights.find(w=>w.id===body.weight_id),d=catalog.datasets.find(d=>d.id===body.dataset_id);
      if(!m||!w||!d||m.id!==w.model_id)throw Error('模型、权重和数据不兼容');
      if((m.imported||w.imported)&&!body.trusted_model)throw Error('请确认信任导入模型');
@@ -284,14 +308,16 @@
          if(JSON.stringify(m.features)!==JSON.stringify(packet.features)||body.mapping&&Object.keys(body.mapping).length||body.time_column||body.scaler_path||body.warmup!==0||body.input_kind!=='normalized'||body.max_points!=null&&body.max_points<data.length)throw Error('请保留原实验输入、归一化和完整测试点');
       }
      const scaler=body.input_kind==='raw'&&body.scaler_path?JSON.parse(await asset(body.scaler_path)):null;
-     const runId='RUN_'+id(),job={id:runId,status:'loading',points:[],runtime:{},summary:null,request:{...body,model:m,source:{dataset:d.source||null,weight:w.source||null}},control:{speed:body.speed,paused:false,stop:false}};
+     const runId=body.submission_id?'RUN_submission_'+body.submission_id:'RUN_'+id(),job={id:runId,status:'loading',points:[],runtime:{},summary:null,request:{...body,model:m,source:{dataset:d.source||null,weight:w.source||null}},control:{speed:body.speed,paused:false,stop:false}};
      if(experimentContext)job.experiment_context=experimentContext;
-      jobs.set(runId,job);active=runId;
+      job.workflow_intent=FluxWorkflow.stable(FluxWorkflow.request(body));job.manifest={format:'fluxscope.run.v1',run_id:runId,submission_id:body.submission_id,plan:body.plan_ref,batch:body.batch_ref,resources:body.resource_bindings||FluxWorkflow.bindings(catalog,body),execution:FluxWorkflow.request(body),created_at:new Date().toISOString(),engine:await FluxWorkflowUI.engineIdentity()};
+       if(body.resource_bindings){const current=(await route('/api/workflow/check',{body:JSON.stringify(body)}));const checked=await current.json();FluxWorkflow.verifyBindings(body.resource_bindings,checked.resources);}
+       try{await persisted('add',null,{...job,status:'interrupted'});}catch(error){if(error?.name==='ConstraintError'&&body.submission_id){const other=await persisted('get',runId);if(other?.workflow_intent===job.workflow_intent)return json({id:other.id,status:other.status});}throw error;}jobs.set(runId,job);active=runId;
      const worker=new Worker(new URL('gru-worker.js',base));job.worker=worker;
      worker.onmessage=e=>{
        const msg=e.data;
        if(msg.type==='runtime'){job.runtime=msg.runtime;job.status='running';}
-       if(msg.type==='points')job.points.push(...msg.points);
+       if(msg.type==='points'){job.points.push(...msg.points);if(job.points.length%512<msg.points.length&&!job.saving){job.saving=true;const saved={...job,status:'interrupted'};delete saved.worker;delete saved.saving;persisted('put',null,saved).catch(()=>{job.storage_warning='浏览器未能保存中间结果，请在关闭前导出';}).finally(()=>job.saving=false);}}
        if(msg.type==='summary'){job.summary=msg.summary;finish(msg.summary.status);}
        if(msg.type==='error'){job.failure={error:msg.error};finish('failed');}
      };
@@ -306,6 +332,7 @@
      }
       worker.postMessage({type:'start',request:{...body,data,model,scaler,experiment}});
      return json({id:runId,status:'loading'});
+     }finally{creating=false;}
    }
    if(action==='/api/events'){
      const j=await getJob(u.searchParams.get('id')),offset=Number(u.searchParams.get('offset')||0),points=j.points.slice(offset,offset+2048);
@@ -348,6 +375,7 @@
 
  // SD imports validate in isolation, then commit all selected resources in one IndexedDB transaction.
  // These methods remain local browser APIs; device I/O uses absolute URLs and nativeFetch.
+ window.FluxBrowserWorkflow={asset,assetBlob};
  window.FluxSDBridge={
    async cachedResource(meta){await initialize();return uploads.get('library/imported/sd/'+meta.sha256+'/'+meta.path.split('/').pop())?.blob||null;},
    async importResources(bundle){
@@ -465,13 +493,15 @@
        request:Object.fromEntries(['model_id','weight_id','dataset_id','mapping','targets','input_kind','time_column','axis_column','warmup','max_points','sample_interval','source','group_selection'].filter(k=>Object.hasOwn(job.request||{},k)).map(k=>[k,job.request[k]])),
        model:job.request?.model?{id:job.request.model.id,name:job.request.model.name,architecture:job.request.model.architecture,features:job.request.model.features,outputs:job.request.model.outputs,task_profile:job.request.model.task_profile}:null,
         runtime:job.runtime,...(job.experiment_context?{experiment_context:job.experiment_context}: {}),annotations:window.FluxExperimentTools?.notesForRun(job.id)||[]};
-     return window.FluxSD.zipBundle([{name:'predictions.csv',blob:new Blob([csv(job)],{type:'text/csv'})},{name:'summary.json',blob:new Blob([JSON.stringify(job.summary,null,2)])},{name:'metadata.json',blob:new Blob([JSON.stringify(metadata,null,2)])}]);
+     const record=FluxWorkflow.publicRecord({...job,manifest:job.manifest});const record_json=JSON.stringify(record),packet={format:'fluxscope.result.v2',record_json,sha256:await FluxSD.hashBlob(new Blob([record_json]))};
+      return window.FluxSD.zipBundle([{name:'record.json',blob:new Blob([JSON.stringify(packet)],{type:'application/json'})},{name:'predictions.csv',blob:new Blob([csv(job)],{type:'text/csv'})},{name:'summary.json',blob:new Blob([JSON.stringify(job.summary,null,2)])},{name:'metadata.json',blob:new Blob([JSON.stringify(metadata,null,2)])}]);
    }
  };
 
  window.fetch=async(input,options={})=>{
    const url=typeof input==='string'?input:input.url;
-   if(url.startsWith('/api/')){
+       if(url.startsWith('/api/live/'))return nativeFetch(input,options);
+    if(url.startsWith('/api/')){
      try{
        if(url.startsWith('/api/upload')){await initialize();const name=new URL(url,location.href).searchParams.get('name');const key='library/imported/'+id()+'/'+name;
          uploads.set(key,{blob:options.body,name});return json({path:key,name});}

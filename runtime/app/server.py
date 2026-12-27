@@ -1,3 +1,4 @@
+import hashlib
 import re
 """Loopback-only, dependency-free control server. ML runs in a selected subprocess."""
 import json
@@ -18,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from app.storage import ROOT, VERSION, archive, catalog, local, read_json, sha, snapshot, uid, write_json
 
 from app.run_lock import held
-from app import service_identity,diagnostics
+from app import service_identity,diagnostics,workflow,live_capture
 
 TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.RLock()
@@ -144,7 +145,7 @@ def _run_info_locked(run_id):
     else:
         status = 'interrupted'
     return {'id': run_id, 'status': status, 'runtime': info, 'summary': summary, 'failure': failure,
-            'control': read_json(folder / 'control.json', {}), 'request': read_json(folder / 'request.json', {})}
+            'control': read_json(folder / 'control.json', {}), 'request': read_json(folder / 'request.json', {}),'manifest':read_json(folder/'run-manifest.json',None),'experiment_context':read_json(folder/'experiment-context.json',None)}
 
 
 def active_worker():
@@ -155,6 +156,7 @@ def queue_worker_locked(run_id):
     folder=ROOT/'runs'/run_id
     request=read_json(folder/'request.json',{})
     if not request:raise ValueError('RESUME_REQUEST_MISSING')
+    if request.get('imported_result'):raise ValueError('Imported result is view-only')
     interpreter=executable(request.get('python'))
     runtime=read_json(folder/'runtime.json',{}) or {}
     runtime.update(status='loading')
@@ -209,7 +211,7 @@ def recover_run(run_id):
         folder=ROOT/'runs'/run_id
         request=info.get('request') or {}
         control=info.get('control') or {}
-        if not request or control.get('stop'):raise ValueError('RESUME_NOT_ALLOWED')
+        if not request or request.get('imported_result') or control.get('stop'):raise ValueError('RESUME_NOT_ALLOWED')
         events=folder/'events.jsonl'
         if events.is_file() and events.stat().st_size:
             fingerprints=read_json(folder/'INPUT_SHA256.json',{}) or {}
@@ -241,6 +243,13 @@ def queue_monitor(stop):
 
 def start_run(body):
     with LOCK:
+        submission=workflow.validate_submission(body)
+        if submission:
+            previous_folder=ROOT/'runs'/('RUN_submission_'+submission)
+            if previous_folder.exists():
+                previous=read_json(previous_folder/'request.json',{})
+                if previous.get('workflow_intent')!=workflow.intent(body):raise ValueError('Submission identity conflicts with another configuration')
+                return {'id':previous_folder.name,'status':run_info(previous_folder.name)['status']}
         hub_job=body.get('hub_job');hub_intent=body.get('hub_intent')
         if hub_job is not None:
             if not isinstance(hub_job,str) or not re.fullmatch('[a-f0-9]{32}',hub_job) or not isinstance(hub_intent,str) or not re.fullmatch('[a-f0-9]{64}',hub_intent):raise ValueError('Invalid remote job identity')
@@ -282,9 +291,14 @@ def start_run(body):
         local(req['data_path'])
         if req.get('scaler_path'):
             local(req['scaler_path'])
-        run_id = 'RUN_hub_'+hub_job if hub_job is not None else 'RUN_' + uid()
+        resources=workflow.check(c,body,local,sha)['resources'] if not body.get('hub_upload') else []
+        req['workflow_intent']=workflow.intent(body)
+        req['data_sha256']=sha(local(req['data_path']))
+        run_id = 'RUN_hub_'+hub_job if hub_job is not None else ('RUN_submission_'+submission if submission else 'RUN_' + uid())
         folder = ROOT / 'runs' / run_id
         folder.mkdir(parents=True)
+        req['manifest']=workflow.manifest(run_id,body,resources,process_identity())
+        write_json(folder/'run-manifest.json',req['manifest'])
         write_json(folder / 'request.json', req)
         write_json(folder / 'control.json', {'speed': body.get('speed', '1'), 'paused': False, 'stop': False})
         snapshot(folder / 'snapshot')
@@ -336,11 +350,21 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == '/health':
                 return self.send_json({'service':'FluxScope inference','status':'ok','identity':self.server.identity})
             if parsed.path == '/api/bootstrap':
-                return self.send_json({'token': TOKEN, 'version': VERSION, 'catalog': catalog(), 'envs': envs(),
+                return self.send_json({'token': TOKEN, 'capabilities':{'workflow':1,'live_bridge':1}, 'version': VERSION, 'catalog': catalog(), 'envs': envs(),
                                        'settings': read_json(ROOT / 'config/settings.json', {}), 'root': str(ROOT)})
             if parsed.path == '/api/hub/catalog':
                 from app.hub import remote_catalog
                 return self.send_json(remote_catalog())
+            if parsed.path == '/api/live/device/samples':return self.send_json(live_capture.device_request('samples',query=parsed.query))
+            if parsed.path == '/api/live/ports':
+                return self.send_json(live_capture.capture.ports())
+            if parsed.path == '/api/live/samples':
+                return self.send_json(live_capture.capture.read(q.get('session',[''])[0],int(q.get('after',['0'])[0])))
+            if parsed.path == '/api/submission':
+                value=q.get('id',[''])[0]
+                if not re.fullmatch('[a-f0-9]{32}',value):raise ValueError('Invalid submission')
+                folder=ROOT/'runs'/('RUN_submission_'+value)
+                return self.send_json({'id':folder.name,'status':run_info(folder.name)['status'],'found':True} if folder.is_dir() else {'found':False})
             if parsed.path == '/api/envs':
                 return self.send_json({'envs': envs()})
             if parsed.path == '/api/catalog':
@@ -377,7 +401,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Only reports, run outputs and portable packages may be downloaded')
                 return self.file(p, attachment=True)
             paths = {'/': ROOT / 'web/index.html', '/style.css': ROOT / 'web/style.css',
-                     '/app.js': ROOT / 'web/app.js', **{('/'+name):ROOT/'web'/name for name in ['resource-catalog.js','task-context.js','task-profiles.js','experiment-contract.js','task-profiles.css','experiment-tools.js','experiment-tools.css']}, '/hub-ui.js': ROOT / 'web/hub-ui.js', '/workspace-ui.js': ROOT / 'web/workspace-ui.js', '/favicon.svg': ROOT / 'web/favicon.svg'}
+                     '/app.js': ROOT / 'web/app.js', '/gru-worker.js':ROOT/'browser/gru-worker.js', '/sohuda-kernel.js':ROOT/'browser/sohuda-kernel.js', **{('/'+name):ROOT/'web'/name for name in ['resource-catalog.js','task-context.js','task-profiles.js','experiment-contract.js','task-profiles.css','experiment-tools.js','experiment-tools.css']}, '/hub-ui.js': ROOT / 'web/hub-ui.js', '/workspace-ui.js': ROOT / 'web/workspace-ui.js', **{('/'+n): ROOT/'web'/n for n in ('workflow-core.js','offline-report.js','workflow-ui.js','sd-client.js','submission.js')}, '/favicon.svg': ROOT / 'web/favicon.svg'}
             if parsed.path in paths:
                 return self.file(paths[parsed.path])
             self.send_json({'error': 'Not found'}, 404)
@@ -422,9 +446,9 @@ class Handler(BaseHTTPRequestHandler):
                         f.write(part)
                         remaining -= len(part)
                 return self.send_json({'path': p.relative_to(ROOT).as_posix(), 'sha256': sha(p), 'name': name})
-            if size > 2 * 1024 ** 2:
+            if size > (32 if parsed.path=='/api/workflow/import-result' else 2) * 1024 ** 2:
                 raise ValueError('JSON request is too large')
-            body = json.loads(self.rfile.read(size) or '{}')
+            body = json.loads(self.rfile.read(size) or '{}',parse_constant=lambda v:(_ for _ in ()).throw(ValueError('Non-finite JSON number')))
             if parsed.path == '/api/hub/resolve':
                 from app.hub import resolve
                 with LOCK:
@@ -434,6 +458,47 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == '/api/hub/heartbeat':
                 from app.hub import heartbeat
                 return self.send_json(heartbeat(body.get('state', 'idle')))
+            if parsed.path == '/api/live/device/session':return self.send_json(live_capture.device_request('session',body))
+            if parsed.path == '/api/live/session':
+                if body.get('action')=='start':return self.send_json(live_capture.capture.start(body.get('port'),body.get('baud')))
+                if body.get('action')=='stop':return self.send_json(live_capture.capture.stop(body.get('session_id')))
+                raise ValueError('Choose start or stop')
+            if parsed.path == '/api/workflow/scaler':
+                c=catalog();w=next((v for v in c['weights'] if v['id']==body.get('weight_id')),None)
+                if not w or not w.get('scaler'):raise ValueError('Select a registered training scaler')
+                p=local(w['scaler'])
+                if p.stat().st_size>1024**2:raise ValueError('Scaler is too large')
+                raw=p.read_bytes();return self.send_json({'scaler':json.loads(raw.decode('utf-8-sig')),'sha256':hashlib.sha256(raw).hexdigest()})
+            if parsed.path == '/api/workflow/model':
+                c=catalog();w=next((v for v in c['weights'] if v['id']==body.get('weight_id')),None)
+                if not w or w['model_id']!=body.get('model_id'):raise ValueError('Choose matching model and weights')
+                p=local(w['path'])
+                if p.stat().st_size>32*1024**2:raise ValueError('Browser model is too large')
+                raw=p.read_bytes();actual_sha=hashlib.sha256(raw).hexdigest()
+                if w.get('sha256') and actual_sha!=w['sha256']:raise ValueError('Registered weight content changed')
+                value=json.loads(raw.decode('utf-8-sig'))
+                if not isinstance(value,dict) or value.get('format') not in ('fluxscope.gru.fp32.v1','fluxscope.sohuda.fp32.v1'):raise ValueError('Real-time browser inference requires compatible FLUX.JSON weights; choose capture-only for this model')
+                return self.send_json({'model':value,'sha256':actual_sha})
+            if parsed.path == '/api/workflow/import-result':
+                record=workflow.validate_import(body.get('record'));run_id=record['id'];folder=ROOT/'runs'/run_id
+                with LOCK:
+                    if folder.exists():
+                        existing=run_info(run_id)
+                        if existing['request'].get('imported_result') and read_json(folder/'import-sha256.json')==hashlib.sha256(json.dumps(record,sort_keys=True,allow_nan=False).encode()).hexdigest():return self.send_json({'id':run_id})
+                        raise ValueError('Run already exists')
+                    folder.mkdir(parents=True)
+                    try:
+                        write_json(folder/'import-sha256.json',hashlib.sha256(json.dumps(record,sort_keys=True,allow_nan=False).encode()).hexdigest());write_json(folder/'request.json',record['request']);write_json(folder/'runtime.json',record.get('runtime',{}));write_json(folder/'summary.json',dict(record.get('summary') or {},status=record['status']))
+                        with (folder/'events.jsonl').open('w',encoding='utf-8') as stream:
+                            for point in record['points']:stream.write(json.dumps(point,allow_nan=False)+'\n')
+                        workflow.write_import_csv(folder,record)
+                        if record.get('manifest'):write_json(folder/'run-manifest.json',record['manifest'])
+                        if record.get('experiment_context'):write_json(folder/'experiment-context.json',record['experiment_context'])
+                    except Exception:
+                        shutil.rmtree(folder);raise
+                return self.send_json({'id':run_id})
+            if parsed.path == '/api/workflow/check':
+                with LOCK:return self.send_json(workflow.check(catalog(),body,local,sha))
             if parsed.path == '/api/probe':
                 p = subprocess.run([executable(body.get('python')), '-B', str(ROOT / 'app/probe.py')], cwd=str(ROOT),
                                    env=child_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, **subprocess_options())
@@ -467,6 +532,7 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == '/api/experiment-context':
                 if body.get('run_id'):
                     info=run_info(body['run_id']);req=info['request']
+                    if info.get('experiment_context'):return self.send_json(info['experiment_context'])
                     if req.get('model',{}).get('task_profile',{}).get('id')!='soh':raise ValueError('Not an experiment run')
                     p=local(req['data_path'])
                     if not req.get('experiment_context_sha256') or sha(p)!=req['experiment_context_sha256']:raise ValueError('Original experiment data changed; restore the original resource')

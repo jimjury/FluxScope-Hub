@@ -335,7 +335,7 @@ class ReadHandler(BaseHTTPRequestHandler):
             return self.reply(200,p.read_bytes(),kind)
         # Public, strictly allowlisted UI assets; no library/config/runs or arbitrary filesystem access.
         studio_path=urlsplit(self.path).path
-        studio_files={'index.html','app.js','bridge.js','workspace-ui.js','device-ui.js','style.css','favicon.svg','gru-worker.js','parquet-worker.js','catalog.json','demo/raw.csv','demo/processed.csv','demo/model.flux.json','task-context.js','task-profiles.js','task-profiles.css','experiment-contract.js','sohuda-kernel.js','sd-client.js','navigation.js','experiment-tools.js','experiment-tools.css','resource-catalog.js'}
+        studio_files={'index.html','app.js','bridge.js','workspace-ui.js','device-ui.js','style.css','favicon.svg','gru-worker.js','parquet-worker.js','catalog.json','demo/raw.csv','demo/processed.csv','demo/model.flux.json','task-context.js','task-profiles.js','task-profiles.css','experiment-contract.js','sohuda-kernel.js','sd-client.js','navigation.js','experiment-tools.js','experiment-tools.css','workflow-core.js','offline-report.js','workflow-ui.js','sd-client.js','submission.js','resource-catalog.js'}
         if studio_path.startswith('/fluxscope/'):
             rel=studio_path[len('/fluxscope/'):] or 'index.html'
             if rel not in studio_files:return self.reply(404,b'Not found','text/plain')

@@ -42,9 +42,12 @@ extern const unsigned char ota_trust_pem_end[] asm("_binary_ota_trust_pem_end");
 #include "esp_random.h"
 static unsigned s_request_budget;
 static volatile bool s_cancel;
+static flux_ota_gate_t s_commit_gate;
+static portMUX_TYPE s_commit_lock=portMUX_INITIALIZER_UNLOCKED;
+static bool enter_commit(void){taskENTER_CRITICAL(&s_commit_lock);bool allowed=flux_ota_commit(&s_commit_gate);taskEXIT_CRITICAL(&s_commit_lock);return allowed;}
 static int64_t s_transfer_deadline;
 static bool s_last_retryable,s_direct_check;
-static unsigned s_retry_count;
+static unsigned s_retry_count,s_retry_after_ms;
 #if CONFIG_TINYUSB_NET_MODE_ECM_RNDIS
 #define OTA_PROFILE "rndis"
 #define OTA_ASSET "FluxScope-Hub-rndis-ota.bin"
@@ -63,7 +66,7 @@ static size_t s_latest_size=0,s_web_size=0;
 static char s_web_sha[65];static int64_t checked_at;
 static int64_t s_phase_started;
 static wifi_ps_type_t s_saved_ps;static bool s_restore_ps;
-typedef struct {uint8_t *buffer;size_t capacity,received,expected;esp_ota_handle_t handle;bool write_ota,memory_web,redirected,response_seen,fatal_tls;unsigned redirects;unsigned *budget;uint32_t trace_sequence;ota_host_t destination;int64_t write_us,max_write_us,hash_us;esp_err_t error;mbedtls_sha256_context sha;} http_context_t;
+typedef struct {uint8_t *buffer;size_t capacity,received,expected;esp_ota_handle_t handle;bool write_ota,memory_web,redirected,response_seen,fatal_tls;unsigned redirects,retry_after_ms;unsigned *budget;uint32_t trace_sequence;ota_host_t destination;int64_t write_us,max_write_us,hash_us;esp_err_t error;mbedtls_sha256_context sha;} http_context_t;
 typedef struct {char version[32],commit[41],tag[64],asset[64],sha256[65],web_sha[65];size_t size,web_size;} release_info_t;
 static void set_state(const char *phase,const char *error){s_phase_started=esp_timer_get_time();strlcpy(s_phase,phase?phase:"idle",sizeof(s_phase));strlcpy(s_error,error?error:"",sizeof(s_error));}
 static void restore_wifi_ps(void){if(s_restore_ps){esp_wifi_set_ps(s_saved_ps);s_restore_ps=false;}}
@@ -151,13 +154,13 @@ static void add_http_diagnostics(cJSON *json){
 static esp_err_t http_event(esp_http_client_event_t *event){
  http_context_t *ctx=(http_context_t*)event->user_data;if(!ctx)return ESP_OK;
  if(event->event_id==HTTP_EVENT_REDIRECT){ctx->redirected=true;return ESP_OK;}
- if(event->event_id==HTTP_EVENT_ON_HEADER)ctx->response_seen=true;
+ if(event->event_id==HTTP_EVENT_ON_HEADER){ctx->response_seen=true;if(event->header_key&&!strcasecmp(event->header_key,"Retry-After"))ctx->retry_after_ms=flux_retry_after_ms(event->header_value);}
  if(event->event_id==HTTP_EVENT_ON_HEADER&&event->header_key&&!strcasecmp(event->header_key,"Location")&&event->header_value){
   int status=esp_http_client_get_status_code(event->client);
   if(status>=300&&status<400){ctx->redirected=true;if(ctx->redirects<255)ctx->redirects++;ctx->destination=http_host_role(event->header_value,ctx->destination);}
   return ESP_OK;
  }
- if((ctx->write_ota||ctx->memory_web)&&s_cancel){ctx->error=ESP_ERR_INVALID_STATE;return ESP_FAIL;}
+ if((ctx->write_ota||ctx->memory_web)&&(s_cancel||(s_transfer_deadline&&esp_timer_get_time()>s_transfer_deadline))){ctx->error=s_cancel?ESP_ERR_INVALID_STATE:ESP_ERR_TIMEOUT;return ESP_FAIL;}
  if(event->event_id!=HTTP_EVENT_ON_DATA)return ESP_OK;
  if(esp_http_client_get_status_code(event->client)!=200||event->data_len<=0)return ESP_OK;
  if(ctx->received+(size_t)event->data_len>ctx->expected){ctx->error=ESP_ERR_INVALID_SIZE;return ESP_FAIL;}
@@ -319,7 +322,8 @@ static bool transfer_retryable(const http_context_t *ctx,esp_err_t err,int statu
 }
 static bool transfer_wait(https_session_t *session){
  close_https(session);s_retry_count++;set_state("retry-wait","");s_progress=0;
- int64_t until=esp_timer_get_time()+(int64_t)(flux_retry_delay_ms(s_retry_count)+esp_random()%401)*1000;
+ unsigned delay=flux_retry_delay_ms(s_retry_count);if(s_retry_after_ms>delay)delay=s_retry_after_ms;s_retry_after_ms=0;
+ int64_t until=esp_timer_get_time()+(int64_t)(delay+esp_random()%401)*1000;
  int64_t network_until=until+20000000;
  do{if(s_cancel||esp_timer_get_time()>s_transfer_deadline)return false;vTaskDelay(pdMS_TO_TICKS(200));}while(esp_timer_get_time()<until||(!wifi_and_clock_ready()&&esp_timer_get_time()<network_until));
  return wifi_and_clock_ready()&&esp_timer_get_time()<s_transfer_deadline;
@@ -331,7 +335,7 @@ static esp_err_t stage_web(https_session_t *session){
  http_context_t ctx={.buffer=package,.capacity=s_web_size+1,.memory_web=true,.expected=s_web_size,.error=ESP_OK,.budget=&s_request_budget};
  int status=0;int64_t length=-1;char url[384];uint8_t hash[32];char hex[65];s_progress=0;set_state("staging-web","");
  snprintf(url,sizeof(url),"%s%s/FluxScope-Hub-web.bin",s_release_base,s_latest_tag);
-  esp_err_t e=perform_https(session,url,&ctx,&status,&length);bool writing=false;s_last_retryable=transfer_retryable(&ctx,e,status);
+  esp_err_t e=perform_https(session,url,&ctx,&status,&length);bool writing=false;s_last_retryable=transfer_retryable(&ctx,e,status);s_retry_after_ms=ctx.retry_after_ms;
  if(e==ESP_OK&&(status!=200||ctx.received!=s_web_size||(length>0&&(size_t)length!=s_web_size)||mbedtls_sha256(package,s_web_size,hash,0)!=0))e=ESP_FAIL;
  if(e==ESP_OK){for(int i=0;i<32;i++)snprintf(hex+i*2,3,"%02x",hash[i]);if(strcmp(hex,s_web_sha))e=ESP_ERR_INVALID_CRC;}
   if(e==ESP_OK){s_progress=0;set_state("writing-web","");writing=true;e=web_ota_prepare_memory(s_latest_version,s_latest_commit,package,s_web_size,web_progress);}
@@ -356,7 +360,7 @@ static void update_task(void *arg){
  const esp_partition_t *target=NULL;if(!wifi_and_clock_ready()||!ota_layout_ready(&target))fail_update(&session,"设备网络或 OTA 分区不可用");
  if(esp_wifi_get_ps(&s_saved_ps)==ESP_OK&&s_saved_ps!=WIFI_PS_NONE&&esp_wifi_set_ps(WIFI_PS_NONE)==ESP_OK)s_restore_ps=true;
  log_ota_memory("start");
- s_transfer_deadline=esp_timer_get_time()+1200000000LL;s_retry_count=0;s_request_budget=3;
+ s_transfer_deadline=esp_timer_get_time()+1200000000LL;s_retry_count=0;s_retry_after_ms=0;s_request_budget=3;
  bool web_alternate=false;
  for(;;){
   if(s_cancel)fail_update(&session,"更新已取消");
@@ -375,12 +379,13 @@ static void update_task(void *arg){
  if(mbedtls_sha256_starts(&ctx.sha,0)!=0){esp_ota_abort(handle);mbedtls_sha256_free(&ctx.sha);fail_update(&session,"无法初始化 SHA256 校验");}
  char url[384];snprintf(url,sizeof(url),"%s%s/%s",s_release_base,release.tag,release.asset);
  int status=0;int64_t length=-1;set_state("downloading","");
- esp_err_t err=perform_https(&session,url,&ctx,&status,&length);
- if(err!=ESP_OK||status!=200||ctx.received!=release.size||(length>0&&(size_t)length!=release.size)){esp_ota_abort(handle);mbedtls_sha256_free(&ctx.sha);snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_APP_DOWNLOAD HTTP %d / %s / %u of %u bytes",status,esp_err_to_name(err),(unsigned)ctx.received,(unsigned)release.size);if(transfer_retryable(&ctx,err,status)){if(!s_request_budget&&!app_alternate&&attempt<3&&alternate_source()){app_alternate=true;s_request_budget=1;}if(s_request_budget&&transfer_wait(&session))continue;}fail_update(&session,s_fetch_error);}
+ esp_err_t err=perform_https(&session,url,&ctx,&status,&length);s_retry_after_ms=ctx.retry_after_ms;
+ if(s_cancel||err!=ESP_OK||status!=200||ctx.received!=release.size||(length>0&&(size_t)length!=release.size)){esp_ota_abort(handle);mbedtls_sha256_free(&ctx.sha);snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_APP_DOWNLOAD HTTP %d / %s / %u of %u bytes",status,esp_err_to_name(err),(unsigned)ctx.received,(unsigned)release.size);if(transfer_retryable(&ctx,err,status)){if(!s_request_budget&&!app_alternate&&attempt<3&&alternate_source()){app_alternate=true;s_request_budget=1;}if(s_request_budget&&transfer_wait(&session))continue;}fail_update(&session,s_fetch_error);}
  uint8_t digest[32];char hex[65];if(mbedtls_sha256_finish(&ctx.sha,digest)!=0){esp_ota_abort(handle);mbedtls_sha256_free(&ctx.sha);fail_update(&session,"SHA256 计算失败");}mbedtls_sha256_free(&ctx.sha);
  for(int i=0;i<32;i++)snprintf(hex+i*2,3,"%02x",digest[i]);
   if(strcmp(hex,release.sha256)){record_post_error(ctx.trace_sequence,ESP_ERR_INVALID_CRC,OTA_CAUSE_VERIFY);esp_ota_abort(handle);fail_update(&session,"SHA256 不匹配；旧固件保持不变");}
- set_state("verifying","");err=esp_ota_end(handle);if(err!=ESP_OK)fail_update(&session,"固件镜像结构校验失败；旧固件保持不变");
+ if(!enter_commit()){esp_ota_abort(handle);fail_update(&session,"更新已取消");}
+  set_state("verifying","");err=esp_ota_end(handle);if(err!=ESP_OK)fail_update(&session,"固件镜像结构校验失败；旧固件保持不变");
  esp_app_desc_t desc={0};if(esp_ota_get_partition_description(target,&desc)!=ESP_OK||strcmp(desc.version,release.version)||strcmp(desc.project_name,"fluxscope_hub"))fail_update(&session,"固件版本或项目标识与发布清单不一致");
  if(esp_ota_set_boot_partition(target)!=ESP_OK)fail_update(&session,"无法切换到新固件；旧固件保持不变");
  log_ota_memory("app-ready");
@@ -444,7 +449,7 @@ esp_err_t flux_ota_start_handler(httpd_req_t *req){
  if(req->content_len<1||req->content_len>512){return send_state(req,409);}
  char body[513];size_t pos=0;while(pos<req->content_len){int n=httpd_req_recv(req,body+pos,req->content_len-pos);if(n<=0)return send_state(req,409);pos+=(size_t)n;}body[pos]=0;
  cJSON *json=cJSON_Parse(body);const cJSON *version=json?cJSON_GetObjectItemCaseSensitive(json,"version"):NULL,*commit=json?cJSON_GetObjectItemCaseSensitive(json,"commit"):NULL;bool match=cJSON_IsString(version)&&cJSON_IsString(commit)&&!strcmp(version->valuestring,s_latest_version)&&!strcmp(commit->valuestring,s_latest_commit);if(json)cJSON_Delete(json);if(!match)return send_state(req,409);
- s_cancel=false;s_busy=true;s_progress=0;set_state("downloading","");if(xTaskCreate(update_task,"hub_ota_update",OTA_TASK_STACK,NULL,5,NULL)!=pdPASS){s_busy=false;set_state("failed","无法启动固件下载任务");return send_state(req,503);}return send_state(req,202);
+ taskENTER_CRITICAL(&s_commit_lock);s_commit_gate=(flux_ota_gate_t){0};s_cancel=false;s_busy=true;taskEXIT_CRITICAL(&s_commit_lock);s_progress=0;set_state("downloading","");if(xTaskCreate(update_task,"hub_ota_update",OTA_TASK_STACK,NULL,5,NULL)!=pdPASS){s_busy=false;set_state("failed","无法启动固件下载任务");return send_state(req,503);}return send_state(req,202);
 }
-esp_err_t flux_ota_cancel_handler(httpd_req_t *req){if(!s_busy||!strcmp(s_phase,"verifying")||!strcmp(s_phase,"rebooting"))return send_state(req,409);s_cancel=true;return send_state(req,202);}
+esp_err_t flux_ota_cancel_handler(httpd_req_t *req){taskENTER_CRITICAL(&s_commit_lock);bool accepted=s_busy&&flux_ota_cancel(&s_commit_gate);if(accepted)s_cancel=true;taskEXIT_CRITICAL(&s_commit_lock);return send_state(req,accepted?202:409);}
 esp_err_t flux_ota_status_handler(httpd_req_t *req){return send_state(req,200);}

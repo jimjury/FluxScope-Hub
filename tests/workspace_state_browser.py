@@ -51,7 +51,7 @@ def main():
                 }''')
                 cleared=page.evaluate("({warmup:S.requestWarmup??null,cursor:S.cursorRow,pinned:S.cursorPinned,total:S.total,index:$('lcdIndex').textContent,progress:$('progressText').textContent})")
                 page.evaluate('''async () => {
-                  window.savedApi=api;window.savedRequest=requestBody;window.savedPoll=poll;
+                  window.savedApi=api;window.savedRequest=requestBody;window.savedPoll=poll;window.savedPrepare=FluxWorkflowUI.prepare;FluxWorkflowUI.prepare=async body=>body;
                   api=async path=>{if(path==='/api/start')return {id:'local-test'};throw Error('Unexpected API: '+path)};
                   requestBody=()=>({warmup:0,targets:{},input_kind:'normalized',max_points:null});poll=()=>{};
                   S.paused=false;S.active=false;S.remoteSource={id:'old-remote'};S.remoteData=[];
@@ -59,7 +59,7 @@ def main():
                   $('chartWindow').value='120';await start();
                 }''')
                 local=page.evaluate("({runLink:new URL(location.href).searchParams.get('run'),keep:new URL(location.href).searchParams.get('keep'),remote:S.remoteSource??null,range:$('chartWindow').value})")
-                page.evaluate('''() => {api=savedApi;requestBody=savedRequest;poll=savedPoll;S.active=false;S.ending=false;lockControls(false);clearPrediction();}''')
+                page.evaluate('''() => {api=savedApi;requestBody=savedRequest;poll=savedPoll;FluxWorkflowUI.prepare=savedPrepare;S.active=false;S.ending=false;lockControls(false);clearPrediction();}''')
                 result={'edition':edition,'initial_range':initial,'paused_after_display_refresh':paused,'cleared':cleared,'new_local_run':local}
                 results.append(result)
                 if not probe:

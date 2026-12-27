@@ -79,8 +79,10 @@ jobs:
           if (-not $p.WaitForExit(210000)) { Stop-Process -Id $p.Id -Force; throw 'Online callback timeout' }
           if ($p.ExitCode -ne 0 -or -not (Select-String -Path legacy-online.txt -Pattern '^PASS:')) { throw 'Online callback failed' }
           Get-Content legacy-online.txt
+  source-validation:
+    uses: ./.github/workflows/source-validation.yml
   sign:
-    needs: [firmware, tests, legacy-flasher, mobile-auth, sd-validation, wifi-mobile-validation, soh-validation]
+    needs: [firmware, tests, legacy-flasher, mobile-auth, sd-validation, wifi-mobile-validation, soh-validation, source-validation]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

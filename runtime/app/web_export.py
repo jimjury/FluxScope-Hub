@@ -17,7 +17,7 @@ def build():
                 shutil.copy2(str(source), str(target))
     (stage / 'tools').mkdir()
     shutil.copy2(str(ROOT / 'tools/export_browser_model.py'), str(stage / 'tools/export_browser_model.py'))
-    for name in ['README.md', 'main.py', 'START.cmd', 'requirements.txt', 'AGENTS.md']:
+    for name in ['README.md', 'main.py', 'START.cmd', 'requirements.txt', 'requirements-serial.txt', 'AGENTS.md']:
         if (ROOT/name).is_file():
             shutil.copy2(str(ROOT / name), str(stage / name))
     if not (stage/'README.md').exists():
@@ -33,12 +33,12 @@ def build():
     html = (ROOT / 'web/index.html').read_text(encoding='utf-8')
     html = html.replace('href="/favicon.svg"', 'href="./favicon.svg"').replace('href="/style.css"', 'href="./style.css"')
     html = html.replace('src="/workspace-ui.js"', 'src="./workspace-ui.js"')
-    for name in ['resource-catalog.js','experiment-contract.js','task-context.js','task-profiles.js','task-profiles.css','experiment-tools.js','experiment-tools.css']:
+    for name in ['resource-catalog.js','experiment-contract.js','task-context.js','task-profiles.js','task-profiles.css','experiment-tools.js','experiment-tools.css','workflow-core.js','offline-report.js','workflow-ui.js','sd-client.js','submission.js']:
         html=html.replace('/'+name,'./'+name)
     html=html.replace('src="/app.js"','src="./app.js"')
     html=html.replace('<script defer src="./experiment-contract.js">','<script defer src="./bridge.js"></script><script defer src="./experiment-contract.js">')
     (site / 'index.html').write_text(html, encoding='utf-8')
-    for name in ['style.css', 'app.js', 'workspace-ui.js', 'favicon.svg','task-profiles.js','task-profiles.css','experiment-tools.js','experiment-tools.css']:
+    for name in ['style.css', 'app.js', 'workspace-ui.js', 'favicon.svg','task-profiles.js','task-profiles.css','experiment-tools.js','experiment-tools.css','workflow-core.js','offline-report.js','workflow-ui.js','sd-client.js','submission.js']:
         shutil.copy2(str(ROOT / 'web' / name), str(site / name))
     if (ROOT / 'site/demo').is_dir():
         shutil.copytree(str(ROOT / 'site/demo'), str(site / 'demo'))

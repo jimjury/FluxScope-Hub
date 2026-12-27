@@ -78,6 +78,8 @@ static volatile int wifi_disconnect_reason;
 static flux_wifi_recovery_t wifi_recovery;
 static portMUX_TYPE wifi_recovery_lock=portMUX_INITIALIZER_UNLOCKED;
 static volatile uint32_t wifi_generation;
+static volatile bool wifi_disconnect_pending;
+static void wifi_disconnect_begin(void){wifi_disconnect_pending=true;if(esp_wifi_disconnect()!=ESP_OK)wifi_disconnect_pending=false;}
 static void wifi_recovery_reset(void){taskENTER_CRITICAL(&wifi_recovery_lock);flux_wifi_reset(&wifi_recovery);wifi_generation++;taskEXIT_CRITICAL(&wifi_recovery_lock);}
 static void wifi_recovery_failure(int reason){taskENTER_CRITICAL(&wifi_recovery_lock);flux_wifi_failed(&wifi_recovery,esp_timer_get_time()/1000,reason==WIFI_REASON_AUTH_FAIL);wifi_generation++;taskEXIT_CRITICAL(&wifi_recovery_lock);}
 
@@ -230,6 +232,7 @@ static void init_usb(void){
 }
 static void wifi_event(void *arg,esp_event_base_t base,int32_t id,void *data){
     if(base==IP_EVENT&&id==IP_EVENT_STA_GOT_IP){
+        if(!wifi_wanted||wifi_disconnect_pending)return;
         wifi_online=true;connecting=false;wifi_disconnect_reason=0;wifi_recovery_reset();fault=false;campus_network_changed();esp_netif_set_default_netif(sta_netif);
         if(!sntp_started){esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);esp_sntp_setservername(0,"pool.ntp.org");
 #if CONFIG_LWIP_SNTP_MAX_SERVERS > 1
@@ -239,7 +242,7 @@ static void wifi_event(void *arg,esp_event_base_t base,int32_t id,void *data){
         esp_sntp_setservername(2,"ntp.aliyun.com");
 #endif
         esp_sntp_init();sntp_started=true;}
-    }else if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_DISCONNECTED){wifi_online=false;connecting=false;campus_network_changed();if(data)wifi_disconnect_reason=((wifi_event_sta_disconnected_t*)data)->reason;if(wifi_wanted)wifi_recovery_failure(wifi_disconnect_reason);}
+    }else if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_DISCONNECTED){bool expected=wifi_disconnect_pending;wifi_disconnect_pending=false;wifi_online=false;connecting=false;campus_network_changed();if(data)wifi_disconnect_reason=((wifi_event_sta_disconnected_t*)data)->reason;if(wifi_wanted&&!expected)wifi_recovery_failure(wifi_disconnect_reason);}
 }
 static void init_wifi(void){
     sta_netif=esp_netif_create_default_wifi_sta();if(!sta_netif)abort();wifi_init_config_t cfg=WIFI_INIT_CONFIG_DEFAULT();ESP_ERROR_CHECK(esp_wifi_init(&cfg));
@@ -249,9 +252,9 @@ static void init_wifi(void){
 }
 static void network_tick(void *arg){for(;;){
  int64_t now=esp_timer_get_time()/1000;bool due;
- taskENTER_CRITICAL(&wifi_recovery_lock);due=flux_wifi_due(&wifi_recovery,now,wifi_wanted,wifi_online,connecting);if(due)wifi_recovery.started_ms=now;int64_t started=wifi_recovery.started_ms;taskEXIT_CRITICAL(&wifi_recovery_lock);
+ taskENTER_CRITICAL(&wifi_recovery_lock);due=flux_wifi_due(&wifi_recovery,now,wifi_wanted,wifi_online,connecting||wifi_disconnect_pending);if(due)wifi_recovery.started_ms=now;int64_t started=wifi_recovery.started_ms;taskEXIT_CRITICAL(&wifi_recovery_lock);
  if(due){connecting=true;if(esp_wifi_connect()!=ESP_OK){connecting=false;wifi_recovery_failure(0);}}
- else if(wifi_wanted&&connecting&&started&&now-started>30000){esp_wifi_disconnect();connecting=false;wifi_recovery_failure(0);}
+ else if(wifi_wanted&&connecting&&started&&now-started>30000){connecting=false;wifi_disconnect_begin();wifi_recovery_failure(0);}
  device_access_enforce();vTaskDelay(pdMS_TO_TICKS(500));}}
 
 static void led_tick(void *arg){
@@ -313,8 +316,8 @@ static esp_err_t scan_handler(httpd_req_t *r){
  for(size_t i=0;i<used;i++){cJSON *a=cJSON_CreateObject();cJSON_AddStringToObject(a,"ssid",rows[i].ssid);cJSON_AddNumberToObject(a,"rssi",rows[i].rssi);cJSON_AddNumberToObject(a,"authmode",rows[i].authmode);cJSON_AddBoolToObject(a,"open",rows[i].authmode==WIFI_AUTH_OPEN);cJSON_AddBoolToObject(a,"enterprise",(rows[i].authmode==WIFI_AUTH_WPA2_ENTERPRISE||rows[i].authmode==WIFI_AUTH_WPA3_ENT_192||rows[i].authmode==WIFI_AUTH_WPA3_ENTERPRISE||rows[i].authmode==WIFI_AUTH_WPA2_WPA3_ENTERPRISE||rows[i].authmode==WIFI_AUTH_WPA_ENTERPRISE));cJSON_AddNumberToObject(a,"access_points",rows[i].count);cJSON_AddItemToArray(arr,a);}
  free(aps);free(rows);return json_send(r,j);
 }
-static esp_err_t wifi_connect_handler(httpd_req_t *r){REQUIRE_USB(r);if(transferring||flux_sd_busy()||flux_live_busy()||restarting||flux_ota_busy())return error(r,"409 Conflict","HUB_BUSY: wait for transfer or firmware update");cJSON *j=read_body(r);if(!j)return error(r,"400 Bad Request","Invalid JSON");const char *s=jstr(j,"ssid"),*p=jstr(j,"password");if(!s||!p||!strlen(s)||strlen(s)>32||strlen(p)>63||(strlen(p)>0&&strlen(p)<8)){cJSON_Delete(j);return error(r,"400 Bad Request","Invalid Wi-Fi credentials");}wifi_config_t cfg={0};memcpy(cfg.sta.ssid,s,strlen(s));memcpy(cfg.sta.password,p,strlen(p));cJSON_Delete(j);wifi_wanted=false;esp_wifi_disconnect();connecting=false;wifi_online=false;esp_err_t e=esp_wifi_set_config(WIFI_IF_STA,&cfg);if(e!=ESP_OK)return error(r,"400 Bad Request","Cannot save Wi-Fi");wifi_recovery_reset();wifi_recovery.started_ms=esp_timer_get_time()/1000;wifi_wanted=true;connecting=true;if(esp_wifi_connect()!=ESP_OK)connecting=false;return ok(r);}
-static esp_err_t wifi_disconnect_handler(httpd_req_t *r){REQUIRE_USB(r);if(transferring||flux_sd_busy()||flux_live_busy()||restarting||flux_ota_busy())return error(r,"409 Conflict","HUB_BUSY: wait for transfer or firmware update");wifi_wanted=false;wifi_recovery_reset();connecting=false;wifi_online=false;esp_wifi_disconnect();wifi_config_t blank={0};esp_wifi_set_config(WIFI_IF_STA,&blank);return ok(r);}
+static esp_err_t wifi_connect_handler(httpd_req_t *r){REQUIRE_USB(r);if(transferring||flux_sd_busy()||flux_live_busy()||restarting||flux_ota_busy())return error(r,"409 Conflict","HUB_BUSY: wait for transfer or firmware update");cJSON *j=read_body(r);if(!j)return error(r,"400 Bad Request","Invalid JSON");const char *s=jstr(j,"ssid"),*p=jstr(j,"password");if(!s||!p||!strlen(s)||strlen(s)>32||strlen(p)>63||(strlen(p)>0&&strlen(p)<8)){cJSON_Delete(j);return error(r,"400 Bad Request","Invalid Wi-Fi credentials");}wifi_config_t cfg={0};memcpy(cfg.sta.ssid,s,strlen(s));memcpy(cfg.sta.password,p,strlen(p));cJSON_Delete(j);if(wifi_disconnect_pending)return error(r,"409 Conflict","Wi-Fi disconnecting; retry shortly");wifi_wanted=false;wifi_disconnect_begin();connecting=false;wifi_online=false;esp_err_t e=esp_wifi_set_config(WIFI_IF_STA,&cfg);if(e!=ESP_OK)return error(r,"400 Bad Request","Cannot save Wi-Fi");wifi_recovery_reset();wifi_wanted=true;return ok(r);}
+static esp_err_t wifi_disconnect_handler(httpd_req_t *r){REQUIRE_USB(r);if(transferring||flux_sd_busy()||flux_live_busy()||restarting||flux_ota_busy())return error(r,"409 Conflict","HUB_BUSY: wait for transfer or firmware update");wifi_wanted=false;wifi_recovery_reset();connecting=false;wifi_online=false;if(!wifi_disconnect_pending)wifi_disconnect_begin();wifi_config_t blank={0};esp_wifi_set_config(WIFI_IF_STA,&blank);return ok(r);}
 static bool valid_url(const char *u){if(!u||strncmp(u,"https://",8)||strlen(u)>=sizeof(cloud_url)||!u[8])return false;for(const char *p=u+8;*p;p++)if(!isalnum((unsigned char)*p)&&*p!='.'&&*p!='-'&&*p!=':'&&!(*p=='/'&&!p[1]))return false;return true;}
 static bool persist_server_profiles(void){
     if(nvs_set_u8(settings,"svcount",(uint8_t)server_count)!=ESP_OK||nvs_set_u8(settings,"svactive",(uint8_t)(active_server<0?0:active_server))!=ESP_OK)return false;

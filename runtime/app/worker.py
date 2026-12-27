@@ -114,6 +114,9 @@ def run(request_path):
     model = request['model']
     if request.get('experiment_context_sha256') and sha(local(request['data_path']))!=request['experiment_context_sha256']:
         raise ValueError('Original experiment data changed after registration')
+    if request.get('data_sha256') and sha(local(request['data_path']))!=request['data_sha256']:raise ValueError('Data changed after submission')
+    for resource in request.get('manifest',{}).get('resources',[]):
+        if resource.get('role')=='scaler' and resource.get('sha256')!=sha(local(request['scaler_path'])):raise ValueError('Training scaler changed after submission')
     weight = local(request['weight_path'])
     expected = request.get('weight_sha256')
     digest = sha(weight)

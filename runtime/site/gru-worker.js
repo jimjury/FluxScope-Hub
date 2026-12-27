@@ -224,8 +224,34 @@ async function replay(req){
     postMessage({type:'summary',summary});
   }finally{running=false;}
 }
+let live=null;
+function liveStart(req){
+ if(running||live)throw Error('已有推理正在进行');init(req.model);
+ const warmup=req.warmup??0;if(!Number.isSafeInteger(warmup)||warmup<0)throw Error('不评分点数无效');
+ const columns=features.map(f=>req.mapping?.[f]||f);if(new Set(columns).size!==columns.length)throw Error('实时输入不能重复绑定');
+ const scaling=features.map(f=>{if(req.input_kind!=='raw')return null;const offset=numericCell(req.scaler?.offset?.[f]),scale=numericCell(req.scaler?.scale?.[f]);if(!Number.isFinite(offset)||!Number.isFinite(scale)||scale===0)throw Error('实时原始输入缺少保存的scaler：'+f);return {offset,scale};});
+ live={req,columns,scaling,row:0,last:null,started:performance.now(),total:0,min:Infinity,max:0};
+ postMessage({type:'runtime',runtime:{status:'running',device:'browser-cpu',total:null,features,outputs:specs,warmup,source:'live'}});
+}
+function liveSamples(frames){
+ if(!live||!Array.isArray(frames)||frames.length>128)throw Error('实时采样批次无效');const points=[];
+ let previous=live.last;for(const frame of frames){if(!/^\d{1,20}$/.test(String(frame.seq)))throw Error('实时采样序号无效');const seq=BigInt(frame.seq);if(previous!==null&&seq!==previous+1n)throw Error('实时采样缺口，需要停止并开始新段');previous=seq;for(const c of live.columns)if(!Number.isFinite(numericCell(frame.values?.[c])))throw Error('实时输入缺失或无效');}if(live.row+frames.length>100000)throw Error('已达到本段100000点上限，请保存后开始新段');
+ try{for(const frame of frames){
+  if(live.row>=100000)throw Error('已达到本段100000点上限，请保存后开始新段');
+  const seq=BigInt(frame.seq);if(live.last!==null&&seq!==live.last+1n)throw Error('实时采样缺口，需要停止并开始新段');
+  const physical=live.columns.map(c=>numericCell(frame.values[c]));if(physical.some(v=>!Number.isFinite(v)))throw Error('实时输入缺失或无效');
+  const x=Float32Array.from(physical,(v,j)=>live.scaling[j]?(v-live.scaling[j].offset)/live.scaling[j].scale:v);if(x.some(v=>!Number.isFinite(v)))throw Error('实时输入超出模型范围');
+  const tick=performance.now(),values=infer(x),dt=performance.now()-tick;
+  const outputs=Object.fromEntries(specs.map((spec,i)=>{const prediction=values[i]*spec.factor;if(!Number.isFinite(prediction))throw Error('实时输出数值无效');return [spec.id,{prediction,truth:null,error:null,is_scored:false,rmse:null,mae:null,scored:0}];}));
+  points.push({row:live.row++,sample_key:String(seq),time:frame.time??(performance.now()-live.started)/1000,features:physical,...outputs[specs[0].id],outputs,inference_ms:dt,memory_MiB:null});live.total+=dt;live.min=Math.min(live.min,dt);live.max=Math.max(live.max,dt);live.last=seq;
+ }}finally{if(points.length)postMessage({type:'points',points});}
+}
+function liveStop(status='stopped'){
+ if(!live)return;const value=live;live=null;postMessage({type:'summary',summary:{status,processed:value.row,scored:0,RMSE:null,MAE:null,inference_total_seconds:value.total/1000,inference_mean_ms:value.row?value.total/value.row:null,inference_min_ms:value.row?value.min:null,inference_max_ms:value.row?value.max:null,replay_wall_seconds:(performance.now()-value.started)/1000,timing_scope:'live browser worker model calls only',source:'live',truth_available:false}});
+}
 onmessage=e=>{
  const msg=e.data;
+ if(msg.type?.startsWith('live-')){try{if(msg.type==='live-start')liveStart(msg.request);else if(msg.type==='live-samples')liveSamples(msg.frames);else if(msg.type==='live-stop')liveStop(msg.status||'stopped');}catch(error){postMessage({type:'error',error:error.message});liveStop('failed');}return;}
  if(msg.type==='validate'){try{init(msg.model);postMessage({type:'validated'});}catch(error){postMessage({type:'error',error:error.message});}return;}
  if(msg.type==='control')Object.assign(control,msg.control);
  if(msg.type==='start')replay(msg.request).catch(error=>postMessage({type:'error',error:error.message}));

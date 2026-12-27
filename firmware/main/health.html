@@ -143,7 +143,7 @@ function renderOta(s,o){
  if(state==='cancelled'){$('ota-message').textContent='更新已取消，当前固件保持不变';setPending(null);return state;}
  if(state==='failed'){ $('ota-message').textContent=o.error||'更新失败，未确认新版本。';setPending(null);return state}
  if(state==='available') $('ota-message').textContent='发现 V'+o.latest_version+'，提交 '+(o.commit||'').slice(0,12)+' · 固件 '+fmt(o.size)+' · 网页 '+fmt(o.web_size)+(o.source?' · 来源：'+o.source:'');
- else if(state==='up-to-date') $('ota-message').textContent='当前已是最新已验证版本'+(o.error?'；'+o.error:'')+(o.source?' · 来源：'+o.source:'');
+ else if(state==='up-to-date') $('ota-message').textContent=(o.source==='云端镜像'?'已核对镜像 V'+o.latest_version+'，没有可安装的新版本':'已核对正式源，没有可安装的新版本')+(o.error?'；'+o.error:'');
  else if(state==='checking') $('ota-message').textContent='正在检测正式版本和签名…';
  else if(state==='retry-wait') $('ota-message').textContent='连接中断，正在等待第 '+(o.retry_count||1)+' 次重试'+elapsed;
  else if(state==='staging-web') $('ota-message').textContent='正在下载并校验网页 '+(o.progress||0)+'%'+elapsed;

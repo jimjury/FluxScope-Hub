@@ -2,6 +2,7 @@
 (()=>{
  if(window.FLUX_TASK_PROFILE?.id!=='soh')return;
  const P={task:null,mode:'single',sid:'1',selected:new Set(['1']),results:new Map(),reference:true,job:null,active:false,paused:false,token:0,catalog:[]};
+ let readyResolve;P.ready=new Promise(resolve=>readyResolve=resolve);
  const label=x=>String(x).replace(/\s*·\s*legacy\s*·\s*/gi,' · ');
  const get=id=>document.getElementById(id);
  const scoreTruth=r=>Object.hasOwn(r,'score_true')?r.score_true:r.true;
@@ -9,14 +10,14 @@
  const data=s=>{const pred=P.results.get(s.id)||(P.reference?P.testSegments?.get(s.id):null),byCycle=new Map((pred?.rows||[]).map(r=>[r.x,r]));return {...s,rows:s.rows.map(r=>{const v=byCycle.get(r.x);return {...r,pred:v?.pred??null,score_true:v?v.true:null}})}},volts=s=>{const r=s?.rows[0],a=P.task.features.indexOf('v_low'),b=P.task.features.indexOf('v_high');return r&&a>=0&&b>=0?r.features[a].toFixed(3)+'–'+r.features[b].toFixed(3)+' V':''};
  const points=s=>(s?.rows||[]).map((r,i)=>({row:i,original_cycle:r.x,time:i,prediction:Number.isFinite(r.pred)?r.pred*100:null,truth:Number.isFinite(scoreTruth(r))?scoreTruth(r)*100:(Number.isFinite(r.pred)?null:Number.isFinite(r.true)?r.true*100:null),error:Number.isFinite(scoreTruth(r))&&Number.isFinite(r.pred)?(r.pred-scoreTruth(r))*100:null,features:r.features,is_scored:Number.isFinite(scoreTruth(r))&&Number.isFinite(r.pred),inference_ms:null}));
  const selected=()=>P.task?.segments.filter(s=>P.selected.has(s.id))||[];
- function lock(){if(!get('sohMode'))return;for(const id of ['collectionSelect','weightSelect','dataSelect','sohMode'])get(id).disabled=P.active;get('startBtn').disabled=P.active||P.loading||S.queueActive||!P.task||!P.selected.size||P.canRun===false;get('pauseBtn').disabled=!P.active;get('stopBtn').disabled=!P.active;get('pauseBtn').textContent=P.paused?'▶ 继续':'Ⅱ 暂停';get('startBtn').textContent='本地推理';get('taskProfile').disabled=P.active;get('sohExport').disabled=!P.task||P.active;for(const id of ['demoRaw','demoRun'])get(id).disabled=!P.task||P.active;get('sohSubset').querySelectorAll('input').forEach(e=>e.disabled=P.active);get('sohGrid')?.querySelectorAll('button').forEach(e=>e.disabled=P.active)}
+ function lock(){if(!get('sohMode'))return;if(S.live){get('startBtn').disabled=true;get('pauseBtn').disabled=true;get('stopBtn').disabled=false;return;}for(const id of ['collectionSelect','weightSelect','dataSelect','sohMode'])get(id).disabled=P.active;get('startBtn').disabled=P.active||P.loading||!P.workspaceReady||S.queueActive||!P.task||!P.selected.size||P.canRun===false;get('pauseBtn').disabled=!P.active;get('stopBtn').disabled=!P.active;get('pauseBtn').textContent=P.paused?'▶ 继续':'Ⅱ 暂停';get('startBtn').textContent='本地推理';get('taskProfile').disabled=P.active;get('sohExport').disabled=!P.task||P.active;for(const id of ['demoRaw','demoRun'])get(id).disabled=!P.task||P.active;get('sohSubset').querySelectorAll('input').forEach(e=>e.disabled=P.active);get('sohGrid')?.querySelectorAll('button').forEach(e=>e.disabled=P.active)}
  function summary(){
   const all=selected().map(data).filter(Boolean),m=all.map(s=>ms(s.rows)).filter(Boolean),mean=k=>m.length?m.reduce((s,x)=>s+x[k],0)/m.length:null;
   get('rmseValue').textContent=displayNum(mean('RMSE'),3);get('maeValue').textContent=displayNum(mean('MAE'),3);get('sohMape').textContent=displayNum(mean('MAPE'),3);
   get('rmseValue').nextElementSibling.textContent='%';get('maeValue').nextElementSibling.textContent='%';
   get('chartHeading').textContent=P.mode==='multi'?'分段预测（'+all.length+'/'+P.selected.size+'）':'预测轨迹';
  }
- const oldReadout=renderFocusReadout;renderFocusReadout=function(p){oldReadout(p);if(P.task&&get('sohMape'))summary()};
+ const oldReadout=renderFocusReadout;renderFocusReadout=function(p){oldReadout(p);if(P.task&&get('sohMape')&&!S.live&&S.runtime?.source!=='live')summary()};
  function show(stats=null){
   if(P.mode==='multi'&&P.selected.size&&!P.selected.has(P.sid)){P.sid=[...P.selected][0];get('dataSelect').value=P.sid}
   const contextKey=JSON.stringify([P.task.id,P.mode,P.sid,[...P.selected]]),changed=P.viewKey!==contextKey;P.viewKey=contextKey;
@@ -31,7 +32,7 @@
    get('resultActions').classList.toggle('hidden',!S.run||P.reference||!P.received?.length);if(S.run)get('savedRun').textContent='runs/'+S.run;
    summary();scheduleDraw();requestAnimationFrame(drawGroups);lock();
  }
- function drawGroups(){if(P.mode!=='multi')return;selected().forEach((s,i)=>{const v=data(s),m=v?ms(v.rows):null;drawCanvas(get('sohChart'+i),points(v),[{value:p=>curveVisibility.prediction?p.prediction:null,color:'#16816b'},{value:p=>curveVisibility.truth?p.truth:null,color:'#ac702c',dash:true}],false,'',false,dataAxis(),{key:'soh-'+s.id,noWarmup:true,noXCaption:true});get('sohMetric'+i).textContent=['RMSE','MAE','MAPE'].map(k=>k+' '+displayNum(m?.[k],3)+' %').join(' · ')})}
+ function drawGroups(){if(S.live||S.runtime?.source==='live'||P.mode!=='multi')return;selected().forEach((s,i)=>{const v=data(s),m=v?ms(v.rows):null;drawCanvas(get('sohChart'+i),points(v),[{value:p=>curveVisibility.prediction?p.prediction:null,color:'#16816b'},{value:p=>curveVisibility.truth?p.truth:null,color:'#ac702c',dash:true}],false,'',false,dataAxis(),{key:'soh-'+s.id,noWarmup:true,noXCaption:true});get('sohMetric'+i).textContent=['RMSE','MAE','MAPE'].map(k=>k+' '+displayNum(m?.[k],3)+' %').join(' · ')})}
  async function choose(id){
   if(P.active)return;const token=++P.token,previous={task:P.task,weight:P.weight,canRun:P.canRun};P.loading=true;lock();
   try{
@@ -39,7 +40,7 @@
    const dataset=S.catalog.datasets.find(d=>d.id===weight?.dataset_id)||S.catalog.datasets.find(d=>d.experiment_id&&d.experiment_id===weight?.experiment_id);
    if(!weight||!model||!dataset)throw Error('缺少对应的模型或实验数据，请先加载匹配的资源');
    const packet=await api('/api/experiment-context',{dataset_id:dataset.id});FluxExperiment.validate(packet);if(token!==P.token)return;
-   bindContext(packet,weight,model,dataset);
+   bindContext(packet,weight,model,dataset);if(P.workspaceReady&&!S.restoring&&!S.loadingRun)saveWorkspace();
   }catch(e){if(token!==P.token)return;if(previous.task&&P.catalog.some(w=>w.id===previous.weight?.id)){P.canRun=previous.canRun;get('collectionSelect').value='all';get('weightSelect').innerHTML=P.catalog.map(w=>'<option value="'+esc(w.id)+'">'+esc(label(w.name))+'</option>').join('');get('weightSelect').value=previous.weight.id;toast(e.message+'；当前资源选择已保留。',true)}else{P.canRun=false;toast(e.message,true)}}finally{if(token===P.token){P.loading=false;lock()}}
  }
  function bindContext(packet,weight,model,dataset){
@@ -47,7 +48,7 @@
    const segments=packet.display_groups.map(g=>({id:g.id,label:g.label||'片段 '+g.id,rows:g.rows.map(r=>({x:r.key,features:r.features,true:r.truth,pred:null}))}));
    const tests=new Map(segments.map(g=>[g.id,{id:g.id,rows:[]} ]));
    for(const r of packet.reference||[]){const original=packet.data.find(row=>row.segment===r.group&&row.Cycle===r.sample_key);if(original)tests.get(r.group)?.rows.push({x:r.sample_key,features:packet.features.map(f=>original[f]),pred:r.prediction,true:r.truth})}
-   P.packet=packet;P.weight=weight;P.model=model;P.dataset=dataset;P.task={id:packet.experiment_id||weight.id,label:packet.name||weight.name,features:packet.features,segments};P.testSegments=tests;P.sid=segments[0].id;P.reference=true;P.results.clear();P.stats=null;
+   S.runtime={};P.packet=packet;P.weight=weight;P.model=model;P.dataset=dataset;P.task={id:packet.experiment_id||weight.id,label:packet.name||weight.name,features:packet.features,segments};P.testSegments=tests;P.sid=segments[0].id;P.reference=true;P.results.clear();P.stats=null;
    // A saved result carries names without making private weights executable.
    // Reuse the existing selector for that context, keeping the real catalog and
    // P.canRun unchanged. Remove only stale context / empty placeholder options.
@@ -84,31 +85,34 @@
     show(P.stats);get('transportTitle').textContent=P.paused?'已暂停':terminal?(reply.status==='completed'?'推理完成':reply.status==='stopped'?'已结束':'运行失败'):'推理中';
     get('pointLatency').firstChild.textContent=displayNum(latest?.inference_ms,3)+' ';
     for(const [id,key] of [['minMaxTime',null],['p95Time','inference_p95_ms']])if(s)get(id).textContent=key?displayNum(s[key],3)+' ms':displayNum(s.inference_min_ms,3)+' / '+displayNum(s.inference_max_ms,3)+' ms';
+    P.progressClock??=new FluxWorkflow.ProgressClock();const remaining=P.progressClock.observe(P.job,P.received.length,reply.runtime?.total,reply.more?'catch-up':reply.status);if(remaining)get('progressText').textContent+=' · 约剩 '+remaining.min+'–'+remaining.max+'秒';
     if(terminal){if(reply.failure){toast(reply.failure.error,true);dispatchEvent(new CustomEvent('fluxscope-failure',{detail:{kind:'inference',message:reply.failure.error}}));}if(reply.storage_warning)toast(reply.storage_warning,true);break}
    }
  }
  async function start(){
   if(P.active||S.queueActive||!P.task||!P.selected.size)return;if(P.mode==='single')P.selected=new Set([P.sid]);
-  const token=++P.token,started=Date.now();P.active=true;P.paused=false;P.reference=false;P.results.clear();P.stats=null;P.received=[];S.active=true;show();document.body.classList.add('running');get('transportTitle').textContent='计算中';
+  S.runtime={};const token=++P.token,started=Date.now();P.active=true;P.paused=false;P.reference=false;P.results.clear();P.stats=null;P.received=[];S.active=true;show();document.body.classList.add('running');get('transportTitle').textContent='计算中';
   try{
    const request=requestSpec();
    const run=await api('/api/start',request);P.job=run.id;S.run=run.id;
    if(token!==P.token){await api('/api/control',{id:run.id,stop:true});return}
    await pollJob(run,token,started);
-  }catch(e){if(token!==P.token)return;P.active=false;S.active=false;document.body.classList.remove('running');lock();const lost=e instanceof TypeError||e.status>=500;get('transportTitle').textContent=lost?'连接中断':'运行失败';dispatchEvent(new CustomEvent('fluxscope-failure',{detail:{kind:lost?'connection':'inference',message:e.message}}));toast(e.message,true)}
+  }catch(e){if(token!==P.token)return;P.active=false;S.active=false;document.body.classList.remove('running');lock();const lost=e.submission_unknown||e instanceof TypeError||e.status>=500;get('transportTitle').textContent=lost?'连接中断':'运行失败';dispatchEvent(new CustomEvent('fluxscope-failure',{detail:{kind:lost?'connection':'inference',message:e.message}}));toast(e.message,true)}
  }
  function refreshCatalog(){
   P.catalog=S.catalog.weights.filter(w=>S.catalog.models.find(m=>m.id===w.model_id)?.task_profile?.id==='soh');
   const old=get('collectionSelect').value;get('collectionSelect').innerHTML='<option value="all">全部实验分组</option>'+[...new Set(P.catalog.map(w=>w.collection||'用户导入'))].map(d=>'<option value="'+esc(d)+'">'+esc(d)+'</option>').join('');
   if([...get('collectionSelect').options].some(o=>o.value===old))get('collectionSelect').value=old;
  }
- async function loadRun(id){
-  if(P.active&&P.job!==id)throw Error('请先结束当前推理');const info=await api('/api/run?id='+encodeURIComponent(id)),req=info.request;
+ async function loadRun(id,initial=false){
+  if(!initial&&!P.workspaceReady)await P.ready;const token=++P.token;
+  if(P.active&&P.job!==id)throw Error('请先结束当前推理');const info=await api('/api/run?id='+encodeURIComponent(id)),req=info.request;if(token!==P.token)return;
   if(req.model?.task_profile?.id!=='soh')throw Error('请切换到对应的任务工作区查看此记录');
+  if(info.runtime?.source==='live'){get('sohGrid').hidden=true;get('mainChart').parentElement.hidden=false;return loadRunInner(id);}
   const context=info.experiment_context||await api('/api/experiment-context',{run_id:id});
-  const w=P.catalog.find(w=>w.id===req.weight_id)||{id:req.weight_id,name:info.remote_source?.weight||context.name||'已保存权重'},d=S.catalog.datasets.find(d=>d.id===req.dataset_id)||{id:req.dataset_id};bindContext(context,w,req.model,d);
+  if(token!==P.token)return;const w=P.catalog.find(w=>w.id===req.weight_id)||{id:req.weight_id,name:info.remote_source?.weight||context.name||'已保存权重'},d=S.catalog.datasets.find(d=>d.id===req.dataset_id)||{id:req.dataset_id};bindContext(context,w,req.model,d);
    P.selected=new Set(req.group_selection||[]);FluxExperiment.select(P.packet,[...P.selected]);P.mode=P.selected.size===1?'single':'multi';P.sid=[...P.selected][0];get('sohMode').value=P.mode;get('dataSelect').value=P.sid;P.results.clear();P.received=[];P.reference=false;S.run=id;P.job=id;subset();show();
-  let offset=0;for(;;){const page=await api('/api/events?id='+encodeURIComponent(id)+'&offset='+offset);offset=page.offset;
+  let offset=0;for(;;){const page=await api('/api/events?id='+encodeURIComponent(id)+'&offset='+offset);if(token!==P.token)return;offset=page.offset;
    for(const p of page.points||[]){const original=P.packet.data.find(r=>r.segment===p.group&&r.Cycle===p.sample_key);if(!original||original.display_index!==p.display_row||!P.selected.has(p.group))throw Error('历史结果与原实验样本不匹配');let group=P.results.get(p.group);if(!group){group={id:p.group,rows:[]};P.results.set(p.group,group)}group.rows.push({x:p.sample_key,pred:p.prediction/100,true:p.truth==null?null:p.truth/100,features:p.features});P.received.push(p)}
    if(!page.more)break;
   }
@@ -120,9 +124,7 @@
   P.catalog=S.catalog.weights.filter(w=>S.catalog.models.find(m=>m.id===w.model_id)?.task_profile?.id==='soh');get('warmupCurve')?.remove();get('pointCounter')?.parentElement.remove();get('chartTime')?.remove();
   const originalSetView=setDataView;setDataView=function(kind,options){if(!document.body.classList.contains('soh-profile'))return originalSetView(kind,options);S.view='normalized'};
   const originalShowTab=showTab;showTab=function(which,...args){if(which==='raw'&&P.task){get('demoRaw').onclick();return}return originalShowTab(which,...args)};
-  document.removeEventListener('change',saveWorkspace);
-  saveWorkspace=()=>{if(P.task)sessionStorage.setItem('fluxscope-soh-profile',JSON.stringify({task:P.task.id,mode:P.mode,sid:P.sid}))};
-  document.addEventListener('change',saveWorkspace);
+  // Keep the shared task-scoped workspace persistence and explicit recovery.
   const config=document.querySelector('.config-panel'),shared=[...config.querySelectorAll('#chooseLocalData,#chooseLocalModel,#sdOpen,a.secondary')];config.replaceChildren();
   config.innerHTML='<label>实验 / 权重分组<select id="collectionSelect"></select></label><label>模型<select id="modelSelect"><option value="registered-soh">CNN · SOHUDA / MK-MMD</option></select></label><label>迁移任务<select id="weightSelect"></select></label><label>推理范围<select id="sohMode"><option value="single">单段推理</option><option value="multi">多段推理</option></select></label><label>片段 / 电压区间<select id="dataSelect"></select></label><div id="sohSubset" class="task-choices" hidden></div><button class="secondary full" id="sohExport">导出结果</button><p id="sohNotice" role="status" hidden></p>';
   config.append(...shared);get('chooseLocalData')&&(get('chooseLocalData').textContent='加载实验数据');get('chooseLocalModel')&&(get('chooseLocalModel').textContent='加载模型权重');get('speedRange').value='6';get('speedLabel').textContent='最大';refreshCatalog();
@@ -138,8 +140,8 @@
   for(const id of ['mainPredLegend','mainTruthLegend'])get(id).addEventListener('click',()=>requestAnimationFrame(drawGroups));get('targetDisplay').addEventListener('change',()=>requestAnimationFrame(summary));addEventListener('resize',()=>requestAnimationFrame(drawGroups));
   window.sohProfile={state:P,show,points,metrics:ms,drawGroups};
    S.taskController={lock,capture:requestSpec,restore:async request=>{if(P.active||S.queueActive)throw Error('请先结束当前推理');await choose(request.weight_id);if(P.weight?.id!==request.weight_id)throw Error('原资源不可用');FluxExperiment.select(P.packet,request.group_selection);P.selected=new Set(request.group_selection);P.sid=request.group_selection[0];P.mode=P.selected.size===1?'single':'multi';get('sohMode').value=P.mode;get('dataSelect').value=P.sid;subset();show(P.stats)},dataset:()=>P.dataset,selection:(origin,value)=>{if(P.active)return;if(origin==='weight'||origin==='resource')return choose(origin==='resource'?value.weight:value);refreshCatalog();return filter()},datasetSelection:id=>{const d=S.catalog.datasets.find(d=>d.id===id);if(d){const w=P.catalog.find(w=>w.dataset_id===id||w.experiment_id===d.experiment_id);if(w)return choose(w.id)}},imported:async(ok,kind)=>{refreshCatalog();const id=kind==='model'?ok[0]?.result?.weight?.id:P.catalog.find(w=>w.experiment_id===ok[0]?.d?.experiment_id)?.id;if(id){get('collectionSelect').value='all';get('weightSelect').innerHTML=P.catalog.map(w=>'<option value="'+esc(w.id)+'">'+esc(label(w.name))+'</option>').join('');get('weightSelect').value=id;await choose(id)}else{filter();toast('资源已保存，请加载对应的实验数据和权重。')}},loadRun};
-   await filter();const pending=new URLSearchParams(location.search).get('run');if(pending)await loadRun(pending);
+   await filter();const pending=new URLSearchParams(location.search).get('run');if(pending)await loadRun(pending,true);else{try{await restoreWorkspace(readWorkspace());}catch(e){toast('上次配置未恢复：'+e.message,true);}}P.workspaceReady=true;readyResolve();lock();
    const originalCanvas=drawCanvas;drawCanvas=function(canvas,pts,series,...args){if(canvas?.id==='mainChart'||canvas?.id.startsWith('sohChart'))series=series.map((s,i)=>({...s,connectMissing:i===0}));return originalCanvas(canvas,pts,series,...args)};const nativeDraw=draw;draw=function(){nativeDraw();get('connection').innerHTML='<i></i> '+(P.reference?'历史参考':S.browserEdition?'浏览器推理':'本地 CPU');summary();drawGroups()};
  }
- init().catch(e=>console.error(e));
+ init().catch(e=>{readyResolve();console.error(e);});
 })();

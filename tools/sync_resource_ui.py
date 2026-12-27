@@ -4,6 +4,14 @@ import sys
 
 ROOT=Path(__file__).resolve().parents[1]
 COPIES={
+    'runtime/site/task-profiles.js':['runtime/web/task-profiles.js'],
+    'runtime/site/offline-report.js':['runtime/web/offline-report.js'],
+    'runtime/site/submission.js':['runtime/web/submission.js'],
+    'runtime/browser/workflow-core.js':['runtime/site/workflow-core.js','runtime/web/workflow-core.js'],
+    'runtime/browser/bridge.js':['runtime/site/bridge.js'],
+    'runtime/browser/gru-worker.js':['runtime/site/gru-worker.js'],
+    'runtime/site/workflow-ui.js':['runtime/web/workflow-ui.js'],
+    'runtime/site/sd-client.js':['runtime/web/sd-client.js'],
     'runtime/browser/resource-catalog.js':['runtime/site/resource-catalog.js','runtime/web/resource-catalog.js','web/portal/resource-catalog.js'],
     'runtime/site/task-context.js':['runtime/web/task-context.js','runtime/browser/task-context.js'],
     'runtime/site/app.js':['runtime/web/app.js'],

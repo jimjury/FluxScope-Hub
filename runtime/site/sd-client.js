@@ -118,14 +118,14 @@ function createTransport(nativeFetch){
    const hash=await hashBlob(blob,signal);
    return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();xhr.open('POST',url('results'));xhr.timeout=900000;
-    xhr.setRequestHeader('Content-Type','application/zip');xhr.setRequestHeader('X-Content-SHA256',hash);
+    xhr.setRequestHeader('Content-Type','application/zip');xhr.setRequestHeader('X-Content-SHA256',hash);xhr.setRequestHeader('X-Save-ID',hash);
     const abort=()=>xhr.abort();signal.addEventListener('abort',abort,{once:true});
     const clean=()=>signal.removeEventListener('abort',abort);
     xhr.upload.onprogress=e=>{if(e.lengthComputable)progress(e.loaded,e.total);};
     xhr.onload=async()=>{clean();try{if(xhr.status<200||xhr.status>=300)await error(new Response(xhr.responseText,{status:xhr.status||503}));const result=JSON.parse(xhr.responseText);
-      if(!result.ok||result.sha256!==hash||result.bytes!==blob.size||!/^\/fluxscope\/results\/run-[0-9]+-[a-f0-9]{8}\.zip$/.test(result.path))throw Error('设备未确认完整保存');resolve(result);
+      if(!result.ok||result.sha256!==hash||result.bytes!==blob.size||!/^\/fluxscope\/results\/(?:run-[0-9]+-[a-f0-9]{8}|save-[a-f0-9]{64})\.zip$/.test(result.path))throw Error('设备未确认完整保存');resolve(result);
      }catch(e){reject(e);}};
-    xhr.onerror=xhr.ontimeout=()=>{clean();reject(Error('保存连接中断，结果状态未确认。请检查 SD 卡后重试。'));};
+    xhr.onerror=xhr.ontimeout=async()=>{clean();try{const saved=await check();if(saved){resolve(saved);return;}}catch{}reject(Error('保存连接中断，结果状态未确认。请保留结果后重试。'));};
     xhr.onabort=()=>{clean();reject(new DOMException('已取消保存','AbortError'));};
     if(signal.aborted){clean();reject(new DOMException('已取消保存','AbortError'));return;}xhr.send(blob);
    });
@@ -155,5 +155,5 @@ async function zipBundle(entries){
  return new Blob([...parts,...central,end],{type:'application/zip'});
 }
 
-window.FluxSD={SHA256,hashBlob,validateCatalog,createTransport,zipBundle};
+window.FluxSD={SHA256,hashBlob,validateCatalog,createTransport,zipBundle,hashSource:()=> 'const K='+JSON.stringify(K)+';const rotr='+rotr.toString()+';'+SHA256.toString()};
 })();

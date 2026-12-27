@@ -24,22 +24,23 @@ static portMUX_TYPE lock=portMUX_INITIALIZER_UNLOCKED;
 static esp_err_t reply(httpd_req_t *r,cJSON *j,const char *status){char *raw=cJSON_PrintUnformatted(j);cJSON_Delete(j);if(!raw)return ESP_ERR_NO_MEM;httpd_resp_set_type(r,"application/json");httpd_resp_set_hdr(r,"Cache-Control","no-store");httpd_resp_set_status(r,status);esp_err_t e=httpd_resp_sendstr(r,raw);free(raw);return e;}
 static esp_err_t error(httpd_req_t *r,const char *text,const char *status){cJSON *j=cJSON_CreateObject();cJSON_AddStringToObject(j,"error",text);return reply(r,j,status);}
 bool flux_live_busy(void){return active;}
+static void capture_fail(const char *message){taskENTER_CRITICAL(&lock);strlcpy(failure,message,sizeof(failure));stopping=true;taskEXIT_CRITICAL(&lock);}
 static void read_uart(void *arg){
  char line[LIVE_LINE];size_t used=0;uint8_t bytes[128];
  while(!stopping){
   taskENTER_CRITICAL(&lock);int64_t recent=last_read;taskEXIT_CRITICAL(&lock);
-  if(esp_timer_get_time()-recent>30000000){strlcpy(failure,"采集客户端已断开，请重新开始",sizeof(failure));break;}
+  if(esp_timer_get_time()-recent>30000000){capture_fail("采集客户端已断开，请重新开始");break;}
   int n=uart_read_bytes(UART_NUM_1,bytes,sizeof(bytes),pdMS_TO_TICKS(50));
   for(int i=0;i<n;i++){
    if(bytes[i]=='\r')continue;
    if(bytes[i]=='\n'){
-    if(next_seq==UINT32_MAX){strlcpy(failure,"采样序号达到上限，请开始新段",sizeof(failure));stopping=true;break;}
+    if(next_seq==UINT32_MAX){capture_fail("采样序号达到上限，请开始新段");break;}
     if(used){line[used]=0;taskENTER_CRITICAL(&lock);live_line_t *item=&ring[next_seq%LIVE_LINES];item->seq=next_seq;memcpy(item->text,line,used+1);next_seq++;first_seq=next_seq>LIVE_LINES?next_seq-LIVE_LINES:0;taskEXIT_CRITICAL(&lock);used=0;}
-   }else if(bytes[i]<32&&bytes[i]!='\t'){strlcpy(failure,"串口包含非文本数据",sizeof(failure));stopping=true;break;}
-   else if(used+1>=sizeof(line)){strlcpy(failure,"采样行超过511字节",sizeof(failure));stopping=true;break;}
+   }else if(bytes[i]<32&&bytes[i]!='\t'){capture_fail("串口包含非文本数据");break;}
+   else if(used+1>=sizeof(line)){capture_fail("采样行超过511字节");break;}
    else line[used++]=(char)bytes[i];
   }
-  if(next_seq==UINT32_MAX){strlcpy(failure,"采样序号达到上限，请开始新段",sizeof(failure));break;}
+  if(next_seq==UINT32_MAX){capture_fail("采样序号达到上限，请开始新段");break;}
  }
  uart_driver_delete(UART_NUM_1);active=false;vTaskDelete(NULL);
 }
@@ -56,7 +57,7 @@ esp_err_t flux_live_control(httpd_req_t *r){
  cJSON *rx=cJSON_GetObjectItemCaseSensitive(j,"rx"),*baud=cJSON_GetObjectItemCaseSensitive(j,"baud");
  int pin=cJSON_IsNumber(rx)?rx->valueint:-1,rate=cJSON_IsNumber(baud)?baud->valueint:0;
  bool safe=(pin>=4&&pin<=9)||(pin>=14&&pin<=18);
- if(!safe||(rate!=9600&&rate!=19200&&rate!=38400&&rate!=57600&&rate!=115200&&rate!=230400)){cJSON_Delete(j);return error(r,"请选择未占用的RX GPIO4–9或14–18及支持的波特率","400 Bad Request");}
+ if(!cJSON_IsNumber(rx)||!cJSON_IsNumber(baud)||!safe||rx->valuedouble!=(double)pin||baud->valuedouble!=(double)rate||(rate!=9600&&rate!=19200&&rate!=38400&&rate!=57600&&rate!=115200&&rate!=230400)){cJSON_Delete(j);return error(r,"请选择未占用的RX GPIO4–9或14–18及支持的波特率","400 Bad Request");}
  cJSON_Delete(j);
  if(!ring)ring=heap_caps_calloc(LIVE_LINES,sizeof(*ring),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
  if(!ring)return error(r,"采集缓冲内存不足","503 Service Unavailable");
@@ -75,10 +76,10 @@ esp_err_t flux_live_samples(httpd_req_t *r){
  taskENTER_CRITICAL(&lock);uint32_t first=first_seq,last=next_seq;taskEXIT_CRITICAL(&lock);
  if(after<first||after>last)return error(r,"采样缓冲发生缺口，请结束并开始新段","409 Conflict");
  taskENTER_CRITICAL(&lock);last_read=esp_timer_get_time();taskEXIT_CRITICAL(&lock);cJSON *j=cJSON_CreateObject(),*rows=cJSON_AddArrayToObject(j,"lines");
- for(unsigned n=0;after<last&&n<32;n++,after++){
+ for(unsigned n=0;after<last&&n<24;n++,after++){
   live_line_t copy;taskENTER_CRITICAL(&lock);copy=ring[after%LIVE_LINES];taskEXIT_CRITICAL(&lock);
   if(copy.seq!=after){cJSON_Delete(j);return error(r,"采样缓冲已覆盖，请开始新段","409 Conflict");}
   cJSON *row=cJSON_CreateObject();cJSON_AddNumberToObject(row,"seq",after);cJSON_AddStringToObject(row,"line",copy.text);cJSON_AddItemToArray(rows,row);
  }
- cJSON_AddNumberToObject(j,"next",after);cJSON_AddStringToObject(j,"session_id",session);cJSON_AddBoolToObject(j,"active",active);cJSON_AddStringToObject(j,"error",failure);return reply(r,j,"200 OK");
+ cJSON_AddNumberToObject(j,"next",after);cJSON_AddStringToObject(j,"session_id",session);cJSON_AddBoolToObject(j,"active",active);char message[sizeof(failure)];taskENTER_CRITICAL(&lock);memcpy(message,failure,sizeof(message));taskEXIT_CRITICAL(&lock);cJSON_AddStringToObject(j,"error",message);return reply(r,j,"200 OK");
 }

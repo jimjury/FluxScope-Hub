@@ -1,0 +1,350 @@
+{
+  "format": "fluxscope.update-design.v1",
+  "baseline_commit": "cf529092186a096d878a2beee6dc165632b6ba0b",
+  "date": "2026-12-26",
+  "scope": "integrated-implementation",
+  "product_versions_changed": true,
+  "runtime_implemented": true,
+  "realtime_sources_confirmed": [
+    "computer_serial",
+    "esp32_uart_forwarding"
+  ],
+  "phases": [
+    {
+      "id": "P0",
+      "depends_on": [],
+      "status": "implemented_internal_group"
+    },
+    {
+      "id": "P1",
+      "depends_on": [
+        "P0"
+      ],
+      "status": "implemented_internal_group"
+    },
+    {
+      "id": "P2",
+      "depends_on": [
+        "P0"
+      ],
+      "status": "implemented_internal_group"
+    },
+    {
+      "id": "P3",
+      "depends_on": [
+        "P2"
+      ],
+      "status": "implemented_internal_group"
+    },
+    {
+      "id": "P4",
+      "depends_on": [
+        "P2",
+        "P3"
+      ],
+      "status": "implemented_internal_group"
+    },
+    {
+      "id": "P5",
+      "depends_on": [
+        "P1",
+        "P4"
+      ],
+      "status": "implemented_internal_group"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R01",
+      "name": "OTA自动恢复",
+      "baseline": "partial",
+      "phases": [
+        "P1"
+      ],
+      "design_status": "specified",
+      "implementation_status": "implemented",
+      "acceptance_ids": [
+        "AT01",
+        "AT02",
+        "AT03",
+        "AT04"
+      ],
+      "contract": "CONTRACTS_CN.md",
+      "acceptance": "ACCEPTANCE_CN.md",
+      "acceptance_status": "see_layered_evidence"
+    },
+    {
+      "id": "R02",
+      "name": "镜像优先逻辑",
+      "baseline": "partial",
+      "phases": [
+        "P1"
+      ],
+      "design_status": "specified",
+      "implementation_status": "implemented",
+      "acceptance_ids": [
+        "AT05",
+        "AT06"
+      ],
+      "contract": "CONTRACTS_CN.md",
+      "acceptance": "ACCEPTANCE_CN.md",
+      "acceptance_status": "see_layered_evidence"
+    },
+    {
+      "id": "R03",
+      "name": "Wi-Fi长期稳定性",
+      "baseline": "partial",
+      "phases": [
+        "P1"
+      ],
+      "design_status": "specified",
+      "implementation_status": "implemented",
+      "acceptance_ids": [
+        "AT07",
+        "AT08",
+        "AT09",
+        "AT41"
+      ],
+      "contract": "CONTRACTS_CN.md",
+      "acceptance": "ACCEPTANCE_CN.md",
+      "acceptance_status": "see_layered_evidence"
+    },
+    {
+      "id": "R04",
+      "name": "SD保存可靠性",
+      "baseline": "partial",
+      "phases": [
+        "P1",
+        "P2"
+      ],
+      "design_status": "specified",
+      "implementation_status": "implemented",
+      "acceptance_ids": [
+        "AT10",
+        "AT11",
+        "AT12"
+      ],
+      "contract": "CONTRACTS_CN.md",
+      "acceptance": "ACCEPTANCE_CN.md",
+      "acceptance_status": "see_layered_evidence"
+    },
+    {
+      "id": "R05",
+      "name": "资源兼容检查",
+      "baseline": "partial",
+      "phases": [
+        "P2"
+      ],
+      "design_status": "specified",
+      "implementation_status": "implemented",
+      "acceptance_ids": [
+        "AT13",
+        "AT14",
+        "AT15"
+      ],
+      "contract": "CONTRACTS_CN.md",
+      "acceptance": "ACCEPTANCE_CN.md",
+      "acceptance_status": "see_layered_evidence"
+    },
+    {
+      "id": "R06",
+      "name": "记住上次工作",
+      "baseline": "partial",
+      "phases": [
+        "P2"
+      ],
+      "design_status": "specified",
+      "implementation_status": "implemented",
+      "acceptance_ids": [
+        "AT16",
+        "AT17"
+      ],
+      "contract": "CONTRACTS_CN.md",
+      "acceptance": "ACCEPTANCE_CN.md",
+      "acceptance_status": "see_layered_evidence"
+    },
+    {
+      "id": "R07",
+      "name": "实验方案一键切换",
+      "baseline": "existing_foundation",
+      "phases": [
+        "P2"
+      ],
+      "design_status": "specified",
+      "implementation_status": "implemented",
+      "acceptance_ids": [
+        "AT18",
+        "AT19",
+        "AT20"
+      ],
+      "contract": "CONTRACTS_CN.md",
+      "acceptance": "ACCEPTANCE_CN.md",
+      "acceptance_status": "see_layered_evidence"
+    },
+    {
+      "id": "R08",
+      "name": "批量测试与结果对比",
+      "baseline": "existing_foundation",
+      "phases": [
+        "P3"
+      ],
+      "design_status": "specified",
+      "implementation_status": "implemented",
+      "acceptance_ids": [
+        "AT21",
+        "AT22",
+        "AT23",
+        "AT24"
+      ],
+      "contract": "CONTRACTS_CN.md",
+      "acceptance": "ACCEPTANCE_CN.md",
+      "acceptance_status": "see_layered_evidence"
+    },
+    {
+      "id": "R09",
+      "name": "结果可追溯",
+      "baseline": "partial",
+      "phases": [
+        "P2",
+        "P3"
+      ],
+      "design_status": "specified",
+      "implementation_status": "implemented",
+      "acceptance_ids": [
+        "AT25",
+        "AT26"
+      ],
+      "contract": "CONTRACTS_CN.md",
+      "acceptance": "ACCEPTANCE_CN.md",
+      "acceptance_status": "see_layered_evidence"
+    },
+    {
+      "id": "R10",
+      "name": "长任务进度与预计剩余时间",
+      "baseline": "partial",
+      "phases": [
+        "P3"
+      ],
+      "design_status": "specified",
+      "implementation_status": "implemented",
+      "acceptance_ids": [
+        "AT27",
+        "AT28"
+      ],
+      "contract": "CONTRACTS_CN.md",
+      "acceptance": "ACCEPTANCE_CN.md",
+      "acceptance_status": "see_layered_evidence"
+    },
+    {
+      "id": "R11",
+      "name": "结果离线回看",
+      "baseline": "existing_foundation",
+      "phases": [
+        "P3"
+      ],
+      "design_status": "specified",
+      "implementation_status": "implemented",
+      "acceptance_ids": [
+        "AT29",
+        "AT30",
+        "AT31"
+      ],
+      "contract": "CONTRACTS_CN.md",
+      "acceptance": "ACCEPTANCE_CN.md",
+      "acceptance_status": "see_layered_evidence"
+    },
+    {
+      "id": "R12",
+      "name": "结果便捷分享",
+      "baseline": "partial",
+      "phases": [
+        "P3"
+      ],
+      "design_status": "specified",
+      "implementation_status": "implemented",
+      "acceptance_ids": [
+        "AT32",
+        "AT33"
+      ],
+      "contract": "CONTRACTS_CN.md",
+      "acceptance": "ACCEPTANCE_CN.md",
+      "acceptance_status": "see_layered_evidence"
+    },
+    {
+      "id": "R13",
+      "name": "实时数据接入",
+      "baseline": "new",
+      "phases": [
+        "P4",
+        "P5"
+      ],
+      "design_status": "specified",
+      "implementation_status": "implemented",
+      "acceptance_ids": [
+        "AT34",
+        "AT35",
+        "AT36",
+        "AT37",
+        "AT38",
+        "AT41"
+      ],
+      "contract": "CONTRACTS_CN.md",
+      "acceptance": "ACCEPTANCE_CN.md",
+      "acceptance_status": "see_layered_evidence"
+    }
+  ],
+  "cross_cutting_acceptance": [
+    "AT39",
+    "AT40",
+    "AT41",
+    "AT42"
+  ],
+  "acceptance_status": {
+    "AT01": "partial_software_evidence_hardware_not_claimed",
+    "AT02": "partial_software_evidence_hardware_not_claimed",
+    "AT03": "partial_software_evidence_hardware_not_claimed",
+    "AT04": "partial_software_evidence_hardware_not_claimed",
+    "AT05": "partial_software_evidence_hardware_not_claimed",
+    "AT06": "partial_software_evidence_hardware_not_claimed",
+    "AT07": "partial_software_evidence_hardware_not_claimed",
+    "AT08": "partial_software_evidence_hardware_not_claimed",
+    "AT09": "partial_software_evidence_hardware_not_claimed",
+    "AT10": "partial_software_evidence_hardware_not_claimed",
+    "AT11": "partial_software_evidence_hardware_not_claimed",
+    "AT12": "partial_software_evidence_hardware_not_claimed",
+    "AT13": "partial_software_evidence_hardware_not_claimed",
+    "AT14": "partial_software_evidence_hardware_not_claimed",
+    "AT15": "partial_software_evidence_hardware_not_claimed",
+    "AT16": "partial_software_evidence_hardware_not_claimed",
+    "AT17": "partial_software_evidence_hardware_not_claimed",
+    "AT18": "partial_software_evidence_hardware_not_claimed",
+    "AT19": "partial_software_evidence_hardware_not_claimed",
+    "AT20": "partial_software_evidence_hardware_not_claimed",
+    "AT21": "partial_software_evidence_hardware_not_claimed",
+    "AT22": "partial_software_evidence_hardware_not_claimed",
+    "AT23": "partial_software_evidence_hardware_not_claimed",
+    "AT24": "partial_software_evidence_hardware_not_claimed",
+    "AT25": "partial_software_evidence_hardware_not_claimed",
+    "AT26": "partial_software_evidence_hardware_not_claimed",
+    "AT27": "partial_software_evidence_hardware_not_claimed",
+    "AT28": "partial_software_evidence_hardware_not_claimed",
+    "AT29": "partial_software_evidence_hardware_not_claimed",
+    "AT30": "partial_software_evidence_hardware_not_claimed",
+    "AT31": "partial_software_evidence_hardware_not_claimed",
+    "AT32": "partial_software_evidence_hardware_not_claimed",
+    "AT33": "partial_software_evidence_hardware_not_claimed",
+    "AT34": "partial_software_evidence_hardware_not_claimed",
+    "AT35": "partial_software_evidence_hardware_not_claimed",
+    "AT36": "partial_software_evidence_hardware_not_claimed",
+    "AT37": "partial_software_evidence_hardware_not_claimed",
+    "AT38": "partial_software_evidence_hardware_not_claimed",
+    "AT39": "partial_software_evidence_hardware_not_claimed",
+    "AT40": "partial_software_evidence_hardware_not_claimed",
+    "AT41": "partial_software_evidence_hardware_not_claimed",
+    "AT42": "partial_software_evidence_hardware_not_claimed"
+  },
+  "implementation_date": "2026-12-27",
+  "implementation_base": "ab4ecd8816968f5e90b5b1d1c4f231b502c807c6",
+  "delivery": "one integrated firmware 1.2.31 and same-commit source update",
+  "evidence": "../../INTEGRATED_V1.2.31_CN.md"
+}

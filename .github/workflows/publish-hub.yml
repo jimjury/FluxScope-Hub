@@ -9,8 +9,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: hub-stable-publication
-  cancel-in-progress: true
+  group: hub-publication-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   windows:
     uses: ./.github/workflows/windows-tools.yml

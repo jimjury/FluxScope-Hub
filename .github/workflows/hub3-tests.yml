@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install pandas pyarrow cryptography
+      - run: python -m pip install pandas pyarrow cryptography pyserial
       - run: python -m unittest discover -s tests -p test_ota_package.py -v
       - run: python -m unittest discover -s tests -p test_ota_mirror.py -v
       - run: python -m unittest discover -s tests -p test_ota_readiness.py -v
@@ -42,6 +42,12 @@ jobs:
       - run: node --test runtime/tests/input-validation.cjs
       - run: python tests/remote_gru_e2e.py
       - run: python tests/ota_firmware_contract.py
+      - run: python tests/recovery_policy_host.py
+      - run: python tests/ota_recovery_host.py
+      - run: sudo apt-get update && sudo apt-get install -y libcjson-dev
+      - run: python tests/live_uart_host.py
+      - run: python tests/test_workflow.py
+      - run: python tests/test_live_capture.py
       - run: python tests/browser_assets_e2e.py
       - name: Runtime isolated unit and model-contract validation
         working-directory: runtime
@@ -60,6 +66,10 @@ jobs:
       - run: python tests/catalog_snapshot_browser.py
       - run: python tests/soh_workspace_browser.py
       - run: python tests/experiment_tools_browser.py
+      - run: python tests/workflow_browser.py
+      - run: python tests/integrated_workflow_browser.py
+      - run: python tests/live_worker_browser.py
+      - run: python tests/mobile_workflow_browser.py
       - run: python tests/remote_soh_e2e.py
       - run: python tests/curve_controls_browser.py
       - run: python tests/workspace_state_browser.py

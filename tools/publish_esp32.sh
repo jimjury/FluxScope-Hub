@@ -52,6 +52,8 @@ if [[ "$v" == "1.2.19" ]]; then notes="修复大SD资源目录长时间停留在
 if [[ "$v" == "1.2.22" ]]; then notes="集中修复六类实板审计问题：核心脚本失败后的级联异常、云端SOH原权重名称、队列资源缺失的失败与继续策略、节点及授权初始化前的误查询、SD空选按钮、网络与健康页同址空令牌保存不一致。原模型、指标、实验数据和SD资源包不改；提交接受状态不明仍禁止自动重提。使用云端网页请同步服务器源码和本版本镜像，之后另行OTA并逐项复测原失败项。Manager V1.2.6、PC/Flasher V1.2.3二进制保持不变。新固件安装前不标为实板已通过。修复与验证顺序：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/V1.2.22-ACCEPTANCE_CN.md 检查点：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/V1.2.22-CHECKPOINT.md"; fi
 if [[ "$v" == "1.2.28" ]]; then notes="新增同网及设备热点双流程扫码访问；网页仍使用设备密码登录。USB电脑可查看热点客户端和网页会话，分别退出登录、断开热点、保存或解除本设备热点MAC阻止规则。规则重启保留，USB提供显式恢复；不会停止已提交的服务器推理任务。同网设备只能撤销网页会话，不能替路由器断开Wi-Fi；随机MAC不保证永久识别手机。仅更新ESP32及内置网页，三个EXE与原数据/权重/SD资源不变。实体Android扫码/无线行为及ESP32安装、供电、回滚由用户实机验收。使用说明：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/DEVICE_ACCESS_CN.md"; fi
 
+if [[ "$v" == "1.2.31" ]]; then notes="十三项功能统一集成：有界OTA恢复、镜像优先、Wi-Fi退避、SD保存回执、资源预检、工作恢复、方案与批量、结果来源、进度估算、离线报告、分享和实时采集。请同步更新配套服务源码并重启，再同步完整镜像。其他EXE保留原版本，原数据、权重、SD资源不覆盖。实体仪器、手机、断电与长期稳定性按验收记录区分；软件测试不冒充硬件通过。使用说明：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/WORKFLOW_GUIDE_CN.md 验收：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/INTEGRATED_V1.2.31_CN.md"; fi
+
 gh release create "$tag" "${assets[@]/#/dist/}" --verify-tag --repo "$GITHUB_REPOSITORY" --title "FluxScope ESP32 V$v" --notes "$notes" --latest=false
 mkdir "$d/download"
 gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*' --dir "$d/download"
