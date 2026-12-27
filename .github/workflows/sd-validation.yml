@@ -27,6 +27,9 @@ jobs:
       - run: python -m unittest discover -s tests -p test_sd_catalogs.py -v
       - run: python -m pip install playwright
       - run: python -m playwright install --with-deps chromium firefox webkit
+      - run: python tests/sd_save_receipt_browser.py
+        env:
+          FLUX_SD_RECEIPT_BROWSERS: chromium,firefox,webkit
       - run: python tests/sd_resources_browser.py
       - run: python tests/sd_resources_browser.py
         env:

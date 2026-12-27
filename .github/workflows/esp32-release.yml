@@ -2,7 +2,7 @@ name: ESP32 signed component
 on:
   push:
     branches: [main, ota-firmware-v1.2.3]
-    paths: ['firmware/VERSION', '.github/workflows/esp32-release.yml', 'tests/cloud_config_host.py', 'tests/sd_save_receipt_browser.py']
+    paths: ['firmware/VERSION', '.github/workflows/esp32-release.yml', '.github/workflows/sd-validation.yml', 'tests/cloud_config_host.py', 'tests/sd_save_receipt_browser.py']
   workflow_dispatch:
   workflow_call:
 permissions:

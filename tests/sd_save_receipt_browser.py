@@ -3,7 +3,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread
 from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
-import hashlib,json,socket
+import hashlib,json,socket,os
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 state={'posts':0,'queries':0,'saved':None,'bad':False,'reject':False}
@@ -30,7 +30,7 @@ class Handler(BaseHTTPRequestHandler):
 server=ThreadingHTTPServer(('127.0.0.1',0),Handler);Thread(target=server.serve_forever,daemon=True).start()
 try:
     with sync_playwright() as pw:
-        for engine in ('chromium','firefox','webkit'):
+        for engine in os.environ.get('FLUX_SD_RECEIPT_BROWSERS','chromium').split(','):
             state.update(posts=0,queries=0,saved=None,bad=False,reject=False)
             browser=getattr(pw,engine).launch();page=browser.new_page();page.goto('http://127.0.0.1:'+str(server.server_port));page.wait_for_function('!!window.FluxSD')
             expression='''async()=>{const transport=FluxSD.createTransport(fetch.bind(window));return await transport.save(new Blob(['exact original result']),new AbortController().signal,()=>{});}'''
