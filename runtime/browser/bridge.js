@@ -491,7 +491,7 @@
      const job=await getJob(runId);
      if(!['completed','stopped','failed'].includes(job.status)||!job.points?.length)throw Error('当前没有可保存的预测结果');
      if(job.display_sample)throw Error('当前为抽样结果，请先获取完整结果后保存');
-     const metadata={format:'fluxscope.result.v1',id:job.id,status:job.status,created_at:new Date().toISOString(),
+      const metadata={format:'fluxscope.result.v1',id:job.id,status:job.status,created_at:job.manifest?.ended_at||job.manifest?.created_at||null,
        request:Object.fromEntries(['model_id','weight_id','dataset_id','mapping','targets','input_kind','time_column','axis_column','warmup','max_points','sample_interval','source','group_selection'].filter(k=>Object.hasOwn(job.request||{},k)).map(k=>[k,job.request[k]])),
        model:job.request?.model?{id:job.request.model.id,name:job.request.model.name,architecture:job.request.model.architecture,features:job.request.model.features,outputs:job.request.model.outputs,task_profile:job.request.model.task_profile}:null,
         runtime:job.runtime,...(job.experiment_context?{experiment_context:job.experiment_context}: {}),annotations:window.FluxExperimentTools?.notesForRun(job.id)||[]};

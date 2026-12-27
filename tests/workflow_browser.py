@@ -38,6 +38,7 @@ def main():
             assert page.evaluate('S.run===window.singleAccepted&&window.singleSubmits===1&&!FluxSubmission.hasPending()');page.evaluate('()=>{window.fetch=window.workflowNative;}')
             checks.append('single-run lost response resolves the same actual worker using its persistent receipt, with one submission')
             original=page.evaluate('S.run');page.locator('[data-tab=history]').first.click()
+            assert page.evaluate('''async()=>{const first=await FluxSD.hashBlob(await FluxSDBridge.exportResult(S.run));await new Promise(r=>setTimeout(r,30));return first===await FluxSD.hashBlob(await FluxSDBridge.exportResult(S.run));}'''),'Repeated unchanged SD export must keep the same save identity'
             with page.expect_download() as dl:page.locator('#exportPortableResult').click()
             packet=json.loads(Path(dl.value.path()).read_text(encoding='utf-8'));assert hashlib.sha256(packet['record_json'].encode()).hexdigest()==packet['sha256'];record=json.loads(packet['record_json'])
             assert len(record['points'])==9 and record['manifest']['resources'] and record['experiment_context']['format']=='fluxscope.experiment.v1'
