@@ -128,3 +128,5 @@ html body.flux-workbench #signalDialog #signalDetailInfo{margin:16px 0 8px!impor
  html body.flux-workbench #signalDialog .detail-actions{border-left:0!important;padding-left:0!important}
  html body.flux-workbench.compact-studio .preview-action-list{max-height:55dvh}
 }
+
+html body.flux-workbench .preview-nav>button{display:flex;align-items:center;gap:8px;padding:9px 13px;min-height:42px;border:0;border-radius:7px;background:transparent;color:var(--muted);font:inherit;font-size:14px;white-space:nowrap}html body.flux-workbench .preview-nav>button.active{background:var(--accent-soft);color:var(--accent);font-weight:600}html body.flux-workbench .preview-nav>button:hover{background:var(--accent-soft)}
