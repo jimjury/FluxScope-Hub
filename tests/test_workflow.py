@@ -38,6 +38,11 @@ class Workflow(unittest.TestCase):
         self.assertEqual(bindings[-1]['role'],'scaler');(self.root/'library/scaler.json').write_text('{}')
         with self.assertRaises(ValueError):W.verify_bindings(bindings,W.resource_bindings(self.catalog,body,self.local,self.sha))
         with self.assertRaises(ValueError):W.resource_bindings(self.catalog,body|{'scaler_path':'library/data.csv'},self.local,self.sha)
+    def test_declared_raw_and_processed_values_are_not_interchangeable(self):
+        with self.assertRaisesRegex(ValueError,'kind mismatch'):W.check(self.catalog,self.body|{'input_kind':'raw'},self.local,self.sha)
+        self.catalog['datasets'][0]['kind']='raw'
+        with self.assertRaisesRegex(ValueError,'kind mismatch'):W.check(self.catalog,self.body,self.local,self.sha)
+        self.assertTrue(W.check(self.catalog,self.body|{'input_kind':'raw','scaler_path':'library/scaler.json'},self.local,self.sha)['compatible'])
     def test_intent_ignores_transport_labels_but_preserves_execution_format(self):
         self.assertEqual(W.intent(self.body),W.intent(self.body|{'submission_id':'b'*32,'plan_ref':{'name':'other'}}))
         for change in ({'warmup':1},{'format':{'delimiter':';'}},{'sample_interval':2},{'mapping':{'pressure':'x'}}):self.assertNotEqual(W.intent(self.body),W.intent(self.body|change))

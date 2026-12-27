@@ -35,6 +35,8 @@ def check(catalog,body,local,sha):
     import math
     resources=resource_bindings(catalog,body,local,sha)
     model=next(v for v in catalog['models'] if v['id']==body['model_id']);data=next(v for v in catalog['datasets'] if v['id']==body['dataset_id']);weight=next(v for v in catalog['weights'] if v['id']==body['weight_id'])
+    kind=body.get('input_kind','normalized')
+    if kind not in ('raw','normalized') or data.get('kind') in ('raw','normalized') and data['kind']!=kind:raise ValueError('Raw/processed input kind mismatch')
     columns=[body.get('mapping',{}).get(f,f) for f in model['features']]
     if len(set(columns))!=len(columns) or data.get('columns') and any(c not in data['columns'] for c in columns):raise ValueError('Input column mapping is incompatible')
     for feature,column in zip(model['features'],columns):

@@ -9,6 +9,7 @@
   const add=(code,message)=>issues.push({code,message});
   if(!m)add('MODEL_MISSING','请选择已登记模型');if(!w)add('WEIGHT_MISSING','请选择已登记权重');if(!d)add('DATA_MISSING','请选择已登记数据');
   if(m&&w&&w.model_id!==m.id)add('MODEL_WEIGHT','模型和权重不对应');
+  const kind=body.input_kind||'normalized';if(!['raw','normalized'].includes(kind))add('INPUT_KIND','输入数据类型无效');if(d&&['raw','normalized'].includes(d.kind)&&kind!==d.kind)add('INPUT_KIND','原始/处理数据与所选输入方式不一致');
   if(m){
    if(!Array.isArray(m.features)||!m.features.length||new Set(m.features).size!==m.features.length)add('FEATURES','模型输入声明无效');
    const columns=(m.features||[]).map(f=>body.mapping?.[f]||f);
