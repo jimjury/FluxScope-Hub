@@ -18,6 +18,7 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(RP.load({'refresh_seconds':'bad'}),(1800,True))
 
 class TaskTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform=='win32','Packaged Windows updater')
     def test_updater_waits_for_matching_window_receipt_and_rolls_back_failure(self):
         import releases as U,hashlib,os
         from unittest.mock import Mock
@@ -40,7 +41,7 @@ class TaskTests(unittest.TestCase):
             p=Path(d)/'history.json'
             for i in range(55):F.record(p,dict(action=str(i),result='token=secret https://private.example/t?q=key'))
             rows=F.history(p);self.assertEqual(len(rows),50);self.assertEqual(rows[0]['action'],'5')
-            self.assertNotIn('secret',p.read_text());self.assertNotIn('private.example',p.read_text())
+            self.assertNotIn('secret',p.read_text(encoding='utf-8'));self.assertNotIn('private.example',p.read_text(encoding='utf-8'))
     def test_progress_scope_restored_after_failure(self):
         events=[]
         with self.assertRaises(ValueError),F.reporting(lambda *args:events.append(args)):

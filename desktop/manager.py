@@ -93,7 +93,8 @@ class Manager:
             try:self.set_refresh(RP.parse(number.get(),unit.get()))
             except (OSError,ValueError) as e:messagebox.showerror('自动刷新',str(e),parent=dialog);entry.focus_set();return
             dialog.destroy()
-        ttk.Button(body,text='保存',command=save).grid(row=2,column=0,pady=(14,0));ttk.Button(body,text='取消',command=dialog.destroy).grid(row=2,column=1,pady=(14,0));dialog.bind('<Escape>',lambda e:dialog.destroy());entry.focus_set()
+        ttk.Button(body,text='保存',command=save).grid(row=2,column=0,pady=(14,0));ttk.Button(body,text='取消',command=dialog.destroy).grid(row=2,column=1,pady=(14,0));dialog.bind('<Escape>',lambda e:dialog.destroy())
+        dialog.update_idletasks();dialog.geometry('+'+str(max(0,self.w.winfo_rootx()+(self.w.winfo_width()-dialog.winfo_reqwidth())//2))+'+'+str(max(0,self.w.winfo_rooty()+(self.w.winfo_height()-dialog.winfo_reqheight())//2)));entry.focus_set()
     def retry_operation(self):
         if self.busy:return
         if self.task_context!=str(Path(self.path.get()).resolve()):messagebox.showinfo('重试','项目已切换，请在当前项目重新选择操作。');return
