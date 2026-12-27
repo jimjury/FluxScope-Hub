@@ -43,7 +43,7 @@ jobs:
           # The existing signed firmware publisher advances source-stable after
           # verifying its released bytes; this independent source-only path must
           # not race it or relax its unchanged-firmware gate.
-          current=$(cat firmware/VERSION)
+          current=$(python -c 'from pathlib import Path; print(Path("firmware/VERSION").read_text(encoding="utf-8-sig").strip())')
           if [[ "${tag#hub-fw-}" != "$current" && "${EVENT_BEFORE:-}" =~ ^[0-9a-f]{40}$ ]] && ! git diff --quiet "$EVENT_BEFORE" "$GITHUB_SHA" -- firmware/VERSION; then
             python tools/version_policy.py esp32 "${tag#hub-fw-}" "$current"
             printf '{"source_changed":false,"deferred_to_signed_firmware":true}\n' > source-scope.json
@@ -56,7 +56,7 @@ jobs:
           version=$(python -c 'import json; print(json.load(open("source-baseline/firmware-usb-manifest.json"))["version"])')
           baseline=$(python -c 'import json; print(json.load(open("source-baseline/firmware-usb-manifest.json"))["commit"])')
           [[ "$baseline" =~ ^[0-9a-f]{40}$ ]]
-          test "$version" = "$(cat firmware/VERSION)"
+          test "$version" = "$current"
           test -n "$OTA_PUBLIC"
           key=$(mktemp)
           trap 'rm -f "$key"' EXIT

@@ -35,6 +35,22 @@ class SourcePublication(unittest.TestCase):
   r,_=self.run_case(fail=True);self.assertEqual(r.returncode,0,r.stderr)
   r,_=self.run_case(fail=True,concurrent='c'*40);self.assertNotEqual(r.returncode,0)
 class SourceWorkflowContract(unittest.TestCase):
+ @unittest.skipUnless(shutil.which('bash'),'Bash is required for the actual workflow shell line')
+ def test_version_file_normalized_before_source_publication_gate(self):
+  workflow=(ROOT/'.github/workflows/source-only-release.yml').read_text()
+  line=next(x.strip() for x in workflow.splitlines() if x.strip().startswith('current=$('))
+  command=line+'\npython tools/version_policy.py esp32 1.2.31 "$current"\nprintf %s "$current"'
+  fixtures=(b'1.2.32\n',b'1.2.32\r\n',b'\xef\xbb\xbf1.2.32\r\n',b' 1.2.32 \r\n\r\n')
+  for data in fixtures:
+   with self.subTest(data=data),tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp);(root/'firmware').mkdir();(root/'tools').mkdir()
+    (root/'firmware/VERSION').write_bytes(data)
+    shutil.copyfile(ROOT/'tools/version_policy.py',root/'tools/version_policy.py')
+    result=subprocess.run(['bash','-eu','-c',command],cwd=root,text=True,capture_output=True,timeout=15)
+    self.assertEqual(result.returncode,0,result.stderr)
+    self.assertTrue(result.stdout.endswith('1.2.32'),repr(result.stdout))
+  self.assertIn('test "$version" = "$current"',workflow)
+  self.assertNotIn('$(cat firmware/VERSION)',workflow)
  def test_called_after_released_byte_validation(self):
   for file,marker in [('publish_esp32.sh','cmp "dist/$asset"')]:
    s=(ROOT/'tools'/file).read_text();self.assertGreater(s.index('bash tools/publish_source_index.sh'),s.index(marker))
