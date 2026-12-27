@@ -284,7 +284,7 @@ def main():
                 downloaded={'path':str(Path(s).resolve()),'profile':'rndis' if Path(s).name=='FluxScope-Hub-rndis.bin' else 'ncm','version':firmware_release.get('version',firmware_release['tag'])};firm.set(s);chip.set('esp32s3');addr.set('0x0');size.set('16');last_flash=False
             if k=='exit':w.destroy();return
             if k=='done':
-                busy=False;progress.stop();status.set(s)
+                busy=False;progress.stop();status.set(F.summary(s))
                 update_controls()
         if time.monotonic()-last_watch_check>3 and not busy:
             last_watch_check=time.monotonic();watcher_active=D.watcher_running()

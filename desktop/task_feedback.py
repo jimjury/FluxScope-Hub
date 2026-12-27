@@ -6,6 +6,11 @@ _local=threading.local()
 class Result:
     def __init__(self,message,path=None):self.message=message;self.path=path
 
+def summary(text):
+    text=str(text);head=text.splitlines()[0] if text else ''
+    compact=head[:80]+('…' if len(head)>80 else '')
+    return compact+('（详情见操作记录）' if '\n' in text or len(head)>80 else '')
+
 @contextlib.contextmanager
 def reporting(callback):
     previous=getattr(_local,'callback',None);_local.callback=callback

@@ -34,7 +34,8 @@ def build(m,w,C,R):
     tabs.add(service_outer,text='服务与连接');tabs.add(maintenance_outer,text='资源与维护');tabs.add(logs,text='诊断日志')
     m.service_tab=service_outer;m.maintenance_tab=maintenance_outer;m.diagnostic_tab=logs;m.service_canvas=service_canvas
     toolbar=ttk.Frame(service);toolbar.pack(fill='x',pady=(0,12));m.metrics=tk.StringVar(value='本机组件 · 正在核验')
-    metric=ttk.Label(toolbar,textvariable=m.metrics);metric.grid(row=0,column=0,sticky='w')
+    metric=ttk.Frame(toolbar);metric.grid(row=0,column=0,sticky='w');ttk.Label(metric,textvariable=m.metrics).pack(side='left')
+    token=ttk.Button(metric,text='复制资源令牌',command=lambda:m.request('copy_token',m.copy_token));token.pack(side='left',padx=(12,0));token._action_key='copy_token';m.buttons.append(token);m.token_panel=token
     options=ttk.Frame(toolbar);options.grid(row=0,column=1,sticky='e')
     ttk.Label(options,text='自动刷新').pack(side='left',padx=(0,8));m.refresh_choice=tk.StringVar(value='30分钟')
     m.refresh_box=ttk.Combobox(options,textvariable=m.refresh_choice,values=['关闭','30分钟','1小时','6小时','24小时','自定义'],state='readonly',width=12);m.refresh_box.pack(side='left');m.refresh_box.bind('<<ComboboxSelected>>',m.refresh_selected)
@@ -58,13 +59,12 @@ def build(m,w,C,R):
     note=ttk.Label(left,text='设备版本从 ESP32 读取；本机 OTA 镜像版本不代表板上已安装。',wraplength=600);note.pack(fill='x',pady=8)
     row=ttk.Frame(left);row.pack(fill='x');m.btn(row,'核验设备',m.verify_device);m.btn(row,'设备地址',m.device_settings)
     m.device_text=tk.StringVar(value='USB 默认地址：http://192.168.10.1');ttk.Label(left,textvariable=m.device_text,wraplength=600).pack(fill='x',pady=(6,0))
-    m.btn(row,'复制资源令牌',m.copy_token);m.token_panel=row
     def card(title):
         outer,body=N.card(right,title);outer.pack(fill='x',pady=(0,12));return body
-    body=card('服务控制');m.service_summary=tk.StringVar(value='资源服务：尚未核验\n推理服务：尚未核验');N.label(body,variable=m.service_summary).pack(fill='x',pady=(0,8))
+    body=card('服务控制');m.service_summary=tk.StringVar(value='资源服务：尚未核验 · 推理服务：尚未核验');N.label(body,variable=m.service_summary).pack(fill='x',pady=(0,8))
     row=N.grouped(body);row.pack(fill='x');m.btn(row,'启动全部',m.start_all,True);m.btn(row,'停止服务',m.stop_all);m.btn(row,'重启服务',m.restart)
     row=N.grouped(body);row.pack(fill='x',pady=(8,0));m.btn(row,'打开推理网页',lambda:__import__('webbrowser').open(C.local_url(m.root,True)));m.btn(row,'清理旧服务',m.clear_old)
-    m.availability=tk.StringVar(value='请先核验服务状态');N.label(body,variable=m.availability,muted=True).pack(fill='x',pady=(5,0))
+    m.availability=tk.StringVar(value='请先核验服务状态');m.service_hint=N.label(body,variable=m.availability,muted=True);m.service_hint.pack(fill='x',pady=(5,0))
     body=card('Funnel 公网');m.funnel_text=tk.StringVar(value='尚未检查');N.label(body,variable=m.funnel_text,muted=True).pack(fill='x',pady=(0,8))
     for entries in [[('开启 Funnel',m.enable),('关闭 Funnel',m.disable_funnel)],[('检查本地 / 公网',m.check),('复制公网地址',m.copy_url)]]:
         row=N.grouped(body);row.pack(fill='x',pady=(0,7))

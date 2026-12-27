@@ -10,6 +10,7 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(RP.load({}),(1800,False));self.assertEqual(list(RP.PRESETS.values()),[0,1800,3600,21600,86400])
         self.assertEqual(RP.parse('3','天'),259200);self.assertEqual(RP.parse('2','周'),1209600)
         self.assertEqual(RP.label(RP.parse('2','周')),'2周');self.assertTrue(math.isinf(RP.deadline(10,0)))
+        self.assertEqual(RP.label(61),'61秒')
     def test_reject_invalid_values_not_silent_coercion(self):
         for value in (True,-1,1,59,1.5,'1800',None,RP.MAXIMUM+1):
             self.assertRaises(ValueError,RP.validate,value)
@@ -49,6 +50,7 @@ class TaskTests(unittest.TestCase):
         with self.assertRaises(ValueError),F.reporting(lambda *args:events.append(args)):
             F.stage('下载',3,10);raise ValueError()
         F.stage('should not escape');self.assertEqual(events,[('下载',3,10)])
+        self.assertEqual(F.summary('镜像已就绪 V1.2.32\n签名通过'),'镜像已就绪 V1.2.32（详情见操作记录）')
     def test_preflight_space_and_write(self):
         with tempfile.TemporaryDirectory() as d:
             F.preflight(d);self.assertEqual(list(Path(d).iterdir()),[])

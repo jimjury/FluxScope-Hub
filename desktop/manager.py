@@ -139,6 +139,9 @@ class Manager:
         for field in (self.path_entry,self.pybox):field.configure(state='disabled' if self.busy or self.jobs else 'normal')
         for field in getattr(self,'parameter_fields',[]):field.configure(state='disabled' if self.busy else 'normal')
         self.availability.set(rules.get('start') or ('可启动未运行的服务；不会自动开启 Funnel。'))
+        show_hint=rules.get('start')!='服务已全部运行'
+        if show_hint and not self.service_hint.winfo_manager():self.service_hint.pack(fill='x',pady=(5,0))
+        elif not show_hint and self.service_hint.winfo_manager():self.service_hint.pack_forget()
         self.compute_text.set('远程推理已启用' if (Path(self.path.get())/'private/compute-token.txt').is_file() else '远程推理未启用')
         self.update_info.set('管理器：'+(R.version_label(self.release) if self.release else '尚无已核验更新')+'\n服务源码：'+(self.latest_sha[:12] if self.latest_sha else '尚无已核验更新'))
     def verify_device(self):
@@ -518,7 +521,7 @@ class Manager:
         for role,title in names.items():
             row=next((r for r in snapshot['components'] if r['component']==role),{})
             state=row.get('state','NOT_CHECKED');summary.append(title+'：'+('运行正常' if state=='CURRENT' else S.STATES.get(state,'尚未核验')))
-        self.service_summary.set('\n'.join(summary))
+        self.service_summary.set(' · '.join(summary))
         by={r['component']:r for r in snapshot.get('components',[])}
         f=by.get('funnel',{})
         if snapshot.get('public_checked'):self.last_public=(root,snapshot['checked'],S.STATES.get(f.get('state'),'检查失败'))
@@ -554,7 +557,7 @@ class Manager:
                 self.accept_snapshot(root,snapshot);continue
             v=R.display_message(v)
             if k=='done':
-                self.busy=False;self.status.set(v);self.progress.stop();self.action_known=False;self.next_check=0;self.last_result=v
+                self.busy=False;self.status.set(F.summary(v));self.progress.stop();self.action_known=False;self.next_check=0;self.last_result=v
                 if self.verified_snapshot:
                     root,epoch,snapshot=self.verified_snapshot;self.verified_snapshot=None
                     if epoch==self.status_epoch and Path(root)==Path(self.path.get()).resolve():self.accept_snapshot(root,snapshot);self.next_check=RP.deadline(time.monotonic(),self.refresh_seconds)

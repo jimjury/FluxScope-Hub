@@ -38,7 +38,7 @@ class Panel:
     def finish(self,identity,ok,text,notify=False,path=None):
         if identity!=self.id or not self.active:return
         self.active=False;self.progress.stop();self.progress.configure(mode='determinate',maximum=100,value=100 if ok else 0)
-        elapsed=time.monotonic()-self.start;self.status.set(text);self.detail.set(self.name+' · '+('成功' if ok else '失败')+f' · 耗时 {elapsed:.1f}秒')
+        elapsed=time.monotonic()-self.start;self.status.set(F.summary(text));self.detail.set(self.name+' · '+('成功' if ok else '失败')+f' · 耗时 {elapsed:.1f}秒')
         self.retry_button.configure(state='normal' if not ok and self.retry else 'disabled')
         if ok and path:
             output=Path(path);self.output=output.parent if output.is_file() else output;self.folder_button.pack(side='right',padx=(8,0))

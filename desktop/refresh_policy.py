@@ -23,6 +23,7 @@ def label(value):
         if value==seconds:return text
     for text,seconds in reversed(list(UNITS.items())):
         if value%seconds==0:return str(value//seconds)+text
+    return str(value)+'秒'
 
 def load(config):
     try:return validate(config.get('refresh_seconds',DEFAULT)),False

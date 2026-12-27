@@ -27,6 +27,7 @@ class Alignment(unittest.TestCase):
                 m.tabs.select(m.service_tab);w.update();m.service_canvas.yview_moveto(0);w.update()
                 self.assertTrue(m.token_panel.winfo_ismapped());self.assertLessEqual(m.token_panel.winfo_rooty()+m.token_panel.winfo_height(),m.service_canvas.winfo_rooty()+m.service_canvas.winfo_height())
                 buttons={b.cget('text'):b for b in m.buttons};a=buttons['检查本地 / 公网'];b=buttons['复制公网地址'];self.assertEqual(a.master,b.master);self.assertEqual(a.winfo_rooty(),b.winfo_rooty())
+                w.geometry('1120x798');m.snapshot={'components':[{'component':'resource','state':'CURRENT'},{'component':'inference','state':'CURRENT'},{'component':'funnel','state':'ENABLED'}]};m.action_known=True;m.service_summary.set('资源服务：运行正常 · 推理服务：运行正常');m.update_controls()
                 m.funnel_text.set('公网连通且身份一致\n上次公网核验 2026-12-27 18:00:00 · 公网连通且身份一致');w.update()
                 self.assertLessEqual(b.winfo_rooty()+b.winfo_height(),m.service_canvas.winfo_rooty()+m.service_canvas.winfo_height())
                 for child in m.task_panel.row.winfo_children():
