@@ -100,6 +100,7 @@ test('application API imports, rejects before replay, and exports from a safe re
       get:key=>result(values.get(key)),
       getAll:()=>result([...values.values()]),
       put:job=>{values.set(job.id,job);return result(job.id);},
+      add:job=>{if(values.has(job.id))throw new DOMException('Duplicate identity','ConstraintError');values.set(job.id,structuredClone(job));return result(job.id);},
       delete:key=>{values.delete(key);return result(null);},
       clear:()=>{values.clear();return result(null);},
     });
@@ -114,7 +115,11 @@ test('application API imports, rejects before replay, and exports from a safe re
     terminate(){}
   }
   const window={fetch:async()=>Response.json({weights:[],models:[],datasets:[]})};
-  runInNewContext(bridge,{window,Worker,Response,URL,location:{href:'http://localhost/'},
+  const FluxWorkflow=require('../browser/workflow-core.js');
+  // This VM tests the real API and worker. Browser module byte identities
+  // are covered by actual-browser tests; label that dependency explicitly.
+  const FluxWorkflowUI={engineIdentity:async()=>({kind:'unit-fixture'})};
+  runInNewContext(bridge,{window,Worker,Response,URL,FluxWorkflow,FluxWorkflowUI,location:{href:'http://localhost/'},
     indexedDB:{open:()=>finish(db)},document:{addEventListener(){}}});
   const api=async (path,data)=>(await window.fetch('/api/'+path,{body:data&&JSON.stringify(data)})).json();
   const upload=async(name,contents)=>(await (await window.fetch('/api/upload?name='+name,{body:new Blob([contents])})).json()).path;

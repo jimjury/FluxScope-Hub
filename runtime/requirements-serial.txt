@@ -1,2 +1,0 @@
-# Install in the dedicated FluxScope service/tools environment, never a training environment.
-pyserial==3.5

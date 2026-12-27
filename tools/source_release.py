@@ -11,7 +11,7 @@ from pathlib import PurePosixPath
 import re
 import subprocess
 
-PRODUCT_FILES={'tools/share_vm.py','tools/remote_compute.py','tools/resource_catalog.py',
+PRODUCT_FILES={'runtime/app/requirements-serial.txt','tools/share_vm.py','tools/remote_compute.py','tools/resource_catalog.py',
                'tools/prepare_cache.py','tools/cache_io.py','tools/browser_assets.py',
                'tools/service_identity.py','tools/diagnostics.py','tools/ota_mirror.py'}
 SUPPORT_FILES={'README.md','CHANGELOG.md','AGENTS.md','tools/source_release.py',

@@ -62,9 +62,12 @@ def main():
                 assert time.monotonic()<deadline,'worker did not finish';page.wait_for_timeout(40)
             page.reload();page.wait_for_function('window.sohProfile?.state.task&&document.getElementById("queryPendingSubmission")');page.locator('[data-tab=history]').first.click();page.locator('#queryPendingSubmission').click();page.wait_for_function('(id)=>S.run===id&&sohProfile.state.received?.length===9&&!FluxSubmission.hasPending()',arg=unconfirmed)
             assert len(page.evaluate('async()=>api("/api/history")'))==2;checks.append('unknown single submission survives reload; visible query restores the original archive without starting another model')
-            page.locator('#experimentToolsOpen').click();page.locator('#toolTab-live').click();page.select_option('#liveSource','device');page.select_option('#livePin','4');page.locator('#liveStart').click();page.wait_for_function('S.live&&S.points.length===12');assert page.evaluate('S.points.every(p=>p.truth===null&&p.is_scored===false&&Number.isFinite(p.prediction))')
+            page.locator('#experimentToolsOpen').click();page.locator('#toolTab-live').click();page.select_option('#liveSource','device');page.select_option('#livePin','4');page.locator('#liveStart').click();page.wait_for_function('S.live&&S.points.length===12');assert page.evaluate('S.points.every(p=>p.truth===null&&p.is_scored===false&&Number.isFinite(p.prediction))');expect(page.locator('#weightSelect')).to_be_disabled();expect(page.locator('#rmseValue')).to_have_text('—');expect(page.locator('#sohMape')).to_have_text('—')
             page.locator('#liveStop').click();page.wait_for_function('!S.active&&S.liveRecord?.points.length===12');assert live['stop']==1;assert page.evaluate('S.summary.RMSE===null&&S.summary.scored===0')
-            page.locator('#closeExperimentTools').click();checks.append('explicitly simulated ESP32 UART source feeds actual float32 SOHUDA worker, bounded frames, stop closes source once, no invented truth or scores')
+            page.locator('#closeExperimentTools').click()
+            with page.expect_download() as dl:page.locator('#sohExport').click()
+            sidebar=json.loads(json.loads(Path(dl.value.path()).read_text())['record_json']);assert sidebar['id']==page.evaluate('S.run') and len(sidebar['points'])==12
+            checks.append('explicitly simulated ESP32 UART source feeds actual float32 SOHUDA worker; historical controls locked, scores blank, sidebar export uses the actual live archive')
             page.locator('[data-tab=history]').first.click()
             with page.expect_download() as dl:page.locator('#exportPortableResult').click()
             saved=json.loads(json.loads(Path(dl.value.path()).read_text())['record_json']);assert len(saved['points'])==12 and saved['runtime']['source']=='live'

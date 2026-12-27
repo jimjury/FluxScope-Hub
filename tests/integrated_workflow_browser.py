@@ -37,7 +37,7 @@ def main():
             page.locator('#experimentToolsOpen').click();page.locator('#toolTab-plans').click();page.locator('#planName').fill('不同输入与两份数据')
             for value in ['w1','w2']:page.locator('[data-plan-weight][value="'+value+'"]').check()
             for value in ['d1','d2']:page.locator('[data-plan-data][value="'+value+'"]').check()
-            page.select_option('#planPairing','all');page.locator('#savePlan').click();page.wait_for_function('FluxExperimentTools.state.plans.length===1');plan=page.evaluate('FluxExperimentTools.state.plans[0]')
+            page.select_option('#planPairing','all');page.evaluate('()=>{window.prepareBefore=FluxWorkflowUI.prepare;FluxWorkflowUI.prepare=async body=>{await new Promise(r=>setTimeout(r,120));return prepareBefore(body);};}');page.locator('#savePlan').click();expect(page.locator('#enqueuePlan')).to_be_disabled();expect(page.locator('#planName')).to_be_disabled();page.wait_for_function('FluxExperimentTools.state.plans.length===1&&!FluxExperimentTools.state.planBusy');page.evaluate('()=>{FluxWorkflowUI.prepare=window.prepareBefore;}');plan=page.evaluate('FluxExperimentTools.state.plans[0]')
             with page.expect_download() as dl:page.locator('#exportPlan').click()
             packet=json.loads(Path(dl.value.path()).read_text());assert packet['plan']['pairing']=='all' and 'scaler_path' not in packet['plan']['request'];packet['plan']['name']='重新导入的方案';packet['plan']['request']['python']='must-not-execute';plan_file=Path(tmp)/'plan.json';plan_file.write_text(json.dumps(packet,ensure_ascii=False),encoding='utf-8')
             with page.expect_file_chooser() as chooser:page.locator('#importPlan').click()

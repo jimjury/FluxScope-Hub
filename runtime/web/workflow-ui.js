@@ -43,7 +43,7 @@
    if(run.failure&&summary.status==='stopped')summary.status='interrupted';S.active=false;S.live=false;S.ending=false;S.summary=summary;S.runtime={...S.runtime,status:summary.status,source:'live'};setStatus(summary.status);lockControls(false);renderSummary();get('resultActions').classList.remove('hidden');if(get('endRunDialog')?.open)get('endRunDialog').close('cancel');
   run.manifest.ended_at=new Date().toISOString();run.manifest.point_count=S.points.length;run.manifest.last_sample_key=S.points.at(-1)?.sample_key??null;run.manifest.end_reason=run.failure?'interrupted':'user_stop';
    const record={id:S.run,status:summary.status,request:{...core.request(run.body),model:run.model},runtime:S.runtime,summary,points:S.points,manifest:run.manifest};
-  try{await api('/api/workflow/import-result',{record});toast('实时记录已保存')}catch(e){run.unsaved=record;toast('实时记录未保存，请立即导出：'+e.message,true)}
+   S.liveRecord=record;try{await api('/api/workflow/import-result',{record});toast('实时记录已保存')}catch(e){run.unsaved=record;toast('实时记录未保存，请立即导出：'+e.message,true)}
   S.liveRecord=record;capture=null;if(get('liveMessage'))get('liveMessage').textContent=({completed:'已完成',stopped:'已停止',failed:'采集失败',interrupted:'采集中断'}[summary.status]||'已结束')+' · '+S.points.length+' 点';if(get('liveStart'))get('liveStart').disabled=false;if(get('liveStop'))get('liveStop').disabled=true;
  }
  async function startLive(){
