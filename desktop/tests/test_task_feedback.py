@@ -56,6 +56,31 @@ class TaskTests(unittest.TestCase):
                 self.assertRaisesRegex(RuntimeError,'空间不足',F.preflight,d)
 
 class NativeRefreshTests(unittest.TestCase):
+    def test_real_polling_deadline_slow_request_and_off_during_request(self):
+        import manager as M,threading,time
+        gate=threading.Event();entered=threading.Event();calls=[]
+        def collect(*args,**kwargs):
+            calls.append(1);entered.set();gate.wait(2);return {'checked':1,'components':[]}
+        with tempfile.TemporaryDirectory() as d,patch.object(M.C,'ROOT',Path(d)),patch.object(M.S,'collect',side_effect=collect):
+            try:w=M.tk.Tk()
+            except M.tk.TclError:self.skipTest('Tk display unavailable')
+            try:
+                m=M.Manager(w);m.set_refresh(1800);due=m.next_check
+                with patch.object(M.time,'monotonic',return_value=due-1):m.tick()
+                self.assertEqual(calls,[])
+                with patch.object(M.time,'monotonic',return_value=due):m.tick()
+                self.assertTrue(entered.wait(1));self.assertEqual(len(calls),1)
+                with patch.object(M.time,'monotonic',return_value=due+86400):m.tick()
+                self.assertEqual(len(calls),1);m.set_refresh(0);gate.set()
+                for _ in range(50):
+                    m.tick()
+                    if not m.checking:break
+                    time.sleep(.01)
+                self.assertFalse(m.checking);self.assertTrue(math.isinf(m.next_check));m.tick();self.assertEqual(len(calls),1)
+            finally:
+                gate.set()
+                for timer in w.tk.call('after','info'):w.tk.call('after','cancel',timer)
+                w.destroy()
     def test_panel_stale_events_and_duplicate_completion_do_not_report_success(self):
         import tkinter as tk
         import operation_view as V

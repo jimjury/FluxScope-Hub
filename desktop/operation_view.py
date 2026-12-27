@@ -45,7 +45,9 @@ class Panel:
     def retry_action(self):
         if not self.active and self.retry:self.retry()
     def show_history(self):
-        rows=F.history(self.path);w=tk.Toplevel(self.row);w.title('操作记录');w.geometry('720x420');w.transient(self.row.winfo_toplevel())
+        if getattr(self,'history_window',None) is not None and self.history_window.winfo_exists():self.history_window.lift();return
+        rows=F.history(self.path);w=tk.Toplevel(self.row);self.history_window=w;w.title('操作记录');w.geometry('720x420');w.transient(self.row.winfo_toplevel())
         frame=ttk.Frame(w,padding=12);frame.pack(fill='both',expand=True)
         text=tk.Text(frame,wrap='word',font=('Microsoft YaHei UI',10));scroll=ttk.Scrollbar(frame,command=text.yview);scroll.pack(side='right',fill='y');text.configure(yscrollcommand=scroll.set);text.pack(fill='both',expand=True)
         text.insert('1.0','\n\n'.join(f"{r.get('time','')}  {r.get('action','')} · {r.get('status','')}\n{r.get('result','')}" for r in reversed(rows)) or '暂无操作记录');text.configure(state='disabled');w.bind('<Escape>',lambda e:w.destroy())
+        w.update_idletasks();parent=self.row.winfo_toplevel();w.geometry('+%d+%d'%(max(0,parent.winfo_rootx()+(parent.winfo_width()-w.winfo_width())//2),max(0,parent.winfo_rooty()+(parent.winfo_height()-w.winfo_height())//2)))
