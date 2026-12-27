@@ -19,13 +19,24 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from app.storage import ROOT, VERSION, archive, catalog, local, read_json, sha, snapshot, uid, write_json
 
 from app.run_lock import held
-from app import service_identity,diagnostics,workflow,live_capture
+from app import service_identity,diagnostics,workflow,live_capture,instrument_capture
+from app.project_store import ProjectError
 
 TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.RLock()
 JOBS = {}
 STARTED = time.time()
 SERVICE_IDENTITY=None
+PROJECT_API=None
+
+
+def projects():
+    global PROJECT_API
+    from app.project_api import API
+    with LOCK:
+        if PROJECT_API is None or PROJECT_API.root != ROOT.resolve():
+            PROJECT_API = API(sys.modules[__name__])
+        return PROJECT_API
 
 
 def project_root():
@@ -148,6 +159,44 @@ def _run_info_locked(run_id):
             'control': read_json(folder / 'control.json', {}), 'request': read_json(folder / 'request.json', {}),'manifest':read_json(folder/'run-manifest.json',None),'experiment_context':read_json(folder/'experiment-context.json',None)}
 
 
+MAINTENANCE = {'nonce': None, 'until': 0}
+
+
+def maintenance_active():
+    return bool(MAINTENANCE['nonce'] and time.monotonic() < MAINTENANCE['until'])
+
+
+def maintenance_clear():
+    if maintenance_active():
+        raise ProjectError('SERVICE_MAINTENANCE_RESERVED',409)
+
+
+def maintenance_status():
+    with LOCK:
+        queued=sum(1 for p in (ROOT/'runs').glob('RUN_*') if read_json(p/'runtime.json',{}).get('status')=='queued' and not (p/'summary.json').exists() and not (p/'failure.json').exists())
+        with live_capture.capture.lock:serial=live_capture.capture.port is not None
+        instruments=sum(bool(v['active']) for v in instrument_capture.manager.status()['sessions'])
+        batches=0
+        if PROJECT_API is not None or (ROOT/'private/projects/projects.sqlite3').is_file():
+            with projects().store.db() as db:
+                batches=db.execute("SELECT COUNT(*) FROM batches WHERE state IN ('scheduled','waiting','running')").fetchone()[0]
+        reasons={'worker':active_worker(),'queued':queued,'batches':batches,'serial':serial,'instruments':instruments}
+        return {'format':'fluxscope.maintenance.v1','idle':not any(reasons.values()),'reasons':reasons,'reserved':maintenance_active()}
+
+
+def maintenance_control(body):
+    with LOCK:
+        if body.get('action')=='release':
+            if not secrets.compare_digest(str(body.get('nonce','')),str(MAINTENANCE['nonce'])):
+                raise ProjectError('SERVICE_MAINTENANCE_CHANGED',409)
+            MAINTENANCE.update(nonce=None,until=0);return {'released':True}
+        if body.get('action')!='acquire':raise ValueError('Choose acquire or release')
+        maintenance_clear();state=maintenance_status()
+        if not state['idle']:raise ProjectError('SERVICE_TASKS_ACTIVE',409)
+        nonce=secrets.token_hex(16);MAINTENANCE.update(nonce=nonce,until=time.monotonic()+180)
+        return {'nonce':nonce,'seconds':180}
+
+
 def active_worker():
     return any(j['process'].poll() is None for j in JOBS.values()) or held(ROOT / 'runs' / '.compute.lock')
 
@@ -157,6 +206,14 @@ def queue_worker_locked(run_id):
     request=read_json(folder/'request.json',{})
     if not request:raise ValueError('RESUME_REQUEST_MISSING')
     if request.get('imported_result'):raise ValueError('Imported result is view-only')
+    # Recheck at worker dispatch, including time spent waiting behind another task.
+    for path_key,hash_key in [('data_path','data_sha256'),('weight_path','weight_sha256')]:
+        if request.get(hash_key) and sha(local(request[path_key]))!=request[hash_key]:raise ValueError('Queued resource content changed; restore the original resource')
+    project_id=(request.get('batch_ref') or {}).get('project') or (request.get('project_ref') or {}).get('id')
+    if project_id:
+        project_api=projects();weight=next((w for w in catalog()['weights'] if w['id']==request.get('weight_id')),None)
+        if not weight:raise ValueError('Queued project weight is no longer registered')
+        project_api.admission_gate(project_id,weight,request.get('validation_only',False))
     interpreter=executable(request.get('python'))
     runtime=read_json(folder/'runtime.json',{}) or {}
     runtime.update(status='loading')
@@ -185,7 +242,7 @@ def queue_worker_locked(run_id):
 
 
 def start_next_locked():
-    if active_worker():return
+    if maintenance_active() or active_worker():return
     waiting=[]
     for folder in (ROOT/'runs').glob('RUN_*'):
         runtime=read_json(folder/'runtime.json',{}) or {}
@@ -206,6 +263,7 @@ def start_next_locked():
 
 def recover_run(run_id):
     with LOCK:
+        maintenance_clear()
         info=run_info(run_id)
         if info['status']!='interrupted':return {'id':run_id,'status':info['status']}
         folder=ROOT/'runs'/run_id
@@ -236,6 +294,7 @@ def queue_monitor(stop):
                 pass
     while not stop.wait(1):
         try:
+            projects().tick()
             with LOCK:start_next_locked()
         except (OSError,ValueError,RuntimeError):
             pass
@@ -258,6 +317,18 @@ def start_run(body):
                 previous=read_json(existing/'request.json',{})
                 if previous.get('hub_job')!=hub_job or previous.get('hub_intent')!=hub_intent:raise ValueError('Remote task identity changed or incomplete')
                 return {'id':existing.name,'status':run_info(existing.name)['status']}
+        maintenance_clear()
+        if body.get('project_ref'):
+            project_api=projects();owner=project_api.store.actor(local=True)
+            doc=project_api.store.get(owner,body['project_ref']['id']);assets={a['id']:a for a in doc.get('assets',[])}
+            for key,group in [('weight_id','weights'),('dataset_id','datasets')]:
+                item=next((r for r in catalog()[group] if r['id']==body.get(key)),None)
+                if item is None or item['id'] not in assets or sha(local(item['path']))!=assets[item['id']]['sha256']:raise ValueError('Project resource has changed or is outside project scope')
+            weight=next(r for r in catalog()['weights'] if r['id']==body['weight_id'])
+            if body['project_ref'].get('alias_id'):
+                _,frozen_alias=project_api.resolve_alias(owner,doc['id'],body['project_ref']['alias_id'],weight['id'])
+                body=dict(body,weight_alias_ref=frozen_alias)
+            body=dict(body,admission_ref=project_api.admission_gate(doc['id'],weight,body.get('validation_only',False)),project_ref={'id':doc['id'],'revision':doc['revision'],'alias_id':body['project_ref'].get('alias_id')})
         c = catalog()
         m = next((x for x in c['models'] if x['id'] == body.get('model_id')), None)
         w = next((x for x in c['weights'] if x['id'] == body.get('weight_id')), None)
@@ -296,17 +367,27 @@ def start_run(body):
         req['data_sha256']=sha(local(req['data_path']))
         run_id = 'RUN_hub_'+hub_job if hub_job is not None else ('RUN_submission_'+submission if submission else 'RUN_' + uid())
         folder = ROOT / 'runs' / run_id
-        folder.mkdir(parents=True)
-        req['manifest']=workflow.manifest(run_id,body,resources,process_identity())
-        write_json(folder/'run-manifest.json',req['manifest'])
-        write_json(folder / 'request.json', req)
-        write_json(folder / 'control.json', {'speed': body.get('speed', '1'), 'paused': False, 'stop': False})
-        snapshot(folder / 'snapshot')
-        if m.get('plugin_path'):
-            plugin = local(m['plugin_path'])
-            shutil.copy2(str(plugin), str(folder / 'snapshot' / 'plugin.py'))
-        write_json(folder/'runtime.json',{'status':'queued','queued_at':time.time()})
-        write_json(ROOT / 'config/settings.json', {'python': interpreter})
+        import tempfile
+        stage=Path(tempfile.mkdtemp(prefix='.prepare-'+run_id+'-',dir=ROOT/'runs'))
+        try:
+            req['manifest']=workflow.manifest(run_id,body,resources,process_identity())
+            write_json(stage/'run-manifest.json',req['manifest'])
+            write_json(stage/'request.json',req)
+            write_json(stage/'control.json',{'speed':body.get('speed','1'),'paused':False,'stop':False})
+            snapshot(stage/'snapshot')
+            if m.get('plugin_path'):
+                shutil.copy2(str(local(m['plugin_path'])),str(stage/'snapshot'/'plugin.py'))
+            if m.get('task_profile',{}).get('id')=='soh':
+                shutil.copyfile(local(d['path']),stage/'experiment-context.json')
+                if sha(stage/'experiment-context.json')!=req['experiment_context_sha256']:raise ValueError('Experiment data changed while preparing the run')
+            write_json(stage/'runtime.json',{'status':'queued','queued_at':time.time()})
+            # The public submission ID appears only after all required files exist.
+            stage.rename(folder)
+        finally:
+            if stage.exists():
+                if stage.resolve().parent!=(ROOT/'runs').resolve() or not stage.name.startswith('.prepare-'+run_id+'-') or stage.is_symlink() or getattr(stage,'is_junction',lambda:False)():raise ValueError('Unsafe preparation directory')
+                shutil.rmtree(stage)
+        write_json(ROOT/'config/settings.json',{'python':interpreter})
         start_next_locked()
         return {'id':run_id,'status':run_info(run_id)['status']}
 
@@ -338,8 +419,39 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get('Host', '').split(':')[0]
         if host not in ['127.0.0.1', 'localhost'] or (origin and origin != expected):
             raise ValueError('Only the local FluxScope interface may access this server')
+        if self.project_key() is not None:
+            path=urllib.parse.urlsplit(self.path).path
+            if path!='/api/projects' and not path.startswith('/api/projects/'):
+                raise ProjectError('PROJECT_API_SCOPE',403)
+            # Explicit project credentials are non-ambient authentication; the
+            # project router validates role/scope without disclosing owner tokens.
+            return
         if self.command == 'POST' and self.headers.get('X-Flux-Token') != TOKEN:
             raise ValueError('Refresh the local interface to renew its session token')
+
+    def project_key(self):
+        value=self.headers.get('X-Project-Key')
+        if value is not None:return value
+        auth=self.headers.get('Authorization','')
+        return auth[7:] if auth.startswith('Bearer ') else None
+
+    def project_request(self, parsed, body=None, binary=None):
+        from app.project_store import ProjectError
+        try:
+            result=projects().dispatch(self.command,parsed.path,parsed.query,body,
+                                      credential=self.project_key(),local=True,binary=binary,
+                                      preview_sha=self.headers.get('X-Preview-SHA256'))
+            self.send_response(result.status)
+            self.send_header('Content-Type',result.content_type)
+            self.send_header('Content-Length',str(len(result.raw)))
+            self.send_header('Cache-Control','no-store')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.end_headers();self.wfile.write(result.raw)
+        except ProjectError as error:
+            self.diagnostic_code=str(error) if str(error) in diagnostics.CODES else 'PROJECT_REJECTED'
+            self.diagnostic_error_type=type(error).__name__
+            self.diagnostic_fields=diagnostics.exception_fields(error)
+            self.send_json({'error':str(error)},error.status)
 
     @diagnostics.observed
     def do_GET(self):
@@ -347,10 +459,13 @@ class Handler(BaseHTTPRequestHandler):
             self.trusted()
             parsed = urllib.parse.urlparse(self.path)
             q = urllib.parse.parse_qs(parsed.query)
+            if parsed.path=='/api/projects' or parsed.path.startswith('/api/projects/'):
+                return self.project_request(parsed)
             if parsed.path == '/health':
                 return self.send_json({'service':'FluxScope inference','status':'ok','identity':self.server.identity})
+            if parsed.path == '/api/maintenance':return self.send_json(maintenance_status())
             if parsed.path == '/api/bootstrap':
-                return self.send_json({'token': TOKEN, 'capabilities':{'workflow':1,'live_bridge':1}, 'version': VERSION, 'catalog': catalog(), 'envs': envs(),
+                return self.send_json({'token': TOKEN, 'capabilities':{'workflow':1,'live_bridge':1,'instruments':1,'projects':1,'durable_batches':1,'maintenance':1}, 'version': VERSION, 'catalog': catalog(), 'envs': envs(),
                                        'settings': read_json(ROOT / 'config/settings.json', {}), 'root': str(ROOT)})
             if parsed.path == '/api/hub/catalog':
                 from app.hub import remote_catalog
@@ -358,6 +473,10 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == '/api/live/device/samples':return self.send_json(live_capture.device_request('samples',query=parsed.query))
             if parsed.path == '/api/live/ports':
                 return self.send_json(live_capture.capture.ports())
+            if parsed.path == '/api/instruments/status':
+                return self.send_json(instrument_capture.manager.status())
+            if parsed.path == '/api/instruments/samples':
+                return self.send_json(instrument_capture.manager.read(q.get('session',[''])[0],int(q.get('after',['0'])[0])))
             if parsed.path == '/api/live/samples':
                 return self.send_json(live_capture.capture.read(q.get('session',[''])[0],int(q.get('after',['0'])[0])))
             if parsed.path == '/api/submission':
@@ -401,13 +520,15 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Only reports, run outputs and portable packages may be downloaded')
                 return self.file(p, attachment=True)
             paths = {'/': ROOT / 'web/index.html', '/style.css': ROOT / 'web/style.css',
-                     '/app.js': ROOT / 'web/app.js', '/gru-worker.js':ROOT/'browser/gru-worker.js', '/sohuda-kernel.js':ROOT/'browser/sohuda-kernel.js', **{('/'+name):ROOT/'web'/name for name in ['resource-catalog.js','task-context.js','task-profiles.js','experiment-contract.js','task-profiles.css','experiment-tools.js','experiment-tools.css']}, '/hub-ui.js': ROOT / 'web/hub-ui.js', '/workspace-ui.js': ROOT / 'web/workspace-ui.js', **{('/'+n): ROOT/'web'/n for n in ('workflow-core.js','offline-report.js','workflow-ui.js','sd-client.js','submission.js')}, '/favicon.svg': ROOT / 'web/favicon.svg'}
+                     '/app.js': ROOT / 'web/app.js', '/gru-worker.js':ROOT/'browser/gru-worker.js', '/sohuda-kernel.js':ROOT/'browser/sohuda-kernel.js', **{('/'+name):ROOT/'web'/name for name in ['resource-catalog.js','task-context.js','task-profiles.js','experiment-contract.js','task-profiles.css','experiment-tools.js','experiment-tools.css']}, '/hub-ui.js': ROOT / 'web/hub-ui.js', '/workspace-ui.js': ROOT / 'web/workspace-ui.js', **{('/'+n): ROOT/'web'/n for n in ('workflow-core.js','offline-report.js','workflow-ui.js','sd-client.js','submission.js','record-identity.js','analysis-plot.js','project-core.js','project-browser.js','project-ui.js','project-ui.css','instrument-ui.js','recording-ui.js')}, '/favicon.svg': ROOT / 'web/favicon.svg'}
             if parsed.path in paths:
                 return self.file(paths[parsed.path])
             self.send_json({'error': 'Not found'}, 404)
         except Exception as exc:
             self.diagnostic_error_type=type(exc).__name__
-            self.send_json({'error': str(exc)}, 400)
+            self.diagnostic_fields=diagnostics.exception_fields(exc)
+            if isinstance(exc,ProjectError):self.diagnostic_code=str(exc) if str(exc) in diagnostics.CODES else 'PROJECT_REJECTED'
+            self.send_json({'error': str(exc)}, getattr(exc,'status',400))
 
     def file(self, p, attachment=False):
         if not p.is_file():
@@ -431,6 +552,12 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get('Content-Length', 0))
             if size < 0 or size > 512 * 1024 ** 2:
                 raise ValueError('Upload limit is 512 MiB per file')
+            if parsed.path in ('/api/projects/capsule/preview','/api/projects/capsule/restore'):
+                if not 0<size<=260*1024**2:raise ValueError('Project package exceeds 260 MiB')
+                if self.headers.get('Content-Type','').split(';')[0]!='application/zip':raise ValueError('Project ZIP required')
+                raw=self.rfile.read(size)
+                if len(raw)!=size:raise ValueError('Project package upload interrupted')
+                return self.project_request(parsed,binary=raw)
             if parsed.path == '/api/upload':
                 name = urllib.parse.parse_qs(parsed.query).get('name', ['upload.bin'])[0]
                 name = Path(name.replace('\\', '/')).name
@@ -449,6 +576,9 @@ class Handler(BaseHTTPRequestHandler):
             if size > (32 if parsed.path=='/api/workflow/import-result' else 2) * 1024 ** 2:
                 raise ValueError('JSON request is too large')
             body = json.loads(self.rfile.read(size) or '{}',parse_constant=lambda v:(_ for _ in ()).throw(ValueError('Non-finite JSON number')))
+            if parsed.path=='/api/projects' or parsed.path.startswith('/api/projects/'):
+                return self.project_request(parsed,body)
+            if parsed.path == '/api/maintenance':return self.send_json(maintenance_control(body))
             if parsed.path == '/api/hub/resolve':
                 from app.hub import resolve
                 with LOCK:
@@ -460,8 +590,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(heartbeat(body.get('state', 'idle')))
             if parsed.path == '/api/live/device/session':return self.send_json(live_capture.device_request('session',body))
             if parsed.path == '/api/live/session':
-                if body.get('action')=='start':return self.send_json(live_capture.capture.start(body.get('port'),body.get('baud')))
+                if body.get('action')=='start':
+                    with LOCK:
+                        maintenance_clear();return self.send_json(live_capture.capture.start(body.get('port'),body.get('baud')))
                 if body.get('action')=='stop':return self.send_json(live_capture.capture.stop(body.get('session_id')))
+                raise ValueError('Choose start or stop')
+            if parsed.path == '/api/instruments/session':
+                if self.headers.get('X-Project-Key'):raise ValueError('Instrument connections require the local owner')
+                if body.get('action')=='start':
+                    with LOCK:
+                        maintenance_clear();return self.send_json(instrument_capture.manager.start(body.get('session_id'),body.get('profile'),body.get('connection'),body.get('max_seconds',3600),body.get('accept_retained',False)))
+                if body.get('action')=='stop':return self.send_json(instrument_capture.manager.stop(body.get('session_id')))
                 raise ValueError('Choose start or stop')
             if parsed.path == '/api/workflow/scaler':
                 c=catalog();w=next((v for v in c['weights'] if v['id']==body.get('weight_id')),None)
@@ -688,7 +827,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({'error': 'Selected environment did not finish within 60 seconds; inspect its installation and dependencies'}, 400)
         except Exception as exc:
             self.diagnostic_error_type=type(exc).__name__
-            self.send_json({'error': str(exc)}, 400)
+            self.diagnostic_fields=diagnostics.exception_fields(exc)
+            if isinstance(exc,ProjectError):self.diagnostic_code=str(exc) if str(exc) in diagnostics.CODES else 'PROJECT_REJECTED'
+            self.send_json({'error': str(exc)}, getattr(exc,'status',400))
 
 
 class LocalServer(ThreadingHTTPServer):
@@ -699,6 +840,8 @@ class LocalServer(ThreadingHTTPServer):
         self.identity=service_identity.capture(project_root(),'inference')
         SERVICE_IDENTITY=self.identity
         self.diagnostic_root=project_root()
+        identity=self.identity;root=self.diagnostic_root
+        instrument_capture.manager.on_event=lambda code,fields:diagnostics.emit(root,identity,'capture',code,**fields)
         super().__init__(*args,**kwargs)
         diagnostics.emit(self.diagnostic_root,self.identity,'startup','LISTENING')
 
@@ -732,4 +875,5 @@ def serve(port=8879, open_browser=True):
         pass
     finally:
         stop_queue.set()
+        instrument_capture.manager.shutdown()
         server.server_close()

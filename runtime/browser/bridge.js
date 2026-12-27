@@ -16,10 +16,11 @@
  const token='browser-session',id=()=>new Date().toISOString().replace(/[-:.TZ]/g,'')+'_'+Math.random().toString(36).slice(2,8);
  const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8'}});
  const db=new Promise((resolve,reject)=>{
-   const req=indexedDB.open('FluxScope-browser',2);
+   const req=indexedDB.open('FluxScope-browser',3);
    req.onupgradeneeded=event=>{
-     if(event.oldVersion<1)req.result.createObjectStore('runs',{keyPath:'id'});
-     if(event.oldVersion<2)req.result.createObjectStore('resources',{keyPath:'id'});
+     if(!req.result.objectStoreNames.contains('runs'))req.result.createObjectStore('runs',{keyPath:'id'});
+     if(!req.result.objectStoreNames.contains('resources'))req.result.createObjectStore('resources',{keyPath:'id'});
+      if(!req.result.objectStoreNames.contains('projects'))req.result.createObjectStore('projects',{keyPath:'id'});
    };
    req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result);};
    req.onerror=()=>reject(req.error);
@@ -210,6 +211,7 @@
      return json({rows:rows.length,columns,sample:rows.slice(0,6),numeric});
    }
    if(action==='/api/import-data'){
+      if(creating&&!body._sd_stage)throw Error('请先完成当前资源操作');
      const d={id:'custom/'+id(),name:body.name,dataset:'custom',temperature:'',condition:'',kind:body.kind,path:body.path,
        columns:body.columns,rows:body.rows,numeric:body.numeric||{},target:'',target_factor:1,
        time:body.columns.includes('Step_Runtime_sec')?'Step_Runtime_sec':'',imported:true,warmup:0};
@@ -233,6 +235,7 @@
       return json({rows:rows.length,columns,issues:issues+unit_mismatches.length,time_disorder,unit_mismatches});
     }
    if(action==='/api/import-model'){
+      if(creating&&!body._sd_stage)throw Error('请先完成当前资源操作');
       if(body.adapter!=='builtin'||!['GRU','SOHUDA'].includes(body.architecture))throw Error('请选择已支持的浏览器模型；其他模型请使用兼容执行端');
      const value=parseJSON(await asset(body.weight_path));
       const sohuda=value.format==='fluxscope.sohuda.fp32.v1';
@@ -298,6 +301,7 @@
     if(action==='/api/start'){
       if(body.submission_id){if(!/^[a-f0-9]{32}$/.test(body.submission_id))throw Error('提交编号无效');const existing=jobs.get('RUN_submission_'+body.submission_id)||await persisted('get','RUN_submission_'+body.submission_id);if(existing){if(existing.workflow_intent!==FluxWorkflow.stable(FluxWorkflow.request(body)))throw Error('提交编号对应其他配置');return json({id:existing.id,status:existing.status});}}
 
+     if(body.project_ref&&window.FluxProjectUI)Object.assign(body,await FluxProjectUI.validateRun(body));
      if(active||creating)throw Error('请先结束当前运行');if([...jobs.values()].some(j=>j.storage_warning&&!j.durable))throw Error('请先导出未保存的运行结果，释放浏览器空间后刷新页面');creating=true;try{
      const m=catalog.models.find(m=>m.id===body.model_id),w=catalog.weights.find(w=>w.id===body.weight_id),d=catalog.datasets.find(d=>d.id===body.dataset_id);
      if(!m||!w||!d||m.id!==w.model_id)throw Error('模型、权重和数据不兼容');
@@ -312,9 +316,10 @@
      const scaler=body.input_kind==='raw'&&body.scaler_path?JSON.parse(await asset(body.scaler_path)):null;
      const runId=body.submission_id?'RUN_submission_'+body.submission_id:'RUN_'+id(),job={id:runId,status:'loading',points:[],runtime:{},summary:null,request:{...body,model:m,source:{dataset:d.source||null,weight:w.source||null}},control:{speed:body.speed,paused:false,stop:false}};
      if(experimentContext)job.experiment_context=experimentContext;
-      job.workflow_intent=FluxWorkflow.stable(FluxWorkflow.request(body));job.manifest={format:'fluxscope.run.v1',run_id:runId,submission_id:body.submission_id,plan:body.plan_ref,batch:body.batch_ref,resources:body.resource_bindings||FluxWorkflow.bindings(catalog,body),execution:FluxWorkflow.request(body),created_at:new Date().toISOString(),engine:await FluxWorkflowUI.engineIdentity()};
+      job.workflow_intent=FluxWorkflow.stable(FluxWorkflow.request(body));job.manifest={format:'fluxscope.run.v1',run_id:runId,submission_id:body.submission_id,plan:body.plan_ref,batch:body.batch_ref,resources:body.resource_bindings||FluxWorkflow.bindings(catalog,body),execution:FluxWorkflow.request(body),created_at:new Date().toISOString(),engine:await FluxWorkflowUI.engineIdentity(),project:body.project_ref,alias:body.weight_alias_ref,validation:body.admission_ref,purpose:body.validation_only?'reference_validation':'prediction'};
        if(body.resource_bindings){const current=(await route('/api/workflow/check',{body:JSON.stringify(body)}));const checked=await current.json();FluxWorkflow.verifyBindings(body.resource_bindings,checked.resources);}
-       try{await persisted('add',null,{...job,status:'interrupted'});}catch(error){if(error?.name==='ConstraintError'&&body.submission_id){const other=await persisted('get',runId);if(other?.workflow_intent===job.workflow_intent)return json({id:other.id,status:other.status});}throw error;}jobs.set(runId,job);active=runId;
+       if(body.project_ref&&window.FluxProjectUI)await FluxProjectUI.validateRun(body);
+        try{await persisted('add',null,{...job,status:'interrupted'});}catch(error){if(error?.name==='ConstraintError'&&body.submission_id){const other=await persisted('get',runId);if(other?.workflow_intent===job.workflow_intent)return json({id:other.id,status:other.status});}throw error;}jobs.set(runId,job);active=runId;
      const worker=new Worker(new URL('gru-worker.js',base));job.worker=worker;
      worker.onmessage=e=>{
        const msg=e.data;
@@ -377,7 +382,75 @@
 
  // SD imports validate in isolation, then commit all selected resources in one IndexedDB transaction.
  // These methods remain local browser APIs; device I/O uses absolute URLs and nativeFetch.
- window.FluxBrowserWorkflow={asset,assetBlob};
+ let projectImportTicket=null;
+ async function projectStorage(action,key,value){
+  const database=await db,read=['list','get'].includes(action);
+  return new Promise((resolve,reject)=>{
+   const tx=database.transaction('projects',read?'readonly':'readwrite'),store=tx.objectStore('projects');let result,failure;
+   const rejectWith=message=>{failure=Error(message);tx.abort();};
+   const request=action==='list'?store.getAll():store.get(key);
+   request.onsuccess=()=>{
+    const old=request.result;
+    if(action==='list'){result=old.sort((a,b)=>b.created_at-a.created_at);return;}
+    if(action==='get'){if(!old)rejectWith('项目不存在');else result=old;return;}
+    if(action==='create'){
+     if(old){rejectWith('项目身份已存在');return;}
+     const count=store.count();count.onsuccess=()=>{if(count.result>=200){rejectWith('最多保存200个项目');return;}const doc={format:'fluxscope.project.v1',id:key,name:value.name,assets:[],models:[],plans:[],documents:{},revision:1,created_at:Date.now()/1000};try{FluxProjectsCore.validateProject(doc,false);store.add(doc);result=doc}catch(e){rejectWith(e.message)}};return;
+    }
+    if(!old){rejectWith('项目不存在');return;}
+    if(action==='update'){
+     if(old.revision!==value.revision){rejectWith('项目已被其他页面修改，请重新读取');return;}
+     try{FluxProjectsCore.validateProject(value.document,false);result={...value.document,id:key,revision:old.revision+1,created_at:old.created_at,documents:old.documents||{}};store.put(result);}catch(e){rejectWith(e.message)}return;
+    }
+    rejectWith('不支持此项目操作');
+   };
+   tx.oncomplete=()=>resolve(result);tx.onabort=tx.onerror=()=>reject(failure||tx.error||request.error||Error('浏览器未保存项目'));
+  });
+ }
+ async function projectDocuments(project,kind,value){
+  if(!['label','layout','health','instrument','admission','alias'].includes(kind))throw Error('项目配置类型无效');
+  const database=await db;
+  return new Promise((resolve,reject)=>{
+   const tx=database.transaction('projects',value?'readwrite':'readonly'),store=tx.objectStore('projects'),req=store.get(project);let result,failure;
+   const abort=message=>{failure=Error(message);tx.abort();};
+   req.onsuccess=()=>{const row=req.result;if(!row){abort('项目不存在');return;}const docs=row.documents||{},items=docs[kind]||[];
+    if(!value){result=items;return;}
+    const at=items.findIndex(v=>v.id===value.id),old=items[at];if((old?.revision||0)!==value.revision){abort('此配置已被其他页面修改，请重新读取');return;}
+    if(at<0&&Object.values(docs).reduce((n,a)=>n+a.length,0)>=5000){abort('项目配置已达5000项，请导出后另建项目');return;}
+    try{FluxProjectsCore.dataOnly(value.document);if(kind==='label')FluxProjectsCore.validateLabel(value.document);}catch(e){abort(e.message);return;}
+    result={id:value.id,revision:value.revision+1,document:structuredClone(value.document)};if(at<0)items.push(result);else items[at]=result;docs[kind]=items;store.put({...row,documents:docs});
+   };
+   tx.oncomplete=()=>resolve(result);tx.onabort=tx.onerror=()=>reject(failure||tx.error||req.error||Error('浏览器未保存项目配置'));
+  });
+ }
+ function beginProjectImport(){if(active||creating||projectImportTicket)throw Error('请先结束当前任务或资源操作');creating=true;projectImportTicket={};return projectImportTicket;}
+ function endProjectImport(ticket,paths=[]){if(ticket!==projectImportTicket)return;const retained=new Set([...catalog.datasets.map(d=>d.path),...catalog.weights.flatMap(w=>[w.path,w.scaler])]);for(const path of paths)if(!retained.has(path))uploads.delete(path);projectImportTicket=null;creating=false;}
+ async function commitProject(ticket,records,project,signal){
+  if(ticket!==projectImportTicket||!creating||active)throw Error('项目导入上下文已变化');
+  FluxProjectsCore.validateProject(project,false);signal?.throwIfAborted();
+  const prepared=await Promise.all(records.map(storedResource));signal?.throwIfAborted();const database=await db;
+  let result=project,existing=false;
+  await new Promise((resolve,reject)=>{
+   const tx=database.transaction(['resources','projects'],'readwrite'),resources=tx.objectStore('resources'),projects=tx.objectStore('projects'),read=projects.get(project.id);let failure;
+   const abort=()=>{failure=signal?.reason||new DOMException('已取消','AbortError');try{tx.abort()}catch{}};
+   signal?.addEventListener('abort',abort,{once:true});
+   read.onsuccess=()=>{try{const previous=read.result;if(previous){if(previous.import_sha256!==project.import_sha256)throw Error('项目身份冲突');result=previous;existing=true;return;}for(const record of prepared)resources.put(record);projects.add(project);}catch(e){failure=e;tx.abort();}};
+   tx.oncomplete=()=>{signal?.removeEventListener('abort',abort);resolve()};tx.onabort=tx.onerror=()=>{signal?.removeEventListener('abort',abort);reject(failure||tx.error||read.error||Error('项目资源未保存'))};
+   if(signal?.aborted)abort();
+  });
+  if(!existing)for(const record of records)restoreResource(record);
+  return {project:result,catalog};
+ }
+ async function validatePortableModel(value,signal){
+  signal?.throwIfAborted();
+  await new Promise((resolve,reject)=>{
+   const worker=new Worker(new URL('gru-worker.js',base)),timer=setTimeout(()=>done(Error('模型检查超时')),30000);
+   const abort=()=>done(signal.reason||new DOMException('已取消','AbortError'));
+   function done(error){clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.terminate();error?reject(error):resolve();}
+   signal?.addEventListener('abort',abort,{once:true});worker.onmessage=({data})=>{if(data.type==='validated')done();else if(data.type==='error')done(Error(data.error))};worker.onerror=()=>done(Error('无法检查模型，请刷新后重试'));worker.postMessage({type:'validate',model:value});if(signal?.aborted)abort();
+  });
+ }
+ window.FluxBrowserWorkflow={asset,assetBlob,projectStorage,projectDocuments,beginProjectImport,endProjectImport,commitProject,validatePortableModel};
  window.FluxSDBridge={
    async cachedResource(meta){await initialize();return uploads.get('library/imported/sd/'+meta.sha256+'/'+meta.path.split('/').pop())?.blob||null;},
    async importResources(bundle){

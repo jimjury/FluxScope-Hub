@@ -19,6 +19,7 @@ import control_state as P
 import refresh_policy as RP
 import task_feedback as F
 import operation_view as OV
+import update_workflow as U
 
 class Manager:
     def __init__(self,w):
@@ -117,6 +118,8 @@ class Manager:
         source_row=next((r for r in snapshot.get('components',[]) if r['component']=='source'),{})
         source=bool(self.latest_sha and (not self.latest_sha.startswith(str(source_row.get('installed','unknown'))) or source_row.get('state')!='VERIFIED'))
         rules=P.manager(snapshot,self.busy,self.checking,software,source)
+        # A failed restart/mirror step must remain retryable even after source files are current.
+        rules['coordinated']=rules['cleanup'] or ('请先检测正式源码版本' if not self.latest_sha else '')
         root=Path(self.path.get())
         rules['copy_url']='请先检查本地 / 公网取得地址' if not self.public else ''
         rules['copy_token']='尚无资源访问令牌' if not (root/'private/read-token.txt').is_file() else ''
@@ -389,6 +392,55 @@ class Manager:
             self.note('已同步正式固件镜像；设备更新仍独立验证签名和 SHA256。')
             return '本地固件镜像已就绪：V'+tag[7:]+'\n签名及 SHA256 校验通过。此操作未烧录 ESP32。'
         self.action('同步固件镜像',fn,False)
+    def coordinated_update(self):
+        try:
+            self.validate();review=U.plan(self.root,self.latest_sha,self.snapshot)
+        except Exception as error:messagebox.showerror('联合更新',str(error));return
+        dialog=tk.Toplevel(self.w);dialog.title('联合更新');dialog.transient(self.w);dialog.minsize(480,320);dialog.geometry('700x560')
+        body=ttk.Frame(dialog,padding=18);body.pack(fill='both',expand=True)
+        # Keep both decisions reachable when fonts grow or the review is resized.
+        actions=ttk.Frame(body);actions.pack(side='bottom',fill='x',pady=(12,0))
+        ttk.Label(body,text='服务与固件镜像',font=('Microsoft YaHei UI',14,'bold')).pack(anchor='w')
+        details='目标源码：'+review['revision']+'\n\n'+'\n'.join(review['steps'])+'\n\n设备固件由设备网页手动更新。'
+        content=ttk.Frame(body);content.pack(fill='both',expand=True,pady=(14,0))
+        text=tk.Text(content,wrap='word',height=12,width=56,font=('Microsoft YaHei UI',11),relief='flat',borderwidth=0,background=self.log.cget('background'),foreground=self.log.cget('foreground'))
+        scrollbar=ttk.Scrollbar(content,orient='vertical',command=text.yview);scrollbar.pack(side='right',fill='y');text.configure(yscrollcommand=scrollbar.set);text.pack(side='left',fill='both',expand=True)
+        text.insert('1.0',details);text.configure(state='disabled')
+        def begin():
+            dialog.destroy()
+            def work(root,py):
+                def reader(url,limit):
+                    with R.request(url,timeout=60) as response:data=response.read(limit+1)
+                    if not 0<len(data)<=limit:raise ValueError('OTA_MIRROR_SIZE')
+                    return data
+                def progress(text):self.note(text);F.stage(text)
+                workflow=U.Workflow(root,review['revision'],stop=lambda:self.stop_impl(root,py),start=lambda:self.start_impl(root,py),reader=reader,note=progress)
+                result=workflow.run();self.note('实际服务代码与签名镜像已核验：'+result['mirror'])
+                return '联合更新完成：源码 '+review['revision'][:12]+'；签名固件镜像 V'+result['mirror'][7:]+'。设备升级仍需手动确认 OTA。'
+            self.action('联合更新',work)
+        decisions=[ttk.Button(actions,text='开始联合更新',command=begin,style='Accent.TButton'),ttk.Button(actions,text='取消',command=dialog.destroy)]
+        arrangement=[None]
+        def arrange_decisions(event=None):
+            stacked=sum(b.winfo_reqwidth() for b in decisions)+12>actions.winfo_width()
+            if arrangement[0]==stacked:return
+            arrangement[0]=stacked
+            for b in decisions:b.pack_forget()
+            for i,b in enumerate(decisions):b.pack(side='top' if stacked else 'left',fill='x' if stacked else 'none',pady=(0,8 if stacked and i==0 else 0),padx=(0,12 if not stacked and i==0 else 0))
+        actions.bind('<Configure>',arrange_decisions);actions.after_idle(arrange_decisions)
+        dialog.bind('<Escape>',lambda event:dialog.destroy())
+
+    def open_device_ota(self):
+        try:
+            self.validate(False)
+            report=C.read_json(self.root/'private/update-workflow.json',{})
+            if report.get('state')!='complete' or report.get('revision')!=I.revision(self.root) or I.source_integrity(self.root)!='VERIFIED':raise ValueError('请先完成联合更新并核验实际服务')
+            for role,inference in (('resource',False),('inference',True)):
+                if I.compare(self.root,role,C.probe(C.local_url(self.root,inference)+'/health',timeout=2))!='CURRENT':raise ValueError('实际服务代码已变化，请重新核验联合更新')
+            if ota_mirror.inspect_local(self.root/'private/ota-mirror')!=report.get('mirror'):raise ValueError('固件镜像已变化，请重新同步核验')
+            cfg=C.read_json(self.root/'private/manager-settings.json',{})
+            webbrowser.open(P.device_origin(cfg.get('device_url','http://192.168.10.1'))+'/network.html#ota')
+        except Exception as error:messagebox.showerror('设备更新',str(error))
+
     def check_update(self):
         def fn(r,p):
             self.release=None;self.latest_sha=''
@@ -529,12 +581,15 @@ def main():
     D.start('manager')
     if os.name=='nt':
         dll=ctypes.WinDLL('kernel32',use_last_error=True);dll.CreateMutexW.restype=ctypes.c_void_p
-        name='Local\\FluxScopeManagerHub4'+(str(os.getpid()) if any(x in sys.argv for x in ('--smoke','--smoke-online')) else '')
+        name='Local\\FluxScopeManagerHub4'+(str(os.getpid()) if any(x in sys.argv for x in ('--smoke','--smoke-online','--maintenance-smoke','--coordinated-smoke')) else '')
         mutex=dll.CreateMutexW(None,False,name)
         if ctypes.get_last_error()==183:
             ctypes.windll.user32.MessageBoxW(None,'管理器已经运行。','FluxScope',0x40);return
     w=tk.Tk();manager=Manager(w)
-    if '--maintenance-smoke' in sys.argv:
+    if '--coordinated-smoke' in sys.argv:
+        import coordinated_smoke
+        coordinated_smoke.schedule(w,manager)
+    elif '--maintenance-smoke' in sys.argv:
         import maintenance_smoke
         manager.path.set(str(Path.cwd()));manager.tabs.select(manager.diagnostic_tab);w.geometry('850x680')
         maintenance_smoke.schedule(w,next(b for b in manager.buttons if b.cget('text')=='导出诊断包'),'manager',lambda:manager.status.get()+' '+manager.log.get('1.0','end'),lambda:not manager.busy)

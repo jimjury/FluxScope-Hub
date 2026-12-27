@@ -32,7 +32,7 @@ class Capture:
                     text=line.decode('utf-8').rstrip('\r')
                     with self.lock:
                         if self.session!=session:return
-                        self.lines.append({'seq':self.seq,'line':text});self.seq+=1
+                        self.lines.append({'seq':self.seq,'line':text,'receive_time':time.monotonic(),'receive_clock':'service.monotonic'});self.seq+=1
         except Exception as exc:
             with self.lock:
                 if self.session==session:self.error=type(exc).__name__+': '+str(exc)[:160]

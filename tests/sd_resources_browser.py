@@ -209,7 +209,7 @@ try:
   expect(q.locator('#sdStatus')).to_contain_text('浏览器空间不足',timeout=30000)
   assert q.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
   assert q.evaluate("""async()=>await new Promise((resolve,reject)=>{
-   const request=indexedDB.open('FluxScope-browser',2);
+   const request=indexedDB.open('FluxScope-browser');
    request.onsuccess=()=>{const db=request.result,tx=db.transaction('resources','readonly'),count=tx.objectStore('resources').count();count.onsuccess=()=>{db.close();resolve(count.result)};count.onerror=()=>reject(count.error)};
    request.onerror=()=>reject(request.error);
   })""")==0

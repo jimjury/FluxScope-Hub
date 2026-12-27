@@ -1,0 +1,72 @@
+name: Integrated project and acquisition validation
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  project-state:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install cryptography psutil pyserial
+      - run: python tests/test_project_workflows.py
+      - run: python tests/test_project_api.py
+      - run: python tests/test_record_identity.py
+      - run: python tests/test_update_workflow.py
+      - run: python tests/test_instrument_profiles.py
+      - run: python tests/test_instrument_capture.py
+      - run: node --test tests/project_core.mjs
+  production-c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y libcjson-dev libmbedtls-dev
+      - run: python tests/recording_host.py
+      - run: python tests/sd_resources_host.py
+      - run: python tests/live_uart_host.py
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    env:
+      FLUX_TEST_ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install playwright cryptography psutil pyserial
+      - run: python -m playwright install --with-deps ${{ matrix.engine }}
+      - run: python tools/sync_resource_ui.py --check
+      - run: python tests/projects_browser.py
+      - run: python tests/project_service_browser.py
+      - run: python tests/recording_browser.py
+      - run: python tests/instrument_browser.py
+      - run: python tests/ui_copy_contract.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integrated32-${{ matrix.engine }}
+          path: |
+            reports/projects-browser/**
+            reports/recording-browser/**
+          if-no-files-found: warn

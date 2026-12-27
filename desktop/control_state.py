@@ -22,7 +22,7 @@ def manager(snapshot,busy=False,checking=False,software=False,source=False):
     why='请等待当前操作结束' if busy else ''
     state='' if known else '请先刷新并核验服务状态'
     rules={k:why for k in ('check','updates','sync','deps','export','device','choose','environment','bootstrap','login')}
-    rules.update(start=why or state or ('服务已全部运行' if resource and inference else ''),
+    rules.update(coordinated=why or state or ('请先检测正式源码版本' if not source else ''),start=why or state or ('服务已全部运行' if resource and inference else ''),
                  stop=why or state or ('全部服务及本项目 Funnel 已停止' if offline and funnel is False else ''),
                  restart=why or state or ('没有运行中的服务' if offline else ''),
                  web=why or ('推理服务尚未确认在线' if inference is not True else ''),

@@ -8,7 +8,7 @@ import task_feedback as F
 class Panel:
     def __init__(self,parent,progress,status,path):
         self.progress=progress;self.status=status;self.path=Path(path);self.id=None;self.active=False;self.retry=None
-        self.row=ttk.Frame(parent);self.row.pack(fill='x',pady=(3,0))
+        self.row=ttk.Frame(parent);self.row.pack(fill='x',pady=(6,8),**({'before':progress} if progress.winfo_manager()=='pack' else {}))
         self.detail=tk.StringVar();label=ttk.Label(self.row,textvariable=self.detail,wraplength=850);label.pack(side='left',fill='x',expand=True);label.bind('<Configure>',lambda e:label.configure(wraplength=max(80,e.width-2)))
         self.retry_button=ttk.Button(self.row,text='重试',command=self.retry_action,state='disabled');self.retry_button.pack(side='right',padx=(8,0))
         ttk.Button(self.row,text='操作记录',command=self.show_history).pack(side='right',padx=(8,0))

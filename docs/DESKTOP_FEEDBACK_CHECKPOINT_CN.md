@@ -1,6 +1,6 @@
 # 管理器与烧录工具反馈更新
 
-状态：开发候选，未发布。基线 main 1ea08b547cdd23f60c4f7f866fcc020b3168897b；目标Manager V1.2.11、Flasher V1.2.7。PC V1.2.4、ESP32 V1.2.31不重新发布。来源、选择理由与状态契约见design-records/2026-12-27-manager-refresh-proposal.md和2026-12-27-desktop-operation-feedback-proposal.md。
+状态：开发候选，未发布。按用户追加要求重新基于最新 main 4c1361ed3962691bec7069462e1788371bac27b5；目标Manager V1.2.12、Flasher V1.2.7。保留主支Manager V1.2.11的联合更新/维护预约/失败恢复及临时目录清理，不覆盖新功能。PC V1.2.4、ESP32 V1.2.32不重新发布；最终仅下载同步最新正式固件到本地。来源、选择理由与状态契约见design-records/2026-12-27-manager-refresh-proposal.md、2026-12-27-desktop-operation-feedback-proposal.md及本轮布局补充记录。
 
 ## 需求与影响清单
 

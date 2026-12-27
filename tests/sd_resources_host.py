@@ -37,6 +37,7 @@ typedef int esp_err_t;
 #define ESP_ERR_INVALID_ARG 3
 #define ESP_ERR_NO_MEM 4
 #define ESP_ERR_INVALID_SIZE 5
+#define ESP_ERR_INVALID_STATE 6
 #define pdTRUE 1
 #define pdPASS 1
 #define SPI2_HOST 2
@@ -71,15 +72,16 @@ static int64_t clock_value=100;static bool clock_frozen=false;
 static int64_t esp_timer_get_time(void){return clock_frozen?clock_value:clock_value++;}
 static const char *esp_err_to_name(int e){return e?"ESP_FAIL":"ESP_OK";}
 typedef void *httpd_handle_t;
-typedef struct {httpd_handle_t handle;const char *query,*range,*body,*expected,*save_id;size_t content_len,read,response_len;int status,complete;char response[4096],content_range[100];}httpd_req_t;
+typedef struct {httpd_handle_t handle;const char *query,*range,*body,*expected,*save_id;size_t content_len,read,response_len;int status,complete;char response[32768],content_range[100];}httpd_req_t;
 static int httpd_resp_set_status(httpd_req_t*r,const char*s){r->status=atoi(s);return 0;}
 static int httpd_resp_set_type(httpd_req_t*r,const char*s){return 0;}
 static int httpd_resp_set_hdr(httpd_req_t*r,const char*k,const char*v){if(!strcmp(k,"Content-Range"))snprintf(r->content_range,sizeof(r->content_range),"%s",v);return 0;}
 static int httpd_resp_sendstr(httpd_req_t*r,const char*s){if(!r->status)r->status=200;snprintf(r->response,sizeof(r->response),"%s",s);r->response_len=strlen(s);return 0;}
 static int httpd_resp_send_chunk(httpd_req_t*r,const char*s,size_t n){if(!r->status)r->status=200;if(n){if(send_failure)return ESP_FAIL;assert(r->response_len+n<sizeof(r->response));memcpy(r->response+r->response_len,s,n);r->response_len+=n;r->response[r->response_len]=0;}return 0;}
 static int httpd_req_get_hdr_value_str(httpd_req_t*r,const char*k,char*out,size_t n){const char*v=!strcmp(k,"Range")?r->range:!strcmp(k,"X-Content-SHA256")?r->expected:!strcmp(k,"X-Save-ID")?r->save_id:NULL;if(!v||strlen(v)>=n)return ESP_FAIL;strcpy(out,v);return 0;}
+static size_t httpd_req_get_url_query_len(httpd_req_t*r){return r->query?strlen(r->query):0;}
 static int httpd_req_get_url_query_str(httpd_req_t*r,char*out,size_t n){if(!r->query||strlen(r->query)>=n)return ESP_FAIL;strcpy(out,r->query);return 0;}
-static int httpd_query_key_value(const char*q,const char*k,char*out,size_t n){size_t len=strlen(k);for(const char*p=q;*p;){if(!strncmp(p,k,len)&&p[len]=='='){p+=len+1;size_t v=strcspn(p,"&");if(v>=n)return ESP_FAIL;memcpy(out,p,v);out[v]=0;return 0;}const char*next=strchr(p,'&');if(!next)break;p=next+1;}return ESP_FAIL;}
+static int httpd_query_key_value(const char*q,const char*k,char*out,size_t n){size_t len=strlen(k);for(const char*p=q;*p;){if(!strncmp(p,k,len)&&p[len]=='='){p+=len+1;size_t v=strcspn(p,"&");if(v>=n)return ESP_FAIL;memcpy(out,p,v);out[v]=0;return 0;}const char*next=strchr(p,'&');if(!next)break;p=next+1;}return ESP_ERR_NOT_FOUND;}
 static int httpd_req_recv(httpd_req_t*r,char*out,size_t n){if(r->read>=r->content_len||r->read>=strlen(r->body))return 0;if(n>r->content_len-r->read)n=r->content_len-r->read;if(n>strlen(r->body)-r->read)n=strlen(r->body)-r->read;memcpy(out,r->body+r->read,n);r->read+=n;return n;}
 static int httpd_req_async_handler_begin(httpd_req_t*r,httpd_req_t**out){if(async_failure)return ESP_FAIL;r->handle=(void*)1;*out=r;return 0;}
 static int httpd_req_to_sockfd(httpd_req_t*r){return 7;}
@@ -192,7 +194,35 @@ int main(void){
  request=(httpd_req_t){0};flux_sd_status(&request);j=cJSON_Parse(request.response);assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j,"ejected")));cJSON_Delete(j);
  request=(httpd_req_t){0};flux_sd_remount(&request);assert(request.status==200&&mounted&&!ejected&&mount_count==after_eject_mounts+1);
  int before_refresh=mount_count;request=(httpd_req_t){0};flux_sd_catalog(&request);assert(request.status==200&&mount_count==before_refresh);
+  /* Explicit archive lifecycle, safe IDs, stable pages and generated-file cleanup. */
+  assert(flux_sd_record_begin(65536)==ESP_OK&&flux_sd_busy());
+  request=(httpd_req_t){.query="kind=results"};flux_sd_archive(&request);assert(request.status==409);
+  flux_sd_record_end();assert(!flux_sd_busy());
+  mkdir(ROOT "/recordings",0775);
+  FILE *item=fopen(ROOT "/recordings/record-11111111111111111111111111111111.json","wb");assert(item);
+  fputs("{\"format\":\"fluxscope.recording.v1\",\"id\":\"11111111111111111111111111111111\",\"name\":\"original recording name\",\"state\":\"recording\",\"created_at\":null,\"committed_bytes\":4,\"chunks\":[{\"index\":0,\"bytes\":4}]}",item);fclose(item);
+  item=fopen(ROOT "/recordings/record-11111111111111111111111111111111-00000.jsonl","wb");assert(item);fwrite("1,2\n",1,4,item);fclose(item);
+  request=(httpd_req_t){.query="kind=recordings"};flux_sd_archive(&request);assert(request.status==200);
+  j=cJSON_Parse(request.response);assert(j);cJSON *records=cJSON_GetObjectItemCaseSensitive(j,"items");assert(cJSON_GetArraySize(records)==1);assert(!strcmp(cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(records,0),"state")->valuestring,"interrupted"));uint32_t archive_generation=cJSON_GetObjectItemCaseSensitive(j,"generation")->valuedouble;cJSON_Delete(j);
+  assert(rename(ROOT "/recordings/record-11111111111111111111111111111111.json",ROOT "/recordings/record-11111111111111111111111111111111.json.bak")==0);
+  item=fopen(ROOT "/recordings/record-11111111111111111111111111111111.json","wb");assert(item);fputs("{torn",item);fclose(item);
+  request=(httpd_req_t){.query="kind=recordings"};flux_sd_archive(&request);assert(request.status==200);cJSON *recovery=cJSON_Parse(request.response);assert(cJSON_GetArraySize(cJSON_GetObjectItem(recovery,"items"))==1);assert(cJSON_IsTrue(cJSON_GetObjectItem(cJSON_GetArrayItem(cJSON_GetObjectItem(recovery,"items"),0),"recovered_index")));cJSON_Delete(recovery);
+  request=(httpd_req_t){.query="kind=recordings&id=11111111111111111111111111111111"};flux_sd_archive_blob(&request);assert(request.status==200);recovery=cJSON_Parse(request.response);assert(recovery&&cJSON_GetArraySize(cJSON_GetObjectItem(recovery,"chunks"))==1);cJSON_Delete(recovery);
+  request=(httpd_req_t){.query="kind=recordings&id=11111111111111111111111111111111&chunk=0"};flux_sd_archive_blob(&request);assert(request.status==200&&request.response_len==4&&!memcmp(request.response,"1,2\n",4));
+  request=(httpd_req_t){.query="kind=results&id=../../datasets/a"};flux_sd_archive_blob(&request);assert(request.status==400);
+  char deletion[256];snprintf(deletion,sizeof(deletion),"{\"kind\":\"recordings\",\"id\":\"11111111111111111111111111111111\",\"confirm\":true,\"generation\":%" PRIu32 "}",archive_generation);
+  request=(httpd_req_t){.body=deletion,.content_len=strlen(deletion)};flux_sd_archive_remove(&request);assert(request.status==200&&!flux_sd_busy());
+  struct stat protected_file;assert(stat(ROOT "/datasets/a.csv",&protected_file)==0&&protected_file.st_size==6);
+  assert(stat(ROOT "/recordings/record-11111111111111111111111111111111.json",&protected_file)!=0);
+  char stale_archive[96];snprintf(stale_archive,sizeof(stale_archive),"kind=results&cursor=1&generation=%" PRIu32,archive_generation);
+  request=(httpd_req_t){.query=stale_archive};flux_sd_archive(&request);assert(request.status==409);
+  for(int i=0;i<28;i++){char item_path[200];snprintf(item_path,sizeof(item_path),ROOT "/results/run-%d-abcdef01.zip",90000+i);item=fopen(item_path,"wb");assert(item);fputs("zip fixture",item);fclose(item);}
+  request=(httpd_req_t){.query="kind=results"};flux_sd_archive(&request);assert(request.status==200);j=cJSON_Parse(request.response);assert(j&&cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(j,"items"))==24&&cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j,"more")));uint32_t archive_cursor=cJSON_GetObjectItemCaseSensitive(j,"cursor")->valuedouble;archive_generation=cJSON_GetObjectItemCaseSensitive(j,"generation")->valuedouble;cJSON_Delete(j);
+  snprintf(stale_archive,sizeof(stale_archive),"kind=results&cursor=%" PRIu32 "&generation=%" PRIu32,archive_cursor,archive_generation);request=(httpd_req_t){.query=stale_archive};flux_sd_archive(&request);assert(request.status==200);j=cJSON_Parse(request.response);assert(j&&cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(j,"items"))>0);cJSON_Delete(j);
+  for(int i=0;i<28;i++){char item_path[200];snprintf(item_path,sizeof(item_path),ROOT "/results/run-%d-abcdef01.zip",90000+i);assert(unlink(item_path)==0);}
  request=(httpd_req_t){0};flux_sd_eject(&request);assert(request.status==200&&!mounted&&ejected);
+  request=(httpd_req_t){.query="kind=results"};flux_sd_archive(&request);assert(request.status==409&&!mounted);
+  assert(flux_sd_record_begin(65536)!=ESP_OK&&!mounted&&!flux_sd_busy());
  free(sd_lock);puts("PASS actual C: mount error/retry; no autoformat; path/catalog/depth validation; ranges/stale/busy; real write/hash/readback; full-card/short-write/readback/rename/size rejection; session close; task failures; 100-request reuse; eject");
  return 0;
 }

@@ -13,6 +13,10 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <inttypes.h>
+#include <dirent.h>
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -256,7 +260,7 @@ static esp_err_t save_result(httpd_req_t *r){
     if(identified)unlink(temp);
     struct stat existing;
     if(stat(path,&existing)==0)return fail(r,"409 Conflict","SD_RESULT_EXISTS");
-    int fd=open(temp,O_WRONLY|O_CREAT|O_EXCL,0664);
+    int fd=open(temp,O_WRONLY|O_CREAT|O_EXCL|O_BINARY,0664);
     if(fd<0)return fail(r,"507 Insufficient Storage","SD_WRITE");
     FILE *f=fdopen(fd,"wb");
     if(!f){close(fd);unlink(temp);return fail(r,"503 Service Unavailable","SD_MEMORY");}
@@ -291,6 +295,97 @@ static esp_err_t save_result(httpd_req_t *r){
     cJSON_AddStringToObject(j,"path",path+strlen("/sdcard"));cJSON_AddStringToObject(j,"sha256",hex);
     cJSON_AddNumberToObject(j,"bytes",r->content_len);return json(r,j);
 }
+static bool hex_n(const char *s,size_t n){if(!s||strlen(s)!=n)return false;for(size_t i=0;i<n;i++)if(!strchr("0123456789abcdef",s[i]))return false;return true;}
+static bool result_id(const char *s){
+ if(!s){return false;}
+ if(!strncmp(s,"save-",5)){return hex64(s+5);}
+ if(strncmp(s,"run-",4)){return false;}
+ const char *p=s+4,*digits=p;while(*p>='0'&&*p<='9')p++;return p>digits&&p-digits<=20&&*p=='-'&&hex_n(p+1,8);
+}
+static bool query_number(const char *q,const char *key,uint32_t fallback,uint32_t maximum,uint32_t *out){char v[24];esp_err_t e=httpd_query_key_value(q,key,v,sizeof(v));if(e==ESP_ERR_NOT_FOUND){*out=fallback;return true;}if(e!=ESP_OK||!v[0]||strspn(v,"0123456789")!=strlen(v))return false;errno=0;char *end;unsigned long long n=strtoull(v,&end,10);if(errno||*end||n>maximum)return false;*out=n;return true;}
+static cJSON *read_archive_index(const char *path){
+ FILE *f=fopen(path,"rb");if(!f)return NULL;struct stat info;if(fstat(fileno(f),&info)||info.st_size<2||info.st_size>256*1024){fclose(f);return NULL;}char *raw=malloc(info.st_size+1);if(!raw){fclose(f);return NULL;}size_t n=fread(raw,1,info.st_size,f);bool good=n==(size_t)info.st_size&&!ferror(f);if(fclose(f))good=false;raw[n]=0;cJSON *j=good&&shallow_json(raw,n)?cJSON_ParseWithOpts(raw,NULL,true):NULL;free(raw);return j;
+}
+static bool recording_index_valid(cJSON *meta,const char *id){
+ const char *format=meta?str(meta,"format"):NULL,*state=meta?str(meta,"state"):NULL,*key=meta?str(meta,"id"):NULL,*name=meta?str(meta,"name"):NULL;
+ cJSON *chunks=meta?cJSON_GetObjectItemCaseSensitive(meta,"chunks"):NULL;
+ if(!format||strcmp(format,"fluxscope.recording.v1")||!key||strcmp(key,id)||!name||!name[0]||strlen(name)>160||!state||!cJSON_IsArray(chunks)||cJSON_GetArraySize(chunks)>512)return false;
+ if(strcmp(state,"armed")&&strcmp(state,"recording")&&strcmp(state,"completed")&&strcmp(state,"stopped")&&strcmp(state,"failed")&&strcmp(state,"interrupted"))return false;
+ unsigned count=0;cJSON *chunk; cJSON_ArrayForEach(chunk,chunks){cJSON *index=cJSON_GetObjectItemCaseSensitive(chunk,"index"),*bytes=cJSON_GetObjectItemCaseSensitive(chunk,"bytes");if(!cJSON_IsNumber(index)||index->valuedouble!=count++||!cJSON_IsNumber(bytes)||bytes->valuedouble<0||bytes->valuedouble>1024*1024+4096||floor(bytes->valuedouble)!=bytes->valuedouble)return false;}
+ return true;
+}
+static cJSON *recording_index(const char *id,bool *backup){
+ char path[192];snprintf(path,sizeof(path),ROOT "/recordings/record-%s.json",id);cJSON *meta=read_archive_index(path);*backup=false;
+ if(recording_index_valid(meta,id)){return meta;}
+ cJSON_Delete(meta);strcat(path,".bak");meta=read_archive_index(path);
+ if(recording_index_valid(meta,id)){*backup=true;return meta;}cJSON_Delete(meta);return NULL;
+}
+static esp_err_t archive_list(httpd_req_t *r){
+ char q[256]={0},kind[16]="results";uint32_t cursor=0,expected=0,from=0,to=UINT32_MAX;
+ if(httpd_req_get_url_query_len(r)>=sizeof(q))return fail(r,"400 Bad Request","SD_ARCHIVE_QUERY");
+ httpd_req_get_url_query_str(r,q,sizeof(q));esp_err_t k=httpd_query_key_value(q,"kind",kind,sizeof(kind));if((k!=ESP_OK&&k!=ESP_ERR_NOT_FOUND)||(strcmp(kind,"results")&&strcmp(kind,"recordings"))||!query_number(q,"cursor",0,1000000,&cursor)||!query_number(q,"generation",generation,UINT32_MAX,&expected)||!query_number(q,"from",0,UINT32_MAX,&from)||!query_number(q,"to",UINT32_MAX,UINT32_MAX,&to)||from>to)return fail(r,"400 Bad Request","SD_ARCHIVE_QUERY");
+ if(expected!=generation)return fail(r,"409 Conflict","SD_ARCHIVE_CHANGED");
+ char directory[96];snprintf(directory,sizeof(directory),ROOT "/%s",kind);DIR *d=opendir(directory);cJSON *j=cJSON_CreateObject(),*items=cJSON_AddArrayToObject(j,"items");
+ cJSON_AddStringToObject(j,"format","fluxscope.sd-archive.v1");cJSON_AddStringToObject(j,"kind",kind);cJSON_AddNumberToObject(j,"generation",generation);
+ uint64_t total=0,available=0;if(esp_vfs_fat_info("/sdcard",&total,&available)==ESP_OK){cJSON_AddNumberToObject(j,"total_bytes",(double)total);cJSON_AddNumberToObject(j,"available_bytes",(double)available);}
+ uint32_t seen=0,scanned=0;bool more=false;struct dirent *entry;
+ if(d){
+  while((entry=readdir(d))){
+   if(seen++<cursor){continue;}
+   scanned++;
+   const char *file=entry->d_name;char id[81]={0};bool recording=!strcmp(kind,"recordings"),backup=false,accept=false;size_t length=strlen(file);
+   if(recording&&length==44&&!strncmp(file,"record-",7)&&!strcmp(file+39,".json")){memcpy(id,file+7,32);accept=hex_n(id,32);}
+   else if(recording&&length==48&&!strncmp(file,"record-",7)&&!strcmp(file+39,".json.bak")){memcpy(id,file+7,32);accept=hex_n(id,32);backup=true;}
+   else if(!recording&&length>4&&length-4<sizeof(id)&&!strcmp(file+length-4,".zip")){memcpy(id,file,length-4);accept=result_id(id);}
+   if(accept){
+    char path[192];snprintf(path,sizeof(path),"%s/%.84s",directory,file);struct stat info;
+    if(backup){char primary[192];snprintf(primary,sizeof(primary),ROOT "/recordings/record-%s.json",id);if(stat(primary,&info)==0)accept=false;}
+    if(accept&&stat(path,&info)==0){
+     cJSON *meta=recording?recording_index(id,&backup):NULL;double modified=recording?NAN:(double)info.st_mtime;cJSON *created=meta?cJSON_GetObjectItemCaseSensitive(meta,"created_at"):NULL;if(cJSON_IsNumber(created))modified=created->valuedouble;bool dated=isfinite(modified)&&modified>=1577836800;
+     if((!from&&to==UINT32_MAX)||(dated&&modified>=from&&modified<=to)){
+      const char *display=meta?str(meta,"name"):NULL;if(display&&strlen(display)>160)display=NULL;
+      cJSON *row=cJSON_CreateObject();cJSON_AddStringToObject(row,"id",id);cJSON_AddStringToObject(row,"kind",kind);cJSON_AddStringToObject(row,"name",display?display:recording?"录制记录":"预测结果");cJSON_AddNumberToObject(row,"bytes",(double)info.st_size);if(dated)cJSON_AddNumberToObject(row,"created_at",modified);else cJSON_AddNullToObject(row,"created_at");
+      if(recording){const char *state=meta?str(meta,"state"):NULL;bool valid=recording_index_valid(meta,id);
+       cJSON_AddStringToObject(row,"state",valid?(!strcmp(state,"armed")||!strcmp(state,"recording")?"interrupted":state):"invalid");cJSON_AddBoolToObject(row,"recovered_index",backup);cJSON *chunks=meta?cJSON_GetObjectItemCaseSensitive(meta,"chunks"):NULL;cJSON_AddNumberToObject(row,"chunks",cJSON_GetArraySize(chunks));cJSON *bytes=meta?cJSON_GetObjectItemCaseSensitive(meta,"committed_bytes"):NULL;if(cJSON_IsNumber(bytes))cJSON_AddNumberToObject(row,"committed_bytes",bytes->valuedouble);
+      }else cJSON_AddStringToObject(row,"state","saved");cJSON_AddItemToArray(items,row);
+     }
+     cJSON_Delete(meta);
+    }
+   }
+   if(scanned>=512||cJSON_GetArraySize(items)>=24){more=true;break;}
+  }
+  closedir(d);
+ }else if(errno!=ENOENT){cJSON_Delete(j);return fail(r,"503 Service Unavailable","SD_ARCHIVE_READ");}
+ cJSON_AddBoolToObject(j,"more",more);cJSON_AddNumberToObject(j,"cursor",seen);return json(r,j);
+}
+static esp_err_t archive_blob(httpd_req_t *r){
+ char q[256]={0},kind[16],id[81],chunk_text[16];uint32_t chunk=0;
+ if(httpd_req_get_url_query_str(r,q,sizeof(q))!=ESP_OK||httpd_query_key_value(q,"kind",kind,sizeof(kind))!=ESP_OK||httpd_query_key_value(q,"id",id,sizeof(id))!=ESP_OK)return fail(r,"400 Bad Request","SD_ARCHIVE_QUERY");
+ char path[192],filename[112];bool recording=!strcmp(kind,"recordings"),is_chunk=httpd_query_key_value(q,"chunk",chunk_text,sizeof(chunk_text))==ESP_OK;
+ if(recording){if(!hex_n(id,32)||!query_number(q,"chunk",0,511,&chunk))return fail(r,"400 Bad Request","SD_ARCHIVE_QUERY");if(is_chunk)snprintf(filename,sizeof(filename),"record-%s-%05" PRIu32 ".jsonl",id,chunk);else snprintf(filename,sizeof(filename),"record-%s.json",id);}
+ else if(!strcmp(kind,"results")&&result_id(id)&&!is_chunk)snprintf(filename,sizeof(filename),"%s.zip",id);
+ else return fail(r,"400 Bad Request","SD_ARCHIVE_QUERY");
+ snprintf(path,sizeof(path),ROOT "/%s/%s",kind,filename);
+ if(recording&&!is_chunk){bool backup=false;cJSON *meta=recording_index(id,&backup);if(!meta)return fail(r,"422 Unprocessable Entity","SD_ARCHIVE_INDEX_INVALID");cJSON_Delete(meta);if(backup){strcat(path,".bak");httpd_resp_set_hdr(r,"X-Archive-Recovered","1");}}
+ FILE *f=fopen(path,"rb");
+ if(!f)return fail(r,"404 Not Found","SD_ARCHIVE_NOT_FOUND");
+ struct stat info;if(fstat(fileno(f),&info)||info.st_size<0||info.st_size>(recording?(is_chunk?1024*1024+4096:256*1024):MAX_FILE)){fclose(f);return fail(r,"422 Unprocessable Entity","SD_ARCHIVE_SIZE");}
+ char disposition[160];snprintf(disposition,sizeof(disposition),"attachment; filename=\"%s\"",filename);httpd_resp_set_type(r,recording?(is_chunk?"application/x-ndjson":"application/json"):"application/zip");httpd_resp_set_hdr(r,"Content-Disposition",disposition);httpd_resp_set_hdr(r,"Cache-Control","no-store");
+ char *buf=malloc(BUFFER_SIZE);if(!buf){fclose(f);return fail(r,"503 Service Unavailable","SD_MEMORY");}esp_err_t e=ESP_OK;size_t n;while((n=fread(buf,1,BUFFER_SIZE,f)))if((e=httpd_resp_send_chunk(r,buf,n))!=ESP_OK)break;if(ferror(f))e=ESP_FAIL;free(buf);if(fclose(f))e=ESP_FAIL;return e==ESP_OK?httpd_resp_send_chunk(r,NULL,0):e;
+}
+static bool remove_owned(const char *path){return unlink(path)==0||errno==ENOENT;}
+static esp_err_t archive_remove(httpd_req_t *r){
+ if(r->content_len<2||r->content_len>256){return fail(r,"400 Bad Request","SD_ARCHIVE_QUERY");}
+ char body[257];size_t got=0;while(got<(size_t)r->content_len){int n=httpd_req_recv(r,body+got,r->content_len-got);if(n<=0)return ESP_FAIL;got+=n;}body[got]=0;cJSON *j=shallow_json(body,got)?cJSON_ParseWithOpts(body,NULL,true):NULL;if(!j)return fail(r,"400 Bad Request","SD_ARCHIVE_QUERY");
+ const char *kind=str(j,"kind"),*id=str(j,"id");cJSON *expected=cJSON_GetObjectItemCaseSensitive(j,"generation");bool valid=kind&&id&&cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j,"confirm"))&&cJSON_IsNumber(expected)&&expected->valuedouble==generation;
+ if(!valid||(!strcmp(kind,"recordings")?!hex_n(id,32):strcmp(kind,"results")||!result_id(id))){cJSON_Delete(j);return fail(r,"409 Conflict","SD_ARCHIVE_CONFIRM_OR_CHANGED");}
+ char path[200];bool good=true;phase=7;
+ if(!strcmp(kind,"recordings")){
+  for(unsigned i=0;i<512;i++){snprintf(path,sizeof(path),ROOT "/recordings/record-%s-%05u.jsonl",id,i);if(!remove_owned(path))good=false;strcat(path,".part");if(!remove_owned(path))good=false;}
+  if(good){snprintf(path,sizeof(path),ROOT "/recordings/record-%s.json.part",id);good=remove_owned(path);snprintf(path,sizeof(path),ROOT "/recordings/record-%s.json.bak",id);if(!remove_owned(path))good=false;if(good){snprintf(path,sizeof(path),ROOT "/recordings/record-%s.json",id);good=remove_owned(path);}}
+ }else{snprintf(path,sizeof(path),ROOT "/results/%s.zip",id);good=remove_owned(path);}
+ cJSON_Delete(j);generation++;if(!good)return fail(r,"503 Service Unavailable","SD_ARCHIVE_DELETE_PARTIAL");cJSON *out=cJSON_CreateObject();cJSON_AddBoolToObject(out,"removed",true);cJSON_AddNumberToObject(out,"generation",generation);return json(r,out);
+}
 typedef struct{httpd_req_t *r;int op;} work_t;
 static void worker(void *arg){
     work_t *w=arg;httpd_req_t *r=w->r;int op=w->op;free(w);
@@ -311,6 +406,9 @@ static void worker(void *arg){
     }else if(op==2)io=send_blob(r);
     else if(op==5)io=save_result(r);
     else if(op==6)io=result_receipt(r,NULL,NULL);
+    else if(op==7)io=archive_list(r);
+    else if(op==8)io=archive_blob(r);
+    else if(op==9)io=archive_remove(r);
     else{cJSON *j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"mounted",mounted);json(r,j);}
     }
     phase=0;progress_bytes=progress_total=0;
@@ -349,3 +447,18 @@ esp_err_t flux_sd_eject(httpd_req_t *r){return dispatch(r,4);}
 esp_err_t flux_sd_save(httpd_req_t *r){return dispatch(r,5);}
 
 esp_err_t flux_sd_receipt(httpd_req_t *r){return dispatch(r,6);}
+esp_err_t flux_sd_record_begin(uint64_t budget_bytes){
+ if(!sd_lock)return ESP_ERR_NO_MEM;
+ if(xSemaphoreTake(sd_lock,0)!=pdTRUE)return ESP_ERR_INVALID_STATE;
+ if(ejected||!mounted){xSemaphoreGive(sd_lock);return ESP_ERR_INVALID_STATE;}
+ uint64_t total=0,available=0;
+ esp_err_t e=esp_vfs_fat_info("/sdcard",&total,&available);
+ if(e!=ESP_OK||budget_bytes<65536||budget_bytes>512u*1024u*1024u||available<budget_bytes+256u*1024u){xSemaphoreGive(sd_lock);return ESP_FAIL;}
+ if(mkdir(ROOT,0775)&&errno!=EEXIST){xSemaphoreGive(sd_lock);return ESP_FAIL;}
+ phase=6;progress_bytes=0;progress_total=(uint32_t)budget_bytes;generation++;return ESP_OK;
+}
+void flux_sd_record_progress(uint32_t written){progress_bytes=written;}
+void flux_sd_record_end(void){phase=0;progress_bytes=progress_total=0;generation++;xSemaphoreGive(sd_lock);}
+esp_err_t flux_sd_archive(httpd_req_t *r){return dispatch(r,7);}
+esp_err_t flux_sd_archive_blob(httpd_req_t *r){return dispatch(r,8);}
+esp_err_t flux_sd_archive_remove(httpd_req_t *r){return dispatch(r,9);}
