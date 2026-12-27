@@ -51,10 +51,18 @@ def build(w,v,cmd,buttons,fields):
     def arrange(event=None):
         stack=grid.winfo_width()<900;left.grid(row=0,column=0,sticky='new',padx=(0,0 if stack else 14));right.grid(row=1 if stack else 0,column=0 if stack else 1,sticky='new');grid.columnconfigure(0,weight=1);grid.columnconfigure(1,weight=0)
     grid.bind('<Configure>',arrange,add='+');grid.after_idle(arrange)
-    software=section(settings,'烧录工具软件');N.label(software,variable=v['update_status']).pack(fill='x');button(row(software),'检测更新','updates');button(row(software),'更新软件','software')
+    settings_columns=ttk.Frame(settings);settings_columns.pack(fill='x');software_column=ttk.Frame(settings_columns);network_column=ttk.Frame(settings_columns)
+    software=section(software_column,'烧录工具软件');N.label(software,variable=v['update_status']).pack(fill='x');software_actions=row(software);button(software_actions,'检测更新','updates');button(software_actions,'更新软件','software')
     software_check=ttk.Checkbutton(software,text='更新后保留旧版 EXE 备份',variable=v['software_backup'],style='Card.TCheckbutton');software_check.pack(anchor='w',pady=9);fields.append(software_check)
     N.label(software,text='与设备 Flash 备份独立。新软件启动成功前保留临时回滚文件。',muted=True).pack(fill='x')
-    network=section(settings,'下载连接');button(row(network),'下载连接设置','network');button(row(network),'连接诊断','diagnose');N.label(network,text='只影响本软件的下载，不修改系统代理。清单可读不等于大文件传输完成。',muted=True).pack(fill='x',pady=(8,0))
+    network=section(network_column,'下载连接');network_actions=row(network);button(network_actions,'下载连接设置','network');button(network_actions,'连接诊断','diagnose');N.label(network,text='只影响本软件的下载，不修改系统代理。清单可读不等于大文件传输完成。',muted=True).pack(fill='x',pady=(8,0))
+    def arrange_settings(event=None):
+        stack=settings_columns.winfo_width()<900
+        software_column.grid(row=0,column=0,sticky='new',padx=(0,0 if stack else 14))
+        network_column.grid(row=1 if stack else 0,column=0 if stack else 1,sticky='new')
+        settings_columns.columnconfigure(0,weight=1,uniform='settings' if not stack else '')
+        settings_columns.columnconfigure(1,weight=0 if stack else 1,uniform='settings' if not stack else '')
+    settings_columns.bind('<Configure>',arrange_settings,add='+');settings_columns.after_idle(arrange_settings)
     ttk.Label(logs,text='清空显示不删除磁盘日志。').pack(anchor='w',pady=(0,8));log=tk.Text(logs,bg='#182821',fg='#d8eee1',insertbackground='white',wrap='word',font=('Consolas',10),state='disabled');log.pack(fill='both',expand=True)
     logbar=ttk.Frame(logs);logbar.pack(fill='x',pady=(8,0));clear_button=button(logbar,'清空显示','clear');diagnostic_button=button(logbar,'导出诊断包','export');button(logbar,'日志目录','logs')
     # Return concrete widgets for the existing updater and compatibility smoke callbacks.

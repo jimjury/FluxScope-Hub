@@ -170,4 +170,13 @@ class FlasherActions(unittest.TestCase):
                                 overlap_x=min(a.winfo_x()+a.winfo_width(),b.winfo_x()+b.winfo_width())-max(a.winfo_x(),b.winfo_x())
                                 overlap_y=min(a.winfo_y()+a.winfo_height(),b.winfo_y()+b.winfo_height())-max(a.winfo_y(),b.winfo_y())
                                 self.assertFalse(overlap_x>0 and overlap_y>0,(a.cget('text'),b.cget('text')))
+                    if tab==str(self.view['settings_tab']):
+                        software=self.view['controls']['software'][0].master.master.master
+                        network=self.view['controls']['network'][0].master.master.master
+                        if width>=1080:
+                            self.assertEqual(software.winfo_rooty(),network.winfo_rooty())
+                            self.assertGreater(network.winfo_rootx(),software.winfo_rootx()+software.winfo_width())
+                        else:self.assertGreater(network.winfo_rooty(),software.winfo_rooty()+software.winfo_height())
+                        check=self.view['controls']['updates'][-1];update=self.view['controls']['software'][0]
+                        self.assertEqual(check.winfo_rooty(),update.winfo_rooty())
 if __name__=='__main__':unittest.main()
