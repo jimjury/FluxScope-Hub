@@ -36,7 +36,7 @@ class FieldReview(unittest.TestCase):
     self.assertGreaterEqual(surface.winfo_rooty(),reserve.winfo_rooty());self.assertLessEqual(surface.winfo_rooty()+surface.winfo_height(),reserve.winfo_rooty()+reserve.winfo_height())
     self.assertAlmostEqual(surface.winfo_rootx()+surface.winfo_width()/2,reserve.winfo_rootx()+reserve.winfo_width()/2,delta=1)
    second=panel.begin('核对摘要');panel.finish(first,True,'旧回调');w.update();self.assertTrue(panel.active);self.assertTrue(progress._feedback_surface.winfo_ismapped())
-   panel.finish(second,False,'校验失败');w.update();self.assertFalse(progress._feedback_surface.winfo_ismapped());self.assertFalse(progress._feedback_reserve.winfo_ismapped());self.assertIn('失败',panel.detail.get());self.assertEqual(len(json.loads(panel.path.read_text())),1)
+   panel.finish(second,False,'校验失败');w.update();self.assertFalse(progress._feedback_surface.winfo_ismapped());self.assertFalse(progress._feedback_reserve.winfo_ismapped());self.assertIn('失败',panel.detail.get());self.assertEqual(len(json.loads(panel.path.read_text(encoding='utf-8'))),1)
  def test_download_folder_persists_and_versions_do_not_overwrite(self):
   with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{'LOCALAPPDATA':d}):
    folder=Path(d)/'chosen';folder.mkdir();self.assertEqual(P.load(),'');self.assertEqual(P.save(folder),str(folder.resolve()));self.assertEqual(P.load(),str(folder.resolve()))

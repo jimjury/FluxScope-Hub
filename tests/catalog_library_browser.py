@@ -86,6 +86,7 @@ with tempfile.TemporaryDirectory() as tmp:
             for selector,label in [('#find','搜索'),('.catalog-row button','查看文件')]:
                 b=page.locator(selector).first;assert b.inner_text().strip()=='' and b.locator('svg').count()==1
                 assert b.get_attribute('aria-label').startswith(label)
+                assert b.evaluate('n=>getComputedStyle(n).borderTopWidth')=='0px','Pure icon action must not have a second outer border'
             page.get_by_role('button',name='搜索',exact=True).click()
             cold=time.monotonic()-started
             # Content-measured cards: actual bounds, interior whitespace and virtual
