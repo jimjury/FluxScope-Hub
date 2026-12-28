@@ -11,6 +11,8 @@ concurrency:
   group: ui-v1233-candidate-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  legacy-sd:
+    uses: ./.github/workflows/sd-validation.yml
   legacy-resource:
     uses: ./.github/workflows/hub3-tests.yml
   legacy-mobile:
@@ -93,7 +95,7 @@ jobs:
             reports/v1233-parity/**
   publish-candidate:
     if: github.ref == 'refs/heads/firmware/v1.2.33-rc.1'
-    needs: [firmware, regression, browser, legacy-resource, legacy-mobile]
+    needs: [firmware, regression, browser, legacy-resource, legacy-mobile, legacy-sd]
     runs-on: ubuntu-latest
     permissions:
       contents: write
