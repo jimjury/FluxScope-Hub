@@ -174,7 +174,8 @@ html body.flux-workbench.mobile-layout .mobile-head-actions{gap:6px;flex:none}
 html body.flux-workbench.mobile-layout .mobile-head-actions button{padding:8px 12px;font-size:16px;min-height:48px}
 html body.flux-workbench.mobile-layout .preview-status-row{gap:8px;align-items:flex-start;flex-wrap:wrap}
 html body.flux-workbench.mobile-layout .preview-status-row #toast:not(.feedback-visible){display:none!important}
-html body.flux-workbench.mobile-layout .topbar{margin-bottom:8px!important;min-height:24px!important}
+html body.flux-workbench.mobile-layout .topbar{margin-bottom:0!important;min-height:0!important}
+html body.flux-workbench.mobile-layout .preview-status-row{min-height:0!important}
 html body.flux-workbench.mobile-layout .preview-observe-shell{display:block!important}
 html body.flux-workbench.mobile-layout .preview-observe-shell>.rail{display:none!important}
 html body.flux-workbench.mobile-layout :is(.chart-card,.readout-card,.metric-grid,.inputs-card,.performance-card,.residual-chart,.lower-grid,.observatory)[hidden]{display:none!important}
@@ -188,7 +189,7 @@ html body.flux-workbench.mobile-layout #studioPage .chart-card>.chart-wrap:not([
 html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head{display:flex!important;gap:8px!important}
 html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head>.mobile-plot-trigger{margin-left:auto;width:48px;min-height:48px}
 html body.flux-workbench.mobile-layout.compact-studio #studioPage .chart-card .series-key :is(#mainPredLegend,#mainTruthLegend,#warmupCurve){min-height:48px!important;padding:6px!important}
-html body.flux-workbench.mobile-layout #studioPage .readout-card{order:-1;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;column-gap:12px!important}
+html body.flux-workbench.mobile-layout #studioPage .readout-card{order:1;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;column-gap:12px!important}
 html body.flux-workbench.mobile-layout #studioPage .readout-card>.card-head{grid-column:1/-1;max-width:none;min-height:24px;margin-bottom:0!important}
 html body.flux-workbench.mobile-layout #studioPage .readout-card>.display-control{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;margin:0;width:100%;min-width:0}
 html body.flux-workbench.mobile-layout #studioPage .readout-card>.display-control.hidden{display:none!important}
@@ -250,7 +251,7 @@ html body.flux-workbench.mobile-layout #transport .transport-buttons{grid-area:b
 html body.flux-workbench.mobile-layout #transport .transport-buttons button{height:48px!important;min-height:48px!important;font-size:14px!important}
 html body.flux-workbench.mobile-layout #transport .transport-buttons button[hidden]{display:none!important}
 html body.flux-workbench.mobile-layout #transportSubtitle{display:none!important}
-html body.flux-workbench.mobile-medium #studioPage .observatory,html body.flux-workbench.mobile-landscape #studioPage .observatory{grid-template-columns:minmax(200px,.75fr) minmax(0,1.65fr)!important}
+html body.flux-workbench.mobile-medium #studioPage .observatory,html body.flux-workbench.mobile-landscape #studioPage .observatory{grid-template-columns:minmax(0,1fr)!important}
 html body.flux-workbench.mobile-medium #studioPage .readout-card,html body.flux-workbench.mobile-landscape #studioPage .readout-card{display:flex!important}
 html body.flux-workbench.mobile-layout.mobile-medium #transport,html body.flux-workbench.mobile-layout.mobile-landscape #transport{grid-template-columns:minmax(120px,1fr) 72px minmax(220px,1.5fr)!important;grid-template-rows:20px 25px!important;grid-template-areas:"state speed buttons" "progress speed buttons"!important;gap:3px 10px!important;padding:6px 12px max(6px,env(safe-area-inset-bottom))!important}
 html body.flux-workbench.mobile-landscape .preview-page-heading>.mobile-head{gap:10px}
@@ -288,7 +289,7 @@ html body.flux-workbench .config-panel .trusted-box>small{order:2;flex-basis:100
 html body.flux-workbench #transport .transport-state[hidden]{display:none!important}
 html body.flux-workbench.compact-studio:not(.mobile-layout) #transport{padding-bottom:0!important}
 html body.flux-workbench .readout-foot:empty{display:none!important}
-html body.flux-workbench.mobile-layout .mobile-sheet[open]:is([aria-label="参数与连接"],[aria-label="更多操作"]){height:min(820px,calc(var(--mobile-available-height,100dvh) - 24px));max-height:calc(var(--mobile-available-height,100dvh) - 24px)!important;margin:12px auto!important;overflow:auto;overscroll-behavior:contain}
+html body.flux-workbench.mobile-layout .mobile-sheet[open]:is([aria-label="参数与连接"],[aria-label="更多操作"]){box-sizing:border-box;height:calc(var(--mobile-available-height,100dvh) - 24px)!important;max-height:calc(var(--mobile-available-height,100dvh) - 24px)!important;margin:12px auto!important;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 html body.flux-workbench.mobile-layout .mobile-sheet .config-panel{display:block!important;width:100%}
 html body.flux-workbench.mobile-layout .mobile-sheet .parameter-sections{display:flex!important;flex-direction:row!important;justify-content:center;align-items:center;gap:8px!important;position:sticky;top:40px;z-index:3;background:var(--panel)}
 html body.flux-workbench.mobile-layout .parameter-sections button{flex:0 1 auto!important;width:auto!important;min-width:64px;min-height:44px!important;margin:0!important;padding:8px 14px!important;font-size:14px!important}
@@ -317,3 +318,22 @@ html body.flux-workbench .battery-wiring summary{min-height:44px;display:flex;al
 html body.flux-workbench .battery-wiring table{width:100%;border-collapse:collapse;font-size:13px}
 html body.flux-workbench .battery-wiring th,html body.flux-workbench .battery-wiring td{text-align:left;padding:8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 html body.flux-workbench .battery-wiring .hint{line-height:1.6}
+
+/* Compact visible controls retain the original 48px touch and keyboard targets. */
+html body.flux-workbench.mobile-layout:not(.mobile-medium):not(.mobile-landscape) #transport{grid-template-columns:minmax(0,1fr) 68px!important;grid-template-rows:18px 23px 48px!important;grid-template-areas:"state state" "progress progress" "buttons speed"!important;gap:0 8px!important;padding:6px 10px max(6px,env(safe-area-inset-bottom))!important}
+html body.flux-workbench.mobile-layout:not(.mobile-medium):not(.mobile-landscape) #transport:has(.transport-state[hidden]){grid-template-rows:23px 48px!important;grid-template-areas:"progress progress" "buttons speed"!important}
+html body.flux-workbench.mobile-layout #transport .transport-buttons{display:flex!important;flex-wrap:wrap;gap:4px!important;justify-content:flex-start;align-items:center}
+html body.flux-workbench.mobile-layout #transport .transport-buttons button{flex:0 1 auto!important;width:auto!important;min-width:72px;padding:4px 12px!important;border:4px solid var(--panel)!important;background-clip:padding-box!important;border-radius:10px!important}
+html body.flux-workbench.mobile-layout #transport .transport-buttons .preview-execute{min-width:112px}
+html body.flux-workbench.mobile-layout #transport #mobileSpeed{border:0!important;box-shadow:none!important;background:transparent!important;padding:4px!important;text-align:center;cursor:pointer}
+html body.flux-workbench.mobile-layout #transport .speed-control>span{display:none!important}
+html body.flux-workbench.mobile-layout .mobile-work-views{margin-bottom:8px;padding:2px}
+html body.flux-workbench.mobile-layout #studioPage .chart-card{padding-top:8px!important}
+html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head{margin-bottom:2px!important}
+html body.flux-workbench.mobile-layout #studioPage .chart-card .series-key :is(#mainPredLegend,#mainTruthLegend,#warmupCurve){border:4px solid var(--panel)!important;background-clip:padding-box!important;border-radius:9px!important;padding:2px!important;font-size:10px!important}
+html body.flux-workbench.mobile-layout #studioPage .mobile-plot-trigger{border:4px solid var(--panel)!important;background-clip:padding-box!important;padding:0!important}
+html body.flux-workbench #sdDialog{scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:var(--muted) transparent;clip-path:inset(0 round 12px)}
+html body.flux-workbench #sdDialog::-webkit-scrollbar{width:8px}
+html body.flux-workbench #sdDialog::-webkit-scrollbar-track{background:transparent;margin-block:12px}
+html body.flux-workbench #sdDialog::-webkit-scrollbar-thumb{background:#a8b2c1;border:2px solid var(--panel);border-radius:8px}
+html body.flux-workbench #sdDialog::-webkit-scrollbar-corner{background:transparent}

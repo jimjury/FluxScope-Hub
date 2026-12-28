@@ -45,14 +45,24 @@ def main():
     identity=D.start('pc')
     import tkinter as tk
     from tkinter import ttk,messagebox,filedialog
-    w=tk.Tk();w.title('FluxScope / 电脑工作台');w.geometry('660x365');w.minsize(530,340)
-    style=ttk.Style();style.theme_use('clam');style.configure('.',font=('Microsoft YaHei UI',10));style.configure('Accent.TButton',background='#17694d',foreground='white',padding=9);style.configure('TButton',padding=7)
-    p=ttk.Frame(w,padding=22);p.pack(fill='both',expand=True)
-    ttk.Label(p,text='FluxScope 电脑工作台',font=('Microsoft YaHei UI',21,'bold')).pack(anchor='w',pady=(0,14))
-    ttk.Label(p,text='云端服务器地址').pack(anchor='w')
-    address=tk.StringVar(value=saved());entry=ttk.Entry(p,textvariable=address);entry.pack(fill='x',pady=(4,8))
-    status=tk.StringVar(value='请输入 HTTPS 地址。无需 ESP32。');ttk.Label(p,textvariable=status,wraplength=490).pack(anchor='w',pady=8)
-    row=ttk.Frame(p);row.pack(fill='x');buttons=[];q=queue.Queue();busy=False;release=None
+    import native_controls as N
+    import native_design as design
+    import native_layout as L
+    w=tk.Tk();w.title('FluxScope / 电脑工作台');N.theme(w,modern=True);L.fit_window(w,720,600,min_width=530,min_height=340)
+    header=ttk.Frame(w,padding=(18,16,18,12));header.pack(fill='x')
+    title=ttk.Label(header,text='FluxScope / 电脑工作台',font=N.TITLE_FONT);title.pack(side='left');design.brand(header,title)
+    ttk.Label(header,text='V'+R.VERSION).pack(side='right')
+    status=tk.StringVar(value='请输入 HTTPS 地址。无需 ESP32。')
+    foot=ttk.Frame(w,padding=(18,8,18,14));foot.pack(side='bottom',fill='x')
+    feedback=ttk.Label(foot,textvariable=status,wraplength=640,justify='left');feedback.pack(fill='x')
+    feedback.bind('<Configure>',lambda e:feedback.configure(wraplength=max(180,e.width-2)))
+    viewport,p,canvas=L.scrollable(w,18);viewport.pack(fill='both',expand=True)
+    def card(title):
+        outer,body=N.card(p,title);outer.pack(fill='x',pady=(0,12));return body
+    connection=card('连接服务器')
+    ttk.Label(connection,text='云端服务器地址').pack(anchor='w')
+    address=tk.StringVar(value=saved());entry=ttk.Entry(connection,textvariable=address);entry.pack(fill='x',pady=(6,10))
+    row=ttk.Frame(connection);row.pack(fill='x');buttons=[];q=queue.Queue();busy=False;release=None
     def button(parent,label,fn,accent=False):
         b=ttk.Button(parent,text=label,command=fn,style='Accent.TButton' if accent else 'TButton');b.pack(side='left',padx=(0,6),pady=3);buttons.append(b);return b
     def work(label,fn,done=None):
@@ -78,13 +88,14 @@ def main():
             if route:open_workspace(v,route,app)
         work('检测连接',fn,done)
     test=button(row,'检测连接',connect);openbtn=button(row,'打开工作台',lambda:connect('/pc.html'),True);button(row,'浏览器打开',lambda:connect('/pc.html',False))
-    row=ttk.Frame(p);row.pack(fill='x');button(row,'云端资源',lambda:connect('/resources.html'));button(row,'云端推理',lambda:connect('/compute.html'))
+    destinations=card('资源与推理')
+    row=ttk.Frame(destinations);row.pack(fill='x');button(row,'云端资源',lambda:connect('/resources.html'));button(row,'云端推理',lambda:connect('/compute.html'))
     def copy():
         try:w.clipboard_clear();w.clipboard_append(normalize(address.get())+'/');status.set('已复制访问地址')
         except ValueError as e:status.set(str(e))
     button(row,'复制地址',copy)
-    ttk.Separator(p).pack(fill='x',pady=12)
-    row=ttk.Frame(p);row.pack(fill='x')
+    maintenance=card('软件与诊断')
+    row=ttk.Frame(maintenance);row.pack(fill='x')
     def check():
         nonlocal release
         release=None
@@ -97,13 +108,14 @@ def main():
         if not R.update_available(release):status.set('已是最新版本');return
         if messagebox.askyesno('更新软件','下载并校验最新完整版本，保留旧版备份？'):
             work('更新软件',lambda:R.start_update(release,APP),lambda _:w.destroy())
-    checkbtn=button(row,'检测更新',check);button(row,'更新软件',update)
+    checkbtn=button(row,'检测更新',check);updatebtn=button(row,'更新软件',update);updatebtn.configure(state='disabled')
     def export():
         from diagnostics import export_bundle
         destination=filedialog.asksaveasfilename(defaultextension='.zip',initialfile='FluxScope-PC-diagnostics.zip',filetypes=[('ZIP','*.zip')])
         if destination:work('导出诊断包',lambda:export_bundle(D.registry().parent,destination,{'components':[dict(component='pc',state='RUNNING',installed=R.VERSION,running=identity['version'])]}),lambda _:status.set('诊断包已导出'))
     diagnostic_button=button(row,'导出诊断包',export)
-    ttk.Label(p,text='版本：'+R.version_label()).pack(anchor='w',pady=5)
+    N.label(maintenance,text='版本：'+R.version_label(),muted=True).pack(fill='x',pady=(8,0))
+    design.finish(w)
     def tick():
         nonlocal busy
         try:
@@ -114,6 +126,7 @@ def main():
                 except Exception as e:status.set(R.display_message(e))
             elif not ok:status.set(v)
         except queue.Empty:pass
+        if not busy:updatebtn.configure(state='normal' if release and R.update_available(release) else 'disabled')
         w.after(100,tick)
     w.protocol('WM_DELETE_WINDOW',lambda:None if busy else w.destroy())
     if '--maintenance-smoke' in sys.argv:

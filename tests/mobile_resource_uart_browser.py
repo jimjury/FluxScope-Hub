@@ -31,8 +31,36 @@ try:
    if mobile:assert 175<=g['rect']['height']<=261 and g['rect']['width']>g['rect']['height'],g
    assert p.evaluate('()=>{const v=mainChart._chart;return v.w-v.pad.l-v.pad.r>v.h-v.pad.t-v.pad.b}'),'Actual drawing area must be wider than tall'
    p.touchscreen.tap(g['x'],g['y']);p.wait_for_function('(row)=>S.cursorRow===row',arg=g['pointRow']);assert p.evaluate('({points:JSON.stringify(S.points),summary:JSON.stringify(S.summary)})')==base;assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+   if mobile:
+    if not p.locator('#toast').is_visible() and not p.locator('#connection').is_visible():assert p.locator('.mobile-work-views').bounding_box()['y']-(p.locator('.preview-page-heading').bounding_box()['y']+p.locator('.preview-page-heading').bounding_box()['height'])<=14,'No empty status row between mobile header and tabs'
+    if width<680:
+     assert p.locator('.chart-card').bounding_box()['y']<p.locator('.readout-card').bounding_box()['y'],'Phone trajectory must precede current prediction'
+     assert p.locator('#startBtn:visible,#pauseBtn:visible').bounding_box()['width']<150,'Execute must not stretch across the phone'
+     assert p.locator('#stopBtn').bounding_box()['width']<100
+     assert p.locator('#mobileSpeed').evaluate('e=>parseFloat(getComputedStyle(e).borderTopWidth)===0')
+    for trigger,title in [('参数','参数与连接'),('更多','更多操作')]:
+     p.get_by_role('button',name=trigger,exact=True).click();d=p.get_by_role('dialog',name=title,exact=True)
+     size=d.bounding_box();available=p.evaluate('Math.min(innerHeight,visualViewport?.height||innerHeight)')
+     assert available-30<=size['height']<=available-20,(title,size,available)
+     assert size['y']>=0 and size['y']+size['height']<=height,(title,size)
+     assert d.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+     if title=='更多操作':expect(d.locator('#menuSDOpen')).to_have_count(1)
+     d.get_by_role('button',name='关闭',exact=True).click()
+   else:
+    expect(p.locator('#menuSDOpen')).to_have_count(0)
+    p.locator('.preview-actions-menu>summary').click();expect(p.locator('.preview-action-list')).not_to_contain_text('SD 卡资源');p.locator('.preview-actions-menu>summary').click()
    if width in [375,680]:p.screenshot(path=str(OUT/f'plot-{width}x{height}.png'),full_page=True)
-  result['checks'].append('Phone/landscape/desktop/DPR2 roundtrip redraws actual canvas dimensions without anisotropic bitmap scaling; tap resolves original sample; all points, scores and order unchanged')
+  result['checks'].append('Phone/landscape/desktop/DPR2 roundtrip redraws actual canvas dimensions without anisotropic bitmap scaling; tap resolves original sample; all points, scores and order unchanged; trajectory first, natural-width controls, viewport-height sheets and mobile-only SD delegate')
+  # Use the original SD entry and controls; hovering/scrolled native scrollbar
+  # must not escape the rounded shell or make the last action unreachable.
+  click_control(p,'#sdOpen');d=p.locator('#sdDialog');expect(d).to_be_visible()
+  before=d.evaluate('e=>({clip:getComputedStyle(e).clipPath,radius:getComputedStyle(e).borderRadius,width:e.getBoundingClientRect().width})')
+  box=d.bounding_box();p.mouse.move(box['x']+box['width']-3,box['y']+box['height']/2)
+  d.evaluate('e=>e.scrollTop=e.scrollHeight');expect(p.locator('#sdLoad')).to_be_in_viewport()
+  after=d.evaluate('e=>({clip:getComputedStyle(e).clipPath,radius:getComputedStyle(e).borderRadius,width:e.getBoundingClientRect().width})')
+  assert before==after and before['clip']!='none',(before,after)
+  d.evaluate('e=>e.scrollTop=0');p.locator('#sdClose').click()
+  result['checks'].append('Original SD resource dialog hover/scroll retains rounded clipping and width; final load and close remain reachable')
   assert not errors,errors;result['status']='PASS';save();browser.close();print('PASS',ENGINE,result['checks'])
 except Exception as e:result['status']='FAIL';result['failure']=str(e);result['errors']=errors;save();raise
 finally:server.terminate();server.wait(timeout=10)
