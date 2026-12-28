@@ -7,6 +7,7 @@ import device_entry as D
 import task_feedback as F
 import operation_view as OV
 import re
+import flasher_paths as FP
 
 def engine():
     # Windowed PyInstaller executables have no stdout by default. Use a private
@@ -59,7 +60,7 @@ def main():
     profile=tk.StringVar(value='rndis');release=None;firmware_release=None;online_smoke='--smoke-online' in sys.argv
     port=tk.StringVar(value='');chip=tk.StringVar(value='esp32s3');baud=tk.StringVar(value='460800');size=tk.StringVar(value='16');addr=tk.StringVar(value='0x0');firm=tk.StringVar();backup=tk.BooleanVar(value=True);software_backup=tk.BooleanVar(value=True)
     status=tk.StringVar(value='请选择 COM 口和完整固件');engine_status=tk.StringVar(value='内置 esptool：尚未检测');update_status=tk.StringVar(value='本机软件：'+R.version_label()+' · 尚未检测更新')
-    device_status=tk.StringVar(value='选择串口后可识别芯片。');firmware_status=tk.StringVar(value='正式固件：尚未检测');file_status=tk.StringVar(value='尚未选择完整 BIN');backup_status=tk.StringVar(value='执行前选择备份文件');readiness=tk.StringVar();watcher_status=tk.StringVar()
+    download_dir=tk.StringVar(value=FP.load());device_status=tk.StringVar(value='选择串口后可识别芯片。');firmware_status=tk.StringVar(value='正式固件：尚未检测');file_status=tk.StringVar(value='尚未选择完整 BIN');backup_status=tk.StringVar(value='执行前选择备份文件');readiness=tk.StringVar();watcher_status=tk.StringVar()
     events=queue.Queue();busy=False;buttons=[];fields=[];engine_ready=False;identity_required=False;firmware_unknown=False;downloaded={};backup_destination='';last_flash=False;last_watch_check=0;watcher_active=False
     logroot=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScopeFlasher'/'logs';logroot.mkdir(parents=True,exist_ok=True)
     logfile=logroot/(time.strftime('%Y%m%d-%H%M%S')+'-'+str(os.getpid())+'.log')
@@ -81,6 +82,23 @@ def main():
             R.open_folder(Path(firm.get()).parent)
         except Exception as ex:messagebox.showinfo('固件目录',str(ex))
 
+
+    def choose_download_directory():
+        if busy:return
+        value=filedialog.askdirectory(title='选择固件下载目录',initialdir=download_dir.get() or str(Path.home()))
+        if value:
+            try:download_dir.set(FP.save(value));status.set('下载目录已保存，固件按版本分别存放')
+            except Exception as ex:messagebox.showerror('下载目录',str(ex))
+
+    def open_download_directory():
+        try:
+            folder=Path(download_dir.get()) if download_dir.get() else (R.cache(firmware_release) if firmware_release else Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope'/'updates')
+            folder.mkdir(parents=True,exist_ok=True);R.open_folder(folder)
+        except Exception as ex:messagebox.showinfo('下载目录',str(ex))
+
+    def open_engine_directory():
+        try:R.open_folder(FP.engine_directory())
+        except Exception as ex:messagebox.showinfo('引擎目录',str(ex))
 
     def clear_log():
         log.configure(state='normal');log.delete('1.0','end');log.configure(state='disabled')
@@ -153,7 +171,7 @@ def main():
         if firmware_release is None:messagebox.showinfo('更新','请先成功检测固件更新');return
         name='FluxScope-Hub-'+profile.get()+'.bin'
         def fn():
-            p=R.download(firmware_release,name,R.cache(firmware_release));events.put(('firmware',str(p)));events.put(('log','固件 SHA256 校验通过：'+R.sha(p)[:12]));return '完整固件已下载：'+R.version_label(firmware_release)+' / '+profile.get()+'\nSHA256 校验通过。未烧录 ESP32。\n目录：'+str(p.parent)
+            p=R.download(firmware_release,name,FP.destination(download_dir.get(),firmware_release) or R.cache(firmware_release));events.put(('firmware',str(p)));events.put(('log','固件 SHA256 校验通过：'+R.sha(p)[:12]));return '完整固件已下载：'+R.version_label(firmware_release)+' / '+profile.get()+'\nSHA256 校验通过。未烧录 ESP32。\n目录：'+str(p.parent)
         background('下载固件',fn)
 
 
@@ -317,15 +335,15 @@ def main():
                  'watch':'设备提醒窗口已经运行' if watcher_active else ''}
         for b in buttons:
             key=getattr(b,'_action_key','')
-            b.configure(state='disabled' if (busy and key not in ('clear','logs')) or reasons.get(key) else 'normal')
+            __import__('native_controls').apply_state(b,'disabled' if (busy and key not in ('clear','logs')) or reasons.get(key) else 'normal')
         for f in fields:f.configure(state='disabled' if busy else 'readonly' if getattr(f,'_readonly',False) else 'normal')
         readiness.set(('处理中，参数与冲突操作已锁定。' if busy else reason or '条件已就绪，仍需核对并确认烧录。')+(' 上次写入完整性未确认。' if firmware_unknown else ''))
         firmware_status.set('正式固件：'+(R.version_label(firmware_release) if firmware_release else '尚未检测'))
         file_status.set(('已核验 '+downloaded.get('version','')+' / '+downloaded.get('profile','') if selected else '手动文件，版本及来源需自行核对') if firm.get() else '尚未选择完整 BIN')
         watcher_status.set('提醒窗口已开启；更新软件前请先在该窗口退出。' if watcher_active else 'USB 网页默认地址 http://192.168.10.1')
         for b in view['controls']['flash']:b.configure(text='再次烧录' if last_flash else '开始烧录')
-    variables={key:value for key,value in locals().copy().items() if key in ('profile','port','chip','baud','size','addr','firm','backup','software_backup','status','engine_status','update_status','device_status','firmware_status','file_status','backup_status','readiness','watcher_status')}
-    commands={'scan':scan,'identify':lambda:run('identify'),'backup':lambda:run('backup'),'flash':lambda:run('flash'),'engine':verify_engine,'manual':choose,'folder':open_firmware_folder,'updates':check_update,'download':download_firmware,'software':update_self,'network':network_settings,'diagnose':diagnose_network,'watch':watch_device,'shortcut':make_shortcut,'web':lambda:webbrowser.open('http://192.168.10.1'),'logs':lambda:os.startfile(logroot) if os.name=='nt' else None,'clear':clear_log,'export':export_diagnostics,'backup_path':choose_backup}
+    variables={key:value for key,value in locals().copy().items() if key in ('profile','port','chip','baud','size','addr','firm','backup','software_backup','status','engine_status','update_status','device_status','firmware_status','file_status','backup_status','readiness','watcher_status','download_dir')}
+    commands={'download_dir':choose_download_directory,'open_download_dir':open_download_directory,'engine_dir':open_engine_directory,'scan':scan,'identify':lambda:run('identify'),'backup':lambda:run('backup'),'flash':lambda:run('flash'),'engine':verify_engine,'manual':choose,'folder':open_firmware_folder,'updates':check_update,'download':download_firmware,'software':update_self,'network':network_settings,'diagnose':diagnose_network,'watch':watch_device,'shortcut':make_shortcut,'web':lambda:webbrowser.open('http://192.168.10.1'),'logs':lambda:os.startfile(logroot) if os.name=='nt' else None,'clear':clear_log,'export':export_diagnostics,'backup_path':choose_backup}
     view=V.build(w,variables,commands,buttons,fields)
     body=view['body'];tabs=view['tabs'];ports=view['ports'];profiles=view['profiles'];manual_button=view['manual_button'];folder_button=view['folder_button'];engine_button=view['engine_button'];check_button=view['check_button'];download_button=view['download_button'];diagnostic_button=view['diagnostic_button'];clear_button=view['clear_button'];log=view['log'];progress=view['progress']
     panel=OV.Panel(progress.master,progress,status,Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope/flasher-operations.json');R.confirm_update(w)

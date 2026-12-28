@@ -135,7 +135,7 @@ class Manager:
         rules=self.control_rules()
         self.refresh_box.configure(state='disabled' if self.busy else 'readonly')
         for button in self.buttons:
-            if button.winfo_exists():button.configure(state='disabled' if rules.get(getattr(button,'_action_key','operation'),'请等待当前操作结束' if self.busy else '') else 'normal')
+            if button.winfo_exists():__import__('native_controls').apply_state(button,'disabled' if rules.get(getattr(button,'_action_key','operation'),'请等待当前操作结束' if self.busy else '') else 'normal')
         for field in (self.path_entry,self.pybox):field.configure(state='disabled' if self.busy or self.jobs else 'normal')
         for field in getattr(self,'parameter_fields',[]):field.configure(state='disabled' if self.busy else 'normal')
         self.availability.set(rules.get('start') or ('可启动未运行的服务；不会自动开启 Funnel。'))

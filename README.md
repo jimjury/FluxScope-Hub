@@ -17,6 +17,7 @@ ESP32 提供设备与 SD 卡资源入口，浏览器执行兼容模型推理；�
 
 - [首次部署](docs/FIRST_RUN_SETUP.md) · [服务生命周期](docs/MANAGER_SERVICE_LIFECYCLE.md) · [发布规则](docs/COMPONENT_RELEASE_POLICY_CN.md)
 - [SD 卡使用](docs/SD_CARD_GUIDE_CN.md) · [硬件接线与模块照片](docs/hardware/README.md)
+- [电池电压 / 电流 / 温度 UART 接线、采集程序与网页模板](examples/battery_uart/README.md)（低压验证方案，实体硬件待验收）
 - [资源库](docs/RESOURCE_LIBRARY_CN.md) · [SOC / SOH 工作流](docs/SOC_SOH_TASKS_CN.md) · [实验契约](docs/EXPERIMENT_PROFILE_CONTRACT.md)
 - [方案、批量、离线报告与实时数据](docs/WORKFLOW_GUIDE_CN.md) · [项目、独立采集与复盘](docs/PROJECT_WORKFLOW_CN.md) · [本轮验收](docs/design/integrated32/ACCEPTANCE_CN.md)
 - [扫码与连接设备管理](docs/DEVICE_ACCESS_CN.md)

@@ -29,7 +29,7 @@ def build(m,w,C,R):
     config.unbind('<Configure>');config._buttons=[]
     m.status=tk.StringVar(value='正在核验组件状态');foot=ttk.Frame(w,padding=(18,10,18,16));foot.pack(side='bottom',fill='x')
     m.feedback=ttk.Label(foot,textvariable=m.status,wraplength=1000);m.feedback.pack(fill='x');m.feedback.bind('<Configure>',lambda e:m.feedback.configure(wraplength=max(100,e.width-2)))
-    m.progress=ttk.Progressbar(foot,mode='indeterminate');m.progress.pack(fill='x',pady=(5,0))
+    m.progress=__import__('operation_view').progress_overlay(w,foot)
     tabs=ttk.Notebook(w);tabs.pack(fill='both',expand=True,padx=18,pady=(0,8));m.tabs=tabs
     service_outer,service,service_canvas=L.scrollable(tabs,14);maintenance_outer,maintenance,m.maintenance_canvas=L.scrollable(tabs,14);logs=ttk.Frame(tabs,padding=14)
     tabs.add(service_outer,text='服务与连接');tabs.add(maintenance_outer,text='资源与维护');tabs.add(logs,text='诊断日志')

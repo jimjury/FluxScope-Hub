@@ -71,3 +71,7 @@ def icon(window,name):
 
 def grouped(parent):
     frame=ttk.Frame(parent,style='Card.TFrame');frame.configure(relief='flat',borderwidth=0);return frame
+
+def apply_state(widget,state):
+    """Do not reset transient hover/pressed flags on each policy refresh."""
+    if str(widget.cget('state'))!=state:widget.configure(state=state)

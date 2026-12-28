@@ -42,8 +42,13 @@ def main():
             browser=getattr(pw,os.environ.get('FLUX_TEST_ENGINE','chromium')).launch();page=browser.new_page(viewport={'width':1440,'height':900});page.on('pageerror',lambda e:errors.append(str(e)))
             try:
                 page.goto(fixture.origin);page.wait_for_function('window.FluxInstrumentUI&&document.getElementById("instrumentApply")')
-                page.locator('#experimentToolsOpen').click();page.locator('#toolTab-live').click();page.locator('#instrumentTemplates summary').click()
-                page.fill('#instrumentProfile',json.dumps(profile,ensure_ascii=False));page.locator('#instrumentApply').click();expect(page.locator('#liveRawOnly')).to_be_checked();expect(page.locator('#liveSource')).to_have_value('instrument')
+                page.locator('#experimentToolsOpen').click();page.locator('#toolTab-live').click();page.locator('#instrumentTemplates>summary').click()
+                page.fill('#instrumentProfile',json.dumps(profile,ensure_ascii=False));page.locator('#instrumentApply').click();expect(page.locator('#liveRawOnly')).to_be_checked();expect(page.locator('#liveSource')).to_have_value('instrument');expect(page.locator('#instrumentApply')).to_be_enabled()
+                # DOM event.currentTarget is null after await, even for a sync action.
+                # Exercise success twice and a rejected action, then explicit recovery.
+                page.locator('#instrumentApply').click();expect(page.locator('#instrumentApply')).to_be_enabled()
+                page.fill('#instrumentProfile','null');page.locator('#instrumentApply').click();expect(page.locator('#instrumentMessage')).to_contain_text('请填写模板名称');expect(page.locator('#instrumentApply')).to_be_enabled()
+                page.fill('#instrumentProfile',json.dumps(profile,ensure_ascii=False));page.locator('#instrumentApply').click();expect(page.locator('#instrumentApply')).to_be_enabled()
                 expect(page.locator('#instrumentTLS')).to_be_hidden();expect(page.locator('#instrumentUser')).to_be_hidden();expect(page.locator('#instrumentPassword')).to_be_hidden()
                 page.fill('#instrumentHost','127.0.0.1');page.fill('#instrumentPort',str(peer.getsockname()[1]));page.fill('#instrumentSeconds','30');page.locator('#liveStart').click()
                 page.wait_for_function('S.points.length>=3');page.locator('#liveStop').click();page.wait_for_function('!S.active&&S.liveRecord?.points?.length>=3')

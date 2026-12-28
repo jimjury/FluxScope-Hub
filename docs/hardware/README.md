@@ -33,6 +33,8 @@ SHA256：`745af3bed5adf3fa3910354c9135790de2ed2a36823eb3a54ec31cdd83448320`。
 
 ## 外接 Micro SD 模块
 
+外接电池采集模块另见[电压、电流、温度 UART 接入](../../examples/battery_uart/README.md)：独立 Pico 读取 INA219 与 DS18B20，再以3.3V UART接入Hub。Hub保留原SD/USB分配，采集端独立供电；这不是把I²C/1-Wire传感器直接接UART。实体硬件仍待验收。
+
 [用户提供的 3.3V / 5V SPI 模块原图、身份和接线](sd-module/README.md)。新增 [3.3V 模块完整接线流程](sd-module/3v3/README.md)，原 5V 方案保留。默认 SCK=GPIO12、MOSI=GPIO11、MISO=GPIO13、CS=GPIO10；使用 2GB Micro SD 卡。实板供电、模块丝印及 IO 电平仍需接线前核对。
 
 ## 5V 模块供电核对补充（2026-12-15）

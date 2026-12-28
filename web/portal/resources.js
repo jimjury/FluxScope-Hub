@@ -93,7 +93,7 @@ function draw(reset=false){
 }
 function initCatalogViews(){
  const group=document.createElement('div');group.className='catalog-view-controls';group.setAttribute('role','group');group.setAttribute('aria-label','资源显示方式');
- const tools=$('load').parentElement;tools.prepend(group);$('list').dataset.layout=catalogLayout;
+ const tools=$('load').parentElement;tools.before(group);$('list').dataset.layout=catalogLayout;
  const apply=value=>{catalogLayout=value;$('list').dataset.layout=value;for(const b of group.children)b.setAttribute('aria-pressed',String(b.dataset.layout===value));try{localStorage.setItem('fluxscope.catalog.layout',value)}catch{}draw(true)};
  for(const [value,kind,label] of [['grid','grid','卡片'],['list','list','列表']]){const b=document.createElement('button');b.type='button';b.className='secondary';b.dataset.layout=value;setActionIcon(b,kind,label,label);b.onclick=()=>apply(value);group.append(b)}
  apply(catalogLayout);
@@ -118,7 +118,7 @@ async function openDetail(row){
   for(const [role,file] of Object.entries(item.files||{})){
    if(!/^[a-f0-9]{64}$/.test(file.sha256)||!Number.isSafeInteger(file.size)||file.size<1||typeof file.name!=='string')throw Error('文件声明无效，请刷新目录');
    const line=document.createElement('div');line.className='catalog-file';const label=document.createElement('span');label.textContent=(role==='path'?(row.category==='weights'?'权重':row.category==='datasets'?'数据文件':'文件'):roles[role]||role)+' · '+file.name+' · '+fmt(file.size);line.append(label);
-   const a=document.createElement('a');a.className='btn secondary';a.href=Cloud.direct?'#':'/api/hub/blob?sha='+file.sha256;a.download=file.name;setActionIcon(a,'download','下载 '+file.name);
+   const a=document.createElement('a');a.className='secondary';a.href=Cloud.direct?'#':'/api/hub/blob?sha='+file.sha256;a.download=file.name;setActionIcon(a,'download','下载 '+file.name);
    a.onclick=async e=>{
     if(downloadBusy){e.preventDefault();return}
     if(Cloud.direct){e.preventDefault();downloadBusy=true;$('detail-status').textContent='正在下载并校验 '+file.name;
@@ -141,6 +141,6 @@ const scheduleCatalogDraw=()=>{if(!catalogFrame)catalogFrame=requestAnimationFra
 $('list').addEventListener('scroll',scheduleCatalogDraw,{passive:true});new ResizeObserver(scheduleCatalogDraw).observe($('list'));
 document.fonts?.ready.then(scheduleCatalogDraw);
 $('task').onchange=()=>{choices('collection',FC.options(current?.items||[],r=>r.collection,r=>!$('task').value||FC.profile(r)===$('task').value),'全部实验组');apply()};$('group').onchange=$('collection').onchange=apply;
-$('search').oninput=()=>apply();$('search').onkeydown=e=>{if(e.key==='Escape'){$('search').value='';apply()}};$('find').onclick=apply;$('load').onclick=()=>load(true);$('cancel-load').onclick=()=>loadController?.abort();
-if(Cloud.direct){$('mode').textContent='直接连接资源服务器';$('home').href='/pc.html';$('home').textContent='工作台'}
+$('search').oninput=()=>apply();$('search').addEventListener('search',()=>apply());$('search').onkeydown=e=>{if(e.key==='Escape'){$('search').value='';apply()}};$('find').onclick=apply;$('load').onclick=()=>load(true);$('cancel-load').onclick=()=>loadController?.abort();
+if(Cloud.direct){$('catalog-sd-link').hidden=true;$('mode').textContent='直接连接资源服务器';$('home').href='/pc.html';$('home').textContent='工作台'}
 Cloud.setup(()=>{current=null;filters();load(true)});

@@ -245,7 +245,7 @@ function syncSelection(origin='group', preferred){
   $('weightNote').hidden=!!w&&!w.imported&&!m?.imported;
   $('weightNote').classList.toggle('needs-attention',!w);
   $('weightNote').innerHTML=!w?(!all.length?'⚠ 尚未选择模型':'⚠ 没有匹配的权重'):
-    (w.imported||m.imported?'<label class="trusted-box"><input id="trustedModel" type="checkbox">信任此模型 / 适配器</label>':'');
+    (w.imported||m.imported?'<label class="trusted-box"><span>信任此模型 / 适配器</span><input id="trustedModel" type="checkbox" aria-describedby="modelTrustWarning"><small id="modelTrustWarning">仅运行你了解来源的模型与适配器。</small></label>':'');
   if(d){
     $('dataNote').textContent=(d.rows||0)+' 行';
     $('flowData').textContent=d.name;
@@ -1448,8 +1448,10 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
   const yScale=axisView?axisView.ticks(low,high,small?2:4):scaleLabels(low,high,small?2:4),withAxes=!small||compactAxes;
   ctx.font=(small?'10':'11')+'px Consolas';
   const needed=withAxes?Math.max(...yScale.ticks.map(mark=>ctx.measureText(mark.label).width),0):0;
+  const mobileMain=canvas.id==='mainChart'&&document.body.classList.contains('mobile-layout');
   const pad=compactAxes?{l:Math.max(46,Math.min(w*.36,Math.ceil(needed)+12)),r:12,t:yScale.base?24:13,b:24}:
-    small?{l:3,r:3,t:8,b:15}:{l:Math.max(62,Math.min(w*.36,Math.ceil(needed)+24)),r:24,t:28,b:config.noXCaption?28:42};
+    small?{l:3,r:3,t:8,b:15}:mobileMain?{l:Math.max(44,Math.min(w*.36,Math.ceil(needed)+18)),r:12,t:24,b:config.noXCaption?24:36}:
+    {l:Math.max(62,Math.min(w*.36,Math.ceil(needed)+24)),r:24,t:28,b:config.noXCaption?28:42};
   const pw=w-pad.l-pad.r,ph=h-pad.t-pad.b;
   if(pw<=0||ph<=0)return;
   const xx=x=>pad.l+scale(x,t0,t1)*pw;
@@ -1946,7 +1948,7 @@ async function boot(){
  try{
   bind();
   const r=await api('/api/bootstrap');S.token=r.token;S.catalog=r.catalog;S.capabilities=r.capabilities||{};S.browserEdition=r.root?.startsWith('GitHub Pages');
-  $('version').textContent='v'+r.version;$('footerPath').textContent=r.root;
+  $('version').textContent='v'+r.version;$('footerPath').textContent=S.browserEdition?'浏览器本地计算':r.root;
   options($('envSelect'),r.envs.map(x=>({id:x.path,name:x.name})),r.settings.python||r.envs.find(x=>x.current)?.path);
   $('pythonPath').value=$('envSelect').value;
   if(S.browserEdition){

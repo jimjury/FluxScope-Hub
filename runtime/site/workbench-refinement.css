@@ -270,3 +270,50 @@ html body.flux-workbench.mobile-layout.preview-extra-narrow button{white-space:n
 html body.flux-workbench.mobile-layout.preview-extra-narrow .mobile-sheet .primary-chart-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
 html body.flux-workbench.mobile-layout.preview-extra-narrow #sdDialog .sd-actions,
 html body.flux-workbench.mobile-layout.preview-extra-narrow #sdDialog .sd-filters{grid-template-columns:minmax(0,1fr)}
+
+/* Field review: compact centered menus and full-height mobile working sheets. */
+html body.flux-workbench .preview-device-options{left:50%;transform:translateX(-50%);min-width:168px;width:max-content}
+html body.flux-workbench .preview-device-options>a{justify-content:center;text-align:center}
+html body.flux-workbench.compact-studio .preview-action-list{width:190px!important}
+html body.flux-workbench.compact-studio .preview-action-list :is(button,.nav){justify-content:center!important;text-align:center}
+html body.flux-workbench.compact-studio .preview-action-list .symbol-button:before,
+html body.flux-workbench.mobile-layout .mobile-sheet .symbol-button:before{content:none!important;display:none!important}
+html body.flux-workbench .config-panel .preview-disclosure>summary:after{border:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid var(--ink);transform:none}
+html body.flux-workbench .config-panel .preview-disclosure[open]>summary:after{transform:none}
+html body.flux-workbench .config-panel #weightNote:has(.trusted-box){padding:9px 10px!important;background:var(--warning-soft,#fff7e8);border:1px solid #ead2a8;border-radius:7px;color:var(--ink)}
+html body.flux-workbench .config-panel .trusted-box{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px!important;width:100%;margin:0!important;padding:0!important;background:transparent;color:var(--ink)}
+html body.flux-workbench .config-panel .trusted-box>input{display:inline-block!important;width:16px!important;height:16px;min-height:16px!important;flex:none;margin:0!important;order:1}
+html body.flux-workbench .config-panel .trusted-box>span{order:0;min-width:0}
+html body.flux-workbench .config-panel .trusted-box>small{order:2;flex-basis:100%;font-size:11px;line-height:1.5;color:#80591b}
+html body.flux-workbench #transport .transport-state[hidden]{display:none!important}
+html body.flux-workbench.compact-studio #transport{padding-bottom:0!important}
+html body.flux-workbench .readout-foot:empty{display:none!important}
+html body.flux-workbench.mobile-layout .mobile-sheet[open]:is([aria-label="参数与连接"],[aria-label="更多操作"]){height:min(820px,calc(var(--mobile-available-height,100dvh) - 24px));max-height:calc(var(--mobile-available-height,100dvh) - 24px)!important;margin:12px auto!important;overflow:auto;overscroll-behavior:contain}
+html body.flux-workbench.mobile-layout .mobile-sheet .config-panel{display:block!important;width:100%}
+html body.flux-workbench.mobile-layout .mobile-sheet .parameter-sections{display:flex!important;flex-direction:row!important;justify-content:center;align-items:center;gap:8px!important;position:sticky;top:40px;z-index:3;background:var(--panel)}
+html body.flux-workbench.mobile-layout .parameter-sections button{flex:0 1 auto!important;width:auto!important;min-width:64px;min-height:44px!important;margin:0!important;padding:8px 14px!important;font-size:14px!important}
+html body.flux-workbench.mobile-layout .mobile-sheet .preview-device-options{position:static;width:100%;min-width:0;transform:none}
+html body.flux-workbench.mobile-layout .mobile-sheet .preview-work-nav .nav{justify-content:center!important}
+html body.flux-workbench.mobile-layout #transport{grid-template-columns:minmax(0,1fr) 72px!important}
+html body.flux-workbench.mobile-layout #transport #mobileSpeed{width:68px!important;min-height:44px!important;height:44px;font-size:14px!important}
+html body.flux-workbench.mobile-layout #transport:has(.transport-state[hidden]){grid-template-rows:20px 48px!important;grid-template-areas:"progress speed" "buttons buttons"!important}
+html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head{display:grid!important;grid-template-columns:auto minmax(0,1fr) 44px!important;gap:4px!important;row-gap:0!important}
+html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head>h2{font-size:14px!important;white-space:nowrap}
+html body.flux-workbench.mobile-layout #studioPage .chart-card .series-key{flex-wrap:nowrap!important;justify-content:flex-end;gap:0!important}
+html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head>.series-key{grid-column:2!important;grid-row:1!important}
+html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head>div:first-child{grid-column:1!important;grid-row:1!important}
+html body.flux-workbench.mobile-layout #studioPage .chart-card .series-key :is(#mainPredLegend,#mainTruthLegend,#warmupCurve){min-width:44px!important;min-height:44px!important;padding:4px 3px!important;font-size:11px!important;flex:0 0 auto;white-space:nowrap;gap:3px}
+html body.flux-workbench.mobile-layout #studioPage .mobile-plot-trigger{grid-column:3!important;grid-row:1!important;width:44px!important;min-width:44px!important;height:48px!important;min-height:48px!important;padding:0!important}
+html body.flux-workbench.mobile-layout .mobile-sheet .preview-action-list{width:100%!important;max-height:none}
+@media(max-width:350px){html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head{grid-template-columns:minmax(0,1fr) 44px!important}html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head>div:first-child{grid-column:1/-1!important}html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head>.series-key{grid-column:1!important;grid-row:2!important}html body.flux-workbench.mobile-layout #studioPage .mobile-plot-trigger{grid-column:2!important;grid-row:2!important}}
+
+/* Mobile plots keep their own measured drawing area; desktop row stretching stays desktop-only. */
+html body.flux-workbench.mobile-layout.compact-studio #studioPage .chart-card>.chart-wrap:not([hidden]){flex:0 0 auto!important;height:clamp(176px,52vw,260px)!important;min-height:176px!important;max-height:260px!important}
+html body.flux-workbench.mobile-layout.compact-studio #studioPage .chart-card .chart-wrap>#mainChart{inset:0!important;width:100%!important;height:100%!important}
+html body.flux-workbench.mobile-layout #studioPage .chart-card{align-self:start!important;min-height:0!important}
+@media(max-width:680px){html body.flux-workbench.mobile-layout #studioPage .chart-card{margin-inline:-6px!important;padding-inline:8px!important}.flux-workbench.mobile-layout #studioPage .chart-card>.card-head{padding-inline:2px}}
+html body.flux-workbench .battery-wiring{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+html body.flux-workbench .battery-wiring summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+html body.flux-workbench .battery-wiring table{width:100%;border-collapse:collapse;font-size:13px}
+html body.flux-workbench .battery-wiring th,html body.flux-workbench .battery-wiring td{text-align:left;padding:8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+html body.flux-workbench .battery-wiring .hint{line-height:1.6}

@@ -14,3 +14,79 @@ body.device-design{font-family:var(--font);background:var(--bg);color:var(--ink)
 
 body.device-design{padding:0}.device-design .value{color:var(--ink)}.device-design .result{background:var(--bg)}.device-design .device-tabs button,.device-design .share-modes button{min-height:44px}
 .device-design .header-inner{flex-wrap:wrap}.device-design .catalog-filters{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
+
+/* Field review: shared navigation, task rows and password alignment. */
+.device-design #main-nav>a,.device-design #device-menu{font:400 14px/1.6 var(--font)}
+.device-design #main-nav>a.active,.device-design #device-menu.active{font-weight:600}
+.device-design #device-dropdown{left:50%;right:auto;transform:translateX(-50%);width:max-content;min-width:168px}
+.device-design #main-nav .dropdown a{justify-content:center;text-align:center;padding-inline:16px}
+.device-design .header-status{display:flex;margin-left:auto}
+.device-design .password-field>.password-toggle,.device-design #login-shell .password-field>.password-toggle{top:50%;bottom:auto;transform:translateY(-50%);display:grid;place-items:center;align-self:auto;margin:0;padding:12px}
+.device-design .password-field>.password-toggle svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7}
+.device-design #login-shell{max-width:none;align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.device-design #login-shell>section{grid-row:auto;align-self:start}
+.device-design #login-shell section{margin:0}
+.device-design #login-shell .actions{margin-top:18px}
+.device-design #login-shell #password-help{margin-top:8px;font-size:13px;color:var(--muted)}
+.device-design .icon-label-button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.device-design .icon-label-button>svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;flex:none}
+.device-design .network-layout>.network-settings{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.device-design .network-settings>h2,.device-design .network-settings>section{grid-column:1/-1}
+.device-design .network-settings>section{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 18px;align-items:center}
+.device-design .network-settings>section>h2,.device-design .network-settings>section>p{grid-column:1/-1}
+.device-design .network-settings>section>.line{margin:0}.device-design .network-settings>section>label{margin:0}
+.device-design .network-settings>section>input{grid-column:1;grid-row:4}.device-design .network-settings>section>#ledSave{grid-column:2;grid-row:4}
+.device-design .network-settings details{margin:0;padding-top:4px;align-self:start}
+.device-design .health-layout{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"update update" "diagnostic wireless" "nodes nodes" "backup recovery"}
+.device-design #firmware-update{grid-area:update}.device-design #health-diagnostic{grid-area:diagnostic}.device-design #wireless-entry{grid-area:wireless}.device-design #server-nodes{grid-area:nodes}.device-design #backup-usb{grid-area:backup}.device-design #mobile-recovery{grid-area:recovery}
+.device-design .health-layout #server-nodes .form{grid-template-columns:minmax(0,.7fr) minmax(0,1.2fr) minmax(0,1fr);gap:12px}
+.device-design #server-nodes .form>button{grid-column:1/-1;margin:0}
+.device-design .compute-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.device-design .compute-layout>div{display:contents}
+.device-design .compute-layout :is(#node-panel,#direct-auth,#inference-task,#inference-results,#server-history){margin:0!important;width:100%}
+.device-design .compute-layout #node-panel{order:0}.device-design .compute-layout #direct-auth{order:1}.device-design .compute-layout #inference-task{order:2}.device-design .compute-layout #inference-results{order:3}.device-design .compute-layout #server-history{order:4}
+.device-design .compute-layout .compute-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:16px}
+.device-design #compute-token,.device-design #job-id{max-width:640px}
+.device-design #charts:empty{display:none}
+.device-design .native-details>summary{list-style:none;display:flex;align-items:center;gap:7px}
+.device-design .native-details>summary::-webkit-details-marker{display:none}
+.device-design .native-details>summary:before{content:'';border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid currentColor;flex:none}
+@media(max-width:1100px){.device-design .header-status{display:flex}.device-design .compute-layout .compute-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){
+ .device-design #device-dropdown{left:16px;right:16px;transform:none;width:auto;min-width:0}
+ .device-design #login-shell,.device-design .network-layout,.device-design .network-layout>.network-settings{grid-template-columns:minmax(0,1fr)}
+ .device-design .health-layout{grid-template-columns:minmax(0,1fr);grid-template-areas:"update" "diagnostic" "wireless" "nodes" "backup" "recovery"}
+ .device-design .health-layout #server-nodes .form,.device-design .compute-layout .compute-grid{grid-template-columns:minmax(0,1fr)}
+ .device-design .network-settings>section{display:block}.device-design .network-settings>section>*+*{margin-top:10px}
+ .device-design .header-status{font-size:11px}.device-design #connection-dot{width:6px;height:6px}
+}
+
+/* Mobile resource tasks: peer sources, unframed toolbar and one download affordance. */
+.device-design.resource-library .catalog-source{display:flex;justify-content:flex-start;align-items:center;gap:8px;border:0;border-bottom:1px solid var(--line);padding:0;margin:0 0 18px}
+.device-design.resource-library .catalog-source>:is(a,#catalog-sd-link){display:inline-flex;justify-content:center;align-items:center;min-height:48px;padding:10px 16px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--muted);text-decoration:none}
+.device-design.resource-library .catalog-source>:is(a,#catalog-sd-link)[aria-current=page]{border-bottom-color:var(--accent);font-weight:600;color:var(--accent)}
+.device-design.resource-library .catalog-source>[hidden]{display:none!important}
+.device-design.resource-library .catalog-panel{margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent}
+.device-design.resource-library .catalog-search-line{display:flex;align-items:center;gap:8px;min-width:0}
+.device-design.resource-library .catalog-search-line input{min-width:0;flex:1}
+.device-design.resource-library .catalog-search-line #find{flex:none;margin:0}
+.device-design.resource-library .catalog-actions{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:0;border:0;background:transparent}
+.device-design.resource-library .catalog-actions>div{margin:0}
+.device-design.resource-library .catalog-view-controls{border:0;box-shadow:none;background:transparent;padding:0;gap:6px}
+.device-design.resource-library .catalog-view-controls button{display:inline-flex;justify-content:center;align-items:center;gap:6px;min-height:44px;min-width:64px;border:0;border-radius:7px;padding:8px 10px;background:transparent;color:var(--muted)}
+.device-design.resource-library .catalog-view-controls button[aria-pressed=true]{background:var(--accent);color:#fff;font-weight:600}
+.device-design.resource-library .catalog-view-controls button:active{filter:brightness(.92)}
+.device-design.resource-library #detail-files .catalog-file>a.symbol-button{border:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;width:48px;min-width:48px;height:48px;min-height:48px;border-radius:0}
+.device-design.resource-library #detail-files .catalog-file{min-width:0;gap:8px}
+.device-design.resource-library #detail-files .catalog-file>span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:680px){
+ .device-design.resource-library .hero{margin-bottom:16px}
+ .device-design.resource-library .catalog-source{margin-bottom:16px}
+ .device-design.resource-library .catalog-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+ .device-design.resource-library .catalog-filters>label:nth-child(3),.device-design.resource-library .catalog-search{grid-column:1/-1}
+ .device-design.resource-library .catalog-actions{gap:8px;margin-top:16px}
+ .device-design.resource-library .catalog-view-controls button{min-width:56px;padding:8px;gap:4px}
+ .device-design.resource-library #list{max-height:none;height:min(68dvh,620px);min-height:280px}
+ .device-design.resource-library #resource-detail{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);padding:18px;margin:auto;overflow:auto}
+ .device-design.resource-library #detail-meta{grid-template-columns:76px minmax(0,1fr)}
+}

@@ -38,10 +38,20 @@ try:
     with sync_playwright() as pw:
         engine=os.environ.get('FLUX_BROWSER','chromium');b=getattr(pw,engine).launch()
         try:
-            for case in ('destination-document','unknown-destination','queued-close-switch','pending-back-switch','pending-back-link','normal-back','normal-forward','page-back-forward','cancel-leave','download-link','blob-download','cancel-twice-retry','accept-leave','keyboard-link','new-tab-link','link-bypass-contract','pending-timeout-retry','pending-timeout-new-choice'):
+            for case in ('native-form-close','destination-document','unknown-destination','queued-close-switch','pending-back-switch','pending-back-link','normal-back','normal-forward','page-back-forward','cancel-leave','download-link','blob-download','cancel-twice-retry','accept-leave','keyboard-link','new-tab-link','link-bypass-contract','pending-timeout-retry','pending-timeout-new-choice'):
                 print('CASE '+case,flush=True)
                 p=b.new_page();p.context.tracing.start(screenshots=True,snapshots=True,sources=True);errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
                 p.goto(base+'/');p.wait_for_selector('#taskProfile')
+                if case=='native-form-close':
+                    p.evaluate('''()=>{const form=document.createElement('form');form.method='dialog';form.innerHTML='<button id="formCancel" value="cancel">取消</button><button id="formConfirm" value="end">确认结束</button>';sdDialog.append(form)}''')
+                    for button,value in [('formCancel','cancel'),('formConfirm','end')]:
+                        p.click('#open');p.wait_for_function('history.state.fluxscopeNavigation.dialogs.includes("sdDialog")')
+                        p.click('#'+button);expect(p.locator('#sdDialog')).not_to_be_visible()
+                        p.wait_for_function('!history.state.fluxscopeNavigation.dialogs.length',timeout=5000)
+                        assert p.locator('#sdDialog').evaluate('e=>e.returnValue')==value
+                    # A closed confirmation must not consume the next browser Back.
+                    p.click('#health');p.wait_for_url('**/health');p.go_back();expect(p.locator('#taskProfile')).to_have_value('soc');expect(p.locator('#sdDialog')).not_to_be_visible()
+                    assert not errors,errors;passed(case,p);continue
                 if case=='unknown-destination':
                     response=p.goto(base+'/missing-page');assert response.status==404
                     assert p.locator('#taskProfile,#healthReady,#sdDialog').count()==0

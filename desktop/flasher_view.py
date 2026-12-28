@@ -7,7 +7,7 @@ import native_layout as L
 def build(w,v,cmd,buttons,fields):
     N.theme(w,modern=True);w.title('FluxScope / ESP32 固件烧录');L.fit_window(w,1080,850,min_height=730)
     head=ttk.Frame(w,padding=(18,15,18,10));head.pack(fill='x');title=ttk.Label(head,text='FluxScope / ESP32 固件烧录',font=N.TITLE_FONT);title.pack(side='left');__import__('native_design').brand(head,title)
-    footer=ttk.Frame(w,padding=(18,10,18,16));footer.pack(side='bottom',fill='x');feedback=ttk.Label(footer,textvariable=v['status'],wraplength=1000);feedback.pack(fill='x');feedback.bind('<Configure>',lambda e:feedback.configure(wraplength=max(100,e.width-2)));progress=ttk.Progressbar(footer,mode='indeterminate');progress.pack(fill='x',pady=(8,0))
+    footer=ttk.Frame(w,padding=(18,10,18,16));footer.pack(side='bottom',fill='x');feedback=ttk.Label(footer,textvariable=v['status'],wraplength=1000);feedback.pack(fill='x');feedback.bind('<Configure>',lambda e:feedback.configure(wraplength=max(100,e.width-2)));progress=__import__('operation_view').progress_overlay(w,footer)
     tabs=ttk.Notebook(w);tabs.pack(fill='both',expand=True,padx=18,pady=(0,8));body,flash,canvas=L.scrollable(tabs,14);settings_outer,settings,settings_canvas=L.scrollable(tabs,14);logs=ttk.Frame(tabs,padding=14)
     tabs.add(body,text='固件烧录');tabs.add(settings_outer,text='软件与下载设置');tabs.add(logs,text='运行日志')
     controls={}
@@ -56,6 +56,12 @@ def build(w,v,cmd,buttons,fields):
     software_check=ttk.Checkbutton(software,text='更新后保留旧版 EXE 备份',variable=v['software_backup'],style='Card.TCheckbutton');software_check.pack(anchor='w',pady=9);fields.append(software_check)
     N.label(software,text='与设备 Flash 备份独立。新软件启动成功前保留临时回滚文件。',muted=True).pack(fill='x')
     network=section(network_column,'下载连接');network_actions=row(network);button(network_actions,'下载连接设置','network');button(network_actions,'连接诊断','diagnose');N.label(network,text='只影响本软件的下载，不修改系统代理。清单可读不等于大文件传输完成。',muted=True).pack(fill='x',pady=(8,0))
+    if 'download_dir' in v:
+        paths=section(software_column,'文件与引擎')
+        N.label(paths,text='固件下载目录（留空使用默认缓存）').pack(anchor='w')
+        path_entry=ttk.Entry(paths,textvariable=v['download_dir'],state='readonly');path_entry.pack(fill='x',pady=(5,0));path_entry._readonly=True;fields.append(path_entry)
+        path_actions=row(paths);button(path_actions,'选择目录','download_dir');button(path_actions,'打开目录','open_download_dir');button(path_actions,'引擎目录','engine_dir')
+        N.label(paths,text='下载固件按版本存放；引擎目录为当前内置 esptool 的位置。',muted=True).pack(fill='x',pady=(8,0))
     def arrange_settings(event=None):
         stack=settings_columns.winfo_width()<900
         software_column.grid(row=0,column=0,sticky='new',padx=(0,0 if stack else 14))

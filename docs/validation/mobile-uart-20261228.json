@@ -1,0 +1,209 @@
+{
+  "date": "2026-12-28",
+  "base": "201abeb63d065b1a3766f1601b49ca50ce2a1e24",
+  "branch": "candidate/mobile-uart-20261228",
+  "hardware_verified": false,
+  "validation": [
+    {
+      "test": "mobile-resource-uart-chromium",
+      "exit": 0,
+      "seconds": 4.3
+    },
+    {
+      "test": "mobile-resource-uart-firefox",
+      "exit": 0,
+      "seconds": 6.2
+    },
+    {
+      "test": "mobile-resource-uart-webkit",
+      "exit": 0,
+      "seconds": 4.4
+    },
+    {
+      "test": "catalog-firefox",
+      "exit": 0,
+      "seconds": 18.9
+    },
+    {
+      "test": "catalog-webkit",
+      "exit": 0,
+      "seconds": 17.6
+    },
+    {
+      "test": "instrument",
+      "exit": 0,
+      "seconds": 3.1
+    },
+    {
+      "test": "recording",
+      "exit": 0,
+      "seconds": 6.9
+    },
+    {
+      "test": "sd-resources",
+      "exit": 0,
+      "seconds": 14.0
+    },
+    {
+      "test": "navigation",
+      "exit": 0,
+      "seconds": 15.7
+    },
+    {
+      "test": "soh",
+      "exit": 0,
+      "seconds": 7.9
+    },
+    {
+      "test": "mobile-old",
+      "exit": 0,
+      "seconds": 4.8
+    },
+    {
+      "test": "copy-contract",
+      "exit": 0,
+      "seconds": 0.2
+    },
+    {
+      "test": "shared",
+      "exit": 0,
+      "seconds": 0.1
+    }
+  ],
+  "final": [
+    {
+      "test": "mobile-final-chromium",
+      "exit": 0,
+      "seconds": 4.3
+    },
+    {
+      "test": "mobile-final-firefox",
+      "exit": 0,
+      "seconds": 6.1
+    },
+    {
+      "test": "mobile-final-webkit",
+      "exit": 0,
+      "seconds": 4.6
+    },
+    {
+      "test": "axis-final",
+      "exit": 0,
+      "seconds": 9.9
+    },
+    {
+      "test": "correlation-final",
+      "exit": 0,
+      "seconds": 5.5
+    },
+    {
+      "test": "curve-final",
+      "exit": 0,
+      "seconds": 3.4
+    },
+    {
+      "test": "battery",
+      "exit": 0,
+      "seconds": 0.2
+    },
+    {
+      "test": "assets",
+      "exit": 0,
+      "seconds": 1.0
+    },
+    {
+      "test": "shared",
+      "exit": 0,
+      "seconds": 0.1
+    },
+    {
+      "test": "copy",
+      "exit": 0,
+      "seconds": 0.2
+    }
+  ],
+  "sd": [
+    {
+      "browser": "chromium",
+      "test": "sd_resources_browser",
+      "exit": 0,
+      "seconds": 13.8
+    },
+    {
+      "browser": "chromium",
+      "test": "sd_catalog_browser",
+      "exit": 0,
+      "seconds": 5.1
+    },
+    {
+      "browser": "chromium",
+      "test": "sd_pairing_browser",
+      "exit": 0,
+      "seconds": 8.3
+    },
+    {
+      "browser": "chromium",
+      "test": "sd_save_receipt_browser",
+      "exit": 0,
+      "seconds": 1.4
+    },
+    {
+      "browser": "firefox",
+      "test": "sd_resources_browser",
+      "exit": 0,
+      "seconds": 17.7
+    },
+    {
+      "browser": "firefox",
+      "test": "sd_catalog_browser",
+      "exit": 0,
+      "seconds": 8.0
+    },
+    {
+      "browser": "firefox",
+      "test": "sd_pairing_browser",
+      "exit": 0,
+      "seconds": 12.9
+    },
+    {
+      "browser": "firefox",
+      "test": "sd_save_receipt_browser",
+      "exit": 0,
+      "seconds": 2.5
+    },
+    {
+      "browser": "webkit",
+      "test": "sd_resources_browser",
+      "exit": 0,
+      "seconds": 18.7
+    },
+    {
+      "browser": "webkit",
+      "test": "sd_catalog_browser",
+      "exit": 0,
+      "seconds": 7.0
+    },
+    {
+      "browser": "webkit",
+      "test": "sd_pairing_browser",
+      "exit": 0,
+      "seconds": 9.7
+    },
+    {
+      "browser": "webkit",
+      "test": "sd_save_receipt_browser",
+      "exit": 0,
+      "seconds": 1.4
+    }
+  ],
+  "native_unit_count": 124,
+  "sensor_software_unit_count": 3,
+  "exe_callbacks": 6,
+  "limitations": [
+    "No physical Pico/INA219/DS18B20 tests",
+    "Earlier UART error remains unproven",
+    "Device currently unreachable; new-source board acceptance not claimed",
+    "Physical power loss/card removal and entity phone not verified",
+    "Independent project service credentials not configured"
+  ]
+}

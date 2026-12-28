@@ -24,6 +24,8 @@ HTMLDialogElement.prototype.showModal=function(){if(!this.id)this.id='navigation
 HTMLDialogElement.prototype.close=function(...args){const result=close.apply(this,args);queue();return result};
 showTab=function(...args){const result=tab.apply(this,args);queue();return result};
 document.addEventListener('cancel',e=>{if(e.target instanceof HTMLDialogElement){e.preventDefault();e.target.close()}},true);
+// Native <form method="dialog"> closes without calling the JS close override.
+document.addEventListener('close',e=>{if(e.target instanceof HTMLDialogElement)queue()},true);
 document.addEventListener('click',e=>{if(e.target.closest('.mobile-work-views button'))queue()});
 function restore(v){applying=true;clearTimeout(timer);try{for(const d of [...opened].reverse())if(d.open)close.call(d);opened.length=0;showTab(valid.includes(v.tab)?v.tab:'studio');const modes={chart:'轨迹',metrics:'指标',inputs:'输入'};const button=[...document.querySelectorAll('.mobile-work-views button')].find(b=>b.textContent===modes[v.view]);if(button&&document.body.dataset.mobileView!==v.view)button.click();for(const id of v.dialogs||[]){const d=document.getElementById(id);if(d instanceof HTMLDialogElement){show.call(d);opened.push(d)}}scheduleDraw();}finally{applying=false}}
 addEventListener('popstate',e=>{const pending=traversal;traversal=null;const v=e.state?.[key];if(v){depth=e.state.fluxscopeDepth||0;past[depth]=v;if(!leaving)restore(v)}pending?.finish()});

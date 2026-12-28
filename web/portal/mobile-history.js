@@ -3,7 +3,7 @@ if(typeof setActionIcon!=='function')window.setActionIcon=function(e,k,l,v=''){i
 /* Shared icon fallback: end */
 addEventListener('DOMContentLoaded',function(){
  var field=document.getElementById('job-id');if(!field)return;
- var box=document.createElement('section');box.className='panel';
+ var box=document.createElement('section');box.className='panel';box.id='server-history';
  var heading=document.createElement('h2');heading.textContent='服务器历史任务';
  var label=document.createElement('label');label.htmlFor='server-job-list';label.textContent='选择任务';
  var list=document.createElement('select');list.id='server-job-list';list.append(new Option('先加载服务器任务',''));

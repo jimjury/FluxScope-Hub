@@ -5,18 +5,46 @@ import tkinter as tk
 from tkinter import ttk,messagebox
 import task_feedback as F
 
+def progress_overlay(window,anchor):
+    """A task-only surface inside a reserved footer lane, never over the workspace."""
+    reserve=ttk.Frame(anchor)
+    surface=ttk.Frame(reserve,padding=14,style='Card.TFrame')
+    caption=ttk.Label(surface,style='Card.TLabel',wraplength=400,justify='left');caption.pack(fill='x',pady=(0,10))
+    progress=ttk.Progressbar(surface,mode='indeterminate');progress.pack(fill='x')
+    progress._feedback_anchor=anchor;progress._feedback_surface=surface;progress._feedback_caption=caption;progress._feedback_reserve=reserve
+    def position(event=None):
+        if event is not None and event.widget is not reserve:return
+        if not reserve.winfo_manager():return
+        width=min(460,max(100,reserve.winfo_width()-8))
+        caption.configure(wraplength=max(140,width-30))
+        surface.place(relx=.5,y=4,anchor='n',width=width)
+        height=max(80,surface.winfo_reqheight()+8)
+        if reserve.winfo_reqheight()!=height:reserve.configure(height=height)
+    def show():
+        peers=[child for child in anchor.winfo_children() if child is not reserve and child.winfo_manager()=='pack']
+        reserve.pack(fill='x',**({'before':peers[0]} if peers else {}));position()
+    def hide():surface.place_forget();reserve.pack_forget()
+    progress._feedback_show=show;progress._feedback_hide=hide
+    reserve.bind('<Configure>',position,add='+')
+    surface.bind('<Configure>',lambda event:position(),add='+')
+    return progress
+
 class Panel:
     def __init__(self,parent,progress,status,path):
         self.progress=progress;self.status=status;self.path=Path(path);self.id=None;self.active=False;self.retry=None
-        self.row=ttk.Frame(parent);self.row.pack(fill='x',pady=(6,8),**({'before':progress} if progress.winfo_manager()=='pack' else {}))
+        anchor=getattr(progress,'_feedback_anchor',parent)
+        self.row=ttk.Frame(anchor);self.row.pack(fill='x',pady=(6,8),**({'before':progress} if progress.winfo_manager()=='pack' and anchor is parent else {}))
         self.detail=tk.StringVar();label=ttk.Label(self.row,textvariable=self.detail,wraplength=850);label.pack(side='left',fill='x',expand=True);label.bind('<Configure>',lambda e:label.configure(wraplength=max(80,e.width-2)))
+        if hasattr(progress,'_feedback_caption'):progress._feedback_caption.configure(textvariable=self.detail)
         self.retry_button=ttk.Button(self.row,text='重试',command=self.retry_action,state='disabled');self.retry_button.pack(side='right',padx=(8,0))
         ttk.Button(self.row,text='操作记录',command=self.show_history).pack(side='right',padx=(8,0))
         self.output=None;self.folder_button=ttk.Button(self.row,text='打开目录',command=self.open_output)
         self.row.after(500,self.tick)
     def begin(self,name,retry=None):
         self.id=uuid.uuid4().hex;self.name=name;self.start=time.monotonic();self.active=True;self.retry=retry;self.transfer=None;self.phase=name;self.last_progress=None
-        self.output=None;self.folder_button.pack_forget();self.status.set(name+'…');self.retry_button.configure(state='disabled');self.progress.configure(mode='indeterminate');self.progress.start(12);self.tick_text();return self.id
+        self.output=None;self.folder_button.pack_forget();self.status.set(name+'…');self.retry_button.configure(state='disabled');self.progress.configure(mode='indeterminate');self.progress.start(12);self.tick_text()
+        if hasattr(self.progress,'_feedback_show'):self.progress._feedback_show()
+        return self.id
     def update(self,identity,text,current=None,total=None):
         if identity!=self.id or not self.active:return
         if self.phase!=text:self.transfer=None
@@ -38,6 +66,8 @@ class Panel:
     def finish(self,identity,ok,text,notify=False,path=None):
         if identity!=self.id or not self.active:return
         self.active=False;self.progress.stop();self.progress.configure(mode='determinate',maximum=100,value=100 if ok else 0)
+        if hasattr(self.progress,'_feedback_hide'):self.progress._feedback_hide()
+        elif hasattr(self.progress,'_feedback_surface'):self.progress._feedback_surface.place_forget()
         elapsed=time.monotonic()-self.start;self.status.set(F.summary(text));self.detail.set(self.name+' · '+('成功' if ok else '失败')+f' · 耗时 {elapsed:.1f}秒')
         self.retry_button.configure(state='normal' if not ok and self.retry else 'disabled')
         if ok and path:

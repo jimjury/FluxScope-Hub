@@ -108,6 +108,10 @@ with tempfile.TemporaryDirectory() as tmp:
                       return {bad,count:cards.length,heights:cards.map(e=>e.offsetHeight)};
                     }''')
                     assert not report['bad'],(width,mode,report)
+                    expect(page.get_by_role('button',name=mode,exact=True)).to_have_attribute('aria-pressed','true')
+                    visuals=page.evaluate('''()=>{const group=document.querySelector('.catalog-view-controls'),on=group.querySelector('[aria-pressed=true]'),off=group.querySelector('[aria-pressed=false]');return {outer:getComputedStyle(group).borderTopWidth,on:getComputedStyle(on).backgroundColor,off:getComputedStyle(off).backgroundColor,panel:getComputedStyle(document.querySelector('.catalog-panel')).borderTopWidth}}''')
+                    assert visuals['outer']=='0px' and visuals['panel']=='0px' and visuals['on']!=visuals['off'],visuals
+                    expect(page.locator('#catalog-sd-link')).to_be_hidden() # This phase is a direct cloud host.
                     assert report['count']<45,report
                     page.locator('.catalog-row button').first.focus();page.keyboard.press('End')
                     expect(page.locator('.catalog-row[aria-posinset="'+str(TOTAL)+'"]')).to_have_count(1)
@@ -138,6 +142,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page.fill('#search',soh_names[-1]);expect(page.locator('#resource-count')).to_have_text('1 项')
             assert server.metrics['requests']==before,'Filtering downloaded resources or refetched catalog'
             page.click('.catalog-row button');expect(page.locator('#detail-files a')).to_have_count(1)
+            assert page.locator('#detail-files a').evaluate('n=>getComputedStyle(n).borderTopWidth')=='0px'
             expect(page.locator('#detail-meta')).to_contain_text('CNN · SOHUDA / MK-MMD')
             with page.expect_download() as download:page.click('#detail-files a')
             path=download.value.path();assert Path(path).read_bytes()==raw
@@ -182,6 +187,9 @@ with tempfile.TemporaryDirectory() as tmp:
             page.locator('#direct-auth summary').click();page.fill('#read-token','invalid');page.click('#auth-load');expect(page.locator('#message')).to_contain_text('HTTP 401');expect(page.locator('.catalog-row')).to_have_count(0)
             # A second loopback address exercises device mode with real browser HTTP/downloads.
             page.goto('http://127.0.0.2:'+str(proxy.server_port)+'/resources.html');expect(page.locator('#resource-count')).to_have_text(str(TOTAL)+' 项',timeout=20000)
+            expect(page.locator('#catalog-sd-link')).to_be_visible();assert page.locator('#catalog-sd-link').get_attribute('href')=='/fluxscope/?entry=sd'
+            page.set_viewport_size({'width':375,'height':900});cloud=page.locator('.catalog-source>[aria-current=page]').bounding_box();sd=page.locator('#catalog-sd-link').bounding_box();assert abs(cloud['y']-sd['y'])<1 and sd['x']>=cloud['x']+cloud['width']
+            page.screenshot(path=str(OUT/'device-sources-375.png'),full_page=True)
             assert not state['retry'],'429 retry was not exercised'
             page.select_option('#group','weights')
             before=len(state['calls']);page.fill('#search',soh_names[-1]);expect(page.locator('#resource-count')).to_have_text('1 项');assert len(state['calls'])==before

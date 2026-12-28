@@ -29,6 +29,13 @@ def reveal_control(page,selector):
     return target
 
 def click_control(page,selector):
+    if selector=='#sdOpen':
+        page.wait_for_function('!window.FluxWorkbenchLayout || !!document.body.dataset.workbenchLayout')
+        if page.locator('body').evaluate("e=>e.classList.contains('mobile-layout')") and page.locator('#menuSDOpen').count():
+            # Follow the actual mobile More entry. Its delegate opens the original
+            # SD dialog and closes More; the desktop rail control remains unchanged.
+            reveal_control(page,'#menuSDOpen').click()
+            return
     reveal_control(page,selector).click()
 
 def set_playback_speed(page,value):
