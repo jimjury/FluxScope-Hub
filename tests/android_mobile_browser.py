@@ -6,8 +6,8 @@ from playwright.sync_api import sync_playwright,expect
 from ui_navigation_support import click_control
 ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'reports/android-mobile';OUT.mkdir(parents=True,exist_ok=True)
 with sync_playwright() as p:
- browser=p.chromium.launch();page=browser.new_page(is_mobile=True,has_touch=True,user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',viewport={'width':375,'height':812})
- errors=[];page.on('pageerror',lambda e:errors.append(str(e)));calls=[]
+ browser=p.chromium.launch();context=browser.new_context(is_mobile=True,has_touch=True,user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',viewport={'width':375,'height':812})
+ errors=[];calls=[]
  state={'password_set':False,'via_ap':False,'authenticated':False,'fail_state':False,'fail_login':False,'network_fail':False,'resource_fail':False}
  def route(r):
   path=urlsplit(r.request.url).path;q=parse_qs(urlsplit(r.request.url).query)
@@ -38,7 +38,9 @@ with sync_playwright() as p:
   file=ROOT/'web/portal'/(path.lstrip('/') or 'index.html')
   if file.is_file():return r.fulfill(body=file.read_bytes(),content_type={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml'}.get(file.suffix,'text/plain'))
   return r.fulfill(status=404,body='Missing')
- page.route('**/*',route);page.goto('http://192.0.2.44/mobile.html');expect(page.locator('#setup-guide')).to_contain_text('首次设密');expect(page.locator('#submit')).to_be_disabled();assert not calls
+ def open_page():
+  tab=context.new_page();tab.on('pageerror',lambda e:errors.append(str(e)));tab.route('**/*',route);return tab
+ page=open_page();page.goto('http://192.0.2.44/mobile.html');expect(page.locator('#setup-guide')).to_contain_text('首次设密');expect(page.locator('#submit')).to_be_disabled();assert not calls
  state['via_ap']=True;page.goto('http://192.168.4.1/mobile.html');expect(page.locator('#submit')).to_have_text('保存设备密码')
  page.locator('#password').fill('abc12');page.locator('#submit').click();assert not calls
  page.locator('#password').fill('abc123');page.get_by_role('button',name='显示密码',exact=True).click();expect(page.locator('#password')).to_have_attribute('type','text');expect(page.locator('#password')).to_have_value('abc123');page.get_by_role('button',name='隐藏密码',exact=True).click();expect(page.locator('#password')).to_have_attribute('type','password')
@@ -63,11 +65,21 @@ with sync_playwright() as p:
    page.set_viewport_size({'width':w,'height':900});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(name,w)
   assert '电脑直连' not in page.locator('body').inner_text() and '电脑有网时更快' not in page.locator('body').inner_text()
  # Expiry redirects only on the explicit device error, with no task POST replay.
+ page.close();page=open_page()
  state['authenticated']=False;state['via_ap']=False;page.goto('http://192.0.2.44/network.html');page.wait_for_url('**/mobile.html');expect(page.locator('#submit')).to_have_text('登录')
  page.locator('#password').fill('wrong6');page.locator('#submit').click();expect(page.locator('#message')).to_contain_text('密码不正确')
  state['fail_login']=True;page.locator('#password').fill('abc123');page.locator('#submit').click();expect(page.locator('#message')).to_contain_text('DEVICE_ORIGIN');state['fail_login']=False;page.locator('#submit').click();page.wait_for_url('http://192.0.2.44/');expect(page.get_by_role('link',name='打开网络管理')).to_be_visible();expect(page.locator('#submit')).to_have_count(0)
- page.goto('http://192.0.2.44/mobile.html');page.wait_for_url('http://192.0.2.44/');expect(page.get_by_role('link',name='打开网络管理')).to_be_visible();expect(page.locator('#submit')).to_have_count(0)
- state['authenticated']=False;state['fail_state']=True;page.goto('http://192.0.2.44/mobile.html');expect(page.locator('#retry-state')).to_be_visible();assert page.locator('#retry-state svg').count()==1;state['fail_state']=False;page.locator('#retry-state').click();expect(page.locator('#submit')).to_be_enabled()
+ page.close();page=open_page();pending_heartbeats=[]
+ # Hold a real old-page request so case isolation is checked under unfinished
+ # authentication work, rather than relying on the runner's response timing.
+ page.route('**/api/session/heartbeat',lambda request:pending_heartbeats.append(request))
+ with page.expect_request('**/api/session/heartbeat'):
+  page.goto('http://192.0.2.44/mobile.html');page.wait_for_url('http://192.0.2.44/');expect(page.get_by_role('link',name='打开网络管理')).to_be_visible();expect(page.locator('#submit')).to_have_count(0)
+ assert pending_heartbeats,'Expected unfinished old-page heartbeat'
+ previous=page;previous.close();assert previous.is_closed()
+ # This is a separate state-read failure case. Changing a shared server fixture
+ # while the old homepage is live can redirect over the explicit new goto.
+ state['authenticated']=False;state['fail_state']=True;page=open_page();page.goto('http://192.0.2.44/mobile.html');expect(page.locator('#retry-state')).to_be_visible();assert page.locator('#retry-state svg').count()==1;state['fail_state']=False;page.locator('#retry-state').click();expect(page.locator('#submit')).to_be_enabled()
  assert len([x for x in calls if 'password' in x])==4 and not errors,(calls,errors)
  page.screenshot(path=str(OUT/'mobile-login.png'),full_page=True);(OUT/'login-v129.json').write_text(json.dumps({'status':'PASS','login_requests':4,'device_navigation':True,'session_expiry':True,'network_resource_controls':True,'physical_phone':False}))
  browser.close()
