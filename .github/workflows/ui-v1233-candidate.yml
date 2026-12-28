@@ -3,7 +3,7 @@ on:
   push:
     branches: [firmware/v1.2.33-rc.1]
     # Test/document maintenance runs through PR checks without rebuilding an immutable candidate.
-    paths: ['firmware/**', 'runtime/site/**', 'runtime/web/**', 'runtime/app/**', 'web/portal/**', 'tools/**', '.github/workflows/ui-v1233-candidate.yml']
+    paths: ['firmware/**', 'runtime/site/**', 'runtime/web/**', 'runtime/app/**', 'web/portal/**', 'tools/**', 'tests/sd_*.py', '.github/workflows/ui-v1233-candidate.yml']
   workflow_dispatch:
 permissions:
   contents: read

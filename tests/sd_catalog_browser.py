@@ -1,5 +1,6 @@
 """Indexed SD selection, real GRU and metadata persistence with simulated device I/O."""
 from pathlib import Path
+from ui_navigation_support import click_control,reveal_control,set_playback_speed
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from urllib.parse import urlsplit, parse_qs
@@ -85,7 +86,7 @@ try:
         browser=engine.launch(**kwargs)
         page=browser.new_page(viewport={'width':1440,'height':900});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         url=f'http://127.0.0.1:{server.server_port}/fluxscope/'
-        page.goto(url);page.wait_for_selector('#sdOpen');page.click('#sdOpen')
+        page.goto(url);page.wait_for_selector('#sdOpen',state='attached');click_control(page,'#sdOpen')
         ready(page)
         assert page.evaluate("async()=>{const r=await fetch(new URL('/api/sd/catalog?catalog=unknown',location.href).href);return r.status}")==404,'Unknown catalog cannot masquerade as a valid default page'
         # This existing regression intentionally combines a Panasonic weight with LG test data.
@@ -124,25 +125,25 @@ try:
         assert page.evaluate('selectedModel().name').startswith('GRU · ')
         assert page.evaluate('selectedData().target_factor')==100
         assert page.evaluate('currentTargets().SOC.factor')==100
-        page.locator('#trustedModel').check();page.evaluate("$('speedRange').value='6';$('speedRange').dispatchEvent(new Event('input'))")
+        reveal_control(page,'#trustedModel').check();set_playback_speed(page,'6')
         page.click('#startBtn');page.wait_for_function("S.summary?.status==='completed'&&!S.active",timeout=30000)
         assert page.evaluate('S.points.length')==40
         assert page.evaluate('S.points[20].outputs.SOC.truth')==20
         assert page.evaluate('S.summary.target_metrics.SOC.scored')==40
         page.screenshot(path=str(OUT/'loaded-inference.png'))
-        before=state['reads'];page.click('#sdOpen');ready(page)
+        before=state['reads'];click_control(page,'#sdOpen');ready(page)
         page.select_option('#sdDatasetGroup','LG HG2');page.select_option('#sdData','lg');page.click('#sdLoad')
         expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)
         assert state['reads']==before,'Cached files were downloaded again'
         assert page.evaluate("S.catalog.weights.filter(w=>w.source?.kind==='sd').length")==1
-        page.click('#sdOpen');ready(page)
+        click_control(page,'#sdOpen');ready(page)
         page.select_option('#sdDatasetGroup','Panasonic');expect(page.locator('#sdData')).to_have_value('pan');page.click('#sdLoad')
         expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)
         assert page.evaluate("S.catalog.datasets.filter(d=>d.source?.kind==='sd').length")==2,'Equal bytes must preserve distinct dataset configurations'
         page.reload();page.wait_for_function("typeof S!=='undefined'&&S.catalog.weights.some(w=>w.source?.kind==='sd')")
         assert page.evaluate("S.catalog.weights.find(w=>w.source?.kind==='sd').collection")=='Panasonic · Bottleneck-level'
         assert page.evaluate("S.catalog.datasets.some(d=>d.source?.kind==='sd'&&d.dataset_name==='LG HG2')")
-        page.goto(url+'?profile=soh');page.wait_for_selector('#sdOpen');page.click('#sdOpen');ready(page)
+        page.goto(url+'?profile=soh');page.wait_for_selector('#sdOpen',state='attached');click_control(page,'#sdOpen');ready(page)
         expect(page.locator('#sdTitle')).to_contain_text('SOH')
         assert page.locator('#sdTemp,#sdCondition,#sdKind').count()==0,'SOH must not create inapplicable SOC filters'
         assert page.locator('#sdCollection option').count()==1

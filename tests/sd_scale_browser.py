@@ -1,6 +1,7 @@
 """100000-row synthetic SD import, actual UI/GRU run and ZIP export; no hardware performance claim."""
 import hashlib,json,csv,io,time,zipfile,platform
 from pathlib import Path
+from ui_navigation_support import click_control,reveal_control,set_playback_speed
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread
 from urllib.parse import urlsplit
@@ -33,8 +34,8 @@ try:
    refreshDatasetGroups('custom');renderDatasets(result.dataset.id);renderLibrary();
   }""",{'model':MODEL,'data':DATA,'modelHash':hashlib.sha256(MODEL.encode()).hexdigest(),'dataHash':hashlib.sha256(DATA.encode()).hexdigest()})
   imported=time.monotonic()
-  page.locator('#trustedModel').check()
-  page.evaluate("document.getElementById('speedRange').value='6';document.getElementById('speedRange').dispatchEvent(new Event('input'))")
+  reveal_control(page,'#trustedModel').check()
+  set_playback_speed(page,'6')
   page.click('#startBtn')
   page.wait_for_function("S.summary?.status==='completed' && !S.active",timeout=180000)
   completed=time.monotonic()

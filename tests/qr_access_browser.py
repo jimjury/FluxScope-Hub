@@ -77,7 +77,7 @@ try:
     for label,panel in [('同一网络','lan'),('设备热点','ap')]:
      page.get_by_role('button',name=label,exact=True).click();geometry(page)
      if panel=='ap':
-      cards=page.locator('#ap-panel .share-card');a,b=cards.nth(0).bounding_box(),cards.nth(1).bounding_box()
+      a,b=page.locator('#ap-panel .share-card').evaluate_all('nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})')
       if width>680:
        assert abs(a['y']-b['y'])<0.1 and abs(a['height']-b['height'])<0.1,(width,a,b)
        # Read both QR positions in one layout frame while the shared panel may animate.
