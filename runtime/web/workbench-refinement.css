@@ -1,6 +1,7 @@
 /* User-requested refinement of the approved preview; preserve original functional controls. */
 /* Shared plot spacing: stretch the data area, not the space below the transport. */
 html body.flux-workbench.compact-studio #studioPage .chart-card{--preview-plot-min:264px}
+html body.flux-workbench.soh-profile.compact-studio:not(.mobile-layout) #studioPage .chart-card{--preview-plot-min:284px}
 html body.flux-workbench.compact-studio #studioPage .chart-card>.chart-wrap:not([hidden]){flex:1 0 var(--preview-plot-min)!important;height:auto!important;min-height:var(--preview-plot-min)!important;position:relative!important}
 html body.flux-workbench.compact-studio #studioPage .chart-card>.chart-wrap[hidden]{display:none!important}
 html body.flux-workbench.compact-studio #studioPage .chart-card .chart-wrap>#mainChart{position:absolute!important;inset:0 12px!important;width:calc(100% - 24px)!important;height:100%!important;min-height:0!important;max-height:none!important}
@@ -12,9 +13,9 @@ html body.flux-workbench.compact-studio #studioPage #sohGrid .preview-segment-pl
 html body.flux-workbench.compact-studio #studioPage #sohGrid .preview-segment-plot>canvas{position:absolute;inset:0;width:100%!important;height:100%!important;min-height:0!important}
 @media(max-width:950px){html body.flux-workbench.compact-studio #studioPage #sohGrid .preview-segment-plot{min-height:165px;flex-basis:165px}}
 @media(max-width:680px){html body.flux-workbench.compact-studio #studioPage .chart-card{--preview-plot-min:240px}}
-html body.flux-workbench .preview-header .preview-nav-menu,html body.flux-workbench .preview-header .preview-nav-menu[open]{position:relative!important;inset:auto!important;align-self:auto!important;margin:0!important;box-shadow:none!important;background:transparent}
-html body.flux-workbench .preview-header .preview-nav-menu>summary{font:400 14px/1.6 var(--preview-font)!important;padding:9px 13px;min-height:42px}
-html body.flux-workbench .preview-header .preview-nav-menu>summary:after{display:none!important}
+html body.flux-workbench .preview-nav-menu,html body.flux-workbench .preview-nav-menu[open]{position:relative!important;inset:auto!important;align-self:auto!important;margin:0!important;box-shadow:none!important;background:transparent}
+html body.flux-workbench .preview-nav-menu>summary{font:400 14px/1.6 var(--preview-font)!important;padding:9px 13px;min-height:42px}
+html body.flux-workbench .preview-nav-menu>summary:after{display:none!important}
 .preview-device-options{position:absolute;top:calc(100% + 8px);left:0;min-width:190px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:6px;box-shadow:0 8px 30px #25304314;z-index:45}
 .preview-device-options>a{display:flex;align-items:center;min-height:42px;padding:8px 12px;color:var(--text);font-size:14px;border-radius:6px;white-space:nowrap}
 .preview-device-options>a:hover{background:var(--accent-soft);color:var(--accent)}
@@ -105,7 +106,7 @@ html body.flux-workbench #signalDialog .signal-detail-tools{gap:10px!important}
 html body.flux-workbench #signalDialog .zoom-tools{order:0!important}
 html body.flux-workbench #signalDialog .detail-actions{order:1!important;border:0!important;border-left:1px solid var(--line)!important;padding-left:10px!important}
 html body.flux-workbench #signalDialog .signal-detail-tools button{display:inline-flex!important;align-items:center;justify-content:center;padding:0!important;margin:0!important;width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;flex:0 0 36px!important;border-radius:7px}
-html body.flux-workbench #signalDialog .signal-detail-tools button svg{display:block;width:17px!important;height:17px!important;margin:0}
+html body.flux-workbench #signalDialog .signal-detail-tools button svg{display:block;width:16px!important;height:16px!important;margin:0}
 html body.flux-workbench #signalDialog #detailZoomNote:empty{display:none}
 html body.flux-workbench #signalDialog #detailZoomNote:not(:empty){display:block;position:absolute;top:100%;right:24px;background:var(--panel);font-size:11px;padding:4px 0}
 html body.flux-workbench #signalDialog #signalDetailInfo{margin:16px 0 8px!important;line-height:1.6}
@@ -131,3 +132,141 @@ html body.flux-workbench #signalDialog #signalDetailInfo{margin:16px 0 8px!impor
 
 html body.flux-workbench .preview-nav>button{display:flex;align-items:center;gap:8px;padding:9px 13px;min-height:42px;border:0;border-radius:7px;background:transparent;color:var(--muted);font:inherit;font-size:14px;white-space:nowrap}html body.flux-workbench .preview-nav>button.active{background:var(--accent-soft);color:var(--accent);font-weight:600}html body.flux-workbench .preview-nav>button:hover{background:var(--accent-soft)}
 html body.flux-workbench.presentation-mode .rail{display:none!important}html body.flux-workbench.presentation-mode .preview-observe-shell{grid-template-columns:minmax(0,1fr)!important}html body.flux-workbench.presentation-mode>.preview-header{display:none!important}
+
+/* V1.2.32 mobile work areas: the same controls move, values and handlers stay. */
+html body.flux-workbench button svg{width:16px;height:16px}
+html body.flux-workbench dialog button.dialog-close,
+html body.flux-workbench #signalDialog #closeSignalDialog,
+html body.flux-workbench #axisSettingsDialog #closeAxisSettings,
+html body.flux-workbench #correlationDialog #corrClose{position:absolute!important;inset:0 0 auto auto!important;transform:none!important;width:48px!important;height:48px!important;min-width:48px!important;min-height:48px!important;padding:16px!important;border:0!important;background:transparent!important;margin:0!important;box-sizing:border-box}
+html body.flux-workbench dialog button.dialog-close svg{width:16px!important;height:16px!important}
+html body.flux-workbench dialog:not(#signalDialog):not(#axisSettingsDialog):not(#correlationDialog){padding:var(--close-pad,24px)!important}
+html body.flux-workbench dialog.preview-tool-dialog>.modal-head{position:sticky;top:-24px;margin:-24px -24px 16px;padding:16px 60px 12px 24px;min-height:56px}
+@media(min-width:951px){
+ html body.flux-workbench #studioPage #featureCharts{flex:0 0 auto!important;margin:0!important;padding:0!important;align-items:start!important}
+ html body.flux-workbench #studioPage #featureCharts .feature-chart{align-self:start!important}
+ html body.flux-workbench #studioPage #featureCharts canvas{flex:0 0 84px!important}
+ html body.flux-workbench #studioPage .lower-grid{margin-top:12px!important}
+ html body.flux-workbench #studioPage .readout-card>.card-head{margin-bottom:6px!important}
+ html body.flux-workbench #studioPage .readout-card>.crystal{padding:4px 0!important}
+ html body.flux-workbench #studioPage .readout-card .lcd-value{min-height:51px!important}
+ html body.flux-workbench #studioPage .readout-card .readout-stats>div:not(.metric-grid),
+ html body.flux-workbench #studioPage .preview-readout-metrics .metric-card{padding:6px 0!important;min-height:31px!important}
+}
+@media(min-width:951px) and (max-height:950px){
+ html body.flux-workbench>.preview-header,html body.flux-workbench .preview-header-inner{min-height:64px!important}
+ html body.flux-workbench>main{padding-top:20px!important}
+ html body.flux-workbench .preview-page-heading{margin-bottom:8px}
+ html body.flux-workbench .topbar{margin-bottom:8px!important}
+}
+html body.flux-workbench.mobile-layout>main{padding:12px 12px var(--mobile-transport-space,120px)!important;min-height:0}
+html body.flux-workbench.mobile-layout dialog{max-height:calc(var(--mobile-available-height,100dvh) - 24px)!important}
+#workbenchLoading:has(button){align-content:center;gap:16px;padding:24px;text-align:center}
+#workbenchLoading:has(button) p{margin:0}
+html body.flux-workbench.mobile-layout>.preview-header{display:none!important}
+html body.flux-workbench.mobile-layout .preview-page-heading{gap:8px;margin-bottom:4px}
+html body.flux-workbench.mobile-layout .preview-page-heading>.preview-title-block,
+html body.flux-workbench.mobile-layout .preview-page-heading>.preview-heading-actions{display:none!important}
+html body.flux-workbench.mobile-layout .preview-page-heading>.mobile-head{display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;padding:0}
+html body.flux-workbench.mobile-layout .mobile-head .preview-brand{font-size:20px;letter-spacing:-.4px;gap:7px}
+html body.flux-workbench.mobile-layout .mobile-head .preview-brand svg{width:28px;height:28px}
+html body.flux-workbench.mobile-layout .mobile-head-actions{gap:6px;flex:none}
+html body.flux-workbench.mobile-layout .mobile-head-actions button{padding:8px 12px;font-size:16px;min-height:48px}
+html body.flux-workbench.mobile-layout .preview-status-row{gap:8px;align-items:flex-start;flex-wrap:wrap}
+html body.flux-workbench.mobile-layout .preview-status-row #toast:not(.feedback-visible){display:none!important}
+html body.flux-workbench.mobile-layout .topbar{margin-bottom:8px!important;min-height:24px!important}
+html body.flux-workbench.mobile-layout .preview-observe-shell{display:block!important}
+html body.flux-workbench.mobile-layout .preview-observe-shell>.rail{display:none!important}
+html body.flux-workbench.mobile-layout :is(.chart-card,.readout-card,.metric-grid,.inputs-card,.performance-card,.residual-chart,.lower-grid,.observatory)[hidden]{display:none!important}
+html body.flux-workbench.mobile-layout :is(.observatory,.lower-grid){grid-template-columns:minmax(0,1fr)!important;gap:12px!important}
+html body.flux-workbench.mobile-layout .observatory{align-items:start!important}
+html body.flux-workbench.mobile-layout .card{padding:14px!important}
+html body.flux-workbench.mobile-layout .mobile-work-views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 12px;padding:4px;min-width:0}
+html body.flux-workbench.mobile-layout .mobile-work-views button{min-height:48px;font-size:16px;padding:8px}
+html body.flux-workbench.mobile-layout #studioPage .chart-card{--preview-plot-min:var(--mobile-chart-space,240px)}
+html body.flux-workbench.mobile-layout #studioPage .chart-card>.chart-wrap:not([hidden]){flex:0 0 var(--preview-plot-min)!important;height:var(--preview-plot-min)!important;min-height:var(--preview-plot-min)!important}
+html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head{display:flex!important;gap:8px!important}
+html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head>.mobile-plot-trigger{margin-left:auto;width:48px;min-height:48px}
+html body.flux-workbench.mobile-layout #studioPage .chart-card .series-key .legend{min-height:48px!important;padding:6px!important}
+html body.flux-workbench.mobile-layout #studioPage .readout-card{order:-1;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;column-gap:12px!important}
+html body.flux-workbench.mobile-layout #studioPage .readout-card>.card-head{grid-column:1/-1;max-width:none;min-height:24px;margin-bottom:0!important}
+html body.flux-workbench.mobile-layout #studioPage .readout-card>.display-control{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;margin:0;width:100%;min-width:0}
+html body.flux-workbench.mobile-layout #studioPage .readout-card>.display-control.hidden{display:none!important}
+html body.flux-workbench.mobile-layout #studioPage .readout-card>.crystal{grid-column:1;grid-row:3;display:flex!important;min-height:96px!important;padding:0!important;position:relative}
+html body.flux-workbench.mobile-layout #studioPage .readout-card>.crystal>.lcd-bottom{position:absolute;inset:auto 0 0;min-height:18px}
+html body.flux-workbench.mobile-layout #studioPage .readout-card>.crystal>.lcd-caption{position:absolute;inset:0 0 auto;min-height:18px}
+html body.flux-workbench.mobile-layout #studioPage .readout-card>.readout-stats{grid-column:2;grid-row:3;align-self:center!important;width:100%}
+html body.flux-workbench.mobile-layout #studioPage .readout-card>.readout-foot{grid-column:1/-1}
+html body.flux-workbench.mobile-layout #studioPage .readout-card .readout-stats>div{font-size:12px!important;min-height:32px!important;padding:5px 0!important}
+html body.flux-workbench.mobile-layout #studioPage>.metric-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;margin:12px 0!important}
+html body.flux-workbench.mobile-layout #studioPage>.metric-grid[hidden]{display:none!important}
+html body.flux-workbench.mobile-layout #studioPage>.metric-grid .metric-card{display:block!important;padding:14px!important;border:1px solid var(--line)!important;border-radius:10px!important;background:var(--panel)!important}
+html body.flux-workbench.mobile-layout #studioPage>.metric-grid .metric-card>div{justify-content:flex-start;margin-top:8px}
+html body.flux-workbench.mobile-layout #studioPage>.metric-grid .metric-card strong{font-size:23px!important}
+html body.flux-workbench.mobile-layout #featureCharts{grid-template-columns:minmax(0,1fr)!important}
+html body.flux-workbench.mobile-medium #featureCharts,html body.flux-workbench.mobile-landscape #featureCharts{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+html body.flux-workbench.mobile-layout #featureCharts canvas{height:140px!important}
+html body.flux-workbench.mobile-layout :is(button,select,input:not([type=checkbox]):not([type=radio]),summary,a.secondary){min-height:48px!important}
+html body.flux-workbench.mobile-layout :is(input,select,textarea){font-size:16px!important}
+html body.flux-workbench.mobile-layout :is(.config-panel label,.config-panel .profile-switch){font-size:14px!important}
+html body.flux-workbench.mobile-layout .config-panel{display:block;padding:0;min-width:0}
+html body.flux-workbench.mobile-layout .parameter-sections{display:flex;gap:4px;padding:3px;margin-bottom:16px}
+html body.flux-workbench.mobile-layout .parameter-sections button{flex:1;min-width:0;font-size:16px}
+html body.flux-workbench.mobile-layout .parameter-section{display:block;min-width:0}
+html body.flux-workbench.mobile-layout .parameter-section[data-active=false]{display:none!important}
+html body.flux-workbench.mobile-layout .parameter-section>.preview-disclosure{border-top:1px solid var(--line);padding-top:5px;margin-top:8px}
+html body.flux-workbench.mobile-layout .config-panel :is(button,a.secondary){width:100%;font-size:14px;display:flex;align-items:center;justify-content:center;margin:8px 0}
+html body.flux-workbench.mobile-layout .mobile-sheet .preview-nav{margin:0 0 12px!important;padding-bottom:12px!important;border-bottom:1px solid var(--line)!important;gap:4px!important}
+html body.flux-workbench.mobile-layout .mobile-sheet .preview-nav :is(a,button,summary){min-height:48px;padding:10px 12px;font-size:16px!important}
+html body.flux-workbench.mobile-layout .mobile-sheet .preview-nav-menu{width:100%}
+/* Keep the navigation trigger stationary when its in-sheet section expands. */
+html body.flux-workbench.mobile-layout .mobile-sheet[aria-label="更多操作"]{margin:16px auto auto}
+html body.flux-workbench.mobile-layout .mobile-sheet .preview-device-options{position:static;box-shadow:none;min-width:0;width:100%;border:0;padding:0 8px}
+html body.flux-workbench.mobile-layout .mobile-sheet .preview-work-nav{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;border:0!important;margin-bottom:12px!important}
+html body.flux-workbench.mobile-layout .mobile-sheet .preview-work-nav .nav{width:100%!important;min-height:48px;padding:8px!important;justify-content:flex-start}
+html body.flux-workbench.mobile-layout .mobile-sheet .preview-secondary-actions{display:flex!important;flex-direction:column!important;gap:8px!important}
+html body.flux-workbench.mobile-layout .mobile-sheet .top-actions button{font-size:16px!important;min-height:48px!important}
+html body.flux-workbench.mobile-layout .mobile-sheet .top-actions #demoCard button{font-size:16px!important;min-height:48px!important}
+html body.flux-workbench.mobile-layout .mobile-sheet #themeToggle{height:auto;min-height:48px;gap:8px}
+html body.flux-workbench.mobile-layout .mobile-sheet #themeToggle:after{content:'切换主题';font:500 16px/1.4 var(--preview-font)}
+html body.flux-workbench.mobile-layout .mobile-sheet .preview-device-options a[href='/pc.html']{display:none}
+html body.flux-workbench.mobile-layout .mobile-sheet :is(#experimentToolsOpen,#openResults){width:100%;margin:0 0 8px;font-size:16px;min-height:48px}
+html body.flux-workbench.mobile-layout .mobile-sheet .preview-menu-group{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+html body.flux-workbench.mobile-layout .mobile-sheet #demoCard{display:flex;flex-direction:column;gap:8px}
+html body.flux-workbench.mobile-layout .mobile-sheet #demoCard.hidden{display:none!important}
+html body.flux-workbench.mobile-layout .mobile-sheet .primary-chart-tools{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:100%}
+html body.flux-workbench.mobile-layout .mobile-sheet .primary-chart-tools :is(.plot-icon,.plot-float){width:100%;height:48px;min-width:48px}
+html body.flux-workbench.mobile-layout .mobile-sheet #plotExtras{display:contents!important;position:static!important}
+html body.flux-workbench.mobile-layout .mobile-sheet #plotMore{display:none!important}
+html body.flux-workbench.mobile-layout .mobile-sheet #chartWindow{grid-column:1/-1;width:100%}
+html body.flux-workbench.mobile-layout #transport{position:fixed!important;inset:auto 0 0!important;z-index:25!important;width:100%!important;display:grid!important;grid-template-columns:minmax(0,1fr) 128px!important;grid-template-rows:18px 23px 48px!important;grid-template-areas:"state speed" "progress speed" "buttons buttons"!important;gap:3px 10px!important;padding:8px 12px max(8px,env(safe-area-inset-bottom))!important;margin:0!important;border-top:1px solid var(--line)!important;background:var(--panel)!important;box-sizing:border-box}
+html body.flux-workbench.mobile-layout #transport.hidden{display:none!important}
+html body.flux-workbench.mobile-layout #transport .transport-state{grid-area:state;min-width:0}
+html body.flux-workbench.mobile-layout #transport .transport-progress{grid-area:progress;min-width:0}
+html body.flux-workbench.mobile-layout #transport .speed-control{grid-area:speed;min-width:0;width:100%}
+html body.flux-workbench.mobile-layout #transport .speed-control>span{display:block;font-size:12px}
+html body.flux-workbench.mobile-layout #transport #mobileSpeed{min-height:48px!important;height:48px;width:76px!important;font-size:16px!important}
+html body.flux-workbench.mobile-layout #transport .transport-buttons{grid-area:buttons;display:grid!important;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)!important;width:100%;gap:8px!important}
+html body.flux-workbench.mobile-layout #transport .transport-buttons button{height:48px!important;min-height:48px!important;font-size:14px!important}
+html body.flux-workbench.mobile-layout #transport .transport-buttons button[hidden]{display:none!important}
+html body.flux-workbench.mobile-layout #transportSubtitle{display:none!important}
+html body.flux-workbench.mobile-medium #studioPage .observatory,html body.flux-workbench.mobile-landscape #studioPage .observatory{grid-template-columns:minmax(200px,.75fr) minmax(0,1.65fr)!important}
+html body.flux-workbench.mobile-medium #studioPage .readout-card,html body.flux-workbench.mobile-landscape #studioPage .readout-card{display:flex!important}
+html body.flux-workbench.mobile-medium #transport,html body.flux-workbench.mobile-landscape #transport{grid-template-columns:minmax(120px,1fr) 128px minmax(220px,1.5fr)!important;grid-template-rows:18px 23px!important;grid-template-areas:"state speed buttons" "progress speed buttons"!important;gap:3px 10px!important}
+html body.flux-workbench.mobile-landscape .preview-page-heading>.mobile-head{gap:10px}
+html body.flux-workbench.mobile-landscape .mobile-head .preview-brand{font-size:0}
+html body.flux-workbench.mobile-landscape .mobile-work-views{margin:0;max-width:none;flex:1}
+html body.flux-workbench.mobile-layout #signalDialog .signal-detail-tools button{width:48px!important;height:48px!important;min-width:48px!important;min-height:48px!important;flex-basis:48px!important}
+html body.flux-workbench.mobile-layout #signalDialog .signal-detail-tools{gap:6px!important}
+html body.flux-workbench.mobile-layout #signalDialog .signal-detail-tools svg{width:16px!important;height:16px!important}
+/* A zoomed 375px phone can have less than 200 CSS pixels available. */
+html body.flux-workbench.mobile-layout.preview-extra-narrow .mobile-head .preview-brand>span{display:none}
+html body.flux-workbench.mobile-layout.preview-extra-narrow .mobile-head-actions button{font-size:14px;padding:8px}
+html body.flux-workbench.mobile-layout.preview-extra-narrow .mobile-work-views button{min-width:0;padding:6px;font-size:14px;white-space:normal}
+html body.flux-workbench.mobile-layout.preview-extra-narrow #transport{grid-template-rows:auto auto auto!important}
+html body.flux-workbench.mobile-layout.preview-extra-narrow #transport .transport-state b{white-space:normal}
+html body.flux-workbench.mobile-layout.preview-extra-narrow #transport .transport-buttons{grid-template-columns:minmax(0,1fr)!important}
+html body.flux-workbench.mobile-layout.preview-extra-narrow button{white-space:normal}
+html body.flux-workbench.mobile-layout.preview-extra-narrow .mobile-sheet .primary-chart-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+html body.flux-workbench.mobile-layout.preview-extra-narrow #sdDialog .sd-actions,
+html body.flux-workbench.mobile-layout.preview-extra-narrow #sdDialog .sd-filters{grid-template-columns:minmax(0,1fr)}

@@ -5,6 +5,7 @@ from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from functools import partial
 from threading import Thread
 from playwright.sync_api import sync_playwright,expect
+from ui_navigation_support import click_control
 ROOT=Path(os.environ.get('FLUXSCOPE_TEST_ROOT',Path(__file__).resolve().parents[1]))
 OUT=ROOT/'reports/v129-usability';OUT.mkdir(parents=True,exist_ok=True)
 tree=ast.parse((ROOT/'tests/generic_trajectory_browser.py').read_text(encoding='utf-8'))
@@ -39,8 +40,12 @@ with sync_playwright() as pw:
    page.goto('http://127.0.0.1:'+str(server.server_port)+'/');page.wait_for_function('typeof S!=="undefined" && !!S.overviewZoom');page.evaluate(FIXTURE);page.evaluate("document.getElementById('chartEmpty').classList.add('hidden')")
    for w,h in [(1024,640),(1440,640),(1440,900),(1024,900)]:
     page.set_viewport_size({'width':w,'height':h});page.wait_for_timeout(180);geometry(page,(ed,w,h));card(page,(ed,w,h))
-    expect(page.locator('.readout-card .residual-chart')).to_be_visible();expect(page.locator('#pointLatency')).to_be_visible();assert page.locator('#featureCharts canvas').evaluate_all('es=>es.length>0&&es.every(e=>e.getBoundingClientRect().height>=30)'),(ed,w,h,'input curves collapsed')
-    assert page.evaluate('()=>{const bottom=document.getElementById("transport").getBoundingClientRect().top;return [...document.querySelectorAll("#studioPage>.observatory,#studioPage>.metric-grid,#studioPage>.lower-grid")].every(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=bottom+1})}'),(ed,w,h,'overview outside viewport')
+    # The requested design moves the point-error plot into Run details and places
+    # transport below the main plot. Verify those real entries and containment.
+    click_control(page,'#previewRunDetailsOpen');expect(page.locator('#previewRunDetails .residual-chart')).to_be_visible();page.locator('#previewRunDetails .dialog-close').click()
+    expect(page.locator('#pointLatency')).to_be_visible();assert page.locator('#featureCharts canvas').evaluate_all('es=>es.length>0&&es.every(e=>e.getBoundingClientRect().height>=30)'),(ed,w,h,'input curves collapsed')
+    assert page.evaluate('()=>{const plot=document.querySelector(".chart-card").getBoundingClientRect(),bar=document.getElementById("transport").getBoundingClientRect(),input=document.querySelector(".inputs-card").getBoundingClientRect();return bar.top>=plot.top&&bar.bottom<=plot.bottom+1&&input.top>=plot.bottom-1&&document.getElementById("mainChart").getBoundingClientRect().height>=180}'),(ed,w,h,'plot/control/input containment')
+    if w==1440 and h==900:assert page.locator('.inputs-card').bounding_box()['y']+page.locator('.inputs-card').bounding_box()['height']<=h+1,(ed,w,h,'desktop same-screen')
     page.locator('.readout-card').screenshot(path=str(OUT/f'{ed}-{w}-{h}-readout.png'))
     page.screenshot(path=str(OUT/f'{ed}-{w}-{h}-overview.png'),animations='disabled')
    if ed=='site':

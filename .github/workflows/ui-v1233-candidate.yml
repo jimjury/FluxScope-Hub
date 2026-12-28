@@ -11,6 +11,10 @@ concurrency:
   group: ui-v1233-candidate-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  legacy-resource:
+    uses: ./.github/workflows/hub3-tests.yml
+  legacy-mobile:
+    uses: ./.github/workflows/v1212-validation.yml
   firmware:
     uses: ./.github/workflows/firmware.yml
   regression:
@@ -24,6 +28,7 @@ jobs:
       - run: python -m pip install cryptography pandas pyarrow pyserial
       - run: python -m unittest discover -s tests -p test_version_policy.py -v
       - run: python -m unittest discover -s tests -p test_ota_package.py -v
+      - run: python -m unittest discover -s tests -p test_candidate_package.py -v
       - run: python -m unittest discover -s tests -p test_firmware_release.py -v
       - run: python -m unittest discover -s tests -p test_ota_readiness.py -v
       - run: python -m unittest discover -s tests -p test_browser_navigation.py -v
@@ -58,11 +63,13 @@ jobs:
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
       - run: python tools/stage_web.py
+      - run: python tests/candidate_parity_inventory.py
       - run: node tests/candidate-ui-browser.cjs
       - run: node tests/candidate-axis-browser.cjs
       - run: node tests/candidate-correlation-browser.cjs
       - run: node tests/candidate-spacing-browser.cjs
       - run: node tests/candidate-professional-browser.cjs
+      - run: node tests/candidate-mobile-browser.cjs
       - run: python -m pip install playwright pandas pyarrow pillow zxing-cpp
       - run: python -m playwright install chromium --only-shell
       - run: python tests/curve_controls_browser.py
@@ -75,14 +82,18 @@ jobs:
       - run: python tests/catalog_library_browser.py
       - run: python tests/compute_initialization_browser.py
       - run: python tests/qr_access_browser.py
+      - run: python tests/android_mobile_workspace_browser.py
+      - run: python tests/mobile_usability_browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: v1233-ui-validation
-          path: reports/v1233-candidate/**
+          path: |
+            reports/v1233-candidate/**
+            reports/v1233-parity/**
   publish-candidate:
     if: github.ref == 'refs/heads/firmware/v1.2.33-rc.1'
-    needs: [firmware, regression, browser]
+    needs: [firmware, regression, browser, legacy-resource, legacy-mobile]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -104,7 +115,7 @@ jobs:
           set -euo pipefail
           version=$(python -c 'from pathlib import Path; print(Path("firmware/VERSION").read_text(encoding="utf-8-sig").strip())')
           test "$version" = 1.2.33
-          tag="hub-fw-$version-rc.1"
+          tag="hub-fw-$version-rc.2"
           if [[ -n "$OTA_PUBLIC" ]]; then
             public=$(mktemp)
             trap 'rm -f "$public"' EXIT
@@ -119,14 +130,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag=hub-fw-1.2.33-rc.1
+          tag=hub-fw-1.2.33-rc.2
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'Candidate already exists; refusing to replace published assets.'
             exit 1
           fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title 'ESP32 固件 V1.2.33 候选版 RC1' --prerelease --latest=false \
-            --notes-file docs/V1.2.33-CANDIDATE-RELEASE_CN.md \
+            --title 'ESP32 固件 V1.2.33 候选版 RC2' --prerelease --latest=false \
+            --notes-file docs/V1.2.33-RC2-RELEASE_CN.md \
             dist/FluxScope-Hub-ncm.bin dist/FluxScope-Hub-rndis.bin \
             dist/candidate-manifest.json dist/SHA256SUMS.txt
       - name: Read back and verify published assets
@@ -136,6 +147,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir verify-published
-          gh release download hub-fw-1.2.33-rc.1 --repo "$GITHUB_REPOSITORY" --dir verify-published
+          gh release download hub-fw-1.2.33-rc.2 --repo "$GITHUB_REPOSITORY" --dir verify-published
           cd verify-published
           sha256sum --check SHA256SUMS.txt

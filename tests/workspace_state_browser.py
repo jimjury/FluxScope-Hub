@@ -1,5 +1,6 @@
 """Regress shared PC/local and browser workspace state without model dependencies."""
 from pathlib import Path
+from ui_navigation_support import click_control,reveal_control,set_playback_speed
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread
 from functools import partial
@@ -83,7 +84,7 @@ def main():
                         page.wait_for_function("$('lcdUnit').getBoundingClientRect().bottom <= $('lcdUnit').closest('.crystal').getBoundingClientRect().bottom+1")
                     page.set_viewport_size({'width':1440,'height':900})
                     page.screenshot(path=str(ROOT/'reports'/f'workspace_state_{edition}.png'))
-                    page.locator('#themeToggle').click()
+                    click_control(page,'#themeToggle')
                     page.screenshot(path=str(ROOT/'reports'/f'workspace_state_{edition}_dark.png'))
                     assert not errors,errors
             finally:

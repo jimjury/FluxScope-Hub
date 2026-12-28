@@ -14,7 +14,7 @@ with sync_playwright() as p:
    return r.fulfill(json={'status':'running','processed':1,'total':20})
   if path.startswith('/api/resources'):return r.fulfill(json={'bulk':True,'items':[]})
   file=ROOT/'web/portal'/path.lstrip('/')
-  if file.is_file():return r.fulfill(body=file.read_bytes(),content_type={'.js':'text/javascript','.css':'text/css','.html':'text/html'}[file.suffix])
+  if file.is_file():return r.fulfill(body=file.read_bytes(),content_type={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml'}[file.suffix])
   return r.fulfill(status=404,body='Unavailable')
  page.route('**/*',route);page.goto('https://server.test/compute.html')
  page.locator('#compute-token').fill('bad-token');page.get_by_role('button',name='加载 / 刷新任务').click();expect(page.get_by_text('COMPUTE_AUTH',exact=False)).to_be_visible()

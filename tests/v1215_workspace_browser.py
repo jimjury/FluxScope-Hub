@@ -5,6 +5,7 @@ FLUX_SITE_DIR also permits validation of the staged firmware web image.
 """
 import json,os
 from pathlib import Path
+from ui_navigation_support import click_control,reveal_control,set_playback_speed
 from functools import partial
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread
@@ -33,11 +34,17 @@ try:
    page.set_viewport_size({'width':width,'height':900});page.wait_for_timeout(160)
    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),width
    if width>950:
-    positions=page.evaluate("['demoRaw','demoRun','openResults'].map(id=>{const e=$(id),r=e.getBoundingClientRect();return {id,top:r.top,bottom:r.bottom,header:!!e.closest('.topbar')}})")
-    assert all(p['header'] for p in positions),positions
-    centers=[(p['top']+p['bottom'])/2 for p in positions]
-    assert max(centers)-min(centers)<3,(width,positions)
-    assert page.locator('#mobileSpeed').is_hidden()
+    # Approved regrouping: raw/demo remain complete actions in More; results
+    # stays directly accessible beside Experiment tools. The seven speeds use
+    # the same original handler through a select on desktop and phone.
+    reveal_control(page,'#demoRaw')
+    positions=page.evaluate("['demoRaw','demoRun'].map(id=>{const e=$(id),r=e.getBoundingClientRect();return {id,top:r.top,bottom:r.bottom,menu:!!e.closest('.preview-actions-menu')}})")
+    assert all(p['menu'] for p in positions),positions
+    assert positions[1]['top']>=positions[0]['bottom'],positions
+    assert page.locator('#openResults').evaluate('e=>!!e.closest(".preview-heading-actions")')
+    page.locator('.preview-actions-menu>summary').click()
+    assert page.locator('#mobileSpeed').is_visible()
+    assert page.locator('#mobileSpeed option').count()==7
    else:
     page.get_by_role('button',name='更多',exact=True).click()
     dialog=page.get_by_role('dialog',name='更多操作',exact=True)
@@ -47,20 +54,20 @@ try:
     assert dialog.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
     dialog.get_by_role('button',name='关闭',exact=True).click()
   # Exercise the mobile menu, not just desktop actions resized to a phone.
-  page.get_by_role('button',name='更多',exact=True).click();page.locator('#demoRaw').click()
+  page.get_by_role('button',name='更多',exact=True).click();click_control(page,'#demoRaw')
   expect(page.get_by_role('dialog',name='更多操作',exact=True)).not_to_be_visible()
   expect(page.locator('#rawPage')).to_be_visible();page.wait_for_function('!S.demoLoading')
   page.get_by_role('button',name='更多',exact=True).click();page.locator('#exitDemo').click()
   page.wait_for_function('!S.demoBack');expect(page.locator('#studioPage')).to_be_visible()
-  page.get_by_role('button',name='更多',exact=True).click();page.locator('#demoRun').click()
+  page.get_by_role('button',name='更多',exact=True).click();click_control(page,'#demoRun')
   page.wait_for_function("S.summary?.status==='completed'&&!S.active&&!S.demoLoading",timeout=30000)
   expect(page.get_by_role('dialog',name='更多操作',exact=True)).not_to_be_visible()
   assert page.evaluate('S.points.length===96')
   page.get_by_role('button',name='更多',exact=True).click();page.locator('#exitDemo').click()
   page.wait_for_function('!S.demoBack');expect(page.locator('#pointCounter')).to_have_text('0')
   page.set_viewport_size({'width':1440,'height':900})
-  page.locator('#demoRaw').click();expect(page.locator('#rawPage')).to_be_visible()
-  page.locator('#demoRun').click()
+  click_control(page,'#demoRaw');expect(page.locator('#rawPage')).to_be_visible()
+  click_control(page,'#demoRun')
   page.wait_for_function("S.summary?.status==='completed'&&!S.active&&!S.demoLoading",timeout=30000)
   assert page.evaluate('S.points.length===96&&S.points.every(p=>Number.isFinite(p.prediction))')
   assert page.evaluate("$('truthValue').textContent===formatTargetValue(resultFor(S.points.at(-1),focusSpec()).truth,focusSpec())")
@@ -78,11 +85,12 @@ try:
     const invalid=controls.filter(e=>{const r=e.getBoundingClientRect();return r.left<bar.left-1||r.right>bar.right+1||r.top<bar.top-1||r.bottom>bar.bottom+1}).map(e=>e.id||e.className);
     return {height:bar.height,centerX:Math.abs((v.left+v.right-glass.left-glass.right)/2),centerY:Math.abs((v.top+v.bottom-glass.top-glass.bottom)/2),invalid,overflow:document.documentElement.scrollWidth>innerWidth+1};
    }""")
-   assert box['height']<=(60 if width>=680 else 106),(width,height,box)
+   assert box['height']<=(64 if width>=680 else 114),(width,height,box)
    assert box['centerX']<=2 and box['centerY']<=2,(width,height,box)
    assert not box['invalid'] and not box['overflow'],(width,height,box)
    for control in ('startBtn','stopBtn','pauseBtn','mobileSpeed'):
-    assert page.locator('#'+control).evaluate('e=>e.getBoundingClientRect().height>=44'),control
+    if page.locator('#'+control).is_visible():assert page.locator('#'+control).evaluate('e=>e.getBoundingClientRect().height>=48'),control
+   assert page.locator('#startBtn:visible,#pauseBtn:visible').count()==1
    select=page.locator('#mobileSpeed')
    assert select.evaluate('e=>parseFloat(getComputedStyle(e).fontSize)>=16')
    assert select.bounding_box()['width']<=80

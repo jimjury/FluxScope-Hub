@@ -6,7 +6,7 @@ from threading import Thread
 from urllib.parse import urlsplit,parse_qs
 import json,os
 from playwright.sync_api import sync_playwright,expect
-from ui_navigation_support import click_control
+from ui_navigation_support import click_control,reveal_control,set_playback_speed
 
 ROOT=Path(__file__).resolve().parents[1]
 ENGINE=os.environ.get('FLUX_BROWSER','chromium')
@@ -134,15 +134,15 @@ with sync_playwright() as pw:
     page.locator('[data-load-run="'+ROWS[1]['id']+'"]').click();page.wait_for_function('S.points.length===2');assert page.evaluate('S.run')==ROWS[1]['id']
     # Open real visible entries; close, reopen, Escape; old queued close must not close the next dialog.
     for trigger,ident in (('#openAdvanced','#advancedDialog'),('#openResults','#resultsDialog'),('#experimentToolsOpen','#experimentTools')):
-     page.locator(trigger).click();dialog=page.locator(ident);expect(dialog).to_be_visible();close_geometry(page,dialog)
+     click_control(page,trigger);dialog=page.locator(ident);expect(dialog).to_be_visible();close_geometry(page,dialog)
      page.screenshot(path=str(OUT/f'{edition}-{ident[1:]}.png'),full_page=True)
      dialog.locator('.dialog-close').click();expect(dialog).not_to_be_visible()
-     page.locator(trigger).click();page.keyboard.press('Escape');expect(dialog).not_to_be_visible()
+     click_control(page,trigger);page.keyboard.press('Escape');expect(dialog).not_to_be_visible()
     # X on the explicit stop confirmation means cancel; it must not submit stop.
-    page.evaluate("S.active=true;S.run='synthetic-active';$('stopBtn').disabled=false");page.locator('#stopBtn').click();dialog=page.locator('#endRunDialog');expect(dialog).to_be_visible();close_geometry(page,dialog).click();expect(dialog).not_to_be_visible();assert not page.evaluate('fixtureCalls.some(c=>c.path==="/api/control")');page.evaluate('S.active=false')
+    page.evaluate("S.active=true;S.run='synthetic-active';$('stopBtn').disabled=false");click_control(page,'#stopBtn');dialog=page.locator('#endRunDialog');expect(dialog).to_be_visible();close_geometry(page,dialog).click();expect(dialog).not_to_be_visible();assert not page.evaluate('fixtureCalls.some(c=>c.path==="/api/control")');page.evaluate('S.active=false')
     page.set_viewport_size({'width':375,'height':812});page.get_by_role('button',name='更多',exact=True).click();dialog=page.get_by_role('dialog',name='更多操作',exact=True);close_geometry(page,dialog);page.screenshot(path=str(OUT/f'{edition}-mobile-more.png'));dialog.locator('.dialog-close').click();expect(dialog).not_to_be_visible()
     if edition=='web':
-     page.set_viewport_size({'width':1440,'height':900});page.locator('[data-tab="history"]').click();expect(page.locator('.history-row')).to_have_count(2)
+     page.set_viewport_size({'width':1440,'height':900});click_control(page,'[data-tab="history"]');expect(page.locator('.history-row')).to_have_count(2)
      # Observe completion by delegating the original API, without changing returned data.
      page.evaluate('''()=>{let count=0;const original=api;window.oldArchiveConsumed=false;api=async(...args)=>{const order=args[0]==='/api/history'?++count:0;try{return await original(...args)}finally{if(order===1)setTimeout(()=>oldArchiveConsumed=true,0)}}}''')
      held=[];requests=[];newest=dict(ROWS[0],id='RUN_newest_fixture',model='最新请求的原始模型名称')
@@ -152,7 +152,7 @@ with sync_playwright() as pw:
       else:route.fulfill(json=[newest])
      page.route('**/api/history',delayed)
      page.locator('#refreshHistory').click();expect(page.locator('#refreshHistory')).to_have_attribute('aria-busy','true')
-     page.locator('[data-tab="assets"]').click();page.locator('[data-tab="history"]').click()
+     click_control(page,'[data-tab="assets"]');click_control(page,'[data-tab="history"]')
      expect(page.locator('[data-run-details="RUN_newest_fixture"]')).to_be_visible();assert len(held)==1
      held[0].fulfill(json=ROWS);page.wait_for_function('oldArchiveConsumed===true');expect(page.locator('.history-row')).to_have_count(1)
      page.locator('[data-run-details="RUN_newest_fixture"]').click();expect(page.locator('#historyDetailsDialog')).to_contain_text('最新请求的原始模型名称');page.locator('#closeHistoryDetails').click()
@@ -169,11 +169,11 @@ with sync_playwright() as pw:
     # New controls are exercised through actual task entries, without importing or running a model.
     page.set_viewport_size({'width':1440,'height':900})
     theme=page.locator('#themeToggle');assert theme.locator('svg').count()==1
-    old=page.evaluate('document.documentElement.dataset.theme');theme.click()
+    old=page.evaluate('document.documentElement.dataset.theme');click_control(page,'#themeToggle')
     assert page.evaluate('document.documentElement.dataset.theme')!=old
-    assert theme.get_attribute('data-action-icon') in ('sun','moon');theme.click()
+    assert theme.get_attribute('data-action-icon') in ('sun','moon');click_control(page,'#themeToggle')
     for width in (375,1440):
-     page.set_viewport_size({'width':width,'height':900});page.locator('[data-tab="assets"]').click()
+     page.set_viewport_size({'width':width,'height':900});click_control(page,'[data-tab="assets"]')
      page.locator('#importDataFile').set_input_files([{'name':'数据文件长名称_1.csv','mimeType':'text/csv','buffer':b'V,y\n1,2\n'},{'name':'data_2.csv','mimeType':'text/csv','buffer':b'V,y\n3,4\n'}])
      expect(page.locator('#dataQueue li')).to_have_count(2)
      remove=page.locator('#dataQueue button').first;assert remove.inner_text().strip()=='' and remove.locator('svg').count()==1
@@ -199,18 +199,18 @@ with sync_playwright() as pw:
      page.get_by_role('button',name='退出展示',exact=True).click();assert not page.locator('body').evaluate('e=>e.classList.contains("presentation-mode")')
     # Fresh parameter entry, actual groups and import navigation; preserve nodes
     # and current values across mobile -> desktop -> mobile.
-    page.set_viewport_size({'width':375,'height':812});page.locator('[data-tab="studio"]').click()
+    page.set_viewport_size({'width':375,'height':812});click_control(page,'[data-tab="studio"]')
     page.get_by_role('button',name='参数',exact=True).click();params=page.get_by_role('dialog',name='参数与连接',exact=True)
     groups=params.get_by_role('group',name='参数分组');groups.get_by_role('button',name='模型',exact=True).click()
     expect(page.locator('#modelSelect')).to_be_visible();expect(page.locator('#weightSelect')).to_be_visible()
     groups.get_by_role('button',name='数据',exact=True).click();expect(page.locator('#dataSelect')).to_be_visible()
     page.locator('#chooseLocalData').click();expect(params).not_to_be_visible();expect(page.locator('body')).to_have_attribute('data-page','assets')
-    page.locator('[data-tab="studio"]').click();page.get_by_role('button',name='参数',exact=True).click()
+    click_control(page,'[data-tab="studio"]');page.get_by_role('button',name='参数',exact=True).click()
     groups.get_by_role('button',name='设置',exact=True).click();page.locator('#inputKind').select_option('normalized')
     expect(page.locator('#openAdvanced')).to_be_visible();page.locator('#openAdvanced').click();expect(page.locator('#advancedDialog')).to_be_visible();page.locator('#closeAdvanced').click();page.locator('#inputKind').select_option('raw')
     page.evaluate('window.fixtureModelNode=document.getElementById("modelSelect")')
     page.set_viewport_size({'width':1440,'height':900});expect(page.locator('#inputKind')).to_have_value('raw');expect(page.locator('#modelSelect')).not_to_be_visible()
-    page.locator('#inputKind').select_option('normalized');expect(page.locator('#modelSelect')).to_be_visible();expect(page.locator('#dataSelect')).to_be_visible();assert page.evaluate('fixtureModelNode===document.getElementById("modelSelect")');page.locator('#inputKind').select_option('raw')
+    reveal_control(page,'#inputKind').select_option('normalized');reveal_control(page,'#modelSelect');expect(page.locator('#modelSelect')).to_be_visible();expect(page.locator('#dataSelect')).to_be_visible();assert page.evaluate('fixtureModelNode===document.getElementById("modelSelect")');page.locator('#inputKind').select_option('raw')
     page.set_viewport_size({'width':375,'height':812});page.get_by_role('button',name='参数',exact=True).click();groups.get_by_role('button',name='设置',exact=True).click();expect(page.locator('#inputKind')).to_have_value('raw');params.get_by_role('button',name='关闭',exact=True).click()
     results.append({'edition':edition,'theme_pointer_toggle':'PASS','real_multi_file_picker_remove_reselect':'PASS','output_add_remove':'PASS' if edition=='web' else 'N/A: browser model definitions remain read-only','presentation_enter_exit':'PASS','widths':[375,1440]})
     assert not errors,errors

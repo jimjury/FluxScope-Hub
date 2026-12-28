@@ -14,7 +14,8 @@ def check_mobile(page,direct):
    if view=='metrics':expect(page.locator('.residual-chart')).to_be_visible()
    else:expect(page.locator('.residual-chart')).to_be_hidden()
    assert page.locator('.mobile-work-views button').evaluate_all('items=>items.every(e=>e.getBoundingClientRect().height>=44)'),(width,view,'touch')
-   for button in page.locator('.transport-buttons button').all():
+   # The approved execute/pause slot exposes one of the two original handlers.
+   for button in page.locator('.transport-buttons button:visible').all():
     assert button.bounding_box()['height']>=44
    if width in (375,812):page.screenshot(path=str(OUT/(('direct' if direct else 'device')+f'-{width}-{view}.png')),full_page=True)
    if view=='inputs' and width<600:

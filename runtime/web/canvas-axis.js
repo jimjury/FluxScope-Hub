@@ -81,7 +81,7 @@
   $('plotExtras').prepend($('floatChartTip'));
   const detailButton=button('detailAxisSettings');$('signalDialog').querySelector('.detail-actions').prepend(detailButton);detailButton.onclick=()=>open('signalDetailCanvas');
   dialog=document.createElement('dialog');dialog.id='axisSettingsDialog';dialog.setAttribute('aria-labelledby','axisSettingsTitle');dialog.innerHTML=`
-   <form id="axisSettingsForm"><div class="axis-settings-head"><h2 id="axisSettingsTitle">坐标轴</h2><button type="button" class="dialog-close" id="closeAxisSettings" aria-label="关闭坐标轴设置">×</button></div>
+   <form id="axisSettingsForm"><div class="axis-settings-head"><h2 id="axisSettingsTitle">坐标轴</h2>${dialogCloseButton('closeAxisSettings','关闭坐标轴设置').outerHTML}</div>
    <p class="axis-settings-note">仅改变当前图表的显示。悬停读数、评分及数据导出使用原值。</p>
    <section class="axis-settings-section"><h3>Y 轴</h3><div class="axis-fields"><label>刻度类型<select id="axisYScale"><option value="linear">线性</option><option value="log10">对数（以 10 为底）</option><option value="symlog">对称对数（支持零和负值）</option></select></label><label>刻度数字<select id="axisTickFormat"><option value="auto">自动</option><option value="scientific">科学计数法</option></select></label></div>
    <label id="axisSymlogField" hidden>近零线性区常数<input type="number" id="axisSymlogConstant" min="0" step="any" value="1"><small>须大于零；常数越大，近零区域越接近线性。</small></label>

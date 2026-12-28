@@ -2,7 +2,7 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const ROOT=path.resolve(__dirname,'..');
 function createServer(edition='device'){
- const state={wifi:true,ssid:'UI-test-WiFi',brightness:25,uptime:195480,offline:false,sd:true,requests:[],servers:[]};
+  const state={wifi:true,ssid:'UI-test-WiFi',brightness:25,uptime:195480,offline:false,bootstrapOffline:false,sd:true,requests:[],servers:[]};
  const send=(res,data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
  const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://test.local'),p=url.pathname;let raw='';for await(const chunk of req)raw+=chunk;let body={};try{body=raw?JSON.parse(raw):{};}catch{return send(res,{error:'Invalid JSON'},400);}state.requests.push({path:p,method:req.method,body});
@@ -24,7 +24,7 @@ function createServer(edition='device'){
    if(p==='/api/mobile/status')return send(res,{configured:true,password_set:true,setup_required:false,authenticated:true,via_ap:true,interface:'ap'});
    if(p==='/api/wifi/campus')return send(res,{state:'closed',active:false,remaining_seconds:0});
    if(p==='/api/record/status')return send(res,{state:'idle',active:false,committed_samples:0,committed_bytes:0});
-   if(p==='/api/bootstrap')return send(res,{token:'test-only',catalog:{models:[],weights:[],datasets:[],version:'1.2.33'},version:'1.2.33',root:'Test service',envs:[],settings:{},capabilities:{workflow:1}});
+    if(p==='/api/bootstrap'){if(state.bootstrapOffline)return send(res,{error:'TEST_BOOTSTRAP_OFFLINE'},503);return send(res,{token:'test-only',catalog:{models:[],weights:[],datasets:[],version:'1.2.33'},version:'1.2.33',root:'Test service',envs:[],settings:{},capabilities:{workflow:1}});}
    if(p==='/api/history')return send(res,{items:[],runs:[]});
    if(p==='/api/device/ota/status')return send(res,{state:'idle',phase:'idle',supported:false,available:false,busy:false,version:'1.2.33',current_version:'1.2.33',message:'TEST_NO_OTA'});
    return send(res,{error:'TEST_UNCONFIGURED_ENDPOINT',path:p},503);

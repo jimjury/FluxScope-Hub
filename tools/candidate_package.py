@@ -5,7 +5,7 @@ import ota_package
 from firmware_release import verify_images
 
 def package(dist,version,commit,tag,public=''):
-    if tag!=f'hub-fw-{version}-rc.1':raise ValueError('candidate tag mismatch')
+    if tag not in (f'hub-fw-{version}-rc.1',f'hub-fw-{version}-rc.2'):raise ValueError('candidate tag mismatch')
     # The existing validator requires an official/legacy OTA tag; it is deliberately unchanged.
     ota_package.validate_identity(version,commit,'hub-fw-'+version)
     dist=Path(dist);files={}

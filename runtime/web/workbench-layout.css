@@ -74,7 +74,7 @@ body.flux-workbench #transport{position:static!important;inset:auto!important;tr
 .flux-workbench #startBtn[hidden],.flux-workbench #pauseBtn[hidden]{display:none!important}
 .flux-workbench .transport-progress{order:1;flex:1;min-width:90px}.flux-workbench .transport-progress>div{font-size:10px!important}.flux-workbench #progressBar{height:5px!important;display:block;width:100%;min-height:0!important;margin-top:5px;accent-color:var(--accent)}
 .flux-workbench .speed-control{order:2;display:flex;gap:4px;min-width:0;flex:none!important}.flux-workbench .speed-control>span,.flux-workbench #speedLabel,.flux-workbench #speedRange{display:none!important}.flux-workbench #mobileSpeed{display:block!important;min-height:36px!important;width:76px!important;padding:4px 6px!important;font-size:12px!important}
-.flux-workbench .preview-execute svg{width:15px;height:15px}
+.flux-workbench .preview-execute svg{width:16px;height:16px}
 body.flux-workbench .lower-grid{display:block!important;grid-template-columns:none!important;min-height:0!important;max-height:none!important;overflow:visible!important;height:auto!important;margin-top:16px!important}
 body.flux-workbench .inputs-card{display:block!important;height:auto!important;min-height:170px!important;max-height:none!important;overflow:visible!important;padding:18px!important}
 body.flux-workbench #featureCharts{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}

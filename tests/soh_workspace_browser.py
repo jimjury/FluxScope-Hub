@@ -7,7 +7,7 @@ from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'tests'))
 from soh_fixture import fixture
-from ui_navigation_support import click_control
+from ui_navigation_support import click_control,reveal_control
 MODEL,PACKET,CATALOG=fixture();OUT=ROOT/'reports/soh-workspace';OUT.mkdir(parents=True,exist_ok=True)
 encode=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':')).encode()
 FILES={'data':encode(PACKET),'model':encode(MODEL)};state={'mounted':False,'ejected':False,'mounts':0,'writes':[]}
@@ -102,7 +102,7 @@ def main():
                     assert page.evaluate("(()=>{const plot=document.querySelector('.chart-card').getBoundingClientRect(),bar=document.getElementById('transport').getBoundingClientRect(),input=document.querySelector('.inputs-card').getBoundingClientRect();return bar.bottom<=plot.bottom&&input.top>=plot.bottom-1&&document.querySelector('.metric-grid').closest('.readout-card')!==null})()"),(width,'chart transport, input and readout organization')
                     if width>=1280 and height>=800:assert page.evaluate("['.readout-card','.inputs-card','.metric-grid'].every(s=>document.querySelector(s).getBoundingClientRect().bottom<=innerHeight+1)"),(width,'desktop same-screen')
             page.set_viewport_size({'width':390,'height':844});page.screenshot(path=str(OUT/'mobile.png'));checks.append('seven widths, desktop same-screen and mobile geometry')
-            page.goto(base);page.wait_for_selector('#taskProfile');assert page.locator('#taskProfile').input_value()=='soc';checks.append('fresh entry remains SOC after SOH use')
+            page.goto(base);reveal_control(page,'#taskProfile');page.wait_for_selector('#taskProfile');assert page.locator('#taskProfile').input_value()=='soc';checks.append('fresh entry remains SOC after SOH use')
             assert not errors,errors;browser.close()
     finally:
         server.shutdown();(OUT/'report.json').write_text(json.dumps({'checks':checks,'errors':errors},ensure_ascii=False,indent=2),encoding='utf-8')
