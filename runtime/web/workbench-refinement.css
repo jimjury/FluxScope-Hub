@@ -252,7 +252,7 @@ html body.flux-workbench.mobile-layout #transport .transport-buttons button[hidd
 html body.flux-workbench.mobile-layout #transportSubtitle{display:none!important}
 html body.flux-workbench.mobile-medium #studioPage .observatory,html body.flux-workbench.mobile-landscape #studioPage .observatory{grid-template-columns:minmax(200px,.75fr) minmax(0,1.65fr)!important}
 html body.flux-workbench.mobile-medium #studioPage .readout-card,html body.flux-workbench.mobile-landscape #studioPage .readout-card{display:flex!important}
-html body.flux-workbench.mobile-medium #transport,html body.flux-workbench.mobile-landscape #transport{grid-template-columns:minmax(120px,1fr) 128px minmax(220px,1.5fr)!important;grid-template-rows:18px 23px!important;grid-template-areas:"state speed buttons" "progress speed buttons"!important;gap:3px 10px!important}
+html body.flux-workbench.mobile-layout.mobile-medium #transport,html body.flux-workbench.mobile-layout.mobile-landscape #transport{grid-template-columns:minmax(120px,1fr) 72px minmax(220px,1.5fr)!important;grid-template-rows:20px 25px!important;grid-template-areas:"state speed buttons" "progress speed buttons"!important;gap:3px 10px!important;padding:6px 12px max(6px,env(safe-area-inset-bottom))!important}
 html body.flux-workbench.mobile-landscape .preview-page-heading>.mobile-head{gap:10px}
 html body.flux-workbench.mobile-landscape .mobile-head .preview-brand{font-size:0}
 html body.flux-workbench.mobile-landscape .mobile-work-views{margin:0;max-width:none;flex:1}
@@ -286,7 +286,7 @@ html body.flux-workbench .config-panel .trusted-box>input{display:inline-block!i
 html body.flux-workbench .config-panel .trusted-box>span{order:0;min-width:0}
 html body.flux-workbench .config-panel .trusted-box>small{order:2;flex-basis:100%;font-size:11px;line-height:1.5;color:#80591b}
 html body.flux-workbench #transport .transport-state[hidden]{display:none!important}
-html body.flux-workbench.compact-studio #transport{padding-bottom:0!important}
+html body.flux-workbench.compact-studio:not(.mobile-layout) #transport{padding-bottom:0!important}
 html body.flux-workbench .readout-foot:empty{display:none!important}
 html body.flux-workbench.mobile-layout .mobile-sheet[open]:is([aria-label="参数与连接"],[aria-label="更多操作"]){height:min(820px,calc(var(--mobile-available-height,100dvh) - 24px));max-height:calc(var(--mobile-available-height,100dvh) - 24px)!important;margin:12px auto!important;overflow:auto;overscroll-behavior:contain}
 html body.flux-workbench.mobile-layout .mobile-sheet .config-panel{display:block!important;width:100%}
@@ -294,9 +294,9 @@ html body.flux-workbench.mobile-layout .mobile-sheet .parameter-sections{display
 html body.flux-workbench.mobile-layout .parameter-sections button{flex:0 1 auto!important;width:auto!important;min-width:64px;min-height:44px!important;margin:0!important;padding:8px 14px!important;font-size:14px!important}
 html body.flux-workbench.mobile-layout .mobile-sheet .preview-device-options{position:static;width:100%;min-width:0;transform:none}
 html body.flux-workbench.mobile-layout .mobile-sheet .preview-work-nav .nav{justify-content:center!important}
-html body.flux-workbench.mobile-layout #transport{grid-template-columns:minmax(0,1fr) 72px!important}
-html body.flux-workbench.mobile-layout #transport #mobileSpeed{width:68px!important;min-height:44px!important;height:44px;font-size:16px!important}
-html body.flux-workbench.mobile-layout #transport:has(.transport-state[hidden]){grid-template-rows:20px 48px!important;grid-template-areas:"progress speed" "buttons buttons"!important}
+html body.flux-workbench.mobile-layout:not(.mobile-medium):not(.mobile-landscape) #transport{grid-template-columns:minmax(0,1fr) 72px!important}
+html body.flux-workbench.mobile-layout #transport #mobileSpeed{width:68px!important;min-height:48px!important;height:48px;font-size:16px!important}
+html body.flux-workbench.mobile-layout:not(.mobile-medium):not(.mobile-landscape) #transport:has(.transport-state[hidden]){grid-template-rows:20px 48px!important;grid-template-areas:"progress speed" "buttons buttons"!important}
 html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head{display:grid!important;grid-template-columns:auto minmax(0,1fr) 44px!important;gap:4px!important;row-gap:0!important}
 html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head>h2{font-size:14px!important;white-space:nowrap}
 html body.flux-workbench.mobile-layout #studioPage .chart-card .series-key{flex-wrap:nowrap!important;justify-content:flex-end;gap:0!important}
