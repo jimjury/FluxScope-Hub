@@ -19,6 +19,9 @@ class Design(unittest.TestCase):
     m.config_toggle.invoke();w.update();self.assertIs(original,m.path_entry);self.assertEqual(m.path.get(),value)
     self.assertTrue(m.config_panel.winfo_manager());self.assertTrue(w._fluxscope_modern)
     self.assertEqual(str(m.tabs.tab(m.service_tab,'text')),'服务与连接')
+    m.device_settings();w.update()
+    dialog=next(x for x in w.winfo_children() if isinstance(x,tk.Toplevel))
+    self.assertEqual(dialog.cget('background'),'#f5f7fa');dialog.destroy()
    finally:
     for timer in w.tk.call('after','info'):w.tk.call('after','cancel',timer)
     w.destroy()

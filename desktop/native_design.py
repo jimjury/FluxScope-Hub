@@ -47,7 +47,7 @@ def finish(w):
         if isinstance(event.widget,tk.Toplevel):
             event.widget.configure(bg=BG)
             w.after_idle(lambda:restyle(event.widget) if event.widget.winfo_exists() else None)
-    w.bind('<Map>',mapped,add='+')
+    w.bind_class('Toplevel','<Map>',mapped,add='+')
 
 def brand(frame,label):
     logo=tk.Canvas(frame,width=30,height=30,bg=BLUE,highlightthickness=0)
