@@ -295,7 +295,7 @@ html body.flux-workbench.mobile-layout .parameter-sections button{flex:0 1 auto!
 html body.flux-workbench.mobile-layout .mobile-sheet .preview-device-options{position:static;width:100%;min-width:0;transform:none}
 html body.flux-workbench.mobile-layout .mobile-sheet .preview-work-nav .nav{justify-content:center!important}
 html body.flux-workbench.mobile-layout #transport{grid-template-columns:minmax(0,1fr) 72px!important}
-html body.flux-workbench.mobile-layout #transport #mobileSpeed{width:68px!important;min-height:44px!important;height:44px;font-size:14px!important}
+html body.flux-workbench.mobile-layout #transport #mobileSpeed{width:68px!important;min-height:44px!important;height:44px;font-size:16px!important}
 html body.flux-workbench.mobile-layout #transport:has(.transport-state[hidden]){grid-template-rows:20px 48px!important;grid-template-areas:"progress speed" "buttons buttons"!important}
 html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head{display:grid!important;grid-template-columns:auto minmax(0,1fr) 44px!important;gap:4px!important;row-gap:0!important}
 html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head>h2{font-size:14px!important;white-space:nowrap}

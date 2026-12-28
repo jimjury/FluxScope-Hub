@@ -3,6 +3,13 @@ on:
   push:
     branches: [main, desktop-v1.2.3, restore/v1.2.6, integrate-soh-workspace]
     paths: ['desktop/versions/**']
+  workflow_dispatch:
+    inputs:
+      components:
+        description: Components to release after validation
+        type: choice
+        default: manager-flasher
+        options: [manager-flasher, manager, flasher, pc]
 permissions:
   contents: read
 concurrency:
@@ -20,15 +27,19 @@ jobs:
       - id: matrix
         env:
           BEFORE: ${{ github.event.before }}
+          TARGET_COMPONENTS: ${{ github.event.inputs.components }}
         run: |
           python - <<'PY'
           import os,subprocess,json
-          before=os.environ.get('BEFORE','')
-          if not before or not before.strip('0'):
-              before='origin/main'
-          diff=subprocess.check_output(['git','diff','--name-only',before,'HEAD'],text=True).splitlines()
-          components=[c for c in ('flasher','manager','pc') if 'desktop/versions/'+c in diff]
-          if os.environ.get('GITHUB_EVENT_NAME') in ('workflow_call','pull_request') or not components:components=['manager','pc','flasher']
+          if os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch':
+              components={'manager-flasher':['manager','flasher'],'manager':['manager'],'flasher':['flasher'],'pc':['pc']}[os.environ['TARGET_COMPONENTS']]
+          else:
+              before=os.environ.get('BEFORE','')
+              if not before or not before.strip('0'):
+                  before='origin/main'
+              diff=subprocess.check_output(['git','diff','--name-only',before,'HEAD'],text=True).splitlines()
+              components=[c for c in ('flasher','manager','pc') if 'desktop/versions/'+c in diff]
+              if os.environ.get('GITHUB_EVENT_NAME') in ('workflow_call','pull_request') or not components:components=['manager','pc','flasher']
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('matrix='+json.dumps(components)+'\n')
           PY
   regression:
@@ -39,7 +50,7 @@ jobs:
     with:
       components: ${{ needs.select.outputs.matrix }}
   publish:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [select, build, regression]
     runs-on: ubuntu-latest
     permissions:
