@@ -54,6 +54,12 @@ class SourceOnlyScope(unittest.TestCase):
             with patch.object(module,'subprocess',git_api):
                 result=module.verify(base,server)
                 self.assertTrue(result['source_changed']);self.assertIn('runtime/app/old.py',result['paths'])
+                self.assertTrue(module.verify(base,server,defer_components=True)['source_changed'])
+                (p/'firmware/main.c').write_text('/* component integration */\n');git('add','.');git('commit','-qm','component');mixed=git('rev-parse','HEAD')
+                with self.assertRaises(ValueError):module.verify(base,mixed)
+                plan=module.verify(base,mixed,defer_components=True)
+                self.assertFalse(plan['source_changed']);self.assertTrue(plan['deferred_to_component_release'])
+                self.assertEqual(plan['component_paths'],['firmware/main.c'])
                 git('mv','firmware/VERSION','runtime/app/renamed.py');git('commit','-qm','forbidden rename');head=git('rev-parse','HEAD')
                 with self.assertRaises(ValueError):module.verify(base,head)
 
@@ -66,6 +72,11 @@ class SourceOnlyScope(unittest.TestCase):
         git_api=SimpleNamespace(run=lambda *a,**k:None,check_output=unittest.mock.Mock(side_effect=[b'runtime/app/link.py\0',b'120000 blob '+b'a'*40+b'\truntime/app/link.py\n']))
         with patch.object(module,'subprocess',git_api),self.assertRaisesRegex(ValueError,'regular source file'):
             module.verify('a'*40,'b'*40)
+
+    def test_component_deferral_does_not_accept_unknown_only_changes(self):
+        git_api=SimpleNamespace(run=lambda *a,**k:None,check_output=unittest.mock.Mock(side_effect=[b'config/secret.json\0',b'100644 blob '+b'a'*40+b'\tconfig/secret.json\n']))
+        with patch.object(module,'subprocess',git_api),self.assertRaises(ValueError):
+            module.verify('a'*40,'b'*40,defer_components=True)
 
 
 if __name__=='__main__':unittest.main()

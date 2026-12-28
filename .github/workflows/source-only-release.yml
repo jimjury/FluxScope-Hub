@@ -62,7 +62,7 @@ jobs:
           trap 'rm -f "$key"' EXIT
           printf '%s\n' "$OTA_PUBLIC" > "$key"
           python tools/firmware_release.py source-baseline "$version" "$baseline" "$key"
-          python tools/source_release.py "$baseline" "$GITHUB_SHA" --desktop-tested > source-scope.json
+          python tools/source_release.py "$baseline" "$GITHUB_SHA" --desktop-tested --defer-components > source-scope.json
           changed=$(python -c 'import json; print(str(json.load(open("source-scope.json"))["source_changed"]).lower())')
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
       - name: Advance existing tested source index only

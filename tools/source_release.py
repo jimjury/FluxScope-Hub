@@ -42,7 +42,7 @@ def validate_paths(paths,desktop_tested=False):
     return product
 
 
-def verify(baseline,commit,desktop_tested=False):
+def verify(baseline,commit,desktop_tested=False,defer_components=False):
     for value in (baseline,commit):
         if not re.fullmatch('[a-f0-9]{40}',value):raise ValueError('Expected exact commit SHA')
     subprocess.run(['git','merge-base','--is-ancestor',baseline,commit],check=True)
@@ -52,6 +52,13 @@ def verify(baseline,commit,desktop_tested=False):
     for path in paths:
         entry=subprocess.check_output(['git','ls-tree',commit,'--',path]).decode('utf-8').strip()
         if entry and entry.split()[0] not in ('100644','100755'):raise ValueError('Not a regular source file: '+path)
+    # Main may integrate component work without publishing its installation assets.
+    # Such a tree is never eligible for source-stable; keep the strict publisher
+    # unchanged and report a deliberate deferral, not a successful source release.
+    component_paths=[p for p in paths if p.startswith(('firmware/','runtime/site/','runtime/web/','web/portal/'))]
+    if defer_components and component_paths:
+        return {'baseline':baseline,'commit':commit,'source_changed':False,
+                'deferred_to_component_release':True,'component_paths':component_paths,'paths':paths}
     changed=validate_paths(paths,desktop_tested)
     return {'baseline':baseline,'commit':commit,'source_changed':changed,'paths':paths}
 
@@ -60,8 +67,10 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('baseline');parser.add_argument('commit')
     parser.add_argument('--desktop-tested',action='store_true')
+    parser.add_argument('--defer-components',action='store_true',
+                        help='Record mixed component integration without publishing source-stable')
     args=parser.parse_args()
-    print(json.dumps(verify(args.baseline,args.commit,args.desktop_tested),ensure_ascii=False,indent=2))
+    print(json.dumps(verify(args.baseline,args.commit,args.desktop_tested,args.defer_components),ensure_ascii=False,indent=2))
 
 
 if __name__=='__main__':main()

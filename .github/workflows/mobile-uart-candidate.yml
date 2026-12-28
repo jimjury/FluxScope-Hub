@@ -1,7 +1,7 @@
-name: Mobile resources and UART candidate
+name: Mobile resources and UART regression
 on:
   push:
-    branches: [candidate/mobile-uart-20261228]
+    branches: [main, candidate/mobile-uart-20261228]
   workflow_dispatch:
 permissions:
   contents: read
