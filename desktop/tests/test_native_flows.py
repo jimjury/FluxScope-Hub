@@ -150,6 +150,19 @@ class FlasherActions(unittest.TestCase):
             self.v['addr'].set(address);self.assertTrue(self.button('flash').instate(['disabled']));n=len(self.commands);self.c['flash']();self.assertEqual(len(self.commands),n)
         self.v['addr'].set('0x0');self.v['firm'].set('missing.bin');self.assertTrue(self.button('flash').instate(['disabled']))
         self.v['firm'].set('invalid\0.bin');self.assertTrue(self.button('flash').instate(['disabled']))
+    def test_advanced_disclosure_preserves_original_fields_values_and_locks(self):
+        fields=self.view['advanced_fields'];self.assertEqual(len(fields),4)
+        self.assertFalse(any(x.winfo_manager() for x in fields))
+        self.v['size'].set('16');self.v['addr'].set('0x10000')
+        self.view['advanced_toggle'].invoke();dispatch(self.w)
+        self.assertTrue(all(x.winfo_manager()=='grid' for x in fields))
+        original=tuple(fields)
+        for field in fields:
+            if field.winfo_class() in ('TEntry','TCombobox'):field.configure(state='disabled')
+        self.view['advanced_toggle'].invoke();self.view['advanced_toggle'].invoke();dispatch(self.w)
+        self.assertEqual(tuple(self.view['advanced_fields']),original)
+        self.assertEqual((self.v['size'].get(),self.v['addr'].get()),('16','0x10000'))
+        self.assertTrue(all(str(x.cget('state'))=='disabled' for x in fields if x.winfo_class() in ('TEntry','TCombobox')))
     def test_native_geometry_tabs_short_fields_and_operation_groups(self):
         # Hosted Windows desktops can be narrower than the requested test viewport.
         # Override Tk's screen-derived maximum; keep the actual geometry checks.

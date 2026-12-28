@@ -94,7 +94,8 @@ jobs:
             reports/v1233-candidate/**
             reports/v1233-parity/**
   publish-candidate:
-    if: github.ref == 'refs/heads/firmware/v1.2.33-rc.1'
+    # RC2 assets are immutable; subsequent branch pushes validate only.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/firmware/v1.2.33-rc.1'
     needs: [firmware, regression, browser, legacy-resource, legacy-mobile, legacy-sd]
     runs-on: ubuntu-latest
     permissions:

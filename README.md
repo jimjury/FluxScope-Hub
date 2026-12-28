@@ -1,6 +1,6 @@
 # FluxScope Hub
 
-ESP32 固件 **V1.2.33 RC2 修订候选**在独立评审分支 `firmware/v1.2.33-rc.1` 验证；[功能与历史约束核对](docs/V1.2.33-PARITY-AUDIT_CN.md)、[RC2 范围与安装说明](docs/V1.2.33-RC2-RELEASE_CN.md)。RC1 历史资产保留；当前正式固件与稳定更新入口继续保留 V1.2.32，其他组件版本不变。
+本轮发布：ESP32 固件 **V1.2.33**、资源服务管理器 **V1.2.13**、烧录工具 **V1.2.8**。统一已确认的浅色蓝灰风格，保留原功能与操作逻辑；[固件历史功能核对](docs/V1.2.33-PARITY-AUDIT_CN.md)、[本轮范围与验收](docs/UNIFIED_STYLE_RELEASE_CN.md)。RC1/RC2 及旧正式资产保留。
 
 ESP32 提供设备与 SD 卡资源入口，浏览器执行兼容模型推理；电脑服务提供资源分发、受限远程推理和固件镜像。
 
@@ -8,10 +8,10 @@ ESP32 提供设备与 SD 卡资源入口，浏览器执行兼容模型推理；�
 
 | 组件 | 独立版本 | 发布入口 |
 | --- | --- | --- |
-| ESP32 固件 | 1.2.32 | [固件](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-fw-1.2.32) |
-| 资源服务管理器 | 1.2.12 | [管理器](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-manager-1.2.12) |
+| ESP32 固件 | 1.2.33 | [固件](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-fw-1.2.33) |
+| 资源服务管理器 | 1.2.13 | [管理器](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-manager-1.2.13) |
 | 电脑专业版入口 | 1.2.4 | [电脑入口](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-pc-1.2.4) |
-| ESP32 烧录工具 | 1.2.7 | [烧录工具](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-flasher-1.2.7) |
+| ESP32 烧录工具 | 1.2.8 | [烧录工具](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-flasher-1.2.8) |
 
 以上为本分支组件版本；下载以对应组件稳定索引和已发布 release 为准。组件独立更新，服务源码使用 `source-stable`，不按仓库根 `VERSION` 或统一 latest 判断所有组件。
 
