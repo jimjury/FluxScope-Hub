@@ -38,10 +38,46 @@ class PCView(unittest.TestCase):
       export=controls['导出诊断包']
       self.assertLessEqual(export.winfo_rooty()+export.winfo_height(),canvas.winfo_rooty()+canvas.winfo_height())
      result.append(True)
-    finally:w.destroy()
+    finally:
+     for timer in w.tk.call('after','info'):w.tk.call('after','cancel',timer)
+     w.destroy()
    w.after(150,verify);return w
   with tempfile.TemporaryDirectory() as folder,patch.dict(os.environ,{'LOCALAPPDATA':folder}),patch.object(pc.R,'special_mode',return_value=False),patch.object(D,'start',return_value={'version':pc.R.VERSION}),patch('tkinter.Tk',side_effect=create),patch.object(sys,'argv',['pc.py']):
    pc.main()
   self.assertEqual(result,[True])
+
+ def test_update_hover_survives_controller_ticks(self):
+  import tkinter as tk
+  from tkinter import ttk
+  from types import SimpleNamespace
+  import component_status as D
+  import diagnostics
+  original=tk.Tk;result=[]
+  with tempfile.TemporaryDirectory() as folder:
+   def create():
+    try:w=original()
+    except tk.TclError:self.skipTest('Native display unavailable')
+    w.withdraw();attempts=[0]
+    def visit(node):
+     for c in node.winfo_children():
+      yield c
+      yield from visit(c)
+    def close():
+     for timer in w.tk.call('after','info'):w.tk.call('after','cancel',timer)
+     w.destroy()
+    def finish(button):
+     result.append(button.instate(['active']) and not button.instate(['disabled']));close()
+    def poll():
+     controls={str(c.cget('text')):c for c in visit(w) if isinstance(c,ttk.Button)}
+     if not attempts[0]:controls['检测更新'].invoke()
+     attempts[0]+=1
+     if not controls['更新软件'].instate(['disabled']):
+      controls['更新软件'].state(['active']);w.after(300,lambda:finish(controls['更新软件']))
+     elif attempts[0]<100:w.after(25,poll)
+     else:result.append(False);close()
+    w.after(150,poll);return w
+   with patch.dict(os.environ,{'LOCALAPPDATA':folder}),patch.object(pc.R,'special_mode',return_value=False),patch.object(pc.R,'component_release',return_value={'version':'99.0.0','tag':'test-only'}),patch.object(D,'start',return_value={'version':pc.R.VERSION}),patch.object(D,'registry',return_value=SimpleNamespace(parent=Path(folder))),patch.object(diagnostics,'emit'),patch('tkinter.Tk',side_effect=create),patch.object(sys,'argv',['pc.py']):
+    pc.main()
+  self.assertEqual(result,[True],'Periodic PC state refresh erased hover on an enabled update button')
 
 if __name__=='__main__':unittest.main()

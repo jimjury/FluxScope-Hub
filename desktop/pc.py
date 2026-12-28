@@ -126,7 +126,7 @@ def main():
                 except Exception as e:status.set(R.display_message(e))
             elif not ok:status.set(v)
         except queue.Empty:pass
-        if not busy:updatebtn.configure(state='normal' if release and R.update_available(release) else 'disabled')
+        if not busy:N.apply_state(updatebtn,'normal' if release and R.update_available(release) else 'disabled')
         w.after(100,tick)
     w.protocol('WM_DELETE_WINDOW',lambda:None if busy else w.destroy())
     if '--maintenance-smoke' in sys.argv:
