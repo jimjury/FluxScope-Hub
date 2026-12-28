@@ -54,6 +54,7 @@ if [[ "$v" == "1.2.28" ]]; then notes="新增同网及设备热点双流程扫�
 
 if [[ "$v" == "1.2.31" ]]; then notes="十三项功能统一集成：有界OTA恢复、镜像优先、Wi-Fi退避、SD保存回执、资源预检、工作恢复、方案与批量、结果来源、进度估算、离线报告、分享和实时采集。请同步更新配套服务源码并重启，再同步完整镜像。其他EXE保留原版本，原数据、权重、SD资源不覆盖。实体仪器、手机、断电与长期稳定性按验收记录区分；软件测试不冒充硬件通过。使用说明：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/WORKFLOW_GUIDE_CN.md 验收：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/INTEGRATED_V1.2.31_CN.md"; fi
 
+if [[ "$v" == "1.2.33" ]]; then notes="延续已确认的浅色蓝灰设备页面和完整观测台，保留V1.2.32全部功能及手机工作区；增加本次开机运行时间、显示坐标轴类型/范围及Pearson、Spearman、Kendall相关性分析。原推理、真值、评分、项目/记录仪、导出、权限和恢复逻辑保持。配套Manager V1.2.13与Flasher V1.2.8独立提供同风格原生界面；PC V1.2.4不变。请同步服务源码并重启，再同步固件镜像；设备手动确认签名OTA或通过USB完整烧录。旧正式与RC资产保留，不覆盖数据和权重。软件和实际打包产物已通过发布门禁；真实USB、无线、SD与断电回滚仍需设备验收。范围与验收：https://github.com/$GITHUB_REPOSITORY/blob/$source_tag/docs/UNIFIED_STYLE_RELEASE_CN.md"; fi
 gh release create "$tag" "${assets[@]/#/dist/}" --verify-tag --repo "$GITHUB_REPOSITORY" --title "FluxScope ESP32 V$v" --notes "$notes" --latest=false
 mkdir "$d/download"
 gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*' --dir "$d/download"

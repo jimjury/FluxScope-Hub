@@ -1,6 +1,7 @@
 """Generated data, actual workers and visible workflow controls; device UART is a named HTTP simulation."""
 import json,hashlib,sys,os,tempfile,time
 from pathlib import Path
+from ui_navigation_support import click_control,reveal_control,set_playback_speed
 from threading import Thread
 from http.server import ThreadingHTTPServer
 from urllib.parse import urlsplit,parse_qs
@@ -34,10 +35,10 @@ def main():
             assert result[0]==[{'pressure':1,'speed':2},{'pressure':3,'speed':4}] and result[1:4]==[True]*3 and result[4]=={'min':72,'max':113},result
             checks.append('generic feature names; finite values; unsafe integer and sequence-gap rejection; independent ETA bounds')
             page.evaluate('()=>{const before=window.fetch;window.workflowNative=before;window.singleSubmits=0;let lose=true;window.fetch=async(...args)=>{const response=await before(...args);if(String(args[0])==="/api/start"){window.singleSubmits++;if(lose){lose=false;window.singleAccepted=(await response.clone().json()).id;throw new TypeError("synthetic lost response")}}return response}}')
-            page.locator('#startBtn').click();page.wait_for_function('!sohProfile.state.active&&sohProfile.state.received?.length===9')
+            click_control(page,'#startBtn');page.wait_for_function('!sohProfile.state.active&&sohProfile.state.received?.length===9')
             assert page.evaluate('S.run===window.singleAccepted&&window.singleSubmits===1&&!FluxSubmission.hasPending()');page.evaluate('()=>{window.fetch=window.workflowNative;}')
             checks.append('single-run lost response resolves the same actual worker using its persistent receipt, with one submission')
-            original=page.evaluate('S.run');page.locator('[data-tab=history]').first.click()
+            original=page.evaluate('S.run');click_control(page,'[data-tab=history]')
             assert page.evaluate('''async()=>{const first=await FluxSD.hashBlob(await FluxSDBridge.exportResult(S.run));await new Promise(r=>setTimeout(r,30));return first===await FluxSD.hashBlob(await FluxSDBridge.exportResult(S.run));}'''),'Repeated unchanged SD export must keep the same save identity'
             with page.expect_download() as dl:page.locator('#exportPortableResult').click()
             packet=json.loads(Path(dl.value.path()).read_text(encoding='utf-8'));assert hashlib.sha256(packet['record_json'].encode()).hexdigest()==packet['sha256'];record=json.loads(packet['record_json'])
@@ -49,30 +50,30 @@ def main():
             offline=browser.new_context(offline=True);report=offline.new_page();report.goto(html.as_uri());expect(report.locator('#scope')).to_contain_text('9 个保存样本');expect(report.locator('#plotStatus')).to_contain_text('41 个原始坐标');assert report.locator('#chart').evaluate('c=>c.getContext("2d").getImageData(0,0,c.width,c.height).data.some(v=>v!==0)');offline.close()
             checks.append('actual inference result exact JSON SHA; explicit export strips execution paths; standalone HTML works with networking disabled')
             # A separate browser storage origin imports the archive into the original workbench.
-            fresh=browser.new_context(accept_downloads=True);other=fresh.new_page();other.goto(f'http://127.0.0.1:{server.server_port}/fluxscope/?profile=soh');other.wait_for_selector('#importPortableResult',state='attached');other.locator('[data-tab=history]').first.click()
+            fresh=browser.new_context(accept_downloads=True);other=fresh.new_page();other.goto(f'http://127.0.0.1:{server.server_port}/fluxscope/?profile=soh');other.wait_for_selector('#importPortableResult',state='attached');click_control(other,'[data-tab=history]')
             with other.expect_file_chooser() as chooser:other.locator('#importPortableResult').click()
             chooser.value.set_files(portable);other.wait_for_function('(id)=>S.run===id&&sohProfile.state.received?.length===9',arg=original)
             assert other.evaluate('sohProfile.state.received[0].sample_key')==record['points'][0]['sample_key'];fresh.close();checks.append('portable result reopens through visible file chooser with original sparse sample keys and full experiment domain')
-            page.locator('[data-tab=studio]').first.click()
+            click_control(page,'[data-tab=studio]')
             page.evaluate('()=>{const before=window.fetch;let lose=true;window.fetch=async(...args)=>{if(String(args[0]).startsWith("/api/submission"))throw new TypeError("synthetic query unavailable");const response=await before(...args);if(lose&&String(args[0])==="/api/start"){lose=false;window.unconfirmedRun=(await response.clone().json()).id;throw new TypeError("synthetic lost response")}return response}}')
-            page.locator('#startBtn').click();page.wait_for_function('!sohProfile.state.active&&FluxSubmission.hasPending()');unconfirmed=page.evaluate('window.unconfirmedRun')
+            click_control(page,'#startBtn');page.wait_for_function('!sohProfile.state.active&&FluxSubmission.hasPending()');unconfirmed=page.evaluate('window.unconfirmedRun')
             # Explicitly await HTTP evaluation; WebKit's predicate polling can
             # otherwise treat a pending Promise as truthy before it resolves.
             deadline=time.monotonic()+10
             while page.evaluate('async id=>(await api("/api/run?id="+id)).status',unconfirmed)!='completed':
                 assert time.monotonic()<deadline,'worker did not finish';page.wait_for_timeout(40)
-            page.reload();page.wait_for_function('window.sohProfile?.state.task&&document.getElementById("queryPendingSubmission")');page.locator('[data-tab=history]').first.click();page.locator('#queryPendingSubmission').click();page.wait_for_function('(id)=>S.run===id&&sohProfile.state.received?.length===9&&!FluxSubmission.hasPending()',arg=unconfirmed)
+            page.reload();page.wait_for_function('window.sohProfile?.state.task&&document.getElementById("queryPendingSubmission")');click_control(page,'[data-tab=history]');page.locator('#queryPendingSubmission').click();page.wait_for_function('(id)=>S.run===id&&sohProfile.state.received?.length===9&&!FluxSubmission.hasPending()',arg=unconfirmed)
             assert len(page.evaluate('async()=>api("/api/history")'))==2;checks.append('unknown single submission survives reload; visible query restores the original archive without starting another model')
-            page.locator('#experimentToolsOpen').click();page.locator('#toolTab-live').click();page.select_option('#liveSource','device');page.select_option('#livePin','4');page.locator('#liveStart').click();page.wait_for_function('S.live&&S.points.length===12');assert page.evaluate('S.points.every(p=>p.truth===null&&p.is_scored===false&&Number.isFinite(p.prediction))');expect(page.locator('#weightSelect')).to_be_disabled();expect(page.locator('#rmseValue')).to_have_text('—');expect(page.locator('#sohMape')).to_have_text('—')
+            click_control(page,'#experimentToolsOpen');page.locator('#toolTab-live').click();page.select_option('#liveSource','device');page.select_option('#livePin','4');page.locator('#liveStart').click();page.wait_for_function('S.live&&S.points.length===12');assert page.evaluate('S.points.every(p=>p.truth===null&&p.is_scored===false&&Number.isFinite(p.prediction))');expect(page.locator('#weightSelect')).to_be_disabled();expect(page.locator('#rmseValue')).to_have_text('—');expect(page.locator('#sohMape')).to_have_text('—')
             page.locator('#liveStop').click();page.wait_for_function('!S.active&&S.liveRecord?.points.length===12');assert live['stop']==1;assert page.evaluate('S.summary.RMSE===null&&S.summary.scored===0')
             page.locator('#closeExperimentTools').click()
             with page.expect_download() as dl:page.locator('#sohExport').click()
             sidebar=json.loads(json.loads(Path(dl.value.path()).read_text())['record_json']);assert sidebar['id']==page.evaluate('S.run') and len(sidebar['points'])==12
             checks.append('explicitly simulated ESP32 UART source feeds actual float32 SOHUDA worker; historical controls locked, scores blank, sidebar export uses the actual live archive')
-            page.locator('[data-tab=history]').first.click()
+            click_control(page,'[data-tab=history]')
             with page.expect_download() as dl:page.locator('#exportPortableResult').click()
             saved=json.loads(json.loads(Path(dl.value.path()).read_text())['record_json']);assert len(saved['points'])==12 and saved['runtime']['source']=='live'
-            page.locator('#experimentToolsOpen').click();page.locator('#toolTab-live').click()
+            click_control(page,'#experimentToolsOpen');page.locator('#toolTab-live').click()
             for width in [320,375,680,768,1024,1440,720]:
                 page.set_viewport_size({'width':width,'height':900});page.wait_for_timeout(70);assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),width
                 for selector in ['#experimentTools','#workflowLivePanel']:

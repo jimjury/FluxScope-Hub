@@ -1,6 +1,7 @@
 """Visible batch/plan/storage flows; generated resources and actual float32 workers."""
 import base64,copy,hashlib,io,json,os,struct,sys,tempfile,zipfile
 from pathlib import Path
+from ui_navigation_support import click_control,reveal_control,set_playback_speed
 from threading import Thread
 from http.server import ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -33,8 +34,8 @@ def main():
         with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
             engine=os.environ.get('FLUX_TEST_ENGINE','chromium');browser=getattr(pw,engine).launch();context=browser.new_context(accept_downloads=True);page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
             url=f'http://127.0.0.1:{server.server_port}/fluxscope/';page.goto(url);page.wait_for_function('window.FluxExperimentTools&&S.catalog.weights.length===2&&document.getElementById("importPlan")')
-            page.select_option('#modelSelect','m2');page.select_option('#weightSelect','w2');page.select_option('#dataSelect','d1');page.locator('#openAdvanced').click();page.locator('#warmup').fill('0');page.select_option('#timeColumn','');page.locator('#closeAdvanced').click();page.locator('#speedRange').fill('6');page.locator('#speedRange').dispatch_event('input')
-            page.locator('#experimentToolsOpen').click();page.locator('#toolTab-plans').click();page.locator('#planName').fill('不同输入与两份数据')
+            reveal_control(page,'#modelSelect').select_option('m2');reveal_control(page,'#weightSelect').select_option('w2');reveal_control(page,'#dataSelect').select_option('d1');page.locator('#openAdvanced').click();page.locator('#warmup').fill('0');page.select_option('#timeColumn','');page.locator('#closeAdvanced').click();set_playback_speed(page,'6');page.locator('#speedRange').dispatch_event('input')
+            click_control(page,'#experimentToolsOpen');page.locator('#toolTab-plans').click();page.locator('#planName').fill('不同输入与两份数据')
             for value in ['w1','w2']:page.locator('[data-plan-weight][value="'+value+'"]').check()
             for value in ['d1','d2']:page.locator('[data-plan-data][value="'+value+'"]').check()
             page.select_option('#planPairing','all');page.evaluate('()=>{window.prepareBefore=FluxWorkflowUI.prepare;FluxWorkflowUI.prepare=async body=>{await new Promise(r=>setTimeout(r,120));return prepareBefore(body);};}');page.locator('#savePlan').click();expect(page.locator('#enqueuePlan')).to_be_disabled();expect(page.locator('#planName')).to_be_disabled();page.wait_for_function('FluxExperimentTools.state.plans.length===1&&!FluxExperimentTools.state.planBusy');page.evaluate('()=>{FluxWorkflowUI.prepare=window.prepareBefore;}');plan=page.evaluate('FluxExperimentTools.state.plans[0]')
@@ -55,14 +56,14 @@ def main():
             page.locator('#enqueuePlan').click();expect(page.locator('#experimentMessage')).to_contain_text('资源内容已变化');assert page.evaluate('FluxExperimentTools.state.jobs.length')==before;FILES['library/variant1.flux.json']=old
             checks.append('changed weight bytes reject the whole enqueue operation without partial jobs')
             # Real second tab changes stored plans; stale tab must retain its draft.
-            other=context.new_page();other.on('dialog',lambda d:d.accept());other.goto(url);other.wait_for_function('!!window.FluxExperimentTools&&document.getElementById("importPlan")');other.locator('#experimentToolsOpen').click();other.locator('#toolTab-plans').click();other.locator('#planName').fill('另一标签保存');other.locator('#savePlan').click();other.wait_for_function('FluxExperimentTools.state.plans.length===3');expect(page.locator('#toolStorageConflict')).to_be_visible()
+            other=context.new_page();other.on('dialog',lambda d:d.accept());other.goto(url);other.wait_for_function('!!window.FluxExperimentTools&&document.getElementById("importPlan")');click_control(other,'#experimentToolsOpen');other.locator('#toolTab-plans').click();other.locator('#planName').fill('另一标签保存');other.locator('#savePlan').click();other.wait_for_function('FluxExperimentTools.state.plans.length===3');expect(page.locator('#toolStorageConflict')).to_be_visible()
             page.locator('#planName').fill('不能覆盖旧草稿');page.locator('#savePlan').click();expect(page.locator('#experimentMessage')).to_contain_text('其他页面');assert other.evaluate('FluxExperimentTools.state.plans.length')==3
             page.get_by_role('button',name='采用已保存工具配置',exact=True).click();page.wait_for_function('FluxExperimentTools.state.storage&&FluxExperimentTools.state.plans.length===3');checks.append('actual two-tab storage conflict preserves newer content and offers explicit adoption')
             other.close();page.locator('#closeExperimentTools').click()
             # SD result ZIP uses the same archive contract, with exact checksummed record.
-            page.locator('[data-tab=history]').first.click();page.locator('[data-load-run="'+records[0]['id']+'"]').click();page.wait_for_function('(id)=>S.run===id',arg=records[0]['id']);packet=page.evaluate('FluxWorkflowUI.resultPackage()');bundle=Path(tmp)/'sd-result.zip'
+            click_control(page,'[data-tab=history]');page.locator('[data-load-run="'+records[0]['id']+'"]').click();page.wait_for_function('(id)=>S.run===id',arg=records[0]['id']);packet=page.evaluate('FluxWorkflowUI.resultPackage()');bundle=Path(tmp)/'sd-result.zip'
             with zipfile.ZipFile(bundle,'w',compression=zipfile.ZIP_STORED) as z:z.writestr('record.json',json.dumps(packet,ensure_ascii=False))
-            fresh=browser.new_context();import_page=fresh.new_page();import_page.goto(url);import_page.wait_for_selector('#importPortableResult',state='attached');import_page.locator('[data-tab=history]').first.click()
+            fresh=browser.new_context();import_page=fresh.new_page();import_page.goto(url);import_page.wait_for_selector('#importPortableResult',state='attached');click_control(import_page,'[data-tab=history]')
             with import_page.expect_file_chooser() as chooser:import_page.locator('#importPortableResult').click()
             chooser.value.set_files(bundle);import_page.wait_for_function('(id)=>S.run===id&&S.points.length===32',arg=records[0]['id']);checks.append('SD-format stored ZIP roundtrip reopens original samples without running a model');fresh.close()
             # Paused and offline time cannot turn into a false ETA.
@@ -70,12 +71,12 @@ def main():
             checks.append('independent clock verifies pause/offline exclusion and reset before ETA resumes')
             # Actual IndexedDB boundary: a named quota fault retains memory data,
             # reports unsaved state and blocks another computation until export.
-            quota=browser.new_context(accept_downloads=True);qp=quota.new_page();qp.goto(url);qp.wait_for_function('window.FluxExperimentTools&&window.FluxWorkflowUI&&S.catalog.weights.length===2');qp.locator('#speedRange').fill('6');qp.locator('#speedRange').dispatch_event('input')
+            quota=browser.new_context(accept_downloads=True);qp=quota.new_page();qp.goto(url);qp.wait_for_function('window.FluxExperimentTools&&window.FluxWorkflowUI&&S.catalog.weights.length===2');set_playback_speed(qp,'6');qp.locator('#speedRange').dispatch_event('input')
             qp.evaluate('()=>{const put=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(value,...args){if(this.name==="runs"&&value.status==="completed"&&value.points?.length)throw new DOMException("explicit quota fixture","QuotaExceededError");return put.call(this,value,...args);};}')
-            qp.locator('#startBtn').click();qp.wait_for_function('!S.active&&S.summary?.processed===32');expect(qp.locator('#transportSubtitle')).to_contain_text('尚未保存');unsaved=qp.evaluate('S.run');qp.locator('[data-tab=history]').first.click()
+            click_control(qp,'#startBtn');qp.wait_for_function('!S.active&&S.summary?.processed===32');expect(qp.locator('#transportSubtitle')).to_contain_text('尚未保存');unsaved=qp.evaluate('S.run');click_control(qp,'[data-tab=history]')
             with qp.expect_download() as dl:qp.locator('#exportPortableResult').click()
             retained=json.loads(json.loads(Path(dl.value.path()).read_text())['record_json']);assert retained['id']==unsaved and len(retained['points'])==32
-            qp.locator('[data-tab=studio]').first.click();qp.locator('#startBtn').click();qp.wait_for_function('!S.active&&!S.starting');assert len(qp.evaluate('async()=>api("/api/history")'))==1;quota.close();checks.append('explicit IndexedDB quota fault reports unsaved state, exports all 32 real worker samples and prevents another run')
+            click_control(qp,'[data-tab=studio]');click_control(qp,'#startBtn');qp.wait_for_function('!S.active&&!S.starting');assert len(qp.evaluate('async()=>api("/api/history")'))==1;quota.close();checks.append('explicit IndexedDB quota fault reports unsaved state, exports all 32 real worker samples and prevents another run')
             assert not errors,errors;page.screenshot(path=str(out/(engine+'.png')));browser.close()
         report={'engine':engine,'checks':checks,'data':'generated public models; actual workers; no physical serial device'};(out/(engine+'.json')).write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print('PASS integrated workflows:',len(checks),engine)
     finally:server.shutdown();server.server_close()

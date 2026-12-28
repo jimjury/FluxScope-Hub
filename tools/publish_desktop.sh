@@ -35,7 +35,11 @@ R.validate_manifest(m,m['tag'])
 PY
 git tag "$tag" "$GITHUB_SHA"
 git push origin "refs/tags/$tag"
-gh release create "$tag" "dist/$name" dist/component-manifest.json --verify-tag --title "FluxScope $c V$v" --notes "独立软件更新；首次从 V1.2.2 迁移请手动下载 EXE，关闭旧程序后替换。固件及其他软件不随本组件更新。" --latest=false
+notes="独立软件更新；首次从 V1.2.2 迁移请手动下载 EXE，关闭旧程序后替换。固件及其他软件不随本组件更新。"
+if [[ "$c:$v" == manager:1.2.13 || "$c:$v" == flasher:1.2.8 ]]; then
+  notes="$notes 本版采用已确认的浅色蓝灰原生界面，配置按任务分组与展开，保留原控制器、全部功能、确认、自动刷新、更新交接、回滚和备份安全门。范围与验收：https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/UNIFIED_STYLE_RELEASE_CN.md"
+fi
+gh release create "$tag" "dist/$name" dist/component-manifest.json --verify-tag --title "FluxScope $c V$v" --notes "$notes" --latest=false
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
 gh release download "$tag" --pattern '*' --dir "$d"

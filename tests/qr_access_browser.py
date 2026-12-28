@@ -77,10 +77,11 @@ try:
     for label,panel in [('同一网络','lan'),('设备热点','ap')]:
      page.get_by_role('button',name=label,exact=True).click();geometry(page)
      if panel=='ap':
-      cards=page.locator('#ap-panel .share-card');a,b=cards.nth(0).bounding_box(),cards.nth(1).bounding_box()
-      if width>=1024:
+      a,b=page.locator('#ap-panel .share-card').evaluate_all('nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})')
+      if width>680:
        assert abs(a['y']-b['y'])<0.1 and abs(a['height']-b['height'])<0.1,(width,a,b)
-       qa,qb=page.locator('#ap-wifi-qr').bounding_box(),page.locator('#ap-page-qr').bounding_box()
+       # Read both QR positions in one layout frame while the shared panel may animate.
+       qa,qb=page.locator('#ap-panel .qr-frame').evaluate_all('nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})')
        assert abs(qa['y']-qb['y'])<0.1,(width,qa,qb)
       else:assert b['y']>=a['y']+a['height']+15.9,(width,a,b)
       expect(page.locator('#ap-panel')).to_contain_text('扫描此码，在设备提示中确认连接。')

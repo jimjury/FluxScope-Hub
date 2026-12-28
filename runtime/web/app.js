@@ -900,7 +900,7 @@ function syncReplayButton(err){
   if(S.queueActive){$('startBtn').disabled=true;return}if(S.taskController)return S.taskController.lock();
   document.dispatchEvent(new Event('fluxscope-run-change'));
   const remote=!!(S.remoteSource?.id===S.run&&S.remoteData);
-  $('startBtn').textContent=remote?'▶ 回放云端结果':'▶ 开始本地推理';
+  $('startBtn').textContent=remote?'▶ 回放云端结果':'▶ 执行推理';
   $('startBtn').disabled=!!(S.active||S.starting||S.loadingRun||(remote?!S.remoteData.length:(err??mappingError())));
   if($('remoteDelete'))$('remoteDelete').disabled=!!(S.active||S.loadingRun||S.deletingRemote||!$('remoteRunSelect').value);
   if($('remoteLocal'))$('remoteLocal').disabled=!!(S.active||S.loadingRun||!remote);
@@ -1418,12 +1418,13 @@ async function importModel(){
 }
 function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompare=false,axis=dataAxis(),config={}){
   if(!canvas||!canvas.clientWidth)return;
+  const axisView=window.FluxAxisView?.prepare(canvas,points,series,axis,config)||null;
   const ratio=window.devicePixelRatio||1,w=canvas.clientWidth,h=canvas.clientHeight;
   if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);}
   const ctx=canvas.getContext('2d');ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
   const first=points[0],end=points[points.length-1];
   const key=JSON.stringify([w,h,ratio,small,signalCompare,axisTitle,axis.id,axis.name,
-    document.documentElement.dataset.theme,S.requestWarmup,config.noWarmup,config.axes,config.noXCaption,config.key,series.map(s=>[s.color,!!s.dash])]);
+    document.documentElement.dataset.theme,S.requestWarmup,config.noWarmup,config.axes,config.noXCaption,config.key,axisView?.key||null,series.map(s=>[s.color,!!s.dash])]);
   const cache=canvas._base;
   if(!first){canvas._chart=null;canvas._base=null;return;}
   if(config.key&&cache?.key===key&&cache.first===first&&cache.end===end&&cache.length===points.length){
@@ -1436,6 +1437,7 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
   for(const p of points)for(const s of series){const v=s.value(p);if(v!=null&&Number.isFinite(v)){low=Math.min(low,v);high=Math.max(high,v);}}
   const empty=!Number.isFinite(low);
   if(empty||!points.length){canvas._chart=null;canvas._base=null;return;}
+  if(axisView?.range){[low,high]=axisView.range;}
   if(low===high){
     const wiggle=low===0?1:Math.max(Math.abs(low)*.05,Number.MIN_VALUE);
     low=Math.max(-Number.MAX_VALUE,low-wiggle);high=Math.min(Number.MAX_VALUE,high+wiggle);
@@ -1443,7 +1445,7 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
   const xValue=axis.value,t0=xValue(points[0]),t1=xValue(points[points.length-1]);
   const scale=(x,a,b)=>a===b?.5:Number.isFinite(b-a)?(x-a)/(b-a):(x/2-a/2)/(b/2-a/2);
   const lerp=(a,b,t)=>a*(1-t)+b*t;
-  const yScale=scaleLabels(low,high,small?2:4),withAxes=!small||compactAxes;
+  const yScale=axisView?axisView.ticks(low,high,small?2:4):scaleLabels(low,high,small?2:4),withAxes=!small||compactAxes;
   ctx.font=(small?'10':'11')+'px Consolas';
   const needed=withAxes?Math.max(...yScale.ticks.map(mark=>ctx.measureText(mark.label).width),0):0;
   const pad=compactAxes?{l:Math.max(46,Math.min(w*.36,Math.ceil(needed)+12)),r:12,t:yScale.base?24:13,b:24}:
@@ -1451,7 +1453,7 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
   const pw=w-pad.l-pad.r,ph=h-pad.t-pad.b;
   if(pw<=0||ph<=0)return;
   const xx=x=>pad.l+scale(x,t0,t1)*pw;
-  const yy=y=>pad.t+(1-scale(y,low,high))*ph;
+  const yy=axisView?y=>pad.t+(1-axisView.fraction(y,low,high))*ph:y=>pad.t+(1-scale(y,low,high))*ph;
   ctx.lineWidth=1;ctx.strokeStyle=line;ctx.fillStyle=muted;ctx.textAlign='right';
   for(const {value,label} of yScale.ticks){
     const y=yy(value);ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();
@@ -1460,7 +1462,7 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
   if(compactAxes||!small){
     if(!small){
       ctx.textAlign='left';ctx.fillStyle=css.getPropertyValue('--text').trim();
-      const title=[axisTitle,yScale.base?'相对 '+displayNum(yScale.base):''].filter(Boolean).join(' · ');
+      const title=[axisTitle,axisView?.caption,yScale.base?'相对 '+displayNum(yScale.base):''].filter(Boolean).join(' · ');
       if(title)ctx.fillText(fitCanvasText(ctx,title,Math.max(20,pw)),pad.l,14,Math.max(20,pw));
       ctx.fillStyle=muted;
       if(!config.noXCaption){ctx.textAlign='center';ctx.fillText(axis.name,pad.l+pw/2,h-5,pw);}
@@ -1496,6 +1498,7 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
     }
     flush();return out;
   };
+  if(axisView){ctx.save();ctx.beginPath();ctx.rect(pad.l,pad.t,pw,ph);ctx.clip();}
   for(const s of series){
     ctx.strokeStyle=s.color;ctx.lineWidth=small?1.4:1.7;ctx.lineJoin='round';
     ctx.setLineDash(s.dash?[5,4]:[]);ctx.beginPath();
@@ -1511,7 +1514,8 @@ function drawCanvas(canvas, points, series, small=false,axisTitle='',signalCompa
     ctx.fillStyle=s.color;
     for(const [x,y] of singletons){ctx.beginPath();ctx.arc(x,y,small?2:3,0,Math.PI*2);ctx.fill();}
   }
-  canvas._chart={points,xx,yy,pad,w,h,t0,t1,xValue,low,high,yScale};
+  if(axisView)ctx.restore();
+  canvas._chart={points,xx,yy,pad,w,h,t0,t1,xValue,low,high,yScale,axisView};
   if(config.key){
     const bitmap=cache?.bitmap||document.createElement('canvas');
     bitmap.width=canvas.width;bitmap.height=canvas.height;bitmap.getContext('2d').drawImage(canvas,0,0);
@@ -1523,7 +1527,7 @@ function drawCursor(ctx,c,series,row,small=false,signalCompare=false){
   if(!c||(small&&!signalCompare))return;
   const p=pointAtRow(c.points,row===undefined?S.cursorRow:row);if(!p)return;
   const x=c.xx(c.xValue(p));
-  ctx.save();ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();ctx.lineWidth=1;ctx.setLineDash([4,4]);
+  ctx.save();if(c.axisView){ctx.beginPath();ctx.rect(c.pad.l,c.pad.t,c.w-c.pad.l-c.pad.r,c.h-c.pad.t-c.pad.b);ctx.clip();}ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();ctx.lineWidth=1;ctx.setLineDash([4,4]);
   ctx.beginPath();ctx.moveTo(x,c.pad.t);ctx.lineTo(x,c.h-c.pad.b);ctx.stroke();ctx.setLineDash([]);
   for(const s of series){const v=s.value(p);if(!Number.isFinite(v))continue;ctx.beginPath();ctx.fillStyle=s.color;ctx.arc(x,c.yy(v),4,0,Math.PI*2);ctx.fill();}
   ctx.restore();
@@ -1964,46 +1968,54 @@ async function boot(){
   log('本地观测台就绪。当前资源：'+S.catalog.models.length+'种模型 / '+S.catalog.weights.length+'项权重配置 / '+S.catalog.datasets.length+'份数据。');
   if(S.browserEdition)await refreshRemoteRuns();
   const remoteRun=new URLSearchParams(location.search).get('run');if(window.FLUX_TASK_PROFILE?.id!=='soh'&&S.browserEdition&&/^RUN_remote_[a-f0-9]{32}(_sample_[0-9]+)?$/.test(remoteRun||''))await loadRun(remoteRun);
- }finally{document.documentElement.classList.remove('workbench-loading');document.body.removeAttribute('aria-busy');document.getElementById('workbenchLoading')?.remove();}
+ }catch(e){if(window.FluxWorkbenchLayout){window.FluxWorkbenchBootError=true;const loading=$('workbenchLoading');if(loading){loading.replaceChildren();const message=document.createElement('p');message.textContent='观测台初始化失败，请刷新页面重试。';const retry=document.createElement('button');retry.type='button';retry.textContent='刷新重试';retry.onclick=()=>location.reload();loading.append(message,retry);}}throw e;
+ }finally{window.FluxWorkbenchReady=!window.FluxWorkbenchBootError;if(!window.FluxWorkbenchLayout)finishWorkbenchLoading();if(window.FluxWorkbenchReady)document.dispatchEvent(new Event('fluxscope-workbench-ready'));}
 }
+function finishWorkbenchLoading(){document.documentElement.classList.remove('workbench-loading');document.body.removeAttribute('aria-busy');document.getElementById('workbenchLoading')?.remove();}
 
 guard(boot)();
 
 
 
 // Mobile work areas share the original controls, results and chart renderers.
-(()=>{
- const root=document.documentElement,rail=document.querySelector('.rail'),brand=rail.querySelector('.brand'),panel=rail.querySelector('.config-panel'),actions=document.querySelector('.top-actions'),studio=$('studioPage'),bar=$('transport');
+function initMobileWorkAreas(layout={}){
+ const adapted=!!layout.adapted;
+ const root=document.documentElement,rail=document.querySelector('.rail'),brand=layout.brand||rail.querySelector('.brand'),panel=rail.querySelector('.config-panel'),actions=layout.actions||document.querySelector('.top-actions'),studio=$('studioPage'),bar=$('transport');
  const home=document.createComment('configuration position'),brandHome=document.createComment('brand position'),actionHome=document.createComment('tools position');panel.before(home);brand.before(brandHome);actions.before(actionHome);
  function sheet(title){const d=document.createElement('dialog');d.className='mobile-sheet';d.setAttribute('aria-label',title);const h=document.createElement('div');h.className='mobile-sheet-head';const t=document.createElement('h2');t.textContent=title;const close=dialogCloseButton('');close.onclick=()=>d.close();h.append(t,close);d.append(h);document.body.append(d);d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});return d;}
  const downloadHome=document.createComment('desktop download'),downloadButton=$('exportPackage');downloadButton.before(downloadHome);
- initParameterSections();
+ const available=()=>{const zoom=parseFloat(getComputedStyle(root).zoom)||1;return {zoom,width:document.body.clientWidth||innerWidth/zoom,height:Math.min(innerHeight,window.visualViewport?.height||innerHeight)/zoom};};
+ const parameters=initParameterSections(adapted?{mobile:()=>available().width<=950}:{});
  const config=sheet('参数与连接'),tools=sheet('更多操作'),head=document.createElement('div');head.className='mobile-head';
  const command=document.createElement('div');command.className='mobile-head-actions';
  for(const [label,dialog] of [['参数',config],['更多',tools]]){const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=label;button.onclick=()=>dialog.showModal();command.append(button);}head.append(command);
  const views=document.createElement('div');views.className='mobile-work-views';views.setAttribute('role','group');views.setAttribute('aria-label','观测内容');let selected='chart';
- const chart=document.querySelector('.chart-card'),readout=document.querySelector('.readout-card'),metrics=studio.querySelector('.metric-grid'),lower=studio.querySelector('.lower-grid'),inputs=studio.querySelector('.inputs-card'),performance=studio.querySelector('.performance-card'),residual=readout.querySelector('.residual-chart'),flow=studio.querySelector('.flowbar');
+ const chart=document.querySelector('.chart-card'),readout=document.querySelector('.readout-card'),metrics=studio.querySelector('.metric-grid'),lower=studio.querySelector('.lower-grid'),inputs=studio.querySelector('.inputs-card'),performance=document.querySelector('.performance-card'),residual=document.querySelector('.residual-chart'),flow=studio.querySelector('.flowbar');
+ const metricsHome=document.createComment('metric position'),performanceHome=document.createComment('performance position'),barHome=document.createComment('transport position');metrics.before(metricsHome);performance.before(performanceHome);bar.before(barHome);
  const residualHome=document.createComment('error plot position'),flowHome=document.createComment('task context position');residual.before(residualHome);flow.before(flowHome);
  const buttons=[];
  for(const [key,label] of [['chart','轨迹'],['metrics','指标'],['inputs','输入']]){const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>{selected=key;if(S.tab!=='studio')showTab('studio');fit();scheduleDraw();};views.append(button);buttons.push([key,button]);}studio.prepend(views);
- const nav=rail.querySelector('nav'),navHome=document.createComment('navigation position'),viewHome=document.createComment('work view position');nav.before(navHome);views.before(viewHome);nav.setAttribute('aria-label','主要页面');
- const plotSheet=sheet('图表工具'),plotTools=chart.querySelector('.primary-chart-tools'),plotHome=document.createComment('chart tools position'),plotMore=$('plotMore'),moreHome=document.createComment('extra chart tools position');plotTools.before(plotHome);plotMore.before(moreHome);
+ const nav=layout.nav||rail.querySelector('nav'),navHome=document.createComment('navigation position'),viewHome=document.createComment('work view position');nav.before(navHome);views.before(viewHome);nav.setAttribute('aria-label','主要页面');
+ const extras=(layout.more||[]).filter(Boolean).map(node=>{const home=document.createComment('mobile action position');node.before(home);return {node,home};});
+ const plotSheet=sheet('图表工具'),plotTools=chart.querySelector('.primary-chart-tools'),plotHome=document.createComment('chart tools position');plotTools.before(plotHome);
  const plotTrigger=document.createElement('button');plotTrigger.type='button';plotTrigger.className='plot-icon mobile-plot-trigger';plotTrigger.textContent='⋯';plotTrigger.setAttribute('aria-label','图表工具');plotTrigger.onclick=()=>plotSheet.showModal();chart.querySelector('.card-head').append(plotTrigger);
- tools.addEventListener('click',e=>{const button=e.target.closest('.top-actions button');if(button&&button.id!=='themeToggle'&&tools.open)tools.close();});
+ tools.addEventListener('click',e=>{const button=e.target.closest('.top-actions button,#openResults,#experimentToolsOpen');if(button&&button.id!=='themeToggle'&&tools.open)tools.close();});
  nav.addEventListener('click',e=>{if(e.target.closest('[data-tab]')&&tools.open)tools.close();});
  const regions=[[chart,['chart']],[readout,['chart','metrics']],[metrics,['metrics']],[inputs,['inputs']],[performance,['metrics']],[residual,['metrics']]];
  let lastMode=false,capacityFrame=false;
  function fit(){
   if(S.runtime?.capture_only)selected='inputs';
-  const zoom=parseFloat(getComputedStyle(root).zoom)||1,width=innerWidth/zoom,height=innerHeight/zoom,mobile=width<=950;
+   const {zoom,width,height}=available(),mobile=width<=950;
+   const availableHeight=height+'px';if(root.style.getPropertyValue('--mobile-available-height')!==availableHeight)root.style.setProperty('--mobile-available-height',availableHeight);
+   layout.beforeFit?.(width);parameters?.fit();
   const landscape=mobile&&width>=600&&height<480;document.body.classList.toggle('mobile-layout',mobile);document.body.classList.toggle('mobile-landscape',landscape);document.body.classList.toggle('mobile-medium',mobile&&width>=680&&!landscape);
-  if(mobile){
+   if(mobile){
    if(!lastMode&&S.signalView?.mode==='compare')selected='inputs';
-   if(panel.parentElement!==config){config.append(flow,panel);rail.prepend(head);head.prepend(brand);tools.append(actions);lower.append(residual);residual.classList.add('card');plotSheet.append(plotTools);}
+    if(panel.parentElement!==config){config.append(flow,panel);(layout.headHost||rail).prepend(head);head.prepend(brand);tools.append(nav,...extras.map(e=>e.node),actions);lower.append(residual);residual.classList.add('card');plotSheet.append(plotTools);if(adapted){lower.prepend(performance);studio.querySelector('.observatory').after(metrics);document.body.append(bar);}layout.enter?.();}
   }else if(lastMode){
-   if(config.open)config.close();if(tools.open)tools.close();if(plotSheet.open)plotSheet.close();plotHome.after(plotTools);moreHome.after(plotMore);home.after(panel);brandHome.after(brand);actionHome.after(actions);head.remove();residualHome.after(residual);residual.classList.remove('card');flowHome.after(flow);
+    if(config.open)config.close();if(tools.open)tools.close();if(plotSheet.open)plotSheet.close();plotHome.after(plotTools);home.after(panel);brandHome.after(brand);actionHome.after(actions);head.remove();residualHome.after(residual);residual.classList.remove('card');flowHome.after(flow);if(adapted){metricsHome.after(metrics);performanceHome.after(performance);barHome.after(bar);for(const {node,home}of extras)home.after(node);}layout.leave?.();
   }
-  if(landscape){tools.prepend(nav);head.insertBefore(views,command);}else{navHome.after(nav);viewHome.after(views);}
+   if(landscape){tools.prepend(nav);head.insertBefore(views,command);}else{if(!adapted||!mobile)navHome.after(nav);viewHome.after(views);}
   lastMode=mobile;
   for(const [element,visible] of regions)element.hidden=mobile&&!visible.includes(selected);
   lower.hidden=mobile&&selected==='chart';studio.querySelector('.observatory').hidden=mobile&&selected==='inputs';
@@ -2013,13 +2025,15 @@ guard(boot)();
   if(S.remoteSource){$('demoCard').classList.add('hidden');$('flowData').textContent=S.remoteSource.dataset||'服务器数据';$('flowModel').textContent=S.remoteSource.model||'服务器模型';}
   if(mobile&&selected==='chart'&&chart.offsetParent){const wrap=chart.querySelector('.chart-wrap'),r=chart.getBoundingClientRect(),w=wrap.getBoundingClientRect(),footer=bar.getBoundingClientRect().height/zoom;const size=Math.max(landscape?120:160,Math.min(300,Math.floor(height-footer-12-Math.max(0,r.top/zoom)-(r.height-w.height)/zoom)));const value=size+'px';if(root.style.getPropertyValue('--mobile-chart-space')!==value)root.style.setProperty('--mobile-chart-space',value);}
   if(!capacityFrame){capacityFrame=true;requestAnimationFrame(()=>{capacityFrame=false;if(S.signalView&&S.tab==='studio'&&!inputs.hidden&&S.signalView.pageSize!==signalPageCapacity())renderSignalBrowser();});}
-     if(!mobile){const available=(bar.getBoundingClientRect().top-studio.getBoundingClientRect().top)/zoom-4;if(available>0&&Math.abs(parseFloat(studio.style.height||'0')-available)>.5)studio.style.setProperty('height',available+'px','important')}else studio.style.removeProperty('height');
+     if(!mobile&&!adapted){const available=(bar.getBoundingClientRect().top-studio.getBoundingClientRect().top)/zoom-4;if(available>0&&Math.abs(parseFloat(studio.style.height||'0')-available)>.5)studio.style.setProperty('height',available+'px','important')}else studio.style.removeProperty('height');
 if(bar){const value=Math.ceil(bar.getBoundingClientRect().height/zoom+24)+'px';if(root.style.getPropertyValue('--mobile-transport-space')!==value)root.style.setProperty('--mobile-transport-space',value);}
  }
- addEventListener('resize',fit);document.addEventListener('fluxscope-run-change',fit);new MutationObserver(fit).observe(root,{attributes:true,attributeFilter:['style']});
+ addEventListener('resize',fit);window.visualViewport?.addEventListener('resize',fit);document.addEventListener('fluxscope-run-change',fit);new MutationObserver(fit).observe(root,{attributes:true,attributeFilter:['style']});
  let fitFrame=0;const deferFit=()=>{if(!fitFrame)fitFrame=requestAnimationFrame(()=>{fitFrame=0;fit();});};
- if(typeof ResizeObserver!=='undefined'){const layoutObserver=new ResizeObserver(deferFit);layoutObserver.observe(bar);layoutObserver.observe(inputs);layoutObserver.observe(rail);layoutObserver.observe(document.querySelector('.topbar'));}fit();
-})();
+  if(typeof ResizeObserver!=='undefined'){const layoutObserver=new ResizeObserver(deferFit);layoutObserver.observe(bar);layoutObserver.observe(inputs);layoutObserver.observe(rail);layoutObserver.observe(document.querySelector('.topbar'));if(adapted)layoutObserver.observe(document.body);}fit();
+  return {fit,dialogs:{config,tools,plot:plotSheet},select:key=>{if(buttons.some(([id])=>id===key)){selected=key;fit();scheduleDraw();}}};
+}
+if(!window.FluxWorkbenchLayout)initMobileWorkAreas();
 
 // Mobile speed selection delegates to the existing playback handler.
 (()=>{
@@ -2051,13 +2065,14 @@ function initArchivePresentation(){
  for(const [value,kind,label] of [['grid','grid','卡片'],['list','list','列表']]){const b=document.createElement('button');b.type='button';b.className='secondary';b.dataset.layout=value;setActionIcon(b,kind,label,label);b.onclick=()=>apply(value);modes.append(b);}
  apply(layout);
 }
-function initParameterSections(){
+function initParameterSections(options={}){
  const panel=document.querySelector('.config-panel');if(!panel||panel.querySelector('.parameter-sections'))return;
  const nav=document.createElement('div');nav.className='parameter-sections';nav.setAttribute('role','group');nav.setAttribute('aria-label','参数分组');
  const sections={};for(const [id,label] of [['model','模型'],['data','数据'],['settings','设置']]){const section=document.createElement('section');section.className='parameter-section';section.dataset.parameter=id;section.id='parameter-'+id;section.setAttribute('aria-label',label+'参数');sections[id]=section;}
  const entries=[];let current='model';for(const child of [...panel.children]){
   let group=current;
-  if(child.id==='openAdvanced'||child.classList.contains('data-view-control'))group='settings';
+   if(child.id==='openAdvanced'||child.classList.contains('data-view-control')||child.classList.contains('preview-source-group')||child.classList.contains('preview-link-group'))group='settings';
+   else if(child.classList.contains('preview-data-group')||child.querySelector('#dataSelect,#datasetGroup,#sohMode')||['chooseLocalData','sdOpen','dataNote','sohSubset','sohExport','sohNotice'].includes(child.id))group='data';
   else if(child.classList.contains('prediction-config'))group='model';
   else if(child.classList.contains('section-label'))group=current=child.textContent.includes('数据输入')?'data':child.textContent.includes('模型配置')?'model':'settings';
   const home=document.createComment('parameter control position');child.before(home);entries.push({child,home,group});
@@ -2067,7 +2082,7 @@ function initParameterSections(){
   // A task adapter can replace the entire panel. Its controls own the new
   // lifecycle; an old breakpoint callback must never reinsert detached fields.
   if(!entries.some(e=>e.home.parentNode===panel)){media.removeEventListener('change',fitSections);return;}
-  if(media.matches){
+   if(options.mobile?options.mobile():media.matches){
    panel.prepend(nav);for(const section of Object.values(sections))panel.append(section);
    for(const {child,group} of entries)sections[group].append(child);
   }else{
@@ -2084,6 +2099,7 @@ function initParameterSections(){
  for(const [id,label] of [['model','模型'],['data','数据'],['settings','设置']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.parameter=id;b.setAttribute('aria-controls','parameter-'+id);b.onclick=()=>choose(id);nav.append(b);}
  choose('model');
  panel.addEventListener('click',e=>{if(e.target.closest('#chooseLocalModel,#chooseLocalData,#goImport'))panel.closest('dialog[open]')?.close();});
+  return {fit:fitSections};
 }
 
 function initSpatialLayout(){

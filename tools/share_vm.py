@@ -329,7 +329,7 @@ class ReadHandler(BaseHTTPRequestHandler):
             if data is not None and urlsplit(self.path).path=='/api/ota/firmware-release.txt':self.server.ota_state(validated_tag=data.decode('ascii'))
             return self.reply(200,data,'application/octet-stream') if data is not None else self.reply(404,b'OTA mirror unavailable','text/plain')
         if self.path=='/health' or (self.path=='/' and 'text/html' not in self.headers.get('Accept','')):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True,'pc_workspace':True,'identity':self.server.identity,'ota':self.server.ota_state()}))
-        public={'/action-icons.js':'action-icons.js','/':'pc.html','/pc.html':'pc.html','/pc.js':'pc.js','/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js','/mobile-history.js':'mobile-history.js','/resource-catalog.js':'resource-catalog.js','/device-session.js':'device-session.js'}
+        public={'/device-design.css':'device-design.css','/device-adapter.css':'device-adapter.css','/device-shell.js':'device-shell.js','/favicon.svg':'favicon.svg','/action-icons.js':'action-icons.js','/':'pc.html','/pc.html':'pc.html','/pc.js':'pc.js','/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js','/mobile-history.js':'mobile-history.js','/resource-catalog.js':'resource-catalog.js','/device-session.js':'device-session.js'}
         if urlsplit(self.path).path in public:
             name=public[urlsplit(self.path).path]
             p=ROOT/'web'/'portal'/name
@@ -337,7 +337,7 @@ class ReadHandler(BaseHTTPRequestHandler):
             return self.reply(200,p.read_bytes(),kind)
         # Public, strictly allowlisted UI assets; no library/config/runs or arbitrary filesystem access.
         studio_path=urlsplit(self.path).path
-        studio_files={'index.html','app.js','bridge.js','workspace-ui.js','device-ui.js','style.css','favicon.svg','gru-worker.js','parquet-worker.js','catalog.json','demo/raw.csv','demo/processed.csv','demo/model.flux.json','task-context.js','task-profiles.js','task-profiles.css','experiment-contract.js','sohuda-kernel.js','sd-client.js','navigation.js','experiment-tools.js','record-identity.js','analysis-plot.js','project-core.js','project-browser.js','project-ui.js','project-ui.css','instrument-ui.js','recording-ui.js','experiment-tools.css','workflow-core.js','offline-report.js','workflow-ui.js','sd-client.js','submission.js','resource-catalog.js'}
+        studio_files={'ui-theme.css','workbench-layout.css','workbench-refinement.css','workbench-layout.js','canvas-axis.js','correlation-core.js','correlation-ui.js','correlation-worker.js','index.html','app.js','bridge.js','workspace-ui.js','device-ui.js','style.css','favicon.svg','gru-worker.js','parquet-worker.js','catalog.json','demo/raw.csv','demo/processed.csv','demo/model.flux.json','task-context.js','task-profiles.js','task-profiles.css','experiment-contract.js','sohuda-kernel.js','sd-client.js','navigation.js','experiment-tools.js','record-identity.js','analysis-plot.js','project-core.js','project-browser.js','project-ui.js','project-ui.css','instrument-ui.js','recording-ui.js','experiment-tools.css','workflow-core.js','offline-report.js','workflow-ui.js','sd-client.js','submission.js','resource-catalog.js'}
         if studio_path.startswith('/fluxscope/'):
             rel=studio_path[len('/fluxscope/'):] or 'index.html'
             if rel not in studio_files:return self.reply(404,b'Not found','text/plain')
@@ -346,7 +346,7 @@ class ReadHandler(BaseHTTPRequestHandler):
             p=ROOT/'runtime'/'site'/rel
             types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.csv':'text/csv; charset=utf-8','.json':'application/json'}
             if rel=='index.html':
-                html=p.read_text(encoding='utf-8').replace('<script defer src="./sd-resources.js"></script>','').replace('<link rel="stylesheet" href="./sd-resources.css">','')
+                html=p.read_text(encoding='utf-8').replace('<html ','<html data-device-host="cloud" ',1).replace('<script defer src="./sd-resources.js"></script>','').replace('<link rel="stylesheet" href="./sd-resources.css">','')
                 return self.reply(200,html.encode('utf-8'),types[p.suffix])
             return self.reply(200,p.read_bytes(),types[p.suffix])
         if not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):return self.reply(401,b'{"error":"Unauthorized"}')

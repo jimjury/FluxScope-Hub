@@ -8,9 +8,10 @@ import setup_wizard as W
 ROLES={'复制资源令牌':'copy_token','联合更新':'coordinated','打开设备更新':'device','启动全部':'start','停止服务':'stop','重启服务':'restart','打开推理网页':'web','清理旧服务':'cleanup','检查本地 / 公网':'check','开启 Funnel':'enable','关闭 Funnel':'disable','刷新状态':'refresh','核验设备':'device','检测更新':'updates','更新软件':'software','应用源码更新':'source','同步固件镜像':'sync','导入实验资源 ZIP':'offline','准备全部数据缓存':'offline','准备浏览器模型':'offline','清理旧版缓存':'offline','更新访问令牌':'offline','安装 Parquet 依赖':'deps','下载 / 更新项目源码':'bootstrap','准备独立 CPU 环境':'offline','保存网络配置（先停止服务）':'network','复制公网地址':'copy_url','复制令牌':'copy_token','复制推理令牌':'copy_compute','禁用远程推理':'disable_compute','启用 / 更新远程推理令牌':'compute','导出诊断包':'export'}
 
 def build(m,w,C,R):
-    N.theme(w);w.title('FluxScope / 资源服务管理');L.fit_window(w,1120,860)
+    N.theme(w,modern=True);w.title('FluxScope / 资源服务管理');L.fit_window(w,1120,860)
     header=ttk.Frame(w,padding=(18,15,18,10));header.pack(fill='x')
-    ttk.Label(header,text='FluxScope / 资源服务管理',font=N.TITLE_FONT).pack(side='left')
+    import native_design as design
+    title=ttk.Label(header,text='FluxScope / 资源服务管理',font=N.TITLE_FONT);title.pack(side='left');design.brand(header,title)
     ttk.Label(header,text='V'+R.VERSION).pack(side='right')
     m.path=tk.StringVar(value=str(m.root));m.py=tk.StringVar(value=(C.python_candidates(m.root) or [''])[0])
     config=ttk.Frame(w,padding=(18,0,18,10));config.pack(fill='x');config.columnconfigure(1,weight=1)
@@ -103,3 +104,20 @@ def build(m,w,C,R):
     row=ttk.Frame(logs);row.pack(fill='x',side='bottom',before=m.log,pady=(8,0));actions_list=[('导出诊断包',m.export_log),('最近 HTTP 请求',m.recent),('清空显示',m.clear_log),('日志目录',lambda:m.open_directory(C.service_log(m.root,'资源').parent))]
     for text,cmd in actions_list:m.btn(row,text,cmd)
     W.build(m,tabs)
+    summary=ttk.Frame(w,padding=(18,0,18,8));summary.pack(fill='x',before=foot)
+    summary.pack_configure(before=tabs)
+    caption=tk.StringVar()
+    def describe(*args):
+        value=m.path.get();caption.set('项目目录：'+value if len(value)<90 else '项目目录：…/'+__import__('pathlib').Path(value).name)
+    describe();m.path.trace_add('write',describe)
+    label=ttk.Label(summary,textvariable=caption,wraplength=700);label.pack(side='left',fill='x',expand=True)
+    def toggle_config():
+        if config.winfo_manager():
+            config.pack_forget();summary.pack(fill='x',before=tabs)
+        else:
+            summary.pack_forget();config.pack(fill='x',before=tabs)
+    m.config_toggle=ttk.Button(header,text='项目目录 / Python 环境',command=toggle_config);m.config_toggle.pack(side='right',padx=(8,12))
+    m.config_panel=config
+    if (m.root/'runtime/main.py').is_file():config.pack_forget()
+    else:summary.pack_forget()
+    design.finish(w)

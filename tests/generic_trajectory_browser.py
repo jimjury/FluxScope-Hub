@@ -1,5 +1,6 @@
 """Generic output UI contract on actual browser/local pages; explicit synthetic UI data, not inference."""
 from pathlib import Path
+from ui_navigation_support import click_control,reveal_control,set_playback_speed
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from functools import partial
 from threading import Thread
@@ -36,7 +37,7 @@ with sync_playwright() as pw:
    assert page.locator('#inputSignalNote').count()==0
    page.screenshot(path=str(OUT/(edition+'-desktop-power.png')))
    page.locator('#targetFocus').select_option('temperature');expect(page.locator('#lcdUnit')).to_have_text('°C');assert '温度' in page.locator('#readoutTitle').get_attribute('title');expect(page.locator('#truthValue')).to_have_text('—')
-   expect(page.locator('#rmseValue')).to_have_text('—');expect(page.locator('#mainTruthLegend')).to_be_hidden()
+   expect(page.locator('#rmseValue')).to_have_text('—');expect(page.locator('#mainTruthLegend')).to_be_visible();expect(page.locator('#mainTruthLegend')).to_be_disabled()
    assert page.locator('#targetDisplay option[value=asPercent]').count()==0
    assert page.locator('#mainChart').get_attribute('aria-label')=='温度 的预测轨迹'
    page.evaluate("() => {window.axisTextCalls=[];window.originalFillText=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(text,x,y,width){if(String(text).startsWith('通用长目标'))axisTextCalls.push({text:String(text),measured:this.measureText(text).width,width});return originalFillText.apply(this,arguments)}}")

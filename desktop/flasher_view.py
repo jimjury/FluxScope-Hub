@@ -5,8 +5,8 @@ import native_controls as N
 import native_layout as L
 
 def build(w,v,cmd,buttons,fields):
-    N.theme(w);w.title('FluxScope / ESP32 固件烧录');L.fit_window(w,1080,850,min_height=730)
-    head=ttk.Frame(w,padding=(18,15,18,10));head.pack(fill='x');ttk.Label(head,text='FluxScope / ESP32 固件烧录',font=N.TITLE_FONT).pack(side='left')
+    N.theme(w,modern=True);w.title('FluxScope / ESP32 固件烧录');L.fit_window(w,1080,850,min_height=730)
+    head=ttk.Frame(w,padding=(18,15,18,10));head.pack(fill='x');title=ttk.Label(head,text='FluxScope / ESP32 固件烧录',font=N.TITLE_FONT);title.pack(side='left');__import__('native_design').brand(head,title)
     footer=ttk.Frame(w,padding=(18,10,18,16));footer.pack(side='bottom',fill='x');feedback=ttk.Label(footer,textvariable=v['status'],wraplength=1000);feedback.pack(fill='x');feedback.bind('<Configure>',lambda e:feedback.configure(wraplength=max(100,e.width-2)));progress=ttk.Progressbar(footer,mode='indeterminate');progress.pack(fill='x',pady=(8,0))
     tabs=ttk.Notebook(w);tabs.pack(fill='both',expand=True,padx=18,pady=(0,8));body,flash,canvas=L.scrollable(tabs,14);settings_outer,settings,settings_canvas=L.scrollable(tabs,14);logs=ttk.Frame(tabs,padding=14)
     tabs.add(body,text='固件烧录');tabs.add(settings_outer,text='软件与下载设置');tabs.add(logs,text='运行日志')
@@ -65,5 +65,17 @@ def build(w,v,cmd,buttons,fields):
     settings_columns.bind('<Configure>',arrange_settings,add='+');settings_columns.after_idle(arrange_settings)
     ttk.Label(logs,text='清空显示不删除磁盘日志。').pack(anchor='w',pady=(0,8));log=tk.Text(logs,bg='#182821',fg='#d8eee1',insertbackground='white',wrap='word',font=('Consolas',10),state='disabled');log.pack(fill='both',expand=True)
     logbar=ttk.Frame(logs);logbar.pack(fill='x',side='bottom',before=log,pady=(8,0));clear_button=button(logbar,'清空显示','clear');diagnostic_button=button(logbar,'导出诊断包','export');button(logbar,'日志目录','logs')
+    advanced=[child for child in form.winfo_children() if child.winfo_manager()=='grid' and int(child.grid_info().get('row',-1)) in (2,3)]
+    for child in advanced:child.grid_remove()
+    def toggle_advanced():
+        expanded=any(child.winfo_manager() for child in advanced)
+        for child in advanced:child.grid_remove() if expanded else child.grid()
+    advanced_row=ttk.Frame(form);advanced_row.grid(row=6,column=0,columnspan=3,sticky='ew',pady=(8,0))
+    advanced_toggle=ttk.Button(advanced_row,text='Flash 容量 / 烧录地址',command=toggle_advanced);advanced_toggle.pack(side='left')
+    advanced_summary=tk.StringVar()
+    def describe_advanced(*args):advanced_summary.set(v['size'].get()+' MiB · '+v['addr'].get())
+    for key in ('size','addr'):v[key].trace_add('write',describe_advanced)
+    describe_advanced();N.label(advanced_row,variable=advanced_summary,muted=True).pack(side='left',padx=10)
+    __import__('native_design').finish(w)
     # Return concrete widgets for the existing updater and compatibility smoke callbacks.
-    return dict(body=body,tabs=tabs,flash_tab=body,settings_tab=settings_outer,logs_tab=logs,ports=ports,profiles=profiles,manual_button=manual_button,folder_button=folder_button,engine_button=engine_button,check_button=controls['updates'][0],download_button=controls['download'][0],diagnostic_button=diagnostic_button,clear_button=clear_button,log=log,progress=progress,controls=controls,canvas=canvas,settings_canvas=settings_canvas)
+    return dict(advanced_toggle=advanced_toggle,advanced_fields=advanced,body=body,tabs=tabs,flash_tab=body,settings_tab=settings_outer,logs_tab=logs,ports=ports,profiles=profiles,manual_button=manual_button,folder_button=folder_button,engine_button=engine_button,check_button=controls['updates'][0],download_button=controls['download'][0],diagnostic_button=diagnostic_button,clear_button=clear_button,log=log,progress=progress,controls=controls,canvas=canvas,settings_canvas=settings_canvas)

@@ -1,6 +1,7 @@
 """Real rendering/touch/history with simulated device and school APIs; no physical radio."""
 import ast,json,os,base64
 from pathlib import Path
+from ui_navigation_support import click_control,reveal_control
 from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1];ENGINE=os.environ.get('FLUX_BROWSER','chromium')
@@ -72,16 +73,16 @@ with sync_playwright() as pw:
    rows=page.locator('#networks .network').filter(has=page.locator('b',has_text='校园网'))
    assert rows.count()==2;assert 'dBm' not in rows.first.inner_text()
    rows.first.get_by_role('button').click();expect(page.locator('#ssid')).to_have_value('校园网');page.click('#connect');expect(page.locator('#password')).to_have_value('');assert state['writes'][-1]=={'ssid':'校园网','password':''}
-   page.click('#campus-start');expect(page.locator('#campus-state')).to_contain_text('通道剩余');expect(page.locator('#campus-stop')).to_be_visible()
-   page.click('#campus-check');expect(page.locator('#campus-state')).to_contain_text('检测')
+   click_control(page,'#campus-start');expect(page.locator('#campus-state')).to_contain_text('通道剩余');expect(page.locator('#campus-stop')).to_be_visible()
+   click_control(page,'#campus-check');expect(page.locator('#campus-state')).to_contain_text('检测')
    state['checking']=False;state['internet']='portal';state['portal_url']='https://login.school.example.cn/?wlanuserip=192.0.2.45';page.reload();expect(page.locator('#campus-open')).to_have_attribute('href',state['portal_url'])
    expect(page.locator('#campus-open')).to_have_attribute('rel','noopener noreferrer')
    expect(page.locator('#campus-details')).to_contain_text('AA:BB:CC:DD:EE:FF')
    for bad in ('javascript:alert(1)','data:text/html,<script>x</script>','https://user:pw@evil.test/','http://a\\@evil.test/'):
     state['portal_url']=bad;page.reload();expect(page.locator('#campus-open')).to_have_attribute('href','http://neverssl.com/')
    state['portal_url']='';state['internet']='online';page.reload();expect(page.locator('#campus-state')).to_contain_text('已通过')
-   page.click('#campus-stop');expect(page.locator('#campus-stop')).not_to_be_visible()
-   state['campus_fail']=True;page.click('#campus-start');expect(page.locator('#campus-message')).to_contain_text('模拟操作失败');expect(page.locator('#campus-start')).to_be_enabled();state['campus_fail']=False;page.reload()
+   click_control(page,'#campus-stop');expect(page.locator('#campus-stop')).not_to_be_visible()
+   state['campus_fail']=True;click_control(page,'#campus-start');expect(page.locator('#campus-message')).to_contain_text('模拟操作失败');expect(page.locator('#campus-start')).to_be_enabled();state['campus_fail']=False;page.reload()
    if name=='phone':shot(page,'phone-network')
    # Every portal section has a direct home and destination link, without a forced detour.
    for path in ('resources.html','compute.html','network.html'):
@@ -101,15 +102,14 @@ with sync_playwright() as pw:
     assert page.locator('#transport').bounding_box()['height']<=155
     shot(page,'phone-prediction')
    for tab in ('assets','history','guide','studio'):
-    if not page.locator('[data-tab='+tab+']').is_visible():page.get_by_role('button',name='更多',exact=True).click()
-    page.locator('[data-tab='+tab+']').click();expect(page.locator('body')).to_have_attribute('data-page',tab)
+    click_control(page,'[data-tab='+tab+']');expect(page.locator('body')).to_have_attribute('data-page',tab)
     page.wait_for_timeout(100);geometry(page,(name,tab))
-   page.locator('[data-tab=assets]').click();page.wait_for_function('history.state?.fluxscopeNavigation?.tab==="assets"')
+   click_control(page,'[data-tab=assets]');page.wait_for_function('history.state?.fluxscopeNavigation?.tab==="assets"')
    page.evaluate("()=>{const u=new URL(location.href);u.searchParams.set('run','RUN_remote_00000000000000000000000000000000');history.replaceState(history.state,'',u);clearRunLink()}")
    assert page.evaluate("!new URL(location.href).searchParams.has('run') && !!history.state.fluxscopeNavigation")
    page.go_back();expect(page.locator('body')).to_have_attribute('data-page','studio');page.go_forward();expect(page.locator('body')).to_have_attribute('data-page','assets')
    page.reload();page.wait_for_function('typeof S!=="undefined" && !!S.overviewZoom && !document.getElementById("workbenchLoading")');expect(page.locator('body')).to_have_attribute('data-page','assets')
-   page.locator('[data-tab=studio]').click();page.evaluate(FIXTURE)
+   click_control(page,'[data-tab=studio]');page.evaluate(FIXTURE)
    if name=='phone':
     page.get_by_role('button',name='参数',exact=True).click();d=page.get_by_role('dialog',name='参数与连接',exact=True);expect(d).to_be_visible();page.wait_for_timeout(150)
     page.go_back();expect(d).not_to_be_visible();page.go_forward();expect(d).to_be_visible()
@@ -119,10 +119,10 @@ with sync_playwright() as pw:
     page.get_by_role('button',name='图表工具',exact=True).click();tools=page.get_by_role('dialog',name='图表工具',exact=True);expect(tools).to_be_visible();page.wait_for_timeout(150);page.keyboard.press('Escape');expect(tools).not_to_be_visible();page.wait_for_timeout(150)
     page.get_by_role('button',name='指标',exact=True).click();page.wait_for_timeout(150);page.go_back();expect(page.locator('body')).to_have_attribute('data-mobile-view','chart')
     assert page.evaluate('S.points.length')==30
-    page.get_by_role('button',name='更多',exact=True).click();expect(more.get_by_role('link',name='网络管理',exact=True)).to_be_visible();more.get_by_role('button',name='关闭',exact=True).click();page.wait_for_timeout(150)
+    page.get_by_role('button',name='更多',exact=True).click();reveal_control(page,'.preview-device-options a[href="/network.html"]');expect(more.get_by_role('link',name='网络管理',exact=True)).to_be_visible();more.get_by_role('button',name='关闭',exact=True).click();page.wait_for_timeout(150)
     if ENGINE=='chromium':
      current=page.url;page.evaluate('S.active=true')
-     page.once('dialog',lambda d:d.dismiss());page.locator('.brand').click()
+     page.once('dialog',lambda d:d.dismiss());page.locator('.preview-brand').click()
      expect(page).to_have_url(current);page.evaluate('S.active=false')
     page.evaluate("setStatus('running');S.active=true;S.paused=false")
     shot(page,'phone-replay');page.evaluate("S.active=false;setStatus('completed')")
@@ -131,7 +131,8 @@ with sync_playwright() as pw:
     if w<=950:
      assert page.locator('.readout-card').evaluate('e=>{const r=e.getBoundingClientRect();return [...e.querySelectorAll(".crystal,.display-control:not(.hidden),.readout-stats")].filter(n=>n.getClientRects().length).every(n=>{const b=n.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1&&b.bottom<=r.bottom-8})}')
     else:
-     assert page.evaluate('()=>[".readout-card",".inputs-card",".metric-grid"].every(s=>document.querySelector(s).getBoundingClientRect().bottom<=document.getElementById("transport").getBoundingClientRect().top+2)'),(name,w,h,page.evaluate('()=>Object.fromEntries([".readout-card",".inputs-card",".metric-grid","#studioPage","#transport",".topbar"].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [s,{top:r.top,bottom:r.bottom,height:r.height,grid:getComputedStyle(document.querySelector(s)).gridTemplateRows}]}))'))
+     assert page.evaluate('()=>document.getElementById("transport").closest(".chart-card") && document.querySelector(".metric-grid").closest(".readout-card") && document.querySelector(".inputs-card").getBoundingClientRect().top>=document.querySelector(".chart-card").getBoundingClientRect().bottom-1')
+     if w==1440 and h==900:assert page.evaluate('()=>[".readout-card",".inputs-card"].every(s=>document.querySelector(s).getBoundingClientRect().bottom<=innerHeight+1)'),(name,w,h,'normal desktop same-screen')
    page.set_viewport_size({'width':1440,'height':900});page.evaluate('document.documentElement.style.zoom="2"');geometry(page,(name,'zoom200'));page.evaluate('document.documentElement.style.zoom="1"')
    if name=='phone':
     page.set_viewport_size(profile['viewport'])

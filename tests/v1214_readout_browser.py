@@ -1,6 +1,7 @@
 """Presentation and layout on real browser engines; explicit synthetic UI points."""
 import ast,json,os
 from pathlib import Path
+from ui_navigation_support import click_control,reveal_control,set_playback_speed
 from functools import partial
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread
@@ -63,8 +64,8 @@ try:
     assert page.locator('#pointLatency').evaluate('e=>e.scrollWidth<=e.clientWidth+1'),'point latency overflow'
     if width>950:
      for links in page.locator('.topbar .device-nav-links').all():expect(links).not_to_be_visible()
-     expect(page.locator('.config-panel a[href="/resources.html"]').first).to_be_visible()
-     assert page.evaluate("['.readout-card','.inputs-card','.metric-grid'].every(s=>document.querySelector(s).getBoundingClientRect().bottom<=$('transport').getBoundingClientRect().top+2)"),'desktop overview no longer fits'
+     expect(reveal_control(page,'.config-panel a[href="/resources.html"]')).to_be_visible()
+     assert page.evaluate("(()=>{const plot=document.querySelector('.chart-card').getBoundingClientRect(),bar=$('transport').getBoundingClientRect(),inputs=document.querySelector('.inputs-card').getBoundingClientRect();return bar.top>=plot.top&&bar.bottom<=plot.bottom+1&&inputs.top>=plot.bottom-1&&document.querySelector('.metric-grid').closest('.readout-card')!==null})()"),'plot/input/readout controls overlap'
      assert page.locator('#pointLatency').evaluate('e=>e.parentElement.getBoundingClientRect().width')>=page.locator('.readout-stats').bounding_box()['width']*.9
     if width==1440 and height==900:assert page.locator('.crystal').bounding_box()['height']<=132,'oversized prediction panel'
     if width in (375,1440):page.screenshot(path=str(OUT/f'readout-{width}-{height}.png'),full_page=True)

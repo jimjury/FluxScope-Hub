@@ -16,6 +16,19 @@ from playwright.sync_api import expect, sync_playwright
 
 
 def ensure_mobile_control(page,selector):
+    page.wait_for_function('!window.FluxWorkbenchLayout || !!document.body.dataset.workbenchLayout')
+    page.evaluate('async()=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))}')
+    if page.evaluate("!!window.FluxWorkbenchLayout && !document.body.classList.contains('mobile-layout')"):
+        target=page.locator(selector).first
+        if target.count() and target.evaluate("node=>!!node.closest('#plotExtras')") and page.locator('#plotMore').get_attribute('aria-expanded')!='true':
+            page.locator('#plotMore').click()
+        if target.count() and target.evaluate("node=>!!node.closest('.config-panel')") and not page.locator('.rail').is_visible():
+            ensure_mobile_control(page,'[data-tab=studio]')
+            page.locator('[data-tab=studio]').first.click()
+        for parent in page.locator(selector).first.locator('xpath=ancestor::details').all():
+            if not parent.evaluate('node=>node.open'):parent.locator(':scope>summary').click()
+        return
+
     # Let viewport-driven DOM moves settle before choosing the mobile or desktop entry.
     page.evaluate('async()=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))}')
     if not page.locator('body').evaluate("e=>e.classList.contains('mobile-layout')"):return
@@ -39,6 +52,7 @@ def ensure_mobile_control(page,selector):
 
 
 def set_playback_speed(page,value):
+    page.wait_for_function('!window.FluxWorkbenchLayout || !!document.body.dataset.workbenchLayout')
     selector='#mobileSpeed' if page.locator('#mobileSpeed').is_visible() else '#speedRange'
     ensure_mobile_control(page,selector)
     if selector=='#mobileSpeed':page.locator(selector).select_option(value)
@@ -46,6 +60,9 @@ def set_playback_speed(page,value):
 
 
 def select_data_view(page,value):
+    # Closing an inspector can schedule history.back(); let that navigation finish
+    # before making the next explicit view selection.
+    page.wait_for_function("!history.state?.fluxscopeNavigation?.dialogs?.length && !document.querySelector('dialog[open]')")
     mobile=page.locator('body').evaluate("e=>e.classList.contains('mobile-layout')")
     if mobile:page.get_by_role('button',name='参数',exact=True).click()
     ensure_mobile_control(page,'#inputKind')
@@ -162,7 +179,7 @@ def many_signals(browser, port, width, errors):
     expect(page.locator('#featureCharts canvas')).to_have_count(4)
     expect(page.locator(f'#featureValue{width-1}')).to_have_text(str(width+1390))
     ensure_mobile_control(page,'#chartWindow')
-    page.locator('#chartWindow').select_option('120')
+    ensure_mobile_control(page,'#chartWindow');page.locator('#chartWindow').select_option('120')
     page.wait_for_function(f"document.getElementById('featureCanvas{width-1}')._chart.t0 === 21")
     page.locator(f'#featureCanvas{width-1}').evaluate("el => el.scrollIntoView({block:'center'})")
     ensure_mobile_control(page,f'#featureCanvas{width-1}')
@@ -257,7 +274,7 @@ def many_targets(browser, port, errors):
     expect(page.locator('#rmseValue')).to_have_text('1')
     ensure_mobile_control(page,'#targetFocus')
     page.locator('#targetFocus').select_option('Energy')
-    expect(page.locator('#mainTruthLegend')).to_be_hidden()
+    expect(page.locator('#mainTruthLegend')).to_be_visible();expect(page.locator('#mainTruthLegend')).to_be_disabled()
     expect(page.locator('#rmseCaption')).to_have_text('已评分 0 点')
     page.wait_for_function('document.documentElement.scrollWidth <= innerWidth+1')
     ensure_mobile_control(page,'[data-tab=history]')
@@ -299,7 +316,7 @@ def axis_and_display(browser, port, errors):
         page.locator('#plotMore').click()
     expect(page.locator('#chartWindow')).to_be_visible()
     ensure_mobile_control(page,'#chartWindow')
-    page.locator('#chartWindow').select_option('all')
+    ensure_mobile_control(page,'#chartWindow');page.locator('#chartWindow').select_option('all')
     expect(page.locator('#plotMore')).to_have_attribute('aria-expanded','false')
     ensure_mobile_control(page,'#trustedModel')
     page.locator('#trustedModel').check()
@@ -396,7 +413,7 @@ def chart_detail(browser, port, errors):
     page.locator('#importDataBtn').click()
     expect(page.locator('#importDataResult')).to_contain_text('已登记 1200 行')
     # Plot/PNG checks below explicitly use percent units rather than the new raw default.
-    page.locator('[data-tab=studio]').click();page.locator('#targetDisplay').select_option('declared')
+    ensure_mobile_control(page,'[data-tab=studio]');page.locator('[data-tab=studio]').click();page.locator('#targetDisplay').select_option('declared')
     ensure_mobile_control(page,'[data-tab=studio]')
     page.locator('[data-tab=studio]').click()
     ensure_mobile_control(page,'#trustedModel')
@@ -406,18 +423,18 @@ def chart_detail(browser, port, errors):
     page.locator('#startBtn').click()
     expect(page.locator('#transportTitle')).to_have_text('推理完成')
     ensure_mobile_control(page,'#chartWindow')
-    page.locator('#chartWindow').select_option('all')
+    ensure_mobile_control(page,'#chartWindow');page.locator('#chartWindow').select_option('all')
     page.wait_for_function("document.getElementById('mainChart')._chart?.points.length === 1200")
     ensure_mobile_control(page,'#floatChartTip')
-    page.locator('#floatChartTip').click()
+    ensure_mobile_control(page,'#floatChartTip');page.locator('#floatChartTip').click()
     expect(page.locator('#chartTip')).to_be_visible()
     expect(page.locator('#chartTipValues')).to_contain_text('Index #1200')
     ensure_mobile_control(page,'#dockChartTip')
-    page.locator('#dockChartTip').click()
+    ensure_mobile_control(page,'#dockChartTip');page.locator('#dockChartTip').click()
     ensure_mobile_control(page,'#clearTargetCursor')
     page.locator('#clearTargetCursor').click()
     ensure_mobile_control(page,'#chartZoomSelect')
-    page.locator('#chartZoomSelect').click()
+    ensure_mobile_control(page,'#chartZoomSelect');page.locator('#chartZoomSelect').click()
     expect(page.locator('#chartZoomSelect')).to_have_attribute('aria-pressed','true')
     main=page.locator('#mainChart')
     main.evaluate("el => el.scrollIntoView({block:'center'})")
@@ -460,12 +477,12 @@ def chart_detail(browser, port, errors):
     assert main.evaluate("el=>el._base===globalThis.baselineLayer")
     pinned=page.evaluate("S.cursorRow")
     ensure_mobile_control(page,'#refreshChart')
-    page.locator('#refreshChart').click()
+    ensure_mobile_control(page,'#refreshChart');page.locator('#refreshChart').click()
     page.wait_for_function("document.getElementById('mainChart')._base !== baselineLayer")
     assert main.evaluate("el=>el._chart.points.length")==limit
     assert page.evaluate("S.cursorRow")==pinned
     ensure_mobile_control(page,'#floatChartTip')
-    page.locator('#floatChartTip').click()
+    ensure_mobile_control(page,'#floatChartTip');page.locator('#floatChartTip').click()
     expect(page.locator('#chartTip')).to_be_visible()
     tip=page.locator('#chartTip'); grip=page.locator('#dragChartTip')
     left=tip.evaluate("el=>el.offsetLeft")
@@ -476,29 +493,29 @@ def chart_detail(browser, port, errors):
     page.mouse.up()
     assert tip.evaluate("el=>el.offsetLeft")<left-30
     ensure_mobile_control(page,'#dockChartTip')
-    page.locator('#dockChartTip').click()
+    ensure_mobile_control(page,'#dockChartTip');page.locator('#dockChartTip').click()
     expect(tip).to_be_hidden()
     expect(page.locator('#targetInspect')).to_contain_text('误差 +5')
     with page.expect_download() as image:
         ensure_mobile_control(page,'#saveChart')
-        page.locator('#saveChart').click()
+        ensure_mobile_control(page,'#saveChart');page.locator('#saveChart').click()
     assert image.value.suggested_filename.endswith('_SOC_zoom.png')
     assert image.value.path().read_bytes().startswith(b'\x89PNG')
     ensure_mobile_control(page,'#chartZoomIn')
-    page.locator('#chartZoomIn').click()
+    ensure_mobile_control(page,'#chartZoomIn');page.locator('#chartZoomIn').click()
     page.wait_for_function(f"document.getElementById('mainChart')._chart.points.length < {limit}")
     expect(page.locator('#chartZoomNote')).to_contain_text('放大 2 级')
     ensure_mobile_control(page,'#chartZoomBack')
-    page.locator('#chartZoomBack').click()
+    ensure_mobile_control(page,'#chartZoomBack');page.locator('#chartZoomBack').click()
     page.wait_for_function(f"document.getElementById('mainChart')._chart.points.length === {limit}")
     ensure_mobile_control(page,'#chartZoomIn')
-    page.locator('#chartZoomIn').click()
+    ensure_mobile_control(page,'#chartZoomIn');page.locator('#chartZoomIn').click()
     expect(page.locator('#chartZoomNote')).to_contain_text('放大 2 级')
     page.set_viewport_size({'width':390,'height':844})
     page.get_by_role('button',name='图表工具',exact=True).click()
     expect(page.get_by_role('button',name='恢复全图',exact=True)).to_be_visible()
     ensure_mobile_control(page,'#chartZoomReset')
-    page.locator('#chartZoomReset').click()
+    ensure_mobile_control(page,'#chartZoomReset');page.locator('#chartZoomReset').click()
     page.wait_for_function("document.getElementById('mainChart')._chart.points.length === 1200")
     expect(page.locator('#chartZoomBack')).to_be_disabled()
     page.set_viewport_size({'width':1440,'height':900})
@@ -763,9 +780,9 @@ def online_demo(browser, port, errors):
     page.on('pageerror',lambda error:errors.append(str(error)))
     page.goto(f'http://127.0.0.1:{port}/')
     expect(page).to_have_title('FluxScope')
-    expect(page.locator('#demoCard')).to_be_visible()
+    ensure_mobile_control(page,'#demoRaw');expect(page.locator('#demoCard')).to_be_visible()
     ensure_mobile_control(page,'#demoRaw')
-    page.locator('#demoRaw').click()
+    ensure_mobile_control(page,'#demoRaw');page.locator('#demoRaw').click()
     expect(page.locator('#inputKind')).to_have_value('raw')
     expect(page.locator('#rawStatus')).to_contain_text('96 行')
     expect(page.locator('#rawCharts canvas')).to_have_count(4)
@@ -774,7 +791,7 @@ def online_demo(browser, port, errors):
     expect(page.locator('#dataSelect option:checked')).to_have_text('示例 · 处理数据')
     expect(page.locator('#transport')).to_be_visible()
     ensure_mobile_control(page,'#demoRun')
-    page.locator('#demoRun').click()
+    ensure_mobile_control(page,'#demoRun');page.locator('#demoRun').click()
     expect(page.locator('#transportTitle')).to_have_text('推理完成')
     expect(page.locator('#mainTruthLegend')).to_be_visible()
     assert page.locator('#mainChart').evaluate('c=>new Set(c._chart.points.map(p=>p.prediction)).size')>40
@@ -787,7 +804,7 @@ def online_demo(browser, port, errors):
     ensure_mobile_control(page,'#exitDemo')
     page.locator('#exitDemo').click()
     expect(page.locator('#pointCounter')).to_have_text('0')
-    expect(page.locator('#demoCard')).to_be_visible()
+    ensure_mobile_control(page,'#demoRaw');expect(page.locator('#demoCard')).to_be_visible()
     expect(page.locator('#modelSelect')).to_have_value('')
     page.set_viewport_size({'width':390,'height':844})
     page.wait_for_function("document.documentElement.scrollWidth <= innerWidth+1")
@@ -935,7 +952,7 @@ def refinement_design(browser, port, errors):
     ensure_mobile_control(page,'[data-tab=studio]')
     page.locator('[data-tab=studio]').click()
     ensure_mobile_control(page,'#demoRun')
-    page.locator('#demoRun').click()
+    ensure_mobile_control(page,'#demoRun');page.locator('#demoRun').click()
     expect(page.locator('#transportTitle')).to_have_text('推理完成')
     ensure_mobile_control(page,'#targetDisplay')
     page.locator('#targetDisplay').select_option('ratioPercent')
@@ -1126,7 +1143,8 @@ def main():
         expect(page.locator('#lcdValue')).to_have_text('6')
         expect(page.locator('#lcdUnit')).to_have_text('kWh')
         expect(page.locator('#rmseValue')).to_have_text('—')
-        expect(page.locator('#mainTruthLegend')).to_be_hidden()
+        expect(page.locator('#mainTruthLegend')).to_be_visible()
+        expect(page.locator('#mainTruthLegend')).to_be_disabled()
         ensure_mobile_control(page,'#openOtherTargets')
         page.locator('#openOtherTargets').click()
         expect(page.locator('#targetTruthLegend0')).to_be_visible()
@@ -1144,7 +1162,7 @@ def main():
         assert page.locator('#mainChart').bounding_box()['height'] > 120
         with page.expect_download(timeout=8000) as image:
             ensure_mobile_control(page,'#saveChart')
-            page.locator('#saveChart').click()
+            ensure_mobile_control(page,'#saveChart');page.locator('#saveChart').click()
         assert image.value.suggested_filename.endswith('_Energy.png')
         assert image.value.path().read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
         ensure_mobile_control(page,'#targetFocus')

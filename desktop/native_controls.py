@@ -9,7 +9,7 @@ BODY_FONT=('Microsoft YaHei UI',10)
 TITLE_FONT=('Microsoft YaHei UI',17,'bold')
 CARD_FONT=('Microsoft YaHei UI',11,'bold')
 
-def theme(window):
+def theme(window,modern=False):
     style=ttk.Style(window);style.theme_use('clam')
     for name in ('TkDefaultFont','TkTextFont','TkMenuFont','TkHeadingFont','TkCaptionFont','TkSmallCaptionFont','TkIconFont','TkTooltipFont'):
         try:tkfont.nametofont(name,root=window).configure(family=BODY_FONT[0],size=BODY_FONT[1])
@@ -27,6 +27,9 @@ def theme(window):
     style.configure('Card.TCheckbutton',background='white',foreground=FG,padding=(0,4))
     style.configure('Treeview',rowheight=max(28,int(23*float(window.tk.call('tk','scaling')))))
     window.configure(bg=BG)
+    if modern:
+        import native_design
+        native_design.apply(window,style)
     return style
 
 def card(parent,title):
@@ -52,7 +55,7 @@ def icon(window,name):
     image=tk.PhotoImage(master=window,width=size,height=size)
     def dot(x,y):
         x=round(x*size/20);y=round(y*size/20)
-        if 0<=x<size and 0<=y<size:image.put('#356047',(x,y))
+        if 0<=x<size and 0<=y<size:image.put('#3d73bd' if getattr(window.winfo_toplevel(),'_fluxscope_modern',False) else '#356047',(x,y))
     def line(a,b):
         n=max(1,int(max(abs(b[0]-a[0]),abs(b[1]-a[1]))*size/10))
         for i in range(n+1):dot(a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n)

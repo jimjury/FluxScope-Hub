@@ -1,5 +1,6 @@
 """PC workspace browser regression over HTTPS, with no ESP32 endpoint or hardware."""
 from pathlib import Path
+from ui_navigation_support import click_control,reveal_control,set_playback_speed
 import hashlib
 payload=b'V,SOC\n0.5,0.8\n';digest=hashlib.sha256(payload).hexdigest()
 from urllib.parse import urlsplit,parse_qs

@@ -1,5 +1,6 @@
 """Remote full transfer to the actual shared studio, over PC and simulated device transport."""
 from pathlib import Path
+from ui_navigation_support import click_control,set_playback_speed
 from browser_navigation import wait_for_saved_run
 from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
@@ -73,12 +74,12 @@ with sync_playwright() as pw:
   page.reload();page.wait_for_function('S.points.length===13788',timeout=90000)
   before=list(offsets);page.goto(origin+'/compute.html');page.locator('#open-local').click();wait_for_saved_run(page,origin=origin,expected_run='RUN_remote_'+state['job'],timeout=15000);page.wait_for_function('S.points.length===13788',timeout=30000);assert offsets==before
   assert page.locator('#remoteRunSelect').input_value().startswith('RUN_remote_')
-  page.locator('#speedRange').fill('6');expect(page.locator('#startBtn')).to_contain_text('回放云端结果')
+  set_playback_speed(page,'6');expect(page.locator('#startBtn')).to_contain_text('回放云端结果')
   page.locator('#startBtn').click();page.wait_for_function('S.replay && S.points.length>0 && S.points.length<S.remoteData.length')
   page.locator('#pauseBtn').click();page.wait_for_function('S.paused');frozen=page.evaluate('S.points.length');page.wait_for_timeout(200);assert page.evaluate('S.points.length')==frozen
   page.locator('#pauseBtn').click();page.wait_for_function('!S.active && S.points.length===13788',timeout=20000);assert offsets==before
-  page.locator('#remoteLocal').click();expect(page.locator('#startBtn')).to_contain_text('开始本地推理');assert page.evaluate('S.remoteData===null')
-  page.locator('#remoteRunSelect').select_option(index=1);page.wait_for_function('S.points.length===13788');page.locator('#remoteDelete').click();expect(page.locator('#remoteRunSelect option')).to_have_count(1);assert offsets==before
+  click_control(page,'#remoteLocal');expect(page.locator('#startBtn')).to_contain_text('执行推理');assert page.evaluate('S.remoteData===null')
+  page.locator('#remoteRunSelect').select_option(index=1);page.wait_for_function('S.points.length===13788');click_control(page,'#remoteDelete');expect(page.locator('#remoteRunSelect option')).to_have_count(1);assert offsets==before
   assert not errors,errors
   page.close()
  browser.close()

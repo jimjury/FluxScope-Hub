@@ -105,7 +105,7 @@ esp_err_t mobile_share_info(httpd_req_t *r,bool online){
  if(n<0||n>=(int)sizeof(json))return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"DEVICE_ADDRESS_UNAVAILABLE");
  httpd_resp_set_hdr(r,"Cache-Control","no-store");httpd_resp_set_type(r,"application/json");return httpd_resp_sendstr(r,json);
 }
-bool mobile_public(const char *uri){size_t n=strcspn(uri,"?");const char *paths[]={"/mobile.html","/mobile.js","/mobile.css"};for(int i=0;i<3;i++)if(n==strlen(paths[i])&&!strncmp(uri,paths[i],n))return true;return false;}
+bool mobile_public(const char *uri){size_t n=strcspn(uri,"?");const char *paths[]={"/mobile.html","/mobile.js","/mobile.css","/device-design.css","/device-adapter.css","/device-shell.js","/favicon.svg"};for(size_t i=0;i<sizeof(paths)/sizeof(paths[0]);i++)if(n==strlen(paths[i])&&!strncmp(uri,paths[i],n))return true;return false;}
 static esp_err_t state_handler(httpd_req_t *r){
  bool via_ap;if(!endpoint(r,&via_ap))return httpd_resp_send_err(r,HTTPD_403_FORBIDDEN,"DEVICE_ORIGIN");
  char json[180];snprintf(json,sizeof(json),"{\"password_set\":%s,\"via_ap\":%s,\"hostname\":\"%s\",\"authenticated\":%s}",password[0]?"true":"false",via_ap?"true":"false",hostname,mobile_authorized(r)?"true":"false");

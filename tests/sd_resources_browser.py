@@ -1,6 +1,7 @@
 """Actual browser GRU and SD UI against an explicitly simulated device HTTP API."""
 import hashlib,json,re,io,zipfile,csv,time,copy,os,base64
 from pathlib import Path
+from ui_navigation_support import click_control,reveal_control
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread,Event
 from urllib.parse import urlsplit,parse_qs
@@ -82,7 +83,7 @@ try:
   page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   url=f'http://127.0.0.1:{server.server_port}/fluxscope/'
   page.goto(url);page.wait_for_function("typeof S!=='undefined' && !!window.FluxSDBridge && !!document.getElementById('sdOpen') && !document.documentElement.classList.contains('workbench-loading')")
-  page.click('#sdOpen');ready(page)
+  click_control(page,'#sdOpen');ready(page)
   assert page.evaluate("async()=>{const r=await fetch(new URL('/api/sd/catalog?catalog=unknown',location.href).href);return r.status}")==404,'A legacy flat catalog must reject unknown page IDs'
   # Explicitly selecting neither resource must disable load; either single role remains supported.
   chosen_data=page.locator('#sdData').input_value();chosen_model=page.locator('#sdModel').input_value()
@@ -98,7 +99,7 @@ try:
   page.click('#sdEject');expect(page.locator('#sdStatus')).to_contain_text('已弹出')
   expect(page.locator('#sdRefresh')).to_be_disabled();expect(page.locator('#sdLoad')).to_be_disabled()
   assert page.evaluate("async()=>{const r=await fetch(new URL('/api/sd/catalog',location.href).href);return r.status}")==409
-  page.click('#sdClose');page.reload();page.wait_for_selector('#sdOpen');page.click('#sdOpen')
+  page.click('#sdClose');page.wait_for_function("!history.state?.fluxscopeNavigation?.dialogs?.length && !document.querySelector('dialog[open]')");page.reload();click_control(page,'#sdOpen')
   expect(page.locator('#sdStatus')).to_contain_text('已弹出');assert state['mounts']==1
   expect(page.locator('#sdRefresh')).to_be_disabled()
   page.click('#sdRemount');ready(page);assert state['mounts']==2
@@ -125,11 +126,11 @@ try:
   assert page.evaluate('S.catalog.datasets.filter(d=>d.source?.kind==="sd").length')==1
   assert page.evaluate('S.catalog.weights.filter(d=>d.source?.kind==="sd").length')==1
   first_reads=state['reads']
-  page.click('#sdOpen');ready(page)
+  click_control(page,'#sdOpen');ready(page)
   page.click('#sdLoad');expect(page.locator('#sdDialog')).not_to_be_visible(timeout=30000)
   assert state['reads']==first_reads,'Duplicate SD load downloaded the same files again'
   assert page.evaluate('S.catalog.datasets.filter(d=>d.source?.kind==="sd").length')==1
-  page.locator('#trustedModel').check()
+  reveal_control(page,'#trustedModel').check()
   page.evaluate("document.getElementById('speedRange').value='6';document.getElementById('speedRange').dispatchEvent(new Event('input'))")
   page.click('#startBtn')
   page.wait_for_function("S.summary?.status==='completed' && !S.active",timeout=30000)
@@ -138,7 +139,8 @@ try:
   for width,height in ((1024,640),(1440,900)):
    page.set_viewport_size({'width':width,'height':height})
    page.wait_for_timeout(150)
-   assert page.evaluate("['.readout-card','.inputs-card','.metric-grid'].every(s=>document.querySelector(s).getBoundingClientRect().bottom<=document.getElementById('transport').getBoundingClientRect().top+2)")
+   assert page.evaluate("(()=>{const plot=document.querySelector('.chart-card').getBoundingClientRect(),bar=document.getElementById('transport').getBoundingClientRect(),input=document.querySelector('.inputs-card').getBoundingClientRect();return bar.bottom<=plot.bottom+1&&input.top>=plot.bottom-1&&document.querySelector('.metric-grid').closest('.readout-card')!==null})()")
+   if width==1440:assert page.evaluate("['.readout-card','.inputs-card','.metric-grid'].every(s=>document.querySelector(s).getBoundingClientRect().bottom<=innerHeight+1)")
   page.set_viewport_size({'width':1440,'height':900})
   # Independent Worker path: same file bytes, same kernel, real arithmetic.
   reference=page.evaluate("""async ({dataText,model}) => {
@@ -169,7 +171,7 @@ try:
   assert page.evaluate('S.catalog.datasets.filter(d=>d.source?.kind==="sd").length')==1
   results.append('SD load; dedup/cache; actual GRU parity; result/provenance; eject; write failure; persistence')
   bad=browser.new_context();tab=bad.new_page();state['bad_hash']=True
-  tab.goto(url);tab.wait_for_selector('#sdOpen');tab.click('#sdOpen');ready(tab)
+  tab.goto(url);click_control(tab,'#sdOpen');ready(tab)
   tab.click('#sdLoad');expect(tab.locator('#sdStatus')).to_contain_text('校验失败',timeout=30000)
   assert tab.evaluate('S.catalog.datasets.length')==0
   assert tab.evaluate('S.catalog.weights.length')==0
@@ -178,19 +180,19 @@ try:
   assert tab.evaluate('S.catalog.weights.length')==1
   results.append('corrupt transfer rejects registration; retry recovers')
   cancelled=browser.new_context();cancel=cancelled.new_page();cancel.goto(url);cancel.wait_for_selector('#sdOpen')
-  cancel.click('#sdOpen');ready(cancel)
+  click_control(cancel,'#sdOpen');ready(cancel)
   state['slow']=True;cancel.click('#sdLoad');cancel.click('#sdCancel')
   expect(cancel.locator('#sdStatus')).to_contain_text('取消',timeout=30000)
   expect(cancel.locator('#sdClose')).to_be_enabled(timeout=30000)
   assert cancel.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
   state['slow']=False
   pending_context=browser.new_context();pending=pending_context.new_page();pending.goto(url);pending.wait_for_selector('#sdOpen')
-  state['catalog_delay']=3;catalog_entered.clear();pending.click('#sdOpen');assert catalog_entered.wait(3),'Catalog HTTP request did not enter device worker'
+  state['catalog_delay']=3;catalog_entered.clear();click_control(pending,'#sdOpen');assert catalog_entered.wait(3),'Catalog HTTP request did not enter device worker'
   pending.click('#sdCancel');expect(pending.locator('#sdStatus')).to_contain_text('仍在结束读取');expect(pending.locator('#sdClose')).to_be_enabled()
   state['catalog_delay']=0;previous_ejects=state['eject_calls'];previous_mounts=state['mounts']
   pending.click('#sdEject');expect(pending.locator('#sdStatus')).to_contain_text('SD 卡已弹出',timeout=10000)
   assert state['eject_calls']==previous_ejects+1 and state['busy_eject_calls']==0,'Eject was sent while device read still owned the card'
-  expect(pending.locator('#sdRefresh')).to_be_disabled();pending.click('#sdClose');pending.click('#sdOpen')
+  expect(pending.locator('#sdRefresh')).to_be_disabled();pending.click('#sdClose');click_control(pending,'#sdOpen')
   expect(pending.locator('#sdStatus')).to_contain_text('已弹出');assert state['mounts']==previous_mounts,'Reopening remounted an explicitly ejected card'
   pending.click('#sdRemount');ready(pending);assert state['mounts']==previous_mounts+1
   state['busy_until']=time.monotonic()+10;pending.click('#sdRefresh');expect(pending.locator('#sdStatus')).to_contain_text('正在结束当前读写')
@@ -198,14 +200,14 @@ try:
   state['busy_until']=0;pending_context.close()
   results.append('real HTTP: catalog cancellation reports device still busy; explicit eject waits then runs once; refresh stays ejected; remount is explicit; waiting can be cancelled')
   incompatible=browser.new_context();invalid=incompatible.new_page();state['bad_model']=True
-  invalid.goto(url);invalid.wait_for_selector('#sdOpen');invalid.click('#sdOpen')
+  invalid.goto(url);invalid.wait_for_selector('#sdOpen');click_control(invalid,'#sdOpen')
   ready(invalid);invalid.click('#sdLoad')
   expect(invalid.locator('#sdStatus')).to_contain_text('隐藏维数',timeout=30000)
   assert invalid.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
   state['bad_model']=False
   quota=browser.new_context();q=quota.new_page();q.goto(url);q.wait_for_selector('#sdOpen')
   q.evaluate("() => {window.sdPutCount=0;window.originalPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(){if(this.name==='resources'&&++sdPutCount===2)throw new DOMException('quota','QuotaExceededError');return originalPut.apply(this,arguments)};}")
-  q.click('#sdOpen');ready(q);q.click('#sdLoad')
+  click_control(q,'#sdOpen');ready(q);q.click('#sdLoad')
   expect(q.locator('#sdStatus')).to_contain_text('浏览器空间不足',timeout=30000)
   assert q.evaluate('S.catalog.datasets.length+S.catalog.weights.length')==0
   assert q.evaluate("""async()=>await new Promise((resolve,reject)=>{
