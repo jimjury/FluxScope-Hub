@@ -39,6 +39,9 @@ notes="独立软件更新；首次从 V1.2.2 迁移请手动下载 EXE，关闭�
 if [[ "$c:$v" == manager:1.2.13 || "$c:$v" == flasher:1.2.8 ]]; then
   notes="$notes 本版采用已确认的浅色蓝灰原生界面，配置按任务分组与展开，保留原控制器、全部功能、确认、自动刷新、更新交接、回滚和备份安全门。范围与验收：https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/UNIFIED_STYLE_RELEASE_CN.md"
 fi
+if [[ "$c:$v" == manager:1.2.14 || "$c:$v" == flasher:1.2.9 ]]; then
+  notes="$notes 修复普通按钮辨识、持续悬停被周期刷新抹除、禁用状态与任务进度布局；进度只在任务中于预留反馈区出现，保留原状态/失败/重试/记录及安全门。烧录工具恢复下载目录选择/打开与引擎目录入口。PC V1.2.4不变。修改与验收：https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/V1.2.34-RELEASE_CN.md"
+fi
 gh release create "$tag" "dist/$name" dist/component-manifest.json --verify-tag --title "FluxScope $c V$v" --notes "$notes" --latest=false
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
