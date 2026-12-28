@@ -120,4 +120,4 @@ def build(m,w,C,R):
     m.config_panel=config
     if (m.root/'runtime/main.py').is_file():config.pack_forget()
     else:summary.pack_forget()
-    design.finish(w)
+    design.finish(w,repaint=True)

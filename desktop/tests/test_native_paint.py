@@ -52,7 +52,7 @@ class Repaint(unittest.TestCase):
   self.assertIsNone(g.pending)
  def test_dialog_style_settles_before_repaint_and_closed_dialog_callback_is_safe(self):
   import native_design as D
-  D.finish(self.w);self.w.update();guard=P.install(self.w);paint=Mock();guard.painter=paint
+  D.finish(self.w,repaint=True);self.w.update();guard=P.install(self.w);paint=Mock();guard.painter=paint
   child=tk.Toplevel(self.w);draft=tk.StringVar(value='dialog draft')
   entry=ttk.Entry(child,textvariable=draft);entry.pack();self.w.update()
   self.assertEqual(child.cget('background'),D.BG);paint.assert_called()

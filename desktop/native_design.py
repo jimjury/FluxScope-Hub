@@ -42,9 +42,9 @@ def restyle(parent,inside=False):
   if isinstance(c,tk.Text):c.configure(bg='#f8fafd',fg=INK,insertbackground=INK,highlightbackground=LINE)
   restyle(c,card)
 
-def finish(w):
+def finish(w,*,repaint=False):
     restyle(w)
-    native_paint.install(w)
+    if repaint:native_paint.install(w)
     if getattr(w,'_fluxscope_design_observer',False):return
     w._fluxscope_design_observer=True
     def mapped(event):
@@ -54,7 +54,8 @@ def finish(w):
             def settled():
                 if dialog.winfo_exists():
                     restyle(dialog)
-                    native_paint.install(w).request()
+                    guard=getattr(w,'_fluxscope_paint_guard',None)
+                    if guard is not None:guard.request()
             w.after_idle(settled)
     w.bind_class('Toplevel','<Map>',mapped,add='+')
 

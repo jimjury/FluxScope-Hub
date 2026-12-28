@@ -8,6 +8,13 @@ import manager as M
 import native_controls as N
 
 class Design(unittest.TestCase):
+ def test_repaint_requires_component_opt_in(self):
+  import native_design as D
+  w=tk.Tk()
+  try:
+   D.finish(w);w.update();self.assertFalse(hasattr(w,'_fluxscope_paint_guard'))
+   D.finish(w,repaint=True);w.update();self.assertTrue(hasattr(w,'_fluxscope_paint_guard'))
+  finally:w.destroy()
  def test_project_disclosure_retains_real_draft_and_controller(self):
   with tempfile.TemporaryDirectory() as d,patch.object(M.C,'ROOT',Path(d)),patch.object(M.S,'collect',return_value={'checked':1,'components':[]}):
    try:w=tk.Tk()
