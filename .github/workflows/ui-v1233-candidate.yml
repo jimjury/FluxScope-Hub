@@ -3,7 +3,7 @@ on:
   push:
     branches: [firmware/v1.2.33-rc.1]
     # Test/document maintenance runs through PR checks without rebuilding an immutable candidate.
-    paths: ['firmware/**', 'runtime/site/**', 'runtime/web/**', 'runtime/app/**', 'web/portal/**', 'tools/**']
+    paths: ['firmware/**', 'runtime/site/**', 'runtime/web/**', 'runtime/app/**', 'web/portal/**', 'tools/**', '.github/workflows/ui-v1233-candidate.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -87,7 +87,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v1233-ui-validation
+          name: v1233-ui-validation-${{ github.run_attempt }}
           path: |
             reports/v1233-candidate/**
             reports/v1233-parity/**
