@@ -19,6 +19,7 @@ jobs:
   sd-validation:
     uses: ./.github/workflows/sd-validation.yml
   soh-validation:
+    # Measure responsive geometry after the original work-area controls return.
     uses: ./.github/workflows/soh-validation.yml
   wifi-mobile-validation:
     uses: ./.github/workflows/v1212-validation.yml

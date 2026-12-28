@@ -54,7 +54,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def main():
-    server=ThreadingHTTPServer(('127.0.0.1',0),Handler);Thread(target=server.serve_forever,daemon=True).start();checks=[];errors=[];base=f'http://127.0.0.1:{server.server_port}/fluxscope/'
+    server=ThreadingHTTPServer(('127.0.0.1',0),Handler);Thread(target=server.serve_forever,daemon=True).start();checks=[];errors=[];geometry=[];base=f'http://127.0.0.1:{server.server_port}/fluxscope/'
     try:
         with sync_playwright() as pw:
             channel=os.environ.get('FLUX_TEST_BROWSER');browser=getattr(pw,os.environ.get('FLUX_TEST_ENGINE','chromium')).launch(**({'channel':channel} if channel and os.environ.get('FLUX_TEST_ENGINE','chromium')=='chromium' else {}));page=browser.new_page(viewport={'width':1440,'height':900});page.on('pageerror',lambda e:errors.append(str(e)))
@@ -97,7 +97,19 @@ def main():
             page.locator('#sdClose').click();page.locator('#closeResults').click();checks.append('SD JSON/model import, eject/remount and complete result ZIP')
             page.screenshot(path=str(OUT/'desktop.png'))
             for width,height in [(320,740),(375,812),(390,844),(680,900),(768,900),(1024,640),(1440,900)]:
-                page.set_viewport_size({'width':width,'height':height});page.wait_for_timeout(70);assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(width,'overflow')
+                page.set_viewport_size({'width':width,'height':height})
+                # WebKit can acknowledge the viewport before resize/ResizeObserver
+                # returns the original controls. Wait for that state, not a fixed sleep.
+                page.wait_for_function("""width=>{
+                    const mobile=width<=950,bar=document.getElementById('transport');
+                    return innerWidth===width&&document.body.classList.contains('mobile-layout')===mobile&&
+                        (mobile?bar.parentElement===document.body:
+                        document.querySelector('.chart-card').contains(bar)&&
+                        document.querySelector('.metric-grid').closest('.readout-card')!==null);
+                }""",arg=width,timeout=3000)
+                page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                geometry.append(page.evaluate("""()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {top:r.top,bottom:r.bottom,width:r.width,height:r.height}};return {width:innerWidth,height:innerHeight,mobile:document.body.classList.contains('mobile-layout'),chart:rect('.chart-card'),transport:rect('#transport'),inputs:rect('.inputs-card')}}"""))
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(width,'overflow')
                 if width>950:
                     assert page.evaluate("(()=>{const plot=document.querySelector('.chart-card').getBoundingClientRect(),bar=document.getElementById('transport').getBoundingClientRect(),input=document.querySelector('.inputs-card').getBoundingClientRect();return bar.bottom<=plot.bottom&&input.top>=plot.bottom-1&&document.querySelector('.metric-grid').closest('.readout-card')!==null})()"),(width,'chart transport, input and readout organization')
                     if width>=1280 and height>=800:assert page.evaluate("['.readout-card','.inputs-card','.metric-grid'].every(s=>document.querySelector(s).getBoundingClientRect().bottom<=innerHeight+1)"),(width,'desktop same-screen')
@@ -105,7 +117,7 @@ def main():
             page.goto(base);reveal_control(page,'#taskProfile');page.wait_for_selector('#taskProfile');assert page.locator('#taskProfile').input_value()=='soc';checks.append('fresh entry remains SOC after SOH use')
             assert not errors,errors;browser.close()
     finally:
-        server.shutdown();(OUT/'report.json').write_text(json.dumps({'checks':checks,'errors':errors},ensure_ascii=False,indent=2),encoding='utf-8')
+        server.shutdown();(OUT/'report.json').write_text(json.dumps({'checks':checks,'errors':errors,'geometry':geometry},ensure_ascii=False,indent=2),encoding='utf-8')
     print('PASS:',len(checks),'SOH behavior chains; explicitly synthetic model/data and SD API')
 
 
