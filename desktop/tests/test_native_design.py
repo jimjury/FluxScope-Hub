@@ -31,5 +31,8 @@ class Design(unittest.TestCase):
   try:
    N.theme(w);self.assertFalse(getattr(w,'_fluxscope_modern',False))
    s=N.theme(w,modern=True);self.assertEqual(s.lookup('Accent.TButton','background'),'#3d73bd')
+   for state in ((),('readonly',),('readonly','focus'),('focus',)):
+    self.assertEqual(s.lookup('TCombobox','foreground',state),'#233349')
+   self.assertEqual(s.lookup('TCombobox','foreground',('readonly','disabled')),'#8793a5')
    self.assertEqual(N.BODY_FONT,('Microsoft YaHei UI',10))
   finally:w.destroy()

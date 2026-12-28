@@ -108,6 +108,10 @@ class FlasherActions(unittest.TestCase):
             w=original();w.mainloop=lambda:None;created.append(w);return w
         self.stack.enter_context(patch.object(tk,'Tk',side_effect=factory));self.engine=self.stack.enter_context(patch.object(F,'run_engine',side_effect=self.engine_call))
         F.main();self.w=created[0];self.ctx=self.w._fluxscope;self.v=self.ctx['variables'];self.c=self.ctx['commands'];self.view=self.ctx['view']
+        # Startup now maps once after layout. Process that real lifecycle event
+        # before cancelling the recurring test timers; never test a permanently
+        # withdrawn window or silently skip its geometry assertions.
+        dispatch(self.w);self.assertTrue(self.w.winfo_viewable())
         self.cancel_timers();self.c['engine']();self.pump_idle();self.v['port'].set('COM12');self.v['size'].set('4');self.file=self.root/'fixture.bin';self.file.write_bytes(b'fixture-not-a-real-image');self.v['firm'].set(str(self.file));dispatch(self.w)
     def tearDown(self):
         try:self.cancel_timers();self.w.destroy()
