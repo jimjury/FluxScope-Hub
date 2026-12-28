@@ -5,6 +5,7 @@ import releases as R
 import download_network as NET
 import device_entry as D
 import task_feedback as F
+import native_paint
 import operation_view as OV
 import re
 import flasher_paths as FP
@@ -56,7 +57,8 @@ def main():
         if ctypes.get_last_error()==183:ctypes.windll.user32.MessageBoxW(None,'烧录工具已运行。','FluxScope',0x40);return
     import flasher_view as V
     import control_state as P
-    w=tk.Tk()
+    w=tk.Tk();w.withdraw()
+    native_paint.reveal(w,lambda:R.confirm_update(w))
     profile=tk.StringVar(value='rndis');release=None;firmware_release=None;online_smoke='--smoke-online' in sys.argv
     port=tk.StringVar(value='');chip=tk.StringVar(value='esp32s3');baud=tk.StringVar(value='460800');size=tk.StringVar(value='16');addr=tk.StringVar(value='0x0');firm=tk.StringVar();backup=tk.BooleanVar(value=True);software_backup=tk.BooleanVar(value=True)
     status=tk.StringVar(value='请选择 COM 口和完整固件');engine_status=tk.StringVar(value='内置 esptool：尚未检测');update_status=tk.StringVar(value='本机软件：'+R.version_label()+' · 尚未检测更新')
@@ -346,7 +348,7 @@ def main():
     commands={'download_dir':choose_download_directory,'open_download_dir':open_download_directory,'engine_dir':open_engine_directory,'scan':scan,'identify':lambda:run('identify'),'backup':lambda:run('backup'),'flash':lambda:run('flash'),'engine':verify_engine,'manual':choose,'folder':open_firmware_folder,'updates':check_update,'download':download_firmware,'software':update_self,'network':network_settings,'diagnose':diagnose_network,'watch':watch_device,'shortcut':make_shortcut,'web':lambda:webbrowser.open('http://192.168.10.1'),'logs':lambda:os.startfile(logroot) if os.name=='nt' else None,'clear':clear_log,'export':export_diagnostics,'backup_path':choose_backup}
     view=V.build(w,variables,commands,buttons,fields)
     body=view['body'];tabs=view['tabs'];ports=view['ports'];profiles=view['profiles'];manual_button=view['manual_button'];folder_button=view['folder_button'];engine_button=view['engine_button'];check_button=view['check_button'];download_button=view['download_button'];diagnostic_button=view['diagnostic_button'];clear_button=view['clear_button'];log=view['log'];progress=view['progress']
-    panel=OV.Panel(progress.master,progress,status,Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope/flasher-operations.json');R.confirm_update(w)
+    panel=OV.Panel(progress.master,progress,status,Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope/flasher-operations.json')
     for var in (profile,port,chip,baud,size,addr,firm,backup):var.trace_add('write',lambda *args:update_controls())
     w._fluxscope={'variables':variables,'commands':commands,'view':view,'events':events,'tick':tick,'refresh':update_controls,'logfile':logfile}
     w.protocol('WM_DELETE_WINDOW',close);scan();tick()

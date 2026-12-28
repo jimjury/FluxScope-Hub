@@ -8,6 +8,7 @@ import common as C
 import releases as R
 import setup_wizard as W
 import native_layout as L
+import native_paint
 if not getattr(sys,'frozen',False):sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 import ota_mirror
 import diagnostics
@@ -29,7 +30,6 @@ class Manager:
         self.status_epoch=0;self.checking_epoch=None;self.action_known=False;self.last_result='';self.selected_component=None;self.verified_snapshot=None;self.last_public=None
         V.build(self,w,C,R)
         self.load_refresh();self.task_panel=OV.Panel(self.progress.master,self.progress,self.status,self.root/'private/manager-operations.json')
-        R.confirm_update(w)
         self.path.trace_add('write',lambda *args:self.context_changed())
         self.py.trace_add('write',lambda *args:self.context_changed())
         w.protocol('WM_DELETE_WINDOW',self.close);w.after(300,self.tick)
@@ -588,7 +588,8 @@ def main():
         mutex=dll.CreateMutexW(None,False,name)
         if ctypes.get_last_error()==183:
             ctypes.windll.user32.MessageBoxW(None,'管理器已经运行。','FluxScope',0x40);return
-    w=tk.Tk();manager=Manager(w)
+    w=tk.Tk();w.withdraw();manager=Manager(w)
+    native_paint.reveal(w,lambda:R.confirm_update(w))
     if '--coordinated-smoke' in sys.argv:
         import coordinated_smoke
         coordinated_smoke.schedule(w,manager)

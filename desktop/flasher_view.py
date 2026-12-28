@@ -82,6 +82,6 @@ def build(w,v,cmd,buttons,fields):
     def describe_advanced(*args):advanced_summary.set(v['size'].get()+' MiB · '+v['addr'].get())
     for key in ('size','addr'):v[key].trace_add('write',describe_advanced)
     describe_advanced();N.label(advanced_row,variable=advanced_summary,muted=True).pack(side='left',padx=10)
-    __import__('native_design').finish(w)
+    __import__('native_design').finish(w,repaint=True)
     # Return concrete widgets for the existing updater and compatibility smoke callbacks.
     return dict(advanced_toggle=advanced_toggle,advanced_fields=advanced,body=body,tabs=tabs,flash_tab=body,settings_tab=settings_outer,logs_tab=logs,ports=ports,profiles=profiles,manual_button=manual_button,folder_button=folder_button,engine_button=engine_button,check_button=controls['updates'][0],download_button=controls['download'][0],diagnostic_button=diagnostic_button,clear_button=clear_button,log=log,progress=progress,controls=controls,canvas=canvas,settings_canvas=settings_canvas)
