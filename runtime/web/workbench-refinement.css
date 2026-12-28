@@ -187,7 +187,7 @@ html body.flux-workbench.mobile-layout #studioPage .chart-card{--preview-plot-mi
 html body.flux-workbench.mobile-layout #studioPage .chart-card>.chart-wrap:not([hidden]){flex:0 0 var(--preview-plot-min)!important;height:var(--preview-plot-min)!important;min-height:var(--preview-plot-min)!important}
 html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head{display:flex!important;gap:8px!important}
 html body.flux-workbench.mobile-layout #studioPage .chart-card>.card-head>.mobile-plot-trigger{margin-left:auto;width:48px;min-height:48px}
-html body.flux-workbench.mobile-layout #studioPage .chart-card .series-key .legend{min-height:48px!important;padding:6px!important}
+html body.flux-workbench.mobile-layout.compact-studio #studioPage .chart-card .series-key :is(#mainPredLegend,#mainTruthLegend,#warmupCurve){min-height:48px!important;padding:6px!important}
 html body.flux-workbench.mobile-layout #studioPage .readout-card{order:-1;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;column-gap:12px!important}
 html body.flux-workbench.mobile-layout #studioPage .readout-card>.card-head{grid-column:1/-1;max-width:none;min-height:24px;margin-bottom:0!important}
 html body.flux-workbench.mobile-layout #studioPage .readout-card>.display-control{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;margin:0;width:100%;min-width:0}
