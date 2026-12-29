@@ -12,6 +12,17 @@ module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 
 
 class SourceOnlyScope(unittest.TestCase):
+    def test_standalone_pairing_page_is_server_source_not_embedded_firmware(self):
+        paths=['tools/access_registry.py','tools/access_gateway.py','tools/start_vm.py','web/portal/access.html','web/portal/access.js']
+        self.assertTrue(module.validate_paths(paths))
+        for path in paths:
+            git_api=SimpleNamespace(run=lambda *a,**k:None,check_output=unittest.mock.Mock(side_effect=[path.encode()+b'\0',b'100644 blob '+b'a'*40+b'\t'+path.encode()+b'\n']))
+            with patch.object(module,'subprocess',git_api):
+                result=module.verify('a'*40,'b'*40,defer_components=True)
+                self.assertTrue(result['source_changed'])
+        for forbidden in ('web/portal/compute.js','runtime/web/app.js','firmware/main/main.c'):
+            with self.assertRaises(ValueError):module.validate_paths([forbidden])
+
     def test_desktop_product_advances_source_only_after_all_desktop_gates(self):
         for path in ('desktop/manager.py','desktop/flasher_view.py','desktop/versions/manager'):
             with self.subTest(path=path):
@@ -26,7 +37,7 @@ class SourceOnlyScope(unittest.TestCase):
         for forbidden in ('firmware/main/main.c','firmware/VERSION','runtime/site/app.js','desktop/private/token.txt','desktop/private/token.py','desktop/secrets.json','runtime/models/private.pt'):
             with self.subTest(path=forbidden),self.assertRaises(ValueError):module.validate_paths([forbidden],desktop_tested=True)
     def test_server_sources_and_support_are_accepted(self):
-        self.assertTrue(module.validate_paths(['runtime/app/storage.py','runtime/models/network.py','tools/remote_compute.py','runtime/tests/test_storage_io.py','tests/test_source_release.py','docs/修复记录.md','.github/workflows/source-only-release.yml']))
+        self.assertTrue(module.validate_paths(['runtime/app/storage.py','runtime/models/network.py','tools/remote_compute.py','runtime/tests/test_storage_io.py','tests/test_source_release.py','docs/�޸���¼.md','.github/workflows/source-only-release.yml']))
 
     def test_support_only_is_not_a_product_release(self):
         self.assertFalse(module.validate_paths(['tools/build_manual.py','.github/workflows/guide-screenshots.yml']))

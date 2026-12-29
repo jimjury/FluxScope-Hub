@@ -112,7 +112,7 @@ class Panel:
                 supported=False
                 try:
                     with opener.open(self.C.local_url(root)+'/health',timeout=2) as response:h=json.loads(response.read(32768))
-                    supported=h.get('access_protocol')==1 and h.get('identity',{}).get('project')==I.project_id(root)
+                    supported=h.get('access_protocol')==1 and I.compare(root,'resource',{'status':200,'body':h})=='CURRENT'
                 except (OSError,ValueError):pass
                 self.results.put(('snapshot',root,(data,supported)))
             except Exception as e:self.results.put(('error',root,str(e)))
