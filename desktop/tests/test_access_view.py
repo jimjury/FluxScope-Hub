@@ -39,6 +39,12 @@ class NativeAccessTests(unittest.TestCase):
         self.w.geometry('1120x798')
     def tearDown(self):
         self.w.destroy();self.tmp.cleanup()
+    def test_destroy_cancels_pending_refresh_and_initial_layout(self):
+        pending=(self.panel.timer,self.panel.layout_after)
+        self.panel.frame.destroy()
+        self.assertTrue(self.panel.closed)
+        remaining=self.w.tk.call('after','info')
+        for callback in pending:self.assertNotIn(callback,remaining)
     def test_empty_and_filtered_selection_disables_actions_without_callback_errors(self):
         self.panel.render();self.panel.details()
         for scope in ('resource','compute'):

@@ -87,14 +87,18 @@ class Panel:
             stack=head.winfo_width()<980
             if layout[0]==stack:return
             layout[0]=stack;caption.grid_configure(columnspan=2 if stack else 1);row.grid_configure(row=1 if stack else 0,column=0 if stack else 1,columnspan=2 if stack else 1,sticky='w' if stack else 'e',pady=(8 if stack else 0,0))
-        head.bind('<Configure>',arrange,add='+');head.after_idle(arrange)
+        head.bind('<Configure>',arrange,add='+');self.layout_after=head.after_idle(arrange)
         self.feedback=tk.StringVar(value='资源令牌与推理令牌独立管理；暂停或封禁保留已提交的服务器任务。');ttk.Label(self.body,textvariable=self.feedback,wraplength=1000).pack(fill='x',pady=(10,0))
         self.feedback.trace_add('write',lambda *args:N.set_value(self.m.status,self.feedback.get()) if self.working or not self.m.busy else None)
         self.history=tk.Text(left,height=8,wrap='word',state='disabled');self.history.grid(row=2,column=0,columnspan=2,sticky='ew');self.history.grid_remove()
-        self.frame.bind('<Destroy>',self.destroy,add='+');self.closed=False;self.frame.after(250,self.tick)
+        self.frame.bind('<Destroy>',self.destroy,add='+');self.closed=False;self.timer=self.frame.after(250,self.tick)
 
     def destroy(self,event):
-        if event.widget is self.frame:self.closed=True
+        if event.widget is self.frame:
+            self.closed=True
+            for pending in (self.timer,self.layout_after):
+                try:self.frame.after_cancel(pending)
+                except tk.TclError:pass
 
     def selected(self):
         ids=self.table.selection();return next((x for x in self.data.get('clients',[]) if ids and x['id']==ids[0]),None)
@@ -147,7 +151,7 @@ class Panel:
         except queue.Empty:pass
         visible=self.m.tabs.select()==str(self.frame)
         if visible and (self.auto.get() and time.monotonic()>=self.next or not self.data and self.next==0):self.refresh()
-        self.details();self.frame.after(250,self.tick)
+        self.details();self.timer=self.frame.after(250,self.tick)
 
     def render(self):
         if not hasattr(self,'table'):return
