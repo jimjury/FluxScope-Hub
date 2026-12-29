@@ -28,7 +28,7 @@ class Workflow(unittest.TestCase):
         import psutil
         with patch.object(C,'external_call',return_value=fake),patch.object(psutil,'Process') as process:
             process.return_value.children.return_value=[child]
-            with self.assertRaisesRegex(RuntimeError,'超时'):C.command('fixture',[],Path.cwd(),1)
+            with self.assertRaisesRegex(RuntimeError,'��ʱ'):C.command('fixture',[],Path.cwd(),1)
         child.kill.assert_called_once();fake.kill.assert_called_once()
 
     def test_stop_includes_exact_project_external_services(self):
@@ -64,8 +64,11 @@ class Workflow(unittest.TestCase):
     def test_reenable_own_funnel_is_accepted(self):
         host='fixture.example.ts.net:443'
         config={'TCP':{'443':{'HTTPS':True}},'Web':{host:{'Handlers':{'/':{'Proxy':'http://127.0.0.1:8766'}}}},'AllowFunnel':{host:True}}
-        self.assertEqual(C.own_funnel(config),host)
-        config['Web'][host]['Handlers']['/other']={'Proxy':'http://127.0.0.1:8879'}
-        with self.assertRaises(RuntimeError):C.own_funnel(config)
+        # The fixture describes port 8766; do not inherit the developer's private network.json.
+        settings={'resource_host':'127.0.0.1','resource_port':8766,'inference_port':8879,'funnel_port':443}
+        with patch.object(C,'network',return_value=settings):
+            self.assertEqual(C.own_funnel(config),host)
+            config['Web'][host]['Handlers']['/other']={'Proxy':'http://127.0.0.1:8879'}
+            with self.assertRaises(RuntimeError):C.own_funnel(config)
 
 if __name__=='__main__':unittest.main()

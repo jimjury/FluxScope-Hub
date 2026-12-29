@@ -206,7 +206,7 @@ class Panel:
             for action in ('pause','resume','expiry','disconnect','revoke','issue'):
                 allow=ready and c['state']=='allowed' and (state in ('��Ч','����ͣ','�ѶϿ�') if action not in ('issue',) else True)
                 if action=='issue':
-                    pair=self.data.get('pairing_states',{}).get(c['id'],{})
+                    pair=self.data.get('pairing_states',{}).get(c['id'],{}) if c else {}
                     allow=ready and c['state'] in ('allowed','reauthorize') and not (pair.get('state')=='approved' and pair.get('expires',0)>time.time())
                 if action=='pause':allow=allow and state=='��Ч'
                 if action=='resume':allow=allow and state in ('����ͣ','�ѶϿ�')
