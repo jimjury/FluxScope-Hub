@@ -74,4 +74,11 @@ def grouped(parent):
 
 def apply_state(widget,state):
     """Do not reset transient hover/pressed flags on each policy refresh."""
-    if str(widget.cget('state'))!=state:widget.configure(state=state)
+    configure_changed(widget,state=state)
+
+def configure_changed(widget,**options):
+    changed={key:value for key,value in options.items() if str(widget.cget(key))!=str(value)}
+    if changed:widget.configure(**changed)
+
+def set_value(variable,value):
+    if variable.get()!=value:variable.set(value)

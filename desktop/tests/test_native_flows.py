@@ -57,6 +57,16 @@ class ManagerActions(unittest.TestCase):
     def test_stale_status_never_overwrites_new_operation_context(self):
         epoch=self.m.status_epoch;self.live=False;stale=self.snapshot();self.live=True
         self.m.events.put(('snapshot',(str(self.root),epoch-1,stale)));self.m.tick();self.assertTrue(self.button('start').instate(['disabled']))
+    def test_unchanged_policy_does_not_rewrite_rendered_values_or_fields(self):
+        self.m.update_controls();writes=[]
+        for variable in (self.m.availability,self.m.compute_text,self.m.update_info):variable.trace_add('write',lambda *args:writes.append(1))
+        fields=[self.m.refresh_box,self.m.path_entry,self.m.pybox,*self.m.parameter_fields]
+        with ExitStack() as stack:
+            changes=[stack.enter_context(patch.object(f,'configure',wraps=f.configure)) for f in fields]
+            for _ in range(50):self.m.update_controls()
+            self.assertFalse(writes);self.assertTrue(all(c.call_count==0 for c in changes))
+        self.m.busy=True;self.m.update_controls();self.assertTrue(all(str(f.cget('state'))=='disabled' for f in fields))
+        self.m.busy=False;self.m.update_controls();self.assertEqual(str(self.m.refresh_box.cget('state')),'readonly')
     def test_public_check_delivers_valid_snapshot_after_background_completion(self):
         with patch.object(M.C,'probe',return_value={'status':200,'body':{'service':'FluxScope resource gateway'}}),patch.object(M.C,'tailscale',return_value=('fixture','https://fixture.example.ts.net')),patch.object(M.C,'token',return_value='test-token'):
             self.button('check').invoke();self.pump(lambda:not self.m.busy and self.m.action_known)
@@ -90,6 +100,15 @@ class ManagerActions(unittest.TestCase):
 
 @unittest.skipUnless(os.name=='nt','Native Windows controls')
 class FlasherActions(unittest.TestCase):
+    def test_unchanged_policy_does_not_rewrite_status_or_flash_caption(self):
+        self.ctx['refresh']();writes=[]
+        for key in ('readiness','firmware_status','file_status','watcher_status'):
+            self.v[key].trace_add('write',lambda *args:writes.append(1))
+        b=self.button('flash')
+        with patch.object(b,'configure',wraps=b.configure) as changed:
+            for _ in range(50):self.ctx['refresh']()
+            self.assertFalse(writes);changed.assert_not_called()
+        self.v['firm'].set('missing.bin');self.assertIn('手动文件',self.v['file_status'].get());self.assertTrue(b.instate(['disabled']))
     def setUp(self):
         import tkinter as tk
         import serial.tools.list_ports
@@ -99,7 +118,12 @@ class FlasherActions(unittest.TestCase):
         self.stack.enter_context(patch.object(CS,'start',return_value={'component':'flasher','version':'1.2.5','revision':'development'}))
         self.stack.enter_context(patch.object(F.D,'watcher_running',return_value=False))
         self.stack.enter_context(patch.object(serial.tools.list_ports,'comports',return_value=[]))
-        self.stack.enter_context(patch('ctypes.WinDLL',return_value=Mock()));self.stack.enter_context(patch('ctypes.get_last_error',return_value=0))
+        # Only bypass the production singleton. User32 painting must remain real.
+        import ctypes
+        real_dll=ctypes.WinDLL
+        self.addCleanup(self.stack.close)
+        self.stack.enter_context(patch('ctypes.WinDLL',side_effect=lambda name,*a,**kw:Mock() if str(name).lower()=='kernel32' else real_dll(name,*a,**kw)))
+        self.stack.enter_context(patch('ctypes.get_last_error',return_value=0))
         self.stack.enter_context(patch.object(sys,'argv',['flasher']))
         self.yes=self.stack.enter_context(patch('tkinter.messagebox.askyesno',return_value=True));self.info=self.stack.enter_context(patch('tkinter.messagebox.showinfo'));self.error=self.stack.enter_context(patch('tkinter.messagebox.showerror'))
         self.save=self.stack.enter_context(patch('tkinter.filedialog.asksaveasfilename',return_value=str(self.root/'backup.bin')))

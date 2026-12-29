@@ -6,6 +6,7 @@ import download_network as NET
 import device_entry as D
 import task_feedback as F
 import native_paint
+import native_controls as N
 import operation_view as OV
 import re
 import flasher_paths as FP
@@ -338,12 +339,12 @@ def main():
         for b in buttons:
             key=getattr(b,'_action_key','')
             __import__('native_controls').apply_state(b,'disabled' if (busy and key not in ('clear','logs')) or reasons.get(key) else 'normal')
-        for f in fields:f.configure(state='disabled' if busy else 'readonly' if getattr(f,'_readonly',False) else 'normal')
-        readiness.set(('处理中，参数与冲突操作已锁定。' if busy else reason or '条件已就绪，仍需核对并确认烧录。')+(' 上次写入完整性未确认。' if firmware_unknown else ''))
-        firmware_status.set('正式固件：'+(R.version_label(firmware_release) if firmware_release else '尚未检测'))
-        file_status.set(('已核验 '+downloaded.get('version','')+' / '+downloaded.get('profile','') if selected else '手动文件，版本及来源需自行核对') if firm.get() else '尚未选择完整 BIN')
-        watcher_status.set('提醒窗口已开启；更新软件前请先在该窗口退出。' if watcher_active else 'USB 网页默认地址 http://192.168.10.1')
-        for b in view['controls']['flash']:b.configure(text='再次烧录' if last_flash else '开始烧录')
+        for f in fields:N.apply_state(f,'disabled' if busy else 'readonly' if getattr(f,'_readonly',False) else 'normal')
+        N.set_value(readiness,('处理中，参数与冲突操作已锁定。' if busy else reason or '条件已就绪，仍需核对并确认烧录。')+(' 上次写入完整性未确认。' if firmware_unknown else ''))
+        N.set_value(firmware_status,'正式固件：'+(R.version_label(firmware_release) if firmware_release else '尚未检测'))
+        N.set_value(file_status,('已核验 '+downloaded.get('version','')+' / '+downloaded.get('profile','') if selected else '手动文件，版本及来源需自行核对') if firm.get() else '尚未选择完整 BIN')
+        N.set_value(watcher_status,'提醒窗口已开启；更新软件前请先在该窗口退出。' if watcher_active else 'USB 网页默认地址 http://192.168.10.1')
+        for b in view['controls']['flash']:N.configure_changed(b,text='再次烧录' if last_flash else '开始烧录')
     variables={key:value for key,value in locals().copy().items() if key in ('profile','port','chip','baud','size','addr','firm','backup','software_backup','status','engine_status','update_status','device_status','firmware_status','file_status','backup_status','readiness','watcher_status','download_dir')}
     commands={'download_dir':choose_download_directory,'open_download_dir':open_download_directory,'engine_dir':open_engine_directory,'scan':scan,'identify':lambda:run('identify'),'backup':lambda:run('backup'),'flash':lambda:run('flash'),'engine':verify_engine,'manual':choose,'folder':open_firmware_folder,'updates':check_update,'download':download_firmware,'software':update_self,'network':network_settings,'diagnose':diagnose_network,'watch':watch_device,'shortcut':make_shortcut,'web':lambda:webbrowser.open('http://192.168.10.1'),'logs':lambda:os.startfile(logroot) if os.name=='nt' else None,'clear':clear_log,'export':export_diagnostics,'backup_path':choose_backup}
     view=V.build(w,variables,commands,buttons,fields)
