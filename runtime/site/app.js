@@ -912,7 +912,7 @@ function clearRemoteView(){
   if($('remoteRunSelect'))$('remoteRunSelect').value='';
   if(new URLSearchParams(location.search).has('run')){const u=new URL(location.href);u.searchParams.delete('run');history.replaceState(history.state,'',u)}
   resetChartView();$('resultActions').classList.add('hidden');$('chartEmpty').classList.remove('hidden');$('chartEmpty').querySelector('b').textContent='等待数据流入';
-  resetReadout();$('progressText').textContent='0 / —';$('transportSubtitle').textContent='等待开始推理';setStatus('ready');lockControls(false);handleMappingState();scheduleDraw();
+  resetReadout();$('progressText').textContent='0 / —';$('transportSubtitle').textContent='等待开始推理';setStatus('ready');lockControls(false);handleMappingState();scheduleDraw();return S.taskController?.clearLocalView?.();
 }
 function replayProgress(){
   const r=S.replay,source=S.remoteData||[],n=S.points.length;
@@ -2004,6 +2004,32 @@ function initMobileWorkAreas(layout={}){
  tools.addEventListener('click',e=>{const button=e.target.closest('.top-actions button,#openResults,#experimentToolsOpen');if(button&&button.id!=='themeToggle'&&tools.open)tools.close();});
  nav.addEventListener('click',e=>{if(e.target.closest('[data-tab]')&&tools.open)tools.close();});
  const regions=[[chart,['chart']],[readout,['chart','metrics']],[metrics,['metrics']],[inputs,['inputs']],[performance,['metrics']],[residual,['metrics']]];
+ const runDetails=$('previewRunDetails'),dialogStyles=new Map();
+ const contentDialogs='.mobile-sheet,#sdDialog,#previewRunDetails,#experimentTools,#advancedDialog,#resultsDialog,#signalDialog,#axisSettingsDialog,#correlationDialog,#statsDialog,#historyDetailsDialog,#otherTargetsDialog,#rawColumnsDialog';
+ const dialogProperties=['height','min-height','max-height','width','min-width','max-width','box-sizing','margin','top','bottom','left','right','overflow-y'];
+ const setStyle=(node,name,value)=>{if(node.style.getPropertyValue(name)!==value||node.style.getPropertyPriority(name)!=='important')node.style.setProperty(name,value,'important');};
+ function fitDialogs(mobile,width,height,zoom){
+  for(const dialog of document.querySelectorAll(contentDialogs)){
+   if(mobile){
+    if(!dialogStyles.has(dialog))dialogStyles.set(dialog,dialogProperties.map(name=>[name,dialog.style.getPropertyValue(name),dialog.style.getPropertyPriority(name)]));
+    const pixels=Math.max(48,Math.floor(height-24))+'px';
+    // Explicit pixel values also work when a browser ignores :is()/dvh rules.
+    for(const name of ['height','min-height','max-height'])setStyle(dialog,name,pixels);
+    const panelWidth=Math.max(48,Math.floor(Math.min(width,(window.visualViewport?.width||innerWidth)/zoom)-24))+'px';
+    setStyle(dialog,'width',panelWidth);setStyle(dialog,'max-width',panelWidth);setStyle(dialog,'min-width','0px');
+    setStyle(dialog,'box-sizing','border-box');setStyle(dialog,'margin','12px auto');
+    setStyle(dialog,'top',Math.max(0,(window.visualViewport?.offsetTop||0)/zoom)+'px');setStyle(dialog,'bottom','auto');setStyle(dialog,'overflow-y','auto');
+    setStyle(dialog,'left',Math.max(0,(window.visualViewport?.offsetLeft||0)/zoom)+'px');setStyle(dialog,'right','0px');
+   }else if(dialogStyles.has(dialog)){
+    for(const [name,value,priority]of dialogStyles.get(dialog)){if(value)dialog.style.setProperty(name,value,priority);else dialog.style.removeProperty(name);}dialogStyles.delete(dialog);
+   }
+  }
+ }
+ function placeRunDetails(mobile){
+  if(!mobile||!runDetails)return;
+  if(runDetails.open){for(const node of [performance,residual])if(node.parentElement!==runDetails)runDetails.append(node);}
+  else{if(performance.parentElement!==lower)lower.prepend(performance);if(residual.parentElement!==lower)lower.append(residual);}
+ }
  let lastMode=false,capacityFrame=false;
  function fit(){
   if(S.runtime?.capture_only)selected='inputs';
@@ -2013,13 +2039,14 @@ function initMobileWorkAreas(layout={}){
   const landscape=mobile&&width>=600&&height<480;document.body.classList.toggle('mobile-layout',mobile);document.body.classList.toggle('mobile-landscape',landscape);document.body.classList.toggle('mobile-medium',mobile&&width>=680&&!landscape);
    if(mobile){
    if(!lastMode&&S.signalView?.mode==='compare')selected='inputs';
-    if(panel.parentElement!==config){config.append(flow,panel);(layout.headHost||rail).prepend(head);head.prepend(brand);tools.append(nav,...extras.map(e=>e.node),actions);lower.append(residual);residual.classList.add('card');plotSheet.append(plotTools);if(adapted){lower.prepend(performance);studio.querySelector('.observatory').after(metrics);document.body.append(bar);}layout.enter?.();}
+     if(panel.parentElement!==config){config.append(panel,flow);(layout.headHost||rail).prepend(head);head.prepend(brand);tools.append(nav,...extras.map(e=>e.node),actions);lower.append(residual);residual.classList.add('card');plotSheet.append(plotTools);if(adapted){lower.prepend(performance);studio.querySelector('.observatory').after(metrics);document.body.append(bar);}layout.enter?.();}
   }else if(lastMode){
     if(config.open)config.close();if(tools.open)tools.close();if(plotSheet.open)plotSheet.close();plotHome.after(plotTools);home.after(panel);brandHome.after(brand);actionHome.after(actions);head.remove();residualHome.after(residual);residual.classList.remove('card');flowHome.after(flow);if(adapted){metricsHome.after(metrics);performanceHome.after(performance);barHome.after(bar);for(const {node,home}of extras)home.after(node);}layout.leave?.();
   }
    if(landscape){tools.prepend(nav);head.insertBefore(views,command);}else{if(!adapted||!mobile)navHome.after(nav);viewHome.after(views);}
   lastMode=mobile;
-  for(const [element,visible] of regions)element.hidden=mobile&&!visible.includes(selected);
+   placeRunDetails(mobile);fitDialogs(mobile,width,height,zoom);
+   for(const [element,visible] of regions)element.hidden=mobile&&!visible.includes(selected)&&!(runDetails?.open&&(element===performance||element===residual));
   lower.hidden=mobile&&selected==='chart';studio.querySelector('.observatory').hidden=mobile&&selected==='inputs';
   for(const [key,button] of buttons){button.disabled=!!S.runtime?.capture_only&&key!=='inputs';button.setAttribute('aria-pressed',String(key===selected));button.tabIndex=0;}
   document.body.dataset.mobileView=selected;
@@ -2031,7 +2058,11 @@ function initMobileWorkAreas(layout={}){
 if(bar){const value=Math.ceil(bar.getBoundingClientRect().height/zoom+24)+'px';if(root.style.getPropertyValue('--mobile-transport-space')!==value)root.style.setProperty('--mobile-transport-space',value);}
  }
  addEventListener('resize',fit);window.visualViewport?.addEventListener('resize',fit);document.addEventListener('fluxscope-run-change',fit);new MutationObserver(fit).observe(root,{attributes:true,attributeFilter:['style']});
- let fitFrame=0;const deferFit=()=>{if(!fitFrame)fitFrame=requestAnimationFrame(()=>{fitFrame=0;fit();});};
+  let fitFrame=0;const deferFit=()=>{if(!fitFrame)fitFrame=requestAnimationFrame(()=>{fitFrame=0;fit();});};
+  const watchedDialogs=new WeakSet(),dialogObserver=new MutationObserver(()=>{deferFit();scheduleDraw();});
+  const watchDialogs=()=>{for(const dialog of document.querySelectorAll('dialog'))if(!watchedDialogs.has(dialog)){watchedDialogs.add(dialog);dialogObserver.observe(dialog,{attributes:true,attributeFilter:['open']});}deferFit();};
+  new MutationObserver(watchDialogs).observe(document.body,{childList:true});watchDialogs();
+  runDetails?.addEventListener('close',()=>{if(!runDetails.open)deferFit();});
   if(typeof ResizeObserver!=='undefined'){const layoutObserver=new ResizeObserver(deferFit);layoutObserver.observe(bar);layoutObserver.observe(inputs);layoutObserver.observe(rail);layoutObserver.observe(document.querySelector('.topbar'));if(adapted)layoutObserver.observe(document.body);}fit();
   return {fit,dialogs:{config,tools,plot:plotSheet},select:key=>{if(buttons.some(([id])=>id===key)){selected=key;fit();scheduleDraw();}}};
 }

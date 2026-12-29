@@ -275,6 +275,7 @@ const start=()=>{
  }
  save.onclick=()=>{show('save');operation(async signal=>{if(await connectOnOpen(signal))await saveCurrent(signal);});};
  el('sdSaveAgain').onclick=()=>operation(saveCurrent);
+  document.dispatchEvent(new Event('fluxscope-sd-ready'));
 };
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();

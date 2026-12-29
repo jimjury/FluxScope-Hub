@@ -46,6 +46,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_battery_uart.py -v
       - run: python tests/catalog_library_browser.py
       - run: python tests/mobile_resource_uart_browser.py
+      - run: python tests/observatory_field_parity_browser.py
       - run: python tests/instrument_browser.py
       - run: python tests/recording_browser.py
       - run: python tests/sd_resources_browser.py
@@ -59,5 +60,6 @@ jobs:
           name: mobile-uart-${{ matrix.browser }}
           path: |
             reports/mobile-uart/**
+            reports/observatory-field/**
             reports/resource-library/**
 # Validation artifacts only: no Release, stable pointer update, signature or OTA installation.

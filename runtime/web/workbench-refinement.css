@@ -280,7 +280,7 @@ html body.flux-workbench.compact-studio .preview-action-list :is(button,.nav){ju
 html body.flux-workbench.compact-studio .preview-action-list .symbol-button:before,
 html body.flux-workbench.mobile-layout .mobile-sheet .symbol-button:before{content:none!important;display:none!important}
 html body.flux-workbench .config-panel .preview-disclosure>summary:after{border:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid var(--ink);transform:none}
-html body.flux-workbench .config-panel .preview-disclosure[open]>summary:after{transform:none}
+html body.flux-workbench .config-panel .preview-disclosure[open]>summary:after{transform:rotate(-90deg)}
 html body.flux-workbench .config-panel #weightNote:has(.trusted-box){padding:9px 10px!important;background:var(--warning-soft,#fff7e8);border:1px solid #ead2a8;border-radius:7px;color:var(--ink)}
 html body.flux-workbench .config-panel .trusted-box{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px!important;width:100%;margin:0!important;padding:0!important;background:transparent;color:var(--ink)}
 html body.flux-workbench .config-panel .trusted-box>input{display:inline-block!important;width:16px!important;height:16px;min-height:16px!important;flex:none;margin:0!important;order:1}
@@ -337,3 +337,8 @@ html body.flux-workbench #sdDialog::-webkit-scrollbar{width:8px}
 html body.flux-workbench #sdDialog::-webkit-scrollbar-track{background:transparent;margin-block:12px}
 html body.flux-workbench #sdDialog::-webkit-scrollbar-thumb{background:#a8b2c1;border:2px solid var(--panel);border-radius:8px}
 html body.flux-workbench #sdDialog::-webkit-scrollbar-corner{background:transparent}
+/* Plot controls already have a visible outer border; do not add a second frame. */
+html body.flux-workbench .primary-chart-tools .symbol-button:before{content:none!important;display:none!important}
+/* At enlarged page zoom, keep all three parameter tabs inside the sheet. */
+html body.flux-workbench.mobile-layout.preview-extra-narrow .mobile-sheet .parameter-sections{gap:2px!important;padding-inline:0}
+html body.flux-workbench.mobile-layout.preview-extra-narrow .parameter-sections button{flex:1 1 0!important;min-width:44px;padding-inline:2px!important}
