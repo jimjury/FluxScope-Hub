@@ -5,6 +5,7 @@ another process. Layout settles at idle before requesting Tk exposure events.
 """
 import sys
 import tkinter as tk
+import native_surface
 
 def redraw(window):
     if sys.platform!='win32':return
@@ -20,6 +21,7 @@ def redraw(window):
 class Guard:
     def __init__(self,window,painter=redraw):
         self.window=window;self.painter=painter;self.pending=None;self.closed=False
+        self.surface()
         window.bind('<Map>',self.mapped,add='+')
         window.bind('<Activate>',self.mapped,add='+')
         window.bind('<<NotebookTabChanged>>',self.changed,add='+')
@@ -32,7 +34,10 @@ class Guard:
         if not self.closed and self.pending is None:
             self.pending=self.window.after_idle(self.flush)
     def mapped(self,event):
-        if event.widget is self.window:self.request()
+        if event.widget is self.window:self.surface();self.request()
+    def surface(self):
+        try:native_surface.prepare(self.window)
+        except (tk.TclError,OSError) as error:self.window._fluxscope_surface_error=type(error).__name__
     def changed(self,event):self.request()
     def destroyed(self,event):
         if event.widget is self.window:
@@ -60,6 +65,6 @@ def install(window):
 def reveal(window,ready=None):
     def show():
         if window.winfo_exists():
-            window.deiconify();install(window).request()
+            guard=install(window);window.deiconify();guard.request()
             if ready is not None:window.after_idle(ready)
     window.after_idle(show)

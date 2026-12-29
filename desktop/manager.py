@@ -9,6 +9,7 @@ import releases as R
 import setup_wizard as W
 import native_layout as L
 import native_paint
+import native_controls as N
 if not getattr(sys,'frozen',False):sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 import ota_mirror
 import diagnostics
@@ -133,17 +134,17 @@ class Manager:
     def update_controls(self):
         if not hasattr(self,'availability'):return
         rules=self.control_rules()
-        self.refresh_box.configure(state='disabled' if self.busy else 'readonly')
+        N.apply_state(self.refresh_box,'disabled' if self.busy else 'readonly')
         for button in self.buttons:
             if button.winfo_exists():__import__('native_controls').apply_state(button,'disabled' if rules.get(getattr(button,'_action_key','operation'),'请等待当前操作结束' if self.busy else '') else 'normal')
-        for field in (self.path_entry,self.pybox):field.configure(state='disabled' if self.busy or self.jobs else 'normal')
-        for field in getattr(self,'parameter_fields',[]):field.configure(state='disabled' if self.busy else 'normal')
-        self.availability.set(rules.get('start') or ('可启动未运行的服务；不会自动开启 Funnel。'))
+        for field in (self.path_entry,self.pybox):N.apply_state(field,'disabled' if self.busy or self.jobs else 'normal')
+        for field in getattr(self,'parameter_fields',[]):N.apply_state(field,'disabled' if self.busy else 'normal')
+        N.set_value(self.availability,rules.get('start') or ('可启动未运行的服务；不会自动开启 Funnel。'))
         show_hint=rules.get('start')!='服务已全部运行'
         if show_hint and not self.service_hint.winfo_manager():self.service_hint.pack(fill='x',pady=(5,0))
         elif not show_hint and self.service_hint.winfo_manager():self.service_hint.pack_forget()
-        self.compute_text.set('远程推理已启用' if (Path(self.path.get())/'private/compute-token.txt').is_file() else '远程推理未启用')
-        self.update_info.set('管理器：'+(R.version_label(self.release) if self.release else '尚无已核验更新')+'\n服务源码：'+(self.latest_sha[:12] if self.latest_sha else '尚无已核验更新'))
+        N.set_value(self.compute_text,'远程推理已启用' if (Path(self.path.get())/'private/compute-token.txt').is_file() else '远程推理未启用')
+        N.set_value(self.update_info,'管理器：'+(R.version_label(self.release) if self.release else '尚无已核验更新')+'\n服务源码：'+(self.latest_sha[:12] if self.latest_sha else '尚无已核验更新'))
     def verify_device(self):
         self.refresh_status()
     def device_settings(self):
@@ -567,11 +568,11 @@ class Manager:
                 self.log.see('end');self.log.configure(state='disabled')
         for k,p in list(self.jobs.items()):
             if p.poll() is not None:self.jobs.pop(k,None)
-        self.path_entry.configure(state='disabled' if self.busy or self.jobs else 'normal');self.pybox.configure(state='disabled' if self.busy or self.jobs else 'normal')
+        N.apply_state(self.path_entry,'disabled' if self.busy or self.jobs else 'normal');N.apply_state(self.pybox,'disabled' if self.busy or self.jobs else 'normal')
         if time.monotonic()>=self.next_check:
             self.next_check=RP.deadline(time.monotonic(),self.refresh_seconds);self.refresh_status()
         r=C.read_json(self.root/'runtime/library/hub_parquet/report.json',{})
-        self.cache.set(f"已检查数据 {r.get('total','—')} 项；优先 Parquet {r.get('preferred_parquet','—')} 项\n原始大小 {r.get('original_bytes',0)/1024**2:.2f} MiB；优先格式 {r.get('preferred_bytes',0)/1024**2:.2f} MiB\n转换状态：{dict(__import__('collections').Counter(x.get('reason','unknown') for x in r.get('datasets',[])))}\n磁盘剩余：{C.shutil.disk_usage(self.root if self.root.exists() else Path.home()).free/1024**3:.1f} GiB")
+        N.set_value(self.cache,f"已检查数据 {r.get('total','—')} 项；优先 Parquet {r.get('preferred_parquet','—')} 项\n原始大小 {r.get('original_bytes',0)/1024**2:.2f} MiB；优先格式 {r.get('preferred_bytes',0)/1024**2:.2f} MiB\n转换状态：{dict(__import__('collections').Counter(x.get('reason','unknown') for x in r.get('datasets',[])))}\n磁盘剩余：{C.shutil.disk_usage(self.root if self.root.exists() else Path.home()).free/1024**3:.1f} GiB")
         self.update_controls();self.w.after(500,self.tick)
     def close(self):
         if self.busy:messagebox.showinfo('处理中','请先等待当前操作结束。');return

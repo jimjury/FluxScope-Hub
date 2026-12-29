@@ -51,6 +51,9 @@ def finish(w,*,repaint=False):
         if isinstance(event.widget,tk.Toplevel):
             dialog=event.widget
             dialog.configure(bg=BG)
+            if getattr(w,'_fluxscope_paint_guard',None) is not None:
+                try:native_paint.native_surface.prepare(dialog)
+                except (tk.TclError,OSError) as error:dialog._fluxscope_surface_error=type(error).__name__
             def settled():
                 if dialog.winfo_exists():
                     restyle(dialog)
