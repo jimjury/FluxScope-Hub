@@ -791,7 +791,7 @@ def online_demo(browser, port, errors):
     select_data_view(page,'normalized')
     expect(page.locator('#dataSelect option:checked')).to_have_text('示例 · 处理数据')
     expect(page.locator('#transport')).to_be_visible()
-    ensure_mobile_control(page,'#demoRun')
+    set_playback_speed(page,'6');ensure_mobile_control(page,'#demoRun')
     ensure_mobile_control(page,'#demoRun');page.locator('#demoRun').click()
     expect(page.locator('#transportTitle')).to_have_text('推理完成')
     expect(page.locator('#mainTruthLegend')).to_be_visible()
@@ -952,7 +952,7 @@ def refinement_design(browser, port, errors):
         assert button['y']>=picker['y']+picker['height'] and button['y']+button['height']<=card['y']+card['height'],button
     ensure_mobile_control(page,'[data-tab=studio]')
     page.locator('[data-tab=studio]').click()
-    ensure_mobile_control(page,'#demoRun')
+    set_playback_speed(page,'6');ensure_mobile_control(page,'#demoRun')
     ensure_mobile_control(page,'#demoRun');page.locator('#demoRun').click()
     expect(page.locator('#transportTitle')).to_have_text('推理完成')
     ensure_mobile_control(page,'#targetDisplay')
