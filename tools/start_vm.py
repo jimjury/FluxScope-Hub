@@ -3,6 +3,7 @@ import argparse, json, os, shutil, subprocess, sys, threading, socket
 from pathlib import Path
 from share_vm import ROOT,RUNTIME,ReadServer,index,load_token
 from import_local_archive import main as import_archive
+from access_registry import Registry
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('archive',nargs='?');a=ap.parse_args()
@@ -12,7 +13,7 @@ def main():
     if not catalog['datasets'] or not catalog['weights']:
         print('No registered assets. Drag SOC_View.zip onto START_VM.cmd, or place it next to START_VM.cmd.');return 2
     token=load_token()
-    try:srv=ReadServer(('127.0.0.1',8766),token,(catalog,blobs),ROOT/'private'/'service-metrics.json',RUNTIME)
+    try:srv=ReadServer(('127.0.0.1',8766),token,(catalog,blobs),ROOT/'private'/'service-metrics.json',RUNTIME,access=Registry(ROOT/'private'/'access-control.sqlite3'))
     except OSError as e:
         print('HUB_PORT_8766: resource service already running or port occupied:',e);return 2
     threading.Thread(target=srv.serve_forever,daemon=True).start()

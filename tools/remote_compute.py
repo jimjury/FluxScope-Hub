@@ -2,12 +2,14 @@
 import os,json,hashlib,secrets,re,threading,time,sys,math,urllib.request,urllib.error,base64,binascii,csv,io
 from pathlib import Path
 from diagnostics import REQUEST_ID
+from access_registry import AccessError
 
 class JobError(Exception):
     def __init__(self,status,code):super().__init__(code);self.status=status
 
 class RemoteCompute:
     def __init__(self,runtime,catalog,token_path):
+        self.access=None
         self.runtime=runtime.resolve();self.catalog=catalog;self.token_path=token_path
         self.jobs={};self.lock=threading.Lock();self.last_start=0;self.results={};self.full_indexes={}
         self.opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -49,6 +51,14 @@ class RemoteCompute:
         try:token=self.token_path.read_text(encoding='ascii').strip()
         except OSError:raise JobError(403,'COMPUTE_DISABLED')
         value=body.get('compute_token')
+        if self.access:
+            try:
+                actor=self.access.authenticate(value,'compute')
+                if actor:return actor
+                if self.access.strict('compute'):raise JobError(403,'COMPUTE_MANAGED_REQUIRED')
+            except AccessError as error:
+                failure=JobError(error.status,error.code);failure.actor=getattr(error,'actor',None)
+                raise failure from None
         if not isinstance(value,str) or not secrets.compare_digest(value,token):raise JobError(403,'COMPUTE_AUTH')
     def local(self,path,body=None,token=None):
         headers={'Content-Type':'application/json'}
@@ -187,9 +197,14 @@ class RemoteCompute:
             return {'id':'upload_'+jid,'path':p.relative_to(self.runtime).as_posix(),'kind':'normalized','columns':cols,'rows':rows,'target':target,'target_factor':factor,'time':axis,'sample_interval':step,'format':{'delimiter':','} if ext=='csv' else {}}
         except (OSError,ValueError,TypeError,KeyError,StopIteration,ImportError) as e:raise JobError(400,'JOB_UPLOAD_DATA: verify format, normalized features, columns and size') from e
     def handle(self,body):
-        self.authenticate(body);action=body.get('action');jid=body.get('job')
+        actor=self.authenticate(body);action=body.get('action');jid=body.get('job')
         if not isinstance(jid,str) or not re.fullmatch('[a-f0-9]{32}',jid):raise JobError(400,'JOB_ID')
         with self.lock:
+            if self.access and action not in ('history','node_info'):
+                owner=actor['client'] if actor else 'legacy'
+                create=action in ('start','upload') and self.lookup_job(jid) is None and not (self.upload_dir()/(jid+'.json')).exists()
+                if not self.access.owns(jid,owner,claim=create):
+                    if actor or self.access.owner(jid) is not None:raise JobError(403,'JOB_OWNER_DENIED')
             if action=='history':
                 offset=body.get('offset',0)
                 if type(offset) is not int or not 0<=offset<=100000:raise JobError(400,'JOB_HISTORY_OFFSET')
@@ -200,6 +215,8 @@ class RemoteCompute:
                     if not re.fullmatch(r'RUN_hub_[a-f0-9]{32}',rid):continue
                     jid=rid[8:]
                     if self.lookup_job(jid)!=rid:continue
+                    if self.access and not self.access.owns(jid,actor['client'] if actor else 'legacy'):
+                        if actor or self.access.owner(jid) is not None:continue
                     items.append({'job':jid,'status':row.get('status','unknown'),'model':str(row.get('model',''))[:120],'dataset':str(row.get('dataset_id',''))[:160]})
                 items.sort(key=lambda r:r['job'])
                 return {'items':items[offset:offset+24],'offset':offset,'total':len(items),'next_offset':min(offset+24,len(items))}
@@ -229,6 +246,7 @@ class RemoteCompute:
                 run=self.local('/api/start',req,boot['token'])
                 rid=run.get('id','')
                 if not re.fullmatch(r'RUN_[A-Za-z0-9_-]+',rid):raise JobError(502,'JOB_RUN_ID')
+                if self.access:self.access.bind_run(jid,actor['client'] if actor else 'legacy',rid)
                 self.jobs[jid]=rid
                 return {'job':jid,'status':'accepted'}
             rid=self.lookup_job(jid)
@@ -329,7 +347,7 @@ class RemoteCompute:
             for field,group in [('model','models'),('weight','weights'),('dataset','datasets')]:
                 rid_local=req.get(field+'_id')
                 match=next((x for x in self.catalog.get(group,[]) if x.get('original_id')==rid_local),{})
-                names[field]=match.get('name') or ('本地上传数据' if field=='dataset' and req.get('hub_upload') else None) or (model.get('name') if field=='model' else rid_local) or '未记录'
+                names[field]=match.get('name') or ('�����ϴ�����' if field=='dataset' and req.get('hub_upload') else None) or (model.get('name') if field=='model' else rid_local) or 'δ��¼'
             request={k:req[k] for k in ('model_id','weight_id','dataset_id','mapping','targets','input_kind','time_column','sample_interval','warmup','max_points','axis_column','group_selection') if k in req}
             request['model']=model
             out['record']={'id':'RUN_remote_'+jid,'status':info['status'],'runtime':runtime,'summary':result_summary,'request':request,'remote_source':names}

@@ -5,8 +5,11 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from remote_compute import RemoteCompute, JobError
 from browser_assets import lookup as browser_lookup
+import sqlite3
 import ota_mirror
 import service_identity
+from access_registry import Registry, AccessError
+from access_gateway import GatewayAccess, attach as attach_access
 import diagnostics
 from resource_catalog import summaries, chunks, bounded_snapshot
 ROOT=Path(__file__).resolve().parents[1]
@@ -194,10 +197,12 @@ class OTAGateway:
 class ReadServer(ThreadingHTTPServer):
     daemon_threads=True
     allow_reuse_address=False
-    def __init__(self,addr,token,resource_index,metrics_path=None,runtime=None,ota_root=None):
+    def __init__(self,addr,token,resource_index,metrics_path=None,runtime=None,ota_root=None,access=None):
         self.identity=service_identity.capture(ROOT,'resource');self.diagnostic_root=ROOT
+        attach_access(self,access)
         self.token=token;self.catalog,self.blobs=resource_index
         self.compute=RemoteCompute(Path(runtime),self.catalog,ROOT/'private'/'compute-token.txt') if runtime is not None else None
+        if self.compute:self.compute.access=access
         self.compact={};self.bulk_payload={};self.selection={}
         self.payload=canonical(self.catalog);self.payload_gzip=gzip.compress(self.payload,compresslevel=5,mtime=0)
         self.catalog_revision=hashlib.sha256(self.payload).hexdigest()
@@ -211,6 +216,10 @@ class ReadServer(ThreadingHTTPServer):
         super().__init__(addr,ReadHandler)
         self.publish_metrics()
         diagnostics.emit(ROOT,self.identity,'startup','LISTENING')
+    def server_close(self):
+        self.access_closed.set()
+        if hasattr(self,"access_thread"):self.access_thread.join(timeout=2)
+        super().server_close()
     def ota_state(self,error=None,validated_tag=None):
         with self.ota_lock:
             tag=''
@@ -242,7 +251,7 @@ class ReadServer(ThreadingHTTPServer):
                 diagnostic={'pid':os.getpid(),'python':sys.executable,'python_version':sys.version.split()[0],'root':str(self.ota.root),'modules':modules,'loaded_code_sha256':loaded,'state':state,'detail':detail,'events':(events+[record])[-20:]}
                 try:atomic_json(path,diagnostic);self.ota_diagnostic_error=None
                 except OSError as failure:
-                    if type(failure).__name__!=self.ota_diagnostic_error:print('OTA诊断记录写入失败：'+type(failure).__name__,flush=True);self.ota_diagnostic_error=type(failure).__name__
+                    if type(failure).__name__!=self.ota_diagnostic_error:print('OTA��ϼ�¼д��ʧ�ܣ�'+type(failure).__name__,flush=True);self.ota_diagnostic_error=type(failure).__name__
                 self.ota_last=identity
             self.metrics['ota']=state
             return state
@@ -287,7 +296,7 @@ class ReadServer(ThreadingHTTPServer):
             try:atomic_json(self.metrics_path,self.metrics)
             except OSError:pass
 
-class ReadHandler(BaseHTTPRequestHandler):
+class ReadHandler(GatewayAccess,BaseHTTPRequestHandler):
     def log_message(self,fmt,*args):pass # Do not log credentials or remote paths.
     def send_response(self,code,message=None):
         self.metric_status=code
@@ -308,9 +317,10 @@ class ReadHandler(BaseHTTPRequestHandler):
         with self.server.metrics_lock:
             self.server.metrics['active']+=1;self.server.publish_metrics()
         try:self.handle_get()
-        except (BrokenPipeError,ConnectionResetError,TimeoutError) as error:
+        except (BrokenPipeError,ConnectionResetError,TimeoutError,AccessError) as error:
             self.metric_status=499;self.diagnostic_status=499;self.diagnostic_code='CLIENT_DISCONNECTED';self.diagnostic_error_type=type(error).__name__
         finally:
+            self.access_finish()
             with self.server.metrics_lock:
                 m=self.server.metrics;m['active']-=1;m['requests']+=1;m['bytes_sent']+=self.metric_bytes
                 m['last_status']=self.metric_status;m['last_ms']=round((time.monotonic()-started)*1000);m['last_route']=route
@@ -325,11 +335,11 @@ class ReadHandler(BaseHTTPRequestHandler):
             except MirrorUnavailable as error:
                 self.diagnostic_code=error.code;self.diagnostic_error_type=type(error).__name__
                 self.server.ota_state(error)
-                return self.reply(503,canonical({'error':error.code,'message':'固件镜像暂不可用，请查看管理器诊断日志。'}))
+                return self.reply(503,canonical({'error':error.code,'message':'�̼������ݲ����ã���鿴�����������־��'}))
             if data is not None and urlsplit(self.path).path=='/api/ota/firmware-release.txt':self.server.ota_state(validated_tag=data.decode('ascii'))
             return self.reply(200,data,'application/octet-stream') if data is not None else self.reply(404,b'OTA mirror unavailable','text/plain')
-        if self.path=='/health' or (self.path=='/' and 'text/html' not in self.headers.get('Accept','')):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','paged':True,'bulk_catalog':True,'pc_workspace':True,'identity':self.server.identity,'ota':self.server.ota_state()}))
-        public={'/device-design.css':'device-design.css','/device-adapter.css':'device-adapter.css','/device-shell.js':'device-shell.js','/favicon.svg':'favicon.svg','/action-icons.js':'action-icons.js','/':'pc.html','/pc.html':'pc.html','/pc.js':'pc.js','/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js','/mobile-history.js':'mobile-history.js','/resource-catalog.js':'resource-catalog.js','/device-session.js':'device-session.js'}
+        if self.path=='/health' or (self.path=='/' and 'text/html' not in self.headers.get('Accept','')):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','access_protocol':1 if self.server.access else 0,'paged':True,'bulk_catalog':True,'pc_workspace':True,'identity':self.server.identity,'ota':self.server.ota_state()}))
+        public={'/access.html':'access.html','/access.js':'access.js','/device-design.css':'device-design.css','/device-adapter.css':'device-adapter.css','/device-shell.js':'device-shell.js','/favicon.svg':'favicon.svg','/action-icons.js':'action-icons.js','/':'pc.html','/pc.html':'pc.html','/pc.js':'pc.js','/workspace.html':'resources.html','/resources.html':'resources.html','/resources.js':'resources.js','/portal.css':'portal.css','/compute.html':'compute.html','/compute.js':'compute.js','/cloud-client.js':'cloud-client.js','/mobile-history.js':'mobile-history.js','/resource-catalog.js':'resource-catalog.js','/device-session.js':'device-session.js'}
         if urlsplit(self.path).path in public:
             name=public[urlsplit(self.path).path]
             p=ROOT/'web'/'portal'/name
@@ -349,7 +359,7 @@ class ReadHandler(BaseHTTPRequestHandler):
                 html=p.read_text(encoding='utf-8').replace('<html ','<html data-device-host="cloud" ',1).replace('<script defer src="./sd-resources.js"></script>','').replace('<link rel="stylesheet" href="./sd-resources.css">','')
                 return self.reply(200,html.encode('utf-8'),types[p.suffix])
             return self.reply(200,p.read_bytes(),types[p.suffix])
-        if not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):return self.reply(401,b'{"error":"Unauthorized"}')
+        if not self.resource_authorized():return
         u=urlsplit(self.path)
         if u.path=='/api/resources':
             if not u.query:
@@ -405,6 +415,7 @@ class ReadHandler(BaseHTTPRequestHandler):
         with f:
             self.send_response(200);self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Length',str(size));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers()
             for block in iter(lambda:f.read(65536),b''):
+                self.access_check_stream()
                 self.wfile.write(block);self.metric_bytes+=len(block)
     @diagnostics.observed
     def do_POST(self):
@@ -412,9 +423,10 @@ class ReadHandler(BaseHTTPRequestHandler):
         with self.server.metrics_lock:
             self.server.metrics['active']+=1;self.server.publish_metrics()
         try:self.handle_post()
-        except (BrokenPipeError,ConnectionResetError,TimeoutError) as error:
+        except (BrokenPipeError,ConnectionResetError,TimeoutError,AccessError) as error:
             self.metric_status=499;self.diagnostic_status=499;self.diagnostic_code='CLIENT_DISCONNECTED';self.diagnostic_error_type=type(error).__name__
         finally:
+            self.access_finish()
             with self.server.metrics_lock:
                 m=self.server.metrics;m['active']-=1;m['requests']+=1;m['bytes_sent']+=self.metric_bytes
                 m['last_status']=self.metric_status;m['last_ms']=round((time.monotonic()-started)*1000);m['last_route']='job' if self.path=='/api/jobs' else 'other'
@@ -422,6 +434,7 @@ class ReadHandler(BaseHTTPRequestHandler):
                 m['recent']=(m['recent']+[{'time':time.time(),'route':m['last_route'],'status':self.metric_status,'ms':m['last_ms'],'bytes':self.metric_bytes}])[-30:]
                 self.server.publish_metrics()
     def handle_post(self):
+        if urlsplit(self.path).path=="/api/access/pair":return self.access_pairing()
         self.metric_bytes=0
         if urlsplit(self.path).path=='/api/projects' or urlsplit(self.path).path.startswith('/api/projects/'):
             return self.project_forward()
@@ -441,15 +454,21 @@ class ReadHandler(BaseHTTPRequestHandler):
             if body.get('compute_only') is True:
                 if not self.server.compute:raise JobError(403,'COMPUTE_DISABLED')
                 self.server.compute.authenticate(body)
-            elif not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.token):raise JobError(401,'Unauthorized')
+            elif not self.resource_authorized(observe=False):return
             if not self.server.compute:raise JobError(403,'COMPUTE_DISABLED')
+            actor=self.server.compute.authenticate(body)
+            if actor and getattr(self,'resource_actor',None) and actor['client']!=self.resource_actor['client']:raise JobError(403,'ACCESS_CLIENT_MISMATCH')
+            self.access_start(actor,'compute')
             if body.get('action')=='catalog':
                 self.server.compute.authenticate(body);group=body.get('group')
                 if group not in ('models','weights','datasets'):raise JobError(400,'JOB_RESOURCE')
                 return self.reply(200,canonical({'group':group,'items':self.server.selection_group(group),'bulk':True}))
             result=self.server.compute.handle(body)
             return self.reply(200,canonical(result))
+        except AccessError as e:return self.reply(e.status,canonical({'error':e.code}))
+        except sqlite3.Error:return self.reply(503,b'{"error":"ACCESS_STORE_UNAVAILABLE"}')
         except JobError as e:
+            self.access_denied('compute',getattr(e,'actor',None))
             self.diagnostic_code=str(e).split(':')[0] if str(e).split(':')[0] in diagnostics.CODES else 'JOB_REJECTED'
             self.diagnostic_error_type=type(e).__name__
             return self.reply(e.status,canonical({'error':str(e),'request_id':getattr(self,'request_id','')}))
@@ -506,8 +525,8 @@ def main():
     if a.prepare_only:
         from prepare_cache import prepare
         prepare(a.runtime);return
-    srv=ReadServer((a.host,a.port),load_token(),index(a.runtime),ROOT/'private'/'service-metrics.json',a.runtime)
-    ota=srv.ota_state();print('固件镜像就绪：'+ota['tag'] if ota['ready'] else '固件镜像未就绪：'+ota['code']+'；请查看管理器诊断日志，首次使用请同步固件镜像。',flush=True)
+    srv=ReadServer((a.host,a.port),load_token(),index(a.runtime),ROOT/'private'/'service-metrics.json',a.runtime,access=Registry(ROOT/'private'/'access-control.sqlite3'))
+    ota=srv.ota_state();print('�̼����������'+ota['tag'] if ota['ready'] else '�̼�����δ������'+ota['code']+'����鿴�����������־���״�ʹ����ͬ���̼�����',flush=True)
     print('Resource service:',{k:len(v) for k,v in srv.catalog.items()},flush=True)
     print('http://127.0.0.1:'+str(a.port),flush=True)
     print('Read token saved in private/read-token.txt. Do not publish.',flush=True)
