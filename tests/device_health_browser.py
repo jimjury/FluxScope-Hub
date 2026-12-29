@@ -78,7 +78,14 @@ with sync_playwright() as pw:
   raise AssertionError('Unexpected route '+path)
  page.route(origin+'/**',route)
 
+ def reveal_health(selector):
+      target=page.locator(selector)
+      panel=target.evaluate("e=>e.closest('[role=tabpanel]')?.id||''")
+      if panel and not page.locator('#'+panel).is_visible():page.locator('[role=tab][aria-controls="'+panel+'"]').click()
+      return target
+
  def assert_health_layout(width):
+     reveal_health('#subnet')
      page.set_viewport_size({'width':width,'height':1000})
      page.wait_for_timeout(40)
      m=page.evaluate("""() => {
@@ -146,7 +153,7 @@ with sync_playwright() as pw:
  page.set_viewport_size({'width':1280,'height':1000})
  expect(page.locator('#psram-free')).to_contain_text('6.68 MiB')
  expect(page.locator('#ota-install')).to_be_disabled()
- page.locator('#diagnose').click();expect(page.locator('#diagnostics')).to_contain_text('PSRAM')
+ reveal_health('#diagnose').click();expect(page.locator('#diagnostics')).to_contain_text('PSRAM')
  page.locator('#server-new').click()
  page.locator('#server-name').fill('VM');page.locator('#server-url').fill('https://vm.test');page.locator('#server-save').click()
  expect(page.locator('#server-count')).to_contain_text('2 / 8')
@@ -163,7 +170,7 @@ with sync_playwright() as pw:
  expect(page.locator('#server-count')).to_contain_text('1 / 8')
  assert len(nodes)==1 and nodes[0]['name']=='PC' and state['saved'][-1]=={'action':'delete','id':1}
  dialogs['accept']=False
- with page.expect_download() as d:page.locator('#export-diag').click()
+ with page.expect_download() as d:reveal_health('#export-diag').click()
  report=json.loads(d.value.path().read_text());assert 'password' not in report and report['flash_bytes']==16777216
  exported=json.dumps(report);assert all(secret not in exported for secret in ('must-not-export','trace-secret','private-mirror.invalid','private-device-id','192.0.2.44'))
  assert report['ota_http']['current_target_version']=='1.2.30' and report['ota_http']['current_target_commit']=='d'*40
@@ -185,7 +192,7 @@ with sync_playwright() as pw:
  page.wait_for_timeout(30);before_trace=state.get('trace_reads',0);page.evaluate('refresh()');assert state.get('trace_reads',0)==before_trace
  trace['requests']=[dict(original[i%2],sequence=i+1,operation=i+1) for i in range(20)];trace['total_requests']=20
  page.evaluate('refresh()');page.locator('#ota-download-history summary').click();expect(page.locator('.ota-request')).to_have_count(16)
- with page.expect_download() as d:page.locator('#export-diag').click()
+ with page.expect_download() as d:reveal_health('#export-diag').click()
  capped=json.loads(d.value.path().read_text())['ota_http']['requests'];assert len(capped)==16 and capped[0]['sequence']==5 and capped[-1]['sequence']==20
  trace['requests']=original;trace['total_requests']=2;page.evaluate('refresh()')
  page.locator('#ota-download-history').evaluate('e=>e.open=false')
@@ -206,17 +213,17 @@ with sync_playwright() as pw:
  expect(page.locator('#ota-message')).to_contain_text('更新成功：V1.2.2',timeout=15000)
  assert state['starts']==2
  expect(page.locator('#device-version')).to_contain_text('V1.2.2')
- page.locator('#subnet').fill('11');dialogs['accept']=False;page.locator('#change-subnet').click();assert not state['addresses']
- dialogs['accept']=True;page.locator('#change-subnet').click()
+ reveal_health('#subnet').fill('11');dialogs['accept']=False;reveal_health('#change-subnet').click();assert not state['addresses']
+ dialogs['accept']=True;reveal_health('#change-subnet').click()
  expect(page.locator('#ota-message')).to_contain_text('192.168.11.1')
  assert state['addresses']==[{'subnet':11,'confirm':'change-address'}]
  state['trust_ready']=False;state['phase']='idle'
  page.reload();expect(page.locator('#ota-message')).to_contain_text('未启用无线 OTA')
  expect(page.locator('#ota-check')).to_be_disabled();expect(page.locator('#ota-install')).to_be_disabled()
  assert state['starts']==2
- dialogs['accept']=False;page.locator('#reset-mobile').click();assert state.get('mobile_reset_calls',0)==0
- dialogs['accept']=True;page.locator('#reset-mobile').click();expect(page.locator('#reset-mobile-status')).to_contain_text('USB interface only')
- state['usb_reset']=True;page.locator('#reset-mobile').click();expect(page.locator('#reset-mobile-status')).to_contain_text('密码已重置')
+ dialogs['accept']=False;reveal_health('#reset-mobile').click();assert state.get('mobile_reset_calls',0)==0
+ dialogs['accept']=True;reveal_health('#reset-mobile').click();expect(page.locator('#reset-mobile-status')).to_contain_text('USB interface only')
+ state['usb_reset']=True;reveal_health('#reset-mobile').click();expect(page.locator('#reset-mobile-status')).to_contain_text('密码已重置')
  assert state['mobile_reset_calls']==2
  assert not errors,errors
  browser.close()

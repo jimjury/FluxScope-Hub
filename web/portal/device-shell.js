@@ -17,5 +17,46 @@
  document.addEventListener('flux-sd-status',e=>{const s=e.detail;text('home-sd',!s?'状态不可读':s.ejected?'已弹出':s.mounted?'可用':'未就绪');text('home-sd-note',!s?'打开 SD 卡资源查看详情':s.ejected?'请明确重新识别后再读取':s.busy?'正在读写，请稍候':s.mounted?'外置 SD 卡已挂载':'打开 SD 卡资源检查连接');});
  if($('uptime'))setInterval(()=>{if(online&&performance.now()-last>15000){online=false;text('uptime-note','最后一次读取 · 等待设备响应');}if(!document.hidden)renderUptime();},1000);
  document.addEventListener('flux-direct-cloud',()=>{if($('connection-dot'))$('connection-dot').hidden=true;nav.replaceChildren();for(const [name,url]of [['资源库','/resources.html'],['云端推理','/compute.html'],['电脑工作台','/pc.html']]){const link=document.createElement('a');link.href=url;link.textContent=name;if(path===url){link.className='active';link.setAttribute('aria-current','page');}nav.append(link);}text('connection','资源服务器');const footer=document.querySelector('body>.app-footer');if(footer)footer.textContent='FluxScope';});
- const version=document.createElement('footer');version.className='app-footer';version.innerHTML='<span>ESP32-S3 <span class="separator">·</span> <span id="firmware-version">固件 V1.2.37</span></span><span>实验资源可存于外置 SD 卡</span>';const footer=document.querySelector('body>footer');footer?footer.replaceWith(version):document.body.append(version);if(document.documentElement.dataset.deviceHost==='cloud')document.dispatchEvent(new Event('flux-direct-cloud'));
+ const version=document.createElement('footer');version.className='app-footer';version.innerHTML='<span>ESP32-S3 <span class="separator">·</span> <span id="firmware-version">固件 V1.2.38</span></span><span>实验资源可存于外置 SD 卡</span>';const footer=document.querySelector('body>footer');footer?footer.replaceWith(version):document.body.append(version);if(document.documentElement.dataset.deviceHost==='cloud')document.dispatchEvent(new Event('flux-direct-cloud'));
+ })();
+
+/* Settings panels move the original controls; their owners retain all callbacks. */
+(()=>{'use strict';
+ const by=id=>document.getElementById(id);
+ function settings(entries,label){
+  const box=document.createElement('section'),list=document.createElement('div'),content=document.createElement('div');
+  box.className='card maintenance-layout';box.setAttribute('aria-label',label);list.className='maintenance-menu';list.setAttribute('role','tablist');list.setAttribute('aria-label',label);content.className='maintenance-content';
+  const tabs=[];
+  for(const [title,node] of entries){
+   const tab=document.createElement('button');tab.type='button';tab.id=node.id+'-tab';tab.className='maintenance-tab secondary';tab.textContent=title;tab.setAttribute('role','tab');tab.setAttribute('aria-controls',node.id);node.classList.add('maintenance-panel');node.setAttribute('role','tabpanel');node.setAttribute('aria-labelledby',tab.id);node.tabIndex=0;list.append(tab);content.append(node);tabs.push(tab);
+  }
+  function select(tab){tabs.forEach((item,i)=>{const active=item===tab;item.setAttribute('aria-selected',String(active));item.tabIndex=active?0:-1;entries[i][1].hidden=!active})}
+  for(const tab of tabs)tab.addEventListener('click',()=>select(tab));
+  const narrow=matchMedia('(max-width:680px)'),orient=()=>list.setAttribute('aria-orientation',narrow.matches?'horizontal':'vertical');orient();if(narrow.addEventListener)narrow.addEventListener('change',orient);else narrow.addListener(orient);
+  list.addEventListener('keydown',e=>{const i=tabs.indexOf(document.activeElement);if(i<0)return;const vertical=list.getAttribute('aria-orientation')==='vertical';let next;if(e.key===(vertical?'ArrowDown':'ArrowRight'))next=(i+1)%tabs.length;else if(e.key===(vertical?'ArrowUp':'ArrowLeft'))next=(i+tabs.length-1)%tabs.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=tabs.length-1;else return;e.preventDefault();select(tabs[next]);tabs[next].focus()});
+  // Only compare known IDs; arbitrary fragments must never become selectors.
+  function followHash(){for(let i=0;i<entries.length;i++){const node=entries[i][1],target=location.hash.slice(1);if(target&&(node.id===target||[...node.querySelectorAll('[id]')].some(e=>e.id===target))){select(tabs[i]);return}}}
+  box.append(list,content);select(tabs[0]);followHash();addEventListener('hashchange',followHash);return box;
+ }
+ const health=document.querySelector('.health-layout');
+ if(health&&by('health-diagnostic')&&by('backup-usb')&&by('mobile-recovery')){
+  health.classList.add('settings-health-flow');health.append(by('firmware-update'),by('server-nodes'));
+  const wireless=by('wireless-entry'),metrics=document.querySelector('.metrics-grid');wireless.classList.add('wireless-metric');metrics.classList.add('health-metrics');metrics.append(wireless);
+  const copy=document.createElement('button');copy.type='button';copy.id='copy-wifi-address';copy.className='secondary wireless-copy';copy.disabled=true;setActionIcon(copy,'copy','复制无线访问地址');
+  const address=by('wifi-address'),row=document.createElement('div');row.className='wireless-address-row';address.before(row);row.append(address,copy);
+  new MutationObserver(()=>copy.disabled=!address.getAttribute('href')).observe(address,{attributes:true,attributeFilter:['href']});copy.disabled=!address.getAttribute('href');
+  copy.onclick=async()=>{const value=address.getAttribute('href');if(!value)return;try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(value);else{const range=document.createRange();range.selectNodeContents(address);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);if(!document.execCommand('copy'))throw Error('COPY_UNAVAILABLE')}by('wifi-address-status').textContent='地址已复制'}catch{const range=document.createRange();range.selectNodeContents(address);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);by('wifi-address-status').textContent='地址已选中，请复制'};};
+  health.append(settings([['一键健康诊断',by('health-diagnostic')],['备用 USB 入口',by('backup-usb')],['手机登录恢复',by('mobile-recovery')]],'设备维护'));
+ }
+ const network=document.querySelector('.network-layout'),original=document.querySelector('.network-settings');
+ if(network&&original){
+  const status=document.querySelector('.native-status-details details');if(status)status.open=true;
+  const rgb=original.querySelector('section');rgb.id='network-rgb';
+  const campus=by('campus-panel'),backupDetails=[...original.querySelectorAll('details')].find(e=>e.querySelector(':scope>summary')?.textContent.includes('备用 USB'));
+  const backup=document.createElement('section');backup.id='network-backup';backup.innerHTML='<h2>备用 USB 入口</h2>';for(const child of [...backupDetails.children])if(child.tagName!=='SUMMARY')backup.append(child);
+  const recoveryDetails=[...document.querySelectorAll('main>details')].find(e=>e.querySelector(':scope>summary')?.textContent.includes('诊断与恢复'));
+  const recovery=document.createElement('section');recovery.id='network-recovery';recovery.innerHTML='<h2>诊断与恢复</h2>';for(const child of [...recoveryDetails.children])if(child.tagName!=='SUMMARY')recovery.append(child);recoveryDetails.remove();
+  const slider=by('brightness'),row=document.createElement('div'),value=document.createElement('output');row.className='brightness-controls';value.id='brightness-value';value.htmlFor='brightness';value.textContent=slider.value+'%';slider.before(row);row.append(slider,value,by('ledSave'));slider.addEventListener('input',()=>value.textContent=slider.value+'%');document.addEventListener('flux-device-status',()=>value.textContent=slider.value+'%');
+  original.replaceWith(settings([['RGB 指示灯',rgb],['网络认证',campus],['备用 USB 入口',backup],['诊断与恢复',recovery]],'设备设置'));
+ }
 })();

@@ -3,7 +3,7 @@ from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
 import json
 from playwright.sync_api import sync_playwright,expect
-from ui_navigation_support import click_control
+from ui_navigation_support import click_control,reveal_control
 ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'reports/android-mobile';OUT.mkdir(parents=True,exist_ok=True)
 with sync_playwright() as p:
  browser=p.chromium.launch();context=browser.new_context(is_mobile=True,has_touch=True,user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',viewport={'width':375,'height':812})
@@ -54,7 +54,7 @@ with sync_playwright() as p:
  for id in ('disconnect','restart'):
   before=len(calls);page.once('dialog',lambda d:d.dismiss());click_control(page,'#'+id);expect(page.locator('#message')).to_have_text('已取消');assert len(calls)==before
  page.locator('#url').fill('https://example.test');page.locator('#save').click();expect(page.locator('#message')).to_have_text('操作已完成');page.locator('#test').click();expect(page.locator('#cloudSummary')).to_contain_text('数据 25')
- page.locator('#brightness').fill('35');page.locator('#ledSave').click();expect(page.locator('#message')).to_have_text('操作已完成');click_control(page,'#diag');expect(page.locator('#diagnostics')).to_contain_text('192.0.2.45')
+ reveal_control(page,'#brightness').fill('35');page.locator('#ledSave').click();expect(page.locator('#message')).to_have_text('操作已完成');click_control(page,'#diag');expect(page.locator('#diagnostics')).to_contain_text('192.0.2.45')
  page.goto('http://192.168.4.1/resources.html');expect(page.locator('#resource-count')).to_have_text('27 项');page.select_option('#group','datasets');expect(page.locator('#resource-count')).to_have_text('25 项')
  page.locator('.catalog-row button').first.focus();page.keyboard.press('End');expect(page.locator('.catalog-row').last).to_contain_text('资源-24');assert page.locator('.catalog-row').count()<25
  page.locator('#search').fill('missing');page.locator('#search').press('Enter');expect(page.locator('#resource-empty')).to_contain_text('没有匹配资源');expect(page.locator('.catalog-row')).to_have_count(0);page.locator('#search').fill('');page.locator('#find').click();expect(page.locator('#resource-count')).to_have_text('25 项')

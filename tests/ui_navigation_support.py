@@ -3,6 +3,10 @@ def reveal_control(page,selector):
     page.wait_for_function('!window.FluxWorkbenchLayout || !!document.body.dataset.workbenchLayout')
     page.evaluate('async()=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))}')
     target=page.locator(selector).first
+    if target.count():
+        panel=target.evaluate("e=>e.closest('[role=tabpanel].maintenance-panel')?.id||''")
+        if panel and not page.locator('#'+panel).is_visible():
+            page.locator('[role=tab][aria-controls="'+panel+'"]').click()
     if page.locator('body').evaluate("e=>e.classList.contains('mobile-layout')"):
         owner=target.evaluate("e=>e.closest('dialog')?.getAttribute('aria-label')||''") if target.count() else ''
         for title in ('参数与连接','更多操作','图表工具'):

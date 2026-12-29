@@ -6,6 +6,8 @@ sync(check=True)
 if out.exists():shutil.rmtree(out)
 shutil.copytree(root/'web/portal',out)
 shutil.copytree(root/'runtime/site',out/'fluxscope',ignore=shutil.ignore_patterns('__pycache__','.nojekyll'))
+from inline_workbench import inline_entry
+print('Board entry scripts delivered with HTML:',inline_entry(out/'fluxscope'))
 # Fingerprint local JS/CSS references so updates bypass stale browser cache.
 for html in out.rglob('*.html'):
     def version(m):

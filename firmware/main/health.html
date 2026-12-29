@@ -121,6 +121,67 @@ body.device-design{padding:0}.device-design .value{color:var(--ink)}.device-desi
  .device-design.resource-library #detail-meta{grid-template-columns:76px minmax(0,1fr)}
 }
 
+/* Approved health/network settings: original nodes and controllers are retained. */
+.device-design .settings-health-flow{display:flex;flex-direction:column;gap:18px}
+.device-design .settings-health-flow>section{grid-area:auto;width:100%}
+.device-design .grid.metrics-grid.health-metrics{grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch}
+.device-design .grid.metrics-grid.health-metrics>.card{margin:0;min-height:148px}
+.device-design .wireless-metric{grid-area:auto;margin:0;display:flex;flex-direction:column;gap:10px;min-width:0}
+.device-design .wireless-metric>h2{font-size:13px;font-weight:400;color:var(--muted);margin:0}
+.device-design .wireless-address-row{display:flex;align-items:center;gap:6px;min-width:0}
+.device-design .wireless-address-row>#wifi-address{flex:1;min-width:0;overflow-wrap:anywhere;word-break:normal;user-select:all;font-size:14px;line-height:1.6}
+.device-design button.wireless-copy{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;min-height:44px;flex:none;padding:0;border:0!important;background:transparent!important;color:var(--muted)!important;border-radius:7px}
+.device-design button.wireless-copy svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.device-design button.wireless-copy:hover:not(:disabled){color:var(--accent)!important;background:var(--soft)!important}
+.device-design .wireless-metric #wifi-address-status{margin:auto 0 0;font-size:12px;min-height:20px;line-height:1.6}
+.device-design .maintenance-layout{display:grid;grid-template-columns:180px minmax(0,1fr);padding:0!important;overflow:hidden;gap:0;align-items:stretch}
+.device-design .maintenance-menu{display:flex;flex-direction:column;gap:4px;padding:14px 10px;border-right:1px solid var(--line);background:#fbfcfe;min-width:0}
+.device-design .maintenance-menu>button.maintenance-tab{display:flex;align-items:center;justify-content:flex-start;min-height:44px;padding:9px 12px;font:400 14px/1.5 var(--font);border:0!important;border-radius:7px;background:transparent!important;color:var(--muted)!important;text-align:left;box-shadow:none}
+.device-design .maintenance-menu>button.maintenance-tab:hover:not(:disabled){background:#f0f4f9!important;color:var(--ink)!important}
+.device-design .maintenance-menu>button.maintenance-tab[aria-selected=true]{background:var(--soft)!important;color:var(--accent)!important;font-weight:600;box-shadow:inset 3px 0 var(--accent)}
+.device-design .maintenance-content{padding:22px 24px;min-width:0;min-height:224px}
+.device-design .maintenance-content>.maintenance-panel{grid-area:auto;margin:0!important;padding:0!important;background:transparent;border:0;box-shadow:none;border-radius:0;min-width:0;width:auto}
+.device-design .maintenance-panel>h2{margin-bottom:14px}
+.device-design .maintenance-content #backup-usb{padding-bottom:16px!important}
+.device-design .maintenance-panel p{margin-top:12px}
+.device-design .maintenance-panel .line,.device-design .maintenance-panel .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.device-design .network-layout{align-items:stretch}
+.device-design .network-layout>article{align-self:stretch}
+.device-design .network-layout>.maintenance-layout{grid-column:1/-1}
+.device-design .native-status-details{margin-top:-8px;margin-bottom:16px}
+.device-design .native-status-details summary{padding-top:0;padding-bottom:10px}
+.device-design .native-status-details .metrics{margin:0;padding:12px 16px;background:var(--soft);border:0;display:flex;gap:20px;flex-wrap:wrap}
+.device-design .native-status-details .metrics>div{display:flex;gap:8px;align-items:center;padding:0;border:0;min-width:0}
+.device-design .native-status-details .metrics strong{font-size:13px;overflow-wrap:anywhere}
+.device-design .network-layout .password-field{position:relative;display:block;height:44px;margin-bottom:0;min-width:0}
+.device-design .network-layout .password-field>input{display:block;height:44px;min-height:44px;margin:0;padding-right:48px}
+.device-design .network-layout .password-field>.password-toggle{position:absolute;top:0;right:0;bottom:auto;transform:none;margin:0;display:grid;place-items:center;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:0!important;background:transparent!important;color:var(--muted)!important;box-shadow:none}
+.device-design .network-layout .password-field>.password-toggle svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7}
+.device-design .network-layout .password-field+.line{margin-top:24px!important;margin-bottom:8px}
+.device-design .brightness-controls{display:flex;align-items:center;gap:14px;max-width:820px;margin-top:12px}
+.device-design .brightness-controls>input{flex:1;min-width:80px;width:100%;margin:0}
+.device-design .brightness-controls>output{font-variant-numeric:tabular-nums;flex:none;min-width:36px;color:var(--accent)}
+.device-design .brightness-controls>#ledSave{flex:none;display:inline-flex;align-items:center;justify-content:center;width:auto;min-width:0;text-align:center;padding:9px 14px;margin:0}
+.device-design #network-recovery #diagnostics{background:transparent;color:var(--text);border:0;padding:0;margin:16px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:1100px){.device-design .grid.metrics-grid.health-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.device-design .wireless-metric{grid-column:1/-1}.device-design .wireless-address-row{max-width:540px}}
+@media(max-width:680px){
+ .device-design .maintenance-layout{grid-template-columns:minmax(0,1fr)}
+ .device-design .maintenance-menu{flex-direction:row;overflow:auto;border-right:0;border-bottom:1px solid var(--line);padding:8px;gap:3px}
+ .device-design .maintenance-menu>button.maintenance-tab{flex:0 0 auto;white-space:nowrap;justify-content:center;font-size:13px;padding:10px 12px;min-height:44px}
+ .device-design .maintenance-menu>button.maintenance-tab[aria-selected=true]{box-shadow:inset 0 -2px var(--accent)}
+ .device-design .maintenance-content{padding:20px 18px;min-height:0}
+ .device-design .grid.metrics-grid.health-metrics>.card{min-height:128px}
+ .device-design .wireless-address-row>#wifi-address{font-size:16px}
+ .device-design .native-status-details .metrics{gap:10px 18px}
+ .device-design .network-layout .password-field+.line{margin-top:20px!important}
+ .device-design .brightness-controls{flex-wrap:wrap;gap:10px}
+ .device-design .brightness-controls>#ledSave{min-height:44px}
+}
+
+
+
+.device-design .health-metrics>#wireless-entry{grid-area:auto}
+
 /* Embedded device design: end */</style></head><body class="device-design"><main id="main">
 <div class="top"><div><h1>健康与更新</h1></div><div class="muted" id="device-id">正在识别设备…</div></div><nav class="subnav device-subnav" aria-label="设备管理"></nav>
 <div class="grid metrics-grid"><div class="card"><small>设备状态</small><div class="value" id="device-state">检测中</div><small id="device-version">固件版本读取中</small></div><div class="card"><small>USB 网络入口</small><div class="value" id="device-entry">192.168.10.1</div><small id="usb-profile">USB 配置读取中</small></div><div class="card"><small>可用内存</small><div class="value" id="heap-free">—</div><small id="heap-min">最低剩余内存 —</small><small id="psram-free">PSRAM —</small></div><div class="card"><small>Flash / 网页存储</small><div class="value" id="flash">—</div><small id="spiffs">网页分区 —</small></div></div><div class="health-layout"><section class="card" id="firmware-update"><div class="head"><h2>固件与工作台在线更新</h2><span class="muted" id="ota-current">当前版本读取中</span></div><div class="note">仅在已配置可信公钥且正式版本提供签名 OTA 时支持在线更新，否则请使用 Windows 烧录工具通过 USB 升级。在线更新同时下载并校验网页包和对应应用镜像，写入备用网页槽与 OTA 分区；新固件首次打开工作台后才确认，否则由 Bootloader 回滚。更新期间请保持 ESP32 供电和 Wi-Fi 连接。</div><div class="actions"><button class="secondary" id="ota-check">检查正式更新</button><button class="secondary" id="ota-source-check">检查正式源</button><button id="ota-install" disabled="">下载并安装更新</button><button id="ota-cancel" class="secondary" disabled="">取消更新</button></div><progress id="ota-progress" value="0" max="100"></progress><div class="status" id="ota-message">尚未检查更新</div><details id="ota-download-history" hidden=""><summary>下载诊断</summary><div id="ota-download-requests"></div></details></section><section class="card" id="health-diagnostic"><div class="head"><h2>一键健康诊断</h2><button id="diagnose">开始全面检测</button></div><div class="note">检测 USB 工作台、固件、内存、网页存储、Wi-Fi、云端资源连接及 OTA 分区。不会修改模型、数据或实验记录。</div><div id="diagnostics"><div class="result">尚未执行诊断</div></div></section><section class="card" id="wireless-entry"><h2>无线访问</h2><a id="wifi-address"></a><p id="wifi-address-status" class="status" role="status">正在读取 Wi-Fi 地址…</p></section><section class="card" id="server-nodes"><div class="head"><h2>B 端服务器节点</h2><span class="muted" id="server-count">最多 8 个节点</span></div><div class="note">保存并切换现有 Windows / 虚拟机资源服务节点。</div><div class="field" style="margin:12px 0"><label for="server-list">已保存节点</label><select id="server-list"><option value="">尚无节点</option></select></div><div class="form"><div class="field"><label for="server-name">节点名称</label><input id="server-name" maxlength="31" placeholder="例如 实验室 VM"></div><div class="field"><label for="server-url">HTTPS 根地址</label><input id="server-url" maxlength="191" placeholder="https://example.ts.net"></div><div class="field"><label for="server-token">只读令牌（同地址留空保留；更换地址需重新输入）</label><input id="server-token" type="password" maxlength="191" placeholder="只读访问令牌"></div><button id="server-save">保存节点</button></div><div class="actions"><button class="secondary" id="server-new">新增节点</button><button class="secondary" id="server-select">切换到选中节点</button><button class="danger" id="server-delete">删除选中节点</button></div><div class="status" id="server-message"></div></section><section class="card" id="backup-usb"><h2>备用 USB 入口</h2><p>默认地址 192.168.10.1；仅在网段冲突时切换。切换将重启设备，请重新插拔 USB 或使用 Windows 设备入口发现新地址。</p><div class="field subnet-field"><label for="subnet">备用网段号（2–254）</label><input id="subnet" type="number" min="2" max="254" value="11"></div><div class="actions health-actions"><button type="button" id="change-subnet">切换地址</button><button type="button" id="export-diag">导出诊断报告</button></div></section><section class="card" id="mobile-recovery"><h2>手机登录恢复</h2><p>忘记设备密码时，通过 USB 连接后可重置。手机会话将退出；原热点、服务器和科研资源配置保留。重启后，设备配网热点恢复初始密码 FluxScope-Setup。</p><div class="actions"><button id="reset-mobile" class="danger" type="button">通过 USB 重置手机密码</button></div><p id="reset-mobile-status" role="status"></p></section></div>
@@ -329,7 +390,48 @@ refresh().then(()=>{if(pending)watchUpdate()}).catch(e=>{$('device-state').textC
  document.addEventListener('flux-sd-status',e=>{const s=e.detail;text('home-sd',!s?'状态不可读':s.ejected?'已弹出':s.mounted?'可用':'未就绪');text('home-sd-note',!s?'打开 SD 卡资源查看详情':s.ejected?'请明确重新识别后再读取':s.busy?'正在读写，请稍候':s.mounted?'外置 SD 卡已挂载':'打开 SD 卡资源检查连接');});
  if($('uptime'))setInterval(()=>{if(online&&performance.now()-last>15000){online=false;text('uptime-note','最后一次读取 · 等待设备响应');}if(!document.hidden)renderUptime();},1000);
  document.addEventListener('flux-direct-cloud',()=>{if($('connection-dot'))$('connection-dot').hidden=true;nav.replaceChildren();for(const [name,url]of [['资源库','/resources.html'],['云端推理','/compute.html'],['电脑工作台','/pc.html']]){const link=document.createElement('a');link.href=url;link.textContent=name;if(path===url){link.className='active';link.setAttribute('aria-current','page');}nav.append(link);}text('connection','资源服务器');const footer=document.querySelector('body>.app-footer');if(footer)footer.textContent='FluxScope';});
- const version=document.createElement('footer');version.className='app-footer';version.innerHTML='<span>ESP32-S3 <span class="separator">·</span> <span id="firmware-version">固件 V1.2.37</span></span><span>实验资源可存于外置 SD 卡</span>';const footer=document.querySelector('body>footer');footer?footer.replaceWith(version):document.body.append(version);if(document.documentElement.dataset.deviceHost==='cloud')document.dispatchEvent(new Event('flux-direct-cloud'));
+ const version=document.createElement('footer');version.className='app-footer';version.innerHTML='<span>ESP32-S3 <span class="separator">·</span> <span id="firmware-version">固件 V1.2.38</span></span><span>实验资源可存于外置 SD 卡</span>';const footer=document.querySelector('body>footer');footer?footer.replaceWith(version):document.body.append(version);if(document.documentElement.dataset.deviceHost==='cloud')document.dispatchEvent(new Event('flux-direct-cloud'));
+ })();
+
+/* Settings panels move the original controls; their owners retain all callbacks. */
+(()=>{'use strict';
+ const by=id=>document.getElementById(id);
+ function settings(entries,label){
+  const box=document.createElement('section'),list=document.createElement('div'),content=document.createElement('div');
+  box.className='card maintenance-layout';box.setAttribute('aria-label',label);list.className='maintenance-menu';list.setAttribute('role','tablist');list.setAttribute('aria-label',label);content.className='maintenance-content';
+  const tabs=[];
+  for(const [title,node] of entries){
+   const tab=document.createElement('button');tab.type='button';tab.id=node.id+'-tab';tab.className='maintenance-tab secondary';tab.textContent=title;tab.setAttribute('role','tab');tab.setAttribute('aria-controls',node.id);node.classList.add('maintenance-panel');node.setAttribute('role','tabpanel');node.setAttribute('aria-labelledby',tab.id);node.tabIndex=0;list.append(tab);content.append(node);tabs.push(tab);
+  }
+  function select(tab){tabs.forEach((item,i)=>{const active=item===tab;item.setAttribute('aria-selected',String(active));item.tabIndex=active?0:-1;entries[i][1].hidden=!active})}
+  for(const tab of tabs)tab.addEventListener('click',()=>select(tab));
+  const narrow=matchMedia('(max-width:680px)'),orient=()=>list.setAttribute('aria-orientation',narrow.matches?'horizontal':'vertical');orient();if(narrow.addEventListener)narrow.addEventListener('change',orient);else narrow.addListener(orient);
+  list.addEventListener('keydown',e=>{const i=tabs.indexOf(document.activeElement);if(i<0)return;const vertical=list.getAttribute('aria-orientation')==='vertical';let next;if(e.key===(vertical?'ArrowDown':'ArrowRight'))next=(i+1)%tabs.length;else if(e.key===(vertical?'ArrowUp':'ArrowLeft'))next=(i+tabs.length-1)%tabs.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=tabs.length-1;else return;e.preventDefault();select(tabs[next]);tabs[next].focus()});
+  // Only compare known IDs; arbitrary fragments must never become selectors.
+  function followHash(){for(let i=0;i<entries.length;i++){const node=entries[i][1],target=location.hash.slice(1);if(target&&(node.id===target||[...node.querySelectorAll('[id]')].some(e=>e.id===target))){select(tabs[i]);return}}}
+  box.append(list,content);select(tabs[0]);followHash();addEventListener('hashchange',followHash);return box;
+ }
+ const health=document.querySelector('.health-layout');
+ if(health&&by('health-diagnostic')&&by('backup-usb')&&by('mobile-recovery')){
+  health.classList.add('settings-health-flow');health.append(by('firmware-update'),by('server-nodes'));
+  const wireless=by('wireless-entry'),metrics=document.querySelector('.metrics-grid');wireless.classList.add('wireless-metric');metrics.classList.add('health-metrics');metrics.append(wireless);
+  const copy=document.createElement('button');copy.type='button';copy.id='copy-wifi-address';copy.className='secondary wireless-copy';copy.disabled=true;setActionIcon(copy,'copy','复制无线访问地址');
+  const address=by('wifi-address'),row=document.createElement('div');row.className='wireless-address-row';address.before(row);row.append(address,copy);
+  new MutationObserver(()=>copy.disabled=!address.getAttribute('href')).observe(address,{attributes:true,attributeFilter:['href']});copy.disabled=!address.getAttribute('href');
+  copy.onclick=async()=>{const value=address.getAttribute('href');if(!value)return;try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(value);else{const range=document.createRange();range.selectNodeContents(address);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);if(!document.execCommand('copy'))throw Error('COPY_UNAVAILABLE')}by('wifi-address-status').textContent='地址已复制'}catch{const range=document.createRange();range.selectNodeContents(address);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);by('wifi-address-status').textContent='地址已选中，请复制'};};
+  health.append(settings([['一键健康诊断',by('health-diagnostic')],['备用 USB 入口',by('backup-usb')],['手机登录恢复',by('mobile-recovery')]],'设备维护'));
+ }
+ const network=document.querySelector('.network-layout'),original=document.querySelector('.network-settings');
+ if(network&&original){
+  const status=document.querySelector('.native-status-details details');if(status)status.open=true;
+  const rgb=original.querySelector('section');rgb.id='network-rgb';
+  const campus=by('campus-panel'),backupDetails=[...original.querySelectorAll('details')].find(e=>e.querySelector(':scope>summary')?.textContent.includes('备用 USB'));
+  const backup=document.createElement('section');backup.id='network-backup';backup.innerHTML='<h2>备用 USB 入口</h2>';for(const child of [...backupDetails.children])if(child.tagName!=='SUMMARY')backup.append(child);
+  const recoveryDetails=[...document.querySelectorAll('main>details')].find(e=>e.querySelector(':scope>summary')?.textContent.includes('诊断与恢复'));
+  const recovery=document.createElement('section');recovery.id='network-recovery';recovery.innerHTML='<h2>诊断与恢复</h2>';for(const child of [...recoveryDetails.children])if(child.tagName!=='SUMMARY')recovery.append(child);recoveryDetails.remove();
+  const slider=by('brightness'),row=document.createElement('div'),value=document.createElement('output');row.className='brightness-controls';value.id='brightness-value';value.htmlFor='brightness';value.textContent=slider.value+'%';slider.before(row);row.append(slider,value,by('ledSave'));slider.addEventListener('input',()=>value.textContent=slider.value+'%');document.addEventListener('flux-device-status',()=>value.textContent=slider.value+'%');
+  original.replaceWith(settings([['RGB 指示灯',rgb],['网络认证',campus],['备用 USB 入口',backup],['诊断与恢复',recovery]],'设备设置'));
+ }
 })();
 
 /* Embedded device shell: end */</script></body></html>

@@ -91,3 +91,64 @@ body.device-design{padding:0}.device-design .value{color:var(--ink)}.device-desi
  .device-design.resource-library #resource-detail{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);padding:18px;margin:auto;overflow:auto}
  .device-design.resource-library #detail-meta{grid-template-columns:76px minmax(0,1fr)}
 }
+
+/* Approved health/network settings: original nodes and controllers are retained. */
+.device-design .settings-health-flow{display:flex;flex-direction:column;gap:18px}
+.device-design .settings-health-flow>section{grid-area:auto;width:100%}
+.device-design .grid.metrics-grid.health-metrics{grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch}
+.device-design .grid.metrics-grid.health-metrics>.card{margin:0;min-height:148px}
+.device-design .wireless-metric{grid-area:auto;margin:0;display:flex;flex-direction:column;gap:10px;min-width:0}
+.device-design .wireless-metric>h2{font-size:13px;font-weight:400;color:var(--muted);margin:0}
+.device-design .wireless-address-row{display:flex;align-items:center;gap:6px;min-width:0}
+.device-design .wireless-address-row>#wifi-address{flex:1;min-width:0;overflow-wrap:anywhere;word-break:normal;user-select:all;font-size:14px;line-height:1.6}
+.device-design button.wireless-copy{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;min-height:44px;flex:none;padding:0;border:0!important;background:transparent!important;color:var(--muted)!important;border-radius:7px}
+.device-design button.wireless-copy svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.device-design button.wireless-copy:hover:not(:disabled){color:var(--accent)!important;background:var(--soft)!important}
+.device-design .wireless-metric #wifi-address-status{margin:auto 0 0;font-size:12px;min-height:20px;line-height:1.6}
+.device-design .maintenance-layout{display:grid;grid-template-columns:180px minmax(0,1fr);padding:0!important;overflow:hidden;gap:0;align-items:stretch}
+.device-design .maintenance-menu{display:flex;flex-direction:column;gap:4px;padding:14px 10px;border-right:1px solid var(--line);background:#fbfcfe;min-width:0}
+.device-design .maintenance-menu>button.maintenance-tab{display:flex;align-items:center;justify-content:flex-start;min-height:44px;padding:9px 12px;font:400 14px/1.5 var(--font);border:0!important;border-radius:7px;background:transparent!important;color:var(--muted)!important;text-align:left;box-shadow:none}
+.device-design .maintenance-menu>button.maintenance-tab:hover:not(:disabled){background:#f0f4f9!important;color:var(--ink)!important}
+.device-design .maintenance-menu>button.maintenance-tab[aria-selected=true]{background:var(--soft)!important;color:var(--accent)!important;font-weight:600;box-shadow:inset 3px 0 var(--accent)}
+.device-design .maintenance-content{padding:22px 24px;min-width:0;min-height:224px}
+.device-design .maintenance-content>.maintenance-panel{grid-area:auto;margin:0!important;padding:0!important;background:transparent;border:0;box-shadow:none;border-radius:0;min-width:0;width:auto}
+.device-design .maintenance-panel>h2{margin-bottom:14px}
+.device-design .maintenance-content #backup-usb{padding-bottom:16px!important}
+.device-design .maintenance-panel p{margin-top:12px}
+.device-design .maintenance-panel .line,.device-design .maintenance-panel .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.device-design .network-layout{align-items:stretch}
+.device-design .network-layout>article{align-self:stretch}
+.device-design .network-layout>.maintenance-layout{grid-column:1/-1}
+.device-design .native-status-details{margin-top:-8px;margin-bottom:16px}
+.device-design .native-status-details summary{padding-top:0;padding-bottom:10px}
+.device-design .native-status-details .metrics{margin:0;padding:12px 16px;background:var(--soft);border:0;display:flex;gap:20px;flex-wrap:wrap}
+.device-design .native-status-details .metrics>div{display:flex;gap:8px;align-items:center;padding:0;border:0;min-width:0}
+.device-design .native-status-details .metrics strong{font-size:13px;overflow-wrap:anywhere}
+.device-design .network-layout .password-field{position:relative;display:block;height:44px;margin-bottom:0;min-width:0}
+.device-design .network-layout .password-field>input{display:block;height:44px;min-height:44px;margin:0;padding-right:48px}
+.device-design .network-layout .password-field>.password-toggle{position:absolute;top:0;right:0;bottom:auto;transform:none;margin:0;display:grid;place-items:center;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:0!important;background:transparent!important;color:var(--muted)!important;box-shadow:none}
+.device-design .network-layout .password-field>.password-toggle svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7}
+.device-design .network-layout .password-field+.line{margin-top:24px!important;margin-bottom:8px}
+.device-design .brightness-controls{display:flex;align-items:center;gap:14px;max-width:820px;margin-top:12px}
+.device-design .brightness-controls>input{flex:1;min-width:80px;width:100%;margin:0}
+.device-design .brightness-controls>output{font-variant-numeric:tabular-nums;flex:none;min-width:36px;color:var(--accent)}
+.device-design .brightness-controls>#ledSave{flex:none;display:inline-flex;align-items:center;justify-content:center;width:auto;min-width:0;text-align:center;padding:9px 14px;margin:0}
+.device-design #network-recovery #diagnostics{background:transparent;color:var(--text);border:0;padding:0;margin:16px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:1100px){.device-design .grid.metrics-grid.health-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.device-design .wireless-metric{grid-column:1/-1}.device-design .wireless-address-row{max-width:540px}}
+@media(max-width:680px){
+ .device-design .maintenance-layout{grid-template-columns:minmax(0,1fr)}
+ .device-design .maintenance-menu{flex-direction:row;overflow:auto;border-right:0;border-bottom:1px solid var(--line);padding:8px;gap:3px}
+ .device-design .maintenance-menu>button.maintenance-tab{flex:0 0 auto;white-space:nowrap;justify-content:center;font-size:13px;padding:10px 12px;min-height:44px}
+ .device-design .maintenance-menu>button.maintenance-tab[aria-selected=true]{box-shadow:inset 0 -2px var(--accent)}
+ .device-design .maintenance-content{padding:20px 18px;min-height:0}
+ .device-design .grid.metrics-grid.health-metrics>.card{min-height:128px}
+ .device-design .wireless-address-row>#wifi-address{font-size:16px}
+ .device-design .native-status-details .metrics{gap:10px 18px}
+ .device-design .network-layout .password-field+.line{margin-top:20px!important}
+ .device-design .brightness-controls{flex-wrap:wrap;gap:10px}
+ .device-design .brightness-controls>#ledSave{min-height:44px}
+}
+
+
+
+.device-design .health-metrics>#wireless-entry{grid-area:auto}

@@ -63,6 +63,7 @@ jobs:
       - run: python -m pip install playwright
       - run: python -m playwright install chromium --only-shell
       - run: python tests/sd_save_receipt_browser.py
+      - run: python tests/staged_workbench_browser.py
       - name: Runtime browser workbench end-to-end validation
         run: python runtime/tests/browser_smoke.py
       - run: python tests/multi_node_browser.py
@@ -97,6 +98,7 @@ jobs:
       - run: python tests/full_cloud_studio_version_browser.py
       - run: python tests/compute_only_sample_browser.py
       - run: python tests/device_health_browser.py
+      - run: python tests/device_settings_browser.py
       - run: python tests/device_reconnect_browser.py
       - run: python tests/android_mobile_browser.py
       - run: python tests/android_history_browser.py
