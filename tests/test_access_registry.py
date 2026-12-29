@@ -138,7 +138,25 @@ class HttpTests(unittest.TestCase):
         self.mutate(cid,'resume','resource');self.assertEqual(self.call('/api/resources',token=t['resource'])[0],200)
     def test_public_routes_do_not_grant_management_or_project_access(self):
         _,t=self.enroll();self.assertEqual(self.call('/api/access/admin',{'action':'unblock'},t['resource'])[0],405)
-        self.assertEqual(self.call('/api/projects',token=t['compute'])[0],401)
+        # Exercise the real project credential store behind an isolated upstream.
+        # A missing developer/CI inference server must not determine this assertion.
+        from app.project_store import Store,ProjectError
+        from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+        import os
+        store=Store(self.root/'projects')
+        class ProjectAuth(BaseHTTPRequestHandler):
+            def log_message(self,*args):pass
+            def do_GET(self):
+                try:store.actor(self.headers.get('X-Project-Key'));status=200
+                except ProjectError as error:status=error.status
+                body=b'{"error":"PROJECT_AUTH_REQUIRED"}' if status!=200 else b'{}'
+                self.send_response(status);self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+        upstream=ThreadingHTTPServer(('127.0.0.1',0),ProjectAuth)
+        thread=threading.Thread(target=upstream.serve_forever,daemon=True);thread.start()
+        try:
+            with patch.dict(os.environ,{'HUB_INFERENCE_PORT':str(upstream.server_port)}):
+                for token in t.values():self.assertEqual(self.call('/api/projects',token=token)[0],401)
+        finally:upstream.shutdown();upstream.server_close();thread.join()
         self.assertEqual(self.call('/health')[0],200);self.assertEqual(self.call('/access.html')[0],200)
     def test_denied_attempt_is_visible_without_trusting_forwarded_ip(self):
         cid,t=self.enroll();self.mutate(cid,'pause','resource')
