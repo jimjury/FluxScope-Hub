@@ -37,7 +37,7 @@ class SourceOnlyScope(unittest.TestCase):
         for forbidden in ('firmware/main/main.c','firmware/VERSION','runtime/site/app.js','desktop/private/token.txt','desktop/private/token.py','desktop/secrets.json','runtime/models/private.pt'):
             with self.subTest(path=forbidden),self.assertRaises(ValueError):module.validate_paths([forbidden],desktop_tested=True)
     def test_server_sources_and_support_are_accepted(self):
-        self.assertTrue(module.validate_paths(['runtime/app/storage.py','runtime/models/network.py','tools/remote_compute.py','runtime/tests/test_storage_io.py','tests/test_source_release.py','docs/�޸���¼.md','.github/workflows/source-only-release.yml']))
+        self.assertTrue(module.validate_paths(['runtime/app/storage.py','runtime/models/network.py','tools/remote_compute.py','runtime/tests/test_storage_io.py','tests/test_source_release.py','docs/修复记录.md','.github/workflows/source-only-release.yml']))
 
     def test_support_only_is_not_a_product_release(self):
         self.assertFalse(module.validate_paths(['tools/build_manual.py','.github/workflows/guide-screenshots.yml']))

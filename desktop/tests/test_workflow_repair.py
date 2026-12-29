@@ -28,7 +28,7 @@ class Workflow(unittest.TestCase):
         import psutil
         with patch.object(C,'external_call',return_value=fake),patch.object(psutil,'Process') as process:
             process.return_value.children.return_value=[child]
-            with self.assertRaisesRegex(RuntimeError,'��ʱ'):C.command('fixture',[],Path.cwd(),1)
+            with self.assertRaisesRegex(RuntimeError,'超时'):C.command('fixture',[],Path.cwd(),1)
         child.kill.assert_called_once();fake.kill.assert_called_once()
 
     def test_stop_includes_exact_project_external_services(self):

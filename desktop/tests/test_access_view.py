@@ -8,16 +8,16 @@ from access_view import expiry_value,credential_state,Panel
 
 class AccessViewTests(unittest.TestCase):
     def test_duration_permanent_and_custom(self):
-        self.assertIsNone(expiry_value('������Ч',now=100))
-        self.assertEqual(expiry_value('30��',now=100),100+30*86400)
-        self.assertEqual(expiry_value('�Զ���','2','��',now=100),100+14*86400)
+        self.assertIsNone(expiry_value('永久有效',now=100))
+        self.assertEqual(expiry_value('30天',now=100),100+30*86400)
+        self.assertEqual(expiry_value('自定义','2','周',now=100),100+14*86400)
         for n in ('0','-1','1.5','nan','100000'):
-            with self.assertRaises(ValueError):expiry_value('�Զ���',n,now=100)
+            with self.assertRaises(ValueError):expiry_value('自定义',n,now=100)
     def test_explicit_time_and_scope_status(self):
-        with self.assertRaises(ValueError):expiry_value('ָ��ʱ��',absolute='bad')
+        with self.assertRaises(ValueError):expiry_value('指定时间',absolute='bad')
         k={'revoked':0,'expires':None,'paused':0,'disconnected':0}
-        self.assertEqual(credential_state(k),'��Ч');k['paused']=1;self.assertEqual(credential_state(k),'����ͣ')
-        k['expires']=10;self.assertEqual(credential_state(k,now=20),'�ѵ���');k['revoked']=1;self.assertEqual(credential_state(k),'�ѳ���')
+        self.assertEqual(credential_state(k),'有效');k['paused']=1;self.assertEqual(credential_state(k),'已暂停')
+        k['expires']=10;self.assertEqual(credential_state(k,now=20),'已到期');k['revoked']=1;self.assertEqual(credential_state(k),'已撤销')
 
 
 class NativeAccessTests(unittest.TestCase):
@@ -33,7 +33,7 @@ class NativeAccessTests(unittest.TestCase):
             self.tmp.cleanup();self.skipTest('Native display unavailable')
         self.errors=[];self.w.report_callback_exception=lambda *args:self.errors.append(args)
         self.tabs=ttk.Notebook(self.w);self.tabs.pack(fill='both',expand=True)
-        service=ttk.Frame(self.tabs);self.tabs.add(service,text='����������')
+        service=ttk.Frame(self.tabs);self.tabs.add(service,text='服务与连接')
         self.m=SimpleNamespace(w=self.w,tabs=self.tabs,service_tab=service,path=tk.StringVar(value=self.tmp.name),status=tk.StringVar(),busy=False,public='')
         self.panel=Panel(self.m,self.tabs,common);self.tabs.select(self.panel.frame)
         self.w.geometry('1120x798')
@@ -49,7 +49,7 @@ class NativeAccessTests(unittest.TestCase):
     def test_scope_button_rules_and_pending_claim_are_distinct(self):
         import time
         p=self.panel;p.supported=True
-        c={'id':'CLI_fixture','name':'�ϳɿͻ���','state':'allowed','created':1,'last':None,'ip':'127.0.0.1','peer':'127.0.0.1','agent':'fixture','version':1,'reason':''}
+        c={'id':'CLI_fixture','name':'合成客户端','state':'allowed','created':1,'last':None,'ip':'127.0.0.1','peer':'127.0.0.1','agent':'fixture','version':1,'reason':''}
         common_key={'client':c['id'],'revoked':0,'disconnected':0,'version':1,'created':1}
         p.data={'clients':[c],'credentials':[dict(common_key,id='KEY_resource',scope='resource',expires=None,paused=1),dict(common_key,id='KEY_compute',scope='compute',expires=time.time()-1,paused=0)]}
         p.render()

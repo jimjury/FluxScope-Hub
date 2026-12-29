@@ -251,7 +251,7 @@ class ReadServer(ThreadingHTTPServer):
                 diagnostic={'pid':os.getpid(),'python':sys.executable,'python_version':sys.version.split()[0],'root':str(self.ota.root),'modules':modules,'loaded_code_sha256':loaded,'state':state,'detail':detail,'events':(events+[record])[-20:]}
                 try:atomic_json(path,diagnostic);self.ota_diagnostic_error=None
                 except OSError as failure:
-                    if type(failure).__name__!=self.ota_diagnostic_error:print('OTA��ϼ�¼д��ʧ�ܣ�'+type(failure).__name__,flush=True);self.ota_diagnostic_error=type(failure).__name__
+                    if type(failure).__name__!=self.ota_diagnostic_error:print('OTA诊断记录写入失败：'+type(failure).__name__,flush=True);self.ota_diagnostic_error=type(failure).__name__
                 self.ota_last=identity
             self.metrics['ota']=state
             return state
@@ -335,7 +335,7 @@ class ReadHandler(GatewayAccess,BaseHTTPRequestHandler):
             except MirrorUnavailable as error:
                 self.diagnostic_code=error.code;self.diagnostic_error_type=type(error).__name__
                 self.server.ota_state(error)
-                return self.reply(503,canonical({'error':error.code,'message':'�̼������ݲ����ã���鿴�����������־��'}))
+                return self.reply(503,canonical({'error':error.code,'message':'固件镜像暂不可用，请查看管理器诊断日志。'}))
             if data is not None and urlsplit(self.path).path=='/api/ota/firmware-release.txt':self.server.ota_state(validated_tag=data.decode('ascii'))
             return self.reply(200,data,'application/octet-stream') if data is not None else self.reply(404,b'OTA mirror unavailable','text/plain')
         if self.path=='/health' or (self.path=='/' and 'text/html' not in self.headers.get('Accept','')):return self.reply(200,canonical({'service':'FluxScope resource gateway','status':'ok','protocol':'hub-5','access_protocol':1 if self.server.access else 0,'paged':True,'bulk_catalog':True,'pc_workspace':True,'identity':self.server.identity,'ota':self.server.ota_state()}))
@@ -526,7 +526,7 @@ def main():
         from prepare_cache import prepare
         prepare(a.runtime);return
     srv=ReadServer((a.host,a.port),load_token(),index(a.runtime),ROOT/'private'/'service-metrics.json',a.runtime,access=Registry(ROOT/'private'/'access-control.sqlite3'))
-    ota=srv.ota_state();print('�̼����������'+ota['tag'] if ota['ready'] else '�̼�����δ������'+ota['code']+'����鿴�����������־���״�ʹ����ͬ���̼�����',flush=True)
+    ota=srv.ota_state();print('固件镜像就绪：'+ota['tag'] if ota['ready'] else '固件镜像未就绪：'+ota['code']+'；请查看管理器诊断日志，首次使用请同步固件镜像。',flush=True)
     print('Resource service:',{k:len(v) for k,v in srv.catalog.items()},flush=True)
     print('http://127.0.0.1:'+str(a.port),flush=True)
     print('Read token saved in private/read-token.txt. Do not publish.',flush=True)

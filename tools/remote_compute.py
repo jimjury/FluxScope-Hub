@@ -347,7 +347,7 @@ class RemoteCompute:
             for field,group in [('model','models'),('weight','weights'),('dataset','datasets')]:
                 rid_local=req.get(field+'_id')
                 match=next((x for x in self.catalog.get(group,[]) if x.get('original_id')==rid_local),{})
-                names[field]=match.get('name') or ('�����ϴ�����' if field=='dataset' and req.get('hub_upload') else None) or (model.get('name') if field=='model' else rid_local) or 'δ��¼'
+                names[field]=match.get('name') or ('本地上传数据' if field=='dataset' and req.get('hub_upload') else None) or (model.get('name') if field=='model' else rid_local) or '未记录'
             request={k:req[k] for k in ('model_id','weight_id','dataset_id','mapping','targets','input_kind','time_column','sample_interval','warmup','max_points','axis_column','group_selection') if k in req}
             request['model']=model
             out['record']={'id':'RUN_remote_'+jid,'status':info['status'],'runtime':runtime,'summary':result_summary,'request':request,'remote_source':names}
