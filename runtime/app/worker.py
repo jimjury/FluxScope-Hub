@@ -254,13 +254,17 @@ def run(request_path):
         if not resuming:
             writer.writeheader()
         replay_start = time.perf_counter()
+        fast_budget = 0.
+        fast_mode = None
         for i in range(count, len(x)):
+            point_work_started = time.perf_counter()
             vector = x[i]
             control = read_json(control_path, {})
             while control.get('paused') and not control.get('stop'):
                 time.sleep(.05)
                 heartbeat()
                 control = read_json(control_path, {})
+                point_work_started = time.perf_counter()
             if control.get('stop'):
                 stop = True
                 break
@@ -322,11 +326,22 @@ def run(request_path):
                 cf.flush()
             count += 1
             speed = control.get('speed', '1')
-            if speed != 'max' and i < len(x) - 1:
-                speed = float(speed)
-                if speed <= 0 or not np.isfinite(speed):
-                    raise ValueError('Playback speed must be positive or max')
-                delay = max(0., float(times[i + 1] - times[i])) / speed
+            if fast_mode != speed:
+                fast_budget = 0.
+                fast_mode = speed
+            delay = 0.
+            if speed == 'max70' and i < len(x) - 1:
+                # Include the same compute, output and checkpoint work as max;
+                # pacing never enters the model's inference timing above.
+                fast_budget += (time.perf_counter() - point_work_started) * 3 / 7
+                if fast_budget >= .012:
+                    delay, fast_budget = fast_budget, 0.
+            elif speed != 'max' and i < len(x) - 1:
+                numeric_speed = float(speed)
+                if numeric_speed <= 0 or not np.isfinite(numeric_speed):
+                    raise ValueError('Playback speed must be positive, max70 or max')
+                delay = max(0., float(times[i + 1] - times[i])) / numeric_speed
+            if delay:
                 # Speed, pause and stop controls are responsive even during long gaps.
                 until = time.perf_counter() + delay
                 while time.perf_counter() < until:

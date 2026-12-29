@@ -3,7 +3,10 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = (n, digits=2) => n == null || !Number.isFinite(Number(n)) ? '—' : Number(n).toLocaleString('en-US',{maximumFractionDigits:digits,minimumFractionDigits:0,useGrouping:false});
 const SIGNAL_PAGE_SIZE=6, SIGNAL_PIN_LIMIT=4;
-const speedValues = ['0.1','0.5','1','2','5','20','max'];
+const speedValues = ['0.5','1','max70','max'];
+const speedNames = ['0.5×','1×','2×','最大'];
+function normalizedPlaybackSpeed(value){const v=String(value);return ({'0.1':'0.5','2':'max70','5':'max','20':'max'})[v]||(speedValues.includes(v)?v:'1');}
+function setPlaybackSpeed(value){const at=speedValues.indexOf(normalizedPlaybackSpeed(value));$('speedRange').value=String(at);$('speedLabel').textContent=speedNames[at];if($('mobileSpeed'))$('mobileSpeed').value=String(at);}
 const S = {view:'normalized',views:{raw:{},normalized:{}},token:'',catalog:{models:[],weights:[],datasets:[]},points:[],offset:0,run:null,active:false,paused:false,summary:null,runtime:{},total:0,events:0,started:0,timer:null,latencyTotal:0,min:Infinity,max:0,peak:null,frame:false};
 const selectedModel = () => S.catalog.models.find(x=>x.id === $('modelSelect').value);
 const selectedWeight = () => S.catalog.weights.find(x=>x.id === $('weightSelect').value);
@@ -333,7 +336,7 @@ async function demo(kind){
     }
     showTab('studio');refreshDatasetGroups('demo');renderDatasets(d.processed);
     syncSelection('preferredModel',d.model);syncSelection('weight',d.weight);
-    $('maxPoints').value='';$('speedRange').value='6';$('speedLabel').textContent='最大';
+    $('maxPoints').value='';
     await start();
   }catch(e){
     const back=S.demoBack;
@@ -351,7 +354,7 @@ function workspaceSnapshot(){
     group:$('collectionSelect').value,model:$('modelSelect').value,weight:$('weightSelect').value,
     mapping:Object.fromEntries(namedInputs().map(x=>[x.name,x.column])),
     targets:currentTargets(true),time:$('timeColumn').value,warmup:$('warmup').value,max:$('maxPoints').value,
-    interval:$('sampleInterval').value,speed:$('speedRange').value
+    interval:$('sampleInterval').value,speed:$('speedRange').value,speedValue:speed()
   }:S.lastPredictionForm;
   return {view:S.view,views:{...S.views,[S.view]:visible},form};
 }
@@ -387,9 +390,9 @@ function restoreWorkspace(snapshot){
         const valid=(el,value)=>{if([...el.options].some(o=>o.value===value))el.value=value;};
         inputSelectors().forEach(el=>valid(el,saved.mapping?.[el.dataset.feature]));
         valid($('timeColumn'),saved.time);bindOutputOptions(saved.targets||{},false);
-        for(const [id,value] of [['warmup',saved.warmup],['sampleInterval',saved.interval],['maxPoints',saved.max],['speedRange',saved.speed]])
+        for(const [id,value] of [['warmup',saved.warmup],['sampleInterval',saved.interval],['maxPoints',saved.max]])
           if(value!=null)$(id).value=value;
-        $('speedLabel').textContent=speed()==='max'?'最大':speed()+'×';
+        setPlaybackSpeed(saved.speedValue??['0.1','0.5','1','2','5','20','max'][Number(saved.speed)]??'1');
         handleMappingState();
       }
     }
@@ -937,8 +940,8 @@ function replayTick(r){
   const now=performance.now(),dt=Math.max(0,Math.min(250,now-r.last));r.last=now;
   const data=S.remoteData,n=data.length,rate=speed();
   let next=r.index;
-  if(rate==='max'){next=Math.min(n,r.index+Math.max(1,Math.ceil(n/75)));r.elapsed=Math.max(r.elapsed,r.times[next-1]||0);}
-  else{r.elapsed+=dt*Number(rate)/1000;while(next<n&&r.times[next]<=r.elapsed)next++;}
+  if(rate==='max'||rate==='max70'){const step=Math.max(1,Math.ceil(n/75));r.fastCredit=(r.fastCredit||0)+step*(rate==='max70'?.7:1);const count=Math.floor(r.fastCredit+1e-9);r.fastCredit=Math.max(0,r.fastCredit-count);next=Math.min(n,r.index+count);r.elapsed=Math.max(r.elapsed,r.times[next-1]||0);}
+  else{r.fastCredit=0;r.elapsed+=dt*Number(rate)/1000;while(next<n&&r.times[next]<=r.elapsed)next++;}
   if(next>r.index){for(let i=r.index;i<next;i++)S.points.push(data[i]);r.index=next;replayProgress();}
   if(r.index===n){finishReplay();return}
   S.timer=setTimeout(()=>replayTick(r),40);
@@ -1847,7 +1850,7 @@ function bind(){
     try{await control({stop:true,paused:false});if(S.active){S.paused=false;setStatus('stopping');log('已请求结束，保存已完成的结果。');}}
     catch(error){S.ending=false;if(S.active)$('pauseBtn').disabled=$('stopBtn').disabled=false;throw error;}
   }));
-  $('speedRange').oninput=guard(async()=>{$('speedLabel').textContent=speed()==='max'?'最大':speed()+'×';if(!S.ending&&!S.replay)await control({speed:speed()});});
+  $('speedRange').oninput=guard(async()=>{$('speedLabel').textContent=speedNames[Number($('speedRange').value)];if(!S.ending&&!S.replay)await control({speed:speed()});});
   $('themeToggle').onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';setActionIcon($('themeToggle'),document.documentElement.dataset.theme==='dark'?'sun':'moon','切换主题');scheduleDraw();};
   const more=$('plotMore'),group=$('plotExtras');
   const closeMore=()=>more.setAttribute('aria-expanded','false');
@@ -1963,6 +1966,7 @@ async function boot(){
   refreshDatasetGroups();renderDatasets();
    {
      try{restoreWorkspace(readWorkspace());}catch{}
+     setPlaybackSpeed('1');
     document.addEventListener('change',saveWorkspace);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)saveWorkspace();});
   }
@@ -1986,7 +1990,7 @@ function initMobileWorkAreas(layout={}){
  const home=document.createComment('configuration position'),brandHome=document.createComment('brand position'),actionHome=document.createComment('tools position');panel.before(home);brand.before(brandHome);actions.before(actionHome);
  function sheet(title){const d=document.createElement('dialog');d.className='mobile-sheet';d.setAttribute('aria-label',title);const h=document.createElement('div');h.className='mobile-sheet-head';const t=document.createElement('h2');t.textContent=title;const close=dialogCloseButton('');close.onclick=()=>d.close();h.append(t,close);d.append(h);document.body.append(d);d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});return d;}
  const downloadHome=document.createComment('desktop download'),downloadButton=$('exportPackage');downloadButton.before(downloadHome);
- const available=()=>{const zoom=parseFloat(getComputedStyle(root).zoom)||1;return {zoom,width:document.body.clientWidth||innerWidth/zoom,height:Math.min(innerHeight,window.visualViewport?.height||innerHeight)/zoom};};
+ const available=()=>{const zoom=cssPageZoom();return {zoom,width:document.body.clientWidth||innerWidth/zoom,height:Math.min(innerHeight,window.visualViewport?.height||innerHeight)/zoom};};
  const parameters=initParameterSections(adapted?{mobile:()=>available().width<=950}:{});
  const config=sheet('参数与连接'),tools=sheet('更多操作'),head=document.createElement('div');head.className='mobile-head';
  const command=document.createElement('div');command.className='mobile-head-actions';
@@ -2006,20 +2010,16 @@ function initMobileWorkAreas(layout={}){
  const regions=[[chart,['chart']],[readout,['chart','metrics']],[metrics,['metrics']],[inputs,['inputs']],[performance,['metrics']],[residual,['metrics']]];
  const runDetails=$('previewRunDetails'),dialogStyles=new Map();
  const contentDialogs='.mobile-sheet,#sdDialog,#previewRunDetails,#experimentTools,#advancedDialog,#resultsDialog,#signalDialog,#axisSettingsDialog,#correlationDialog,#statsDialog,#historyDetailsDialog,#otherTargetsDialog,#rawColumnsDialog';
- const dialogProperties=['height','min-height','max-height','width','min-width','max-width','box-sizing','margin','top','bottom','left','right','overflow-y'];
+ const mobileDialogStyles={'position':'fixed','top':'12px','right':'12px','bottom':'12px','left':'12px','width':'auto','height':'auto','min-width':'0px','min-height':'0px','max-width':'none','max-height':'none','box-sizing':'border-box','margin':'0px','overflow-y':'auto'};
+ const dialogProperties=Object.keys(mobileDialogStyles);
  const setStyle=(node,name,value)=>{if(node.style.getPropertyValue(name)!==value||node.style.getPropertyPriority(name)!=='important')node.style.setProperty(name,value,'important');};
- function fitDialogs(mobile,width,height,zoom){
+ function fitDialogs(mobile){
   for(const dialog of document.querySelectorAll(contentDialogs)){
    if(mobile){
     if(!dialogStyles.has(dialog))dialogStyles.set(dialog,dialogProperties.map(name=>[name,dialog.style.getPropertyValue(name),dialog.style.getPropertyPriority(name)]));
-    const pixels=Math.max(48,Math.floor(height-24))+'px';
-    // Explicit pixel values also work when a browser ignores :is()/dvh rules.
-    for(const name of ['height','min-height','max-height'])setStyle(dialog,name,pixels);
-    const panelWidth=Math.max(48,Math.floor(Math.min(width,(window.visualViewport?.width||innerWidth)/zoom)-24))+'px';
-    setStyle(dialog,'width',panelWidth);setStyle(dialog,'max-width',panelWidth);setStyle(dialog,'min-width','0px');
-    setStyle(dialog,'box-sizing','border-box');setStyle(dialog,'margin','12px auto');
-    setStyle(dialog,'top',Math.max(0,(window.visualViewport?.offsetTop||0)/zoom)+'px');setStyle(dialog,'bottom','auto');setStyle(dialog,'overflow-y','auto');
-    setStyle(dialog,'left',Math.max(0,(window.visualViewport?.offsetLeft||0)/zoom)+'px');setStyle(dialog,'right','0px');
+    // Let the fixed containing block resolve both dimensions, as in the old mobile layout.
+    // No conversion between CSS zoom, visual viewport pixels and dialog coordinates.
+    for(const [name,value]of Object.entries(mobileDialogStyles))setStyle(dialog,name,value);
    }else if(dialogStyles.has(dialog)){
     for(const [name,value,priority]of dialogStyles.get(dialog)){if(value)dialog.style.setProperty(name,value,priority);else dialog.style.removeProperty(name);}dialogStyles.delete(dialog);
    }
@@ -2045,7 +2045,7 @@ function initMobileWorkAreas(layout={}){
   }
    if(landscape){tools.prepend(nav);head.insertBefore(views,command);}else{if(!adapted||!mobile)navHome.after(nav);viewHome.after(views);}
   lastMode=mobile;
-   placeRunDetails(mobile);fitDialogs(mobile,width,height,zoom);
+   placeRunDetails(mobile);fitDialogs(mobile);
    for(const [element,visible] of regions)element.hidden=mobile&&!visible.includes(selected)&&!(runDetails?.open&&(element===performance||element===residual));
   lower.hidden=mobile&&selected==='chart';studio.querySelector('.observatory').hidden=mobile&&selected==='inputs';
   for(const [key,button] of buttons){button.disabled=!!S.runtime?.capture_only&&key!=='inputs';button.setAttribute('aria-pressed',String(key===selected));button.tabIndex=0;}
@@ -2075,8 +2075,8 @@ if(!window.FluxWorkbenchLayout)initMobileWorkAreas();
  if(!range||!label)return;
  const caption=range.parentElement.querySelector('span');caption.id='mobileSpeedCaption';
  const select=document.createElement('select');select.id='mobileSpeed';
- select.setAttribute('aria-labelledby','mobileSpeedCaption');select.title='回放速度';
- ['0.1×','0.5×','1×','2×','5×','20×','最大'].forEach((name,i)=>select.add(new Option(name,String(i))));
+  select.setAttribute('aria-labelledby','mobileSpeedCaption');select.title='回放速度（2×为最大速度的70%）';
+  speedNames.forEach((name,i)=>select.add(new Option(name,String(i))));
  range.parentElement.append(select);
  const sync=()=>{select.value=range.value;select.disabled=range.disabled;};
  select.addEventListener('change',()=>{range.value=select.value;range.dispatchEvent(new Event('input',{bubbles:true}));});

@@ -34,7 +34,7 @@ def capture(browser,url,edition):
         page.locator('#warmup').fill('0');shot('04-mapping')
         page.locator('#closeAdvanced').click()
         reveal_control(page,'#trustedModel');page.locator('#trustedModel').check()
-        page.locator('#mobileSpeed').select_option('6')
+        page.locator('#mobileSpeed').select_option('3')
         page.locator('#startBtn').click()
         expect(page.locator('#transportTitle')).to_have_text('推理完成',timeout=120000)
         page.wait_for_function('S.points.length===64 && !S.active')

@@ -31,8 +31,15 @@ function dialogCloseButton(id,label='关闭'){
 })();
 /* Shared action helpers: end */
 
+// Older CSSOM implementations may serialize zoom as a percentage or a keyword.
+function cssPageZoom(){
+ const value=String(getComputedStyle(document.documentElement).zoom||'1').trim(),number=parseFloat(value);
+ const scale=/%$/.test(value)?number/100:number;
+ return Number.isFinite(scale)&&scale>0?scale:1;
+}
+
 function signalPageCapacity(){
-  const available=innerWidth/(parseFloat(getComputedStyle(document.documentElement).zoom)||1);
+  const available=innerWidth/cssPageZoom();
   if(available<600)return 1;
   if(available<=950)return Math.min(2,SIGNAL_PAGE_SIZE);
   const width=$('featureCharts')?.clientWidth||600;

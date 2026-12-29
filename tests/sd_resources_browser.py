@@ -132,7 +132,7 @@ try:
   assert state['reads']==first_reads,'Duplicate SD load downloaded the same files again'
   assert page.evaluate('S.catalog.datasets.filter(d=>d.source?.kind==="sd").length')==1
   reveal_control(page,'#trustedModel').check()
-  page.evaluate("document.getElementById('speedRange').value='6';document.getElementById('speedRange').dispatchEvent(new Event('input'))")
+  page.evaluate("document.getElementById('speedRange').value='3';document.getElementById('speedRange').dispatchEvent(new Event('input'))")
   page.click('#startBtn')
   page.wait_for_function("S.summary?.status==='completed' && !S.active",timeout=30000)
   assert page.evaluate('S.points.length')==40

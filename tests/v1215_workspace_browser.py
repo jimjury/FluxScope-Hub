@@ -35,7 +35,7 @@ try:
    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),width
    if width>950:
     # Approved regrouping: raw/demo remain complete actions in More; results
-    # stays directly accessible beside Experiment tools. The seven speeds use
+    # stays directly accessible beside Experiment tools. The four speeds use
     # the same original handler through a select on desktop and phone.
     reveal_control(page,'#demoRaw')
     positions=page.evaluate("['demoRaw','demoRun'].map(id=>{const e=$(id),r=e.getBoundingClientRect();return {id,top:r.top,bottom:r.bottom,menu:!!e.closest('.preview-actions-menu')}})")
@@ -44,7 +44,7 @@ try:
     assert page.locator('#openResults').evaluate('e=>!!e.closest(".preview-heading-actions")')
     page.locator('.preview-actions-menu>summary').click()
     assert page.locator('#mobileSpeed').is_visible()
-    assert page.locator('#mobileSpeed option').count()==7
+    assert page.locator('#mobileSpeed option').count()==4
    else:
     page.get_by_role('button',name='更多',exact=True).click()
     dialog=page.get_by_role('dialog',name='更多操作',exact=True)
@@ -59,7 +59,7 @@ try:
   expect(page.locator('#rawPage')).to_be_visible();page.wait_for_function('!S.demoLoading')
   page.get_by_role('button',name='更多',exact=True).click();page.locator('#exitDemo').click()
   page.wait_for_function('!S.demoBack');expect(page.locator('#studioPage')).to_be_visible()
-  page.get_by_role('button',name='更多',exact=True).click();click_control(page,'#demoRun')
+  page.locator('#mobileSpeed').select_option('3');page.get_by_role('button',name='更多',exact=True).click();click_control(page,'#demoRun')
   page.wait_for_function("S.summary?.status==='completed'&&!S.active&&!S.demoLoading",timeout=30000)
   expect(page.get_by_role('dialog',name='更多操作',exact=True)).not_to_be_visible()
   assert page.evaluate('S.points.length===96')
@@ -100,11 +100,11 @@ try:
    results.append({'width':width,'viewport_height':height,**box})
    if width in (393,320,852):page.screenshot(path=str(OUT/f'mobile-{width}.png'))
   page.set_viewport_size({'width':393,'height':852})
-  expect(page.locator('#mobileSpeed')).to_have_value('6')
+  expect(page.locator('#mobileSpeed')).to_have_value('3')
   page.locator('#mobileSpeed').select_option('0');expect(page.locator('#speedRange')).to_have_value('0')
   page.locator('#startBtn').click();page.wait_for_function('S.active&&S.points.length>0',timeout=15000)
   page.locator('#pauseBtn').click();page.wait_for_function('S.paused')
-  page.locator('#mobileSpeed').select_option('4');expect(page.locator('#speedLabel')).to_have_text('5×')
+  page.locator('#mobileSpeed').select_option('1');expect(page.locator('#speedLabel')).to_have_text('1×')
   page.locator('#pauseBtn').click();page.wait_for_function('!S.paused')
   page.locator('#stopBtn').click();expect(page.locator('#endRunDialog')).to_be_visible()
   page.get_by_role('button',name='确认结束',exact=True).click();page.wait_for_function('!S.active',timeout=15000)

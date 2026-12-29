@@ -172,9 +172,10 @@ async function replay(req){
     const runtime={status:'running',total:n,device:'browser-cpu',output_unit:specs[0].unit,
       outputs:specs,features,warmup,memory_sampling:'浏览器不提供可靠进程RSS，内存不显示'};
     postMessage({type:'runtime',runtime});
-    const batch=[];let lastFlush=performance.now();
+    const batch=[];let lastFlush=performance.now(),fastTick=performance.now(),fastBudget=0,fastMode=control.speed;
     for(let i=0;i<n;i++){
-      while(control.paused&&!control.stop)await sleep(30);
+      while(control.paused&&!control.stop){await sleep(30);fastTick=performance.now();fastBudget=0;}
+      if(fastMode!==control.speed){fastMode=control.speed;fastTick=performance.now();fastBudget=0;}
       if(control.stop)break;
       const row=data[i],physical=columns.map(c=>numericCell(row[c]));
       const x=Float32Array.from(physical,(v,j)=>{
@@ -196,13 +197,23 @@ async function replay(req){
       if(req.experiment)p.group=String(row.segment),p.sample_key=row.Cycle,p.display_row=row.display_index;
       if(axis)p.axis_x=axis[i];
       points.push(p);durations.push(dt);batch.push(p);
-      if(control.speed!=='max'||performance.now()-lastFlush>35||i===n-1){postMessage({type:'points',points:batch.splice(0)});lastFlush=performance.now();}
-      if(control.speed!=='max'&&i<n-1){
+      const fast=control.speed==='max'||control.speed==='max70';
+      if(!fast||performance.now()-lastFlush>35||i===n-1){postMessage({type:'points',points:batch.splice(0)});lastFlush=performance.now();}
+      if(!fast&&i<n-1){
         const nextTime=times[i+1];
         const speed=Number(control.speed),until=performance.now()+Math.max(0,nextTime-time)*1000/speed;
         if(!Number.isFinite(speed)||speed<=0)throw Error('回放速度无效');
         while(performance.now()<until){await sleep(Math.min(30,Math.max(0,until-performance.now())));if(control.stop||control.paused||control.speed!==String(speed))break;}
-      }else if(i%24===0)await sleep(0);
+      }else if(i%24===0){
+        await sleep(0);
+        if(control.speed==='max70'){
+          // Match the unthrottled path, including its normal cooperative yield.
+          // Add 3/7 waiting per unit of work: work / (work + wait) = 70%.
+          fastBudget+=Math.max(0,performance.now()-fastTick)*3/7;
+          if(fastBudget>=12){const until=performance.now()+fastBudget;fastBudget=0;while(performance.now()<until){await sleep(Math.min(30,Math.max(0,until-performance.now())));if(control.stop||control.paused||control.speed!=='max70')break;}}
+        }else fastBudget=0;
+        fastTick=performance.now();
+      }
     }
     if(batch.length)postMessage({type:'points',points:batch.splice(0)});
     const sorted=durations.slice().sort((a,b)=>a-b),total=durations.reduce((a,b)=>a+b,0);

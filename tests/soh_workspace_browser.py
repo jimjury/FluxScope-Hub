@@ -73,11 +73,11 @@ def main():
             info=page.evaluate("api('/api/run?id='+S.run)");assert info['summary']['processed']==9 and list(info['summary']['group_metrics'])==['1'];assert info['experiment_context']['format']==PACKET['format']
             assert all(abs(p['prediction']-80)<1e-4 for p in info['points']);first_run=info['id'];checks.append('real single group worker + independent known prediction')
             # Pause, cancelled stop and explicit stop through the actual controls.
-            page.locator('#mobileSpeed').select_option('2');page.locator('#startBtn').click();page.wait_for_function('sohProfile.state.active&&sohProfile.state.received.length>0')
+            page.locator('#mobileSpeed').select_option('1');page.locator('#startBtn').click();page.wait_for_function('sohProfile.state.active&&sohProfile.state.received.length>0')
             page.locator('#pauseBtn').click();page.wait_for_function('sohProfile.state.paused');before=page.evaluate('sohProfile.state.received.length');page.wait_for_timeout(300);assert page.evaluate('sohProfile.state.received.length')<=before+1
             page.locator('#stopBtn').click();page.locator('#endRunDialog button[value="cancel"]').click();assert page.evaluate('sohProfile.state.active&&sohProfile.state.paused')
             page.locator('#stopBtn').click();page.locator('#endRunDialog button[value="end"]').click();page.wait_for_function('!sohProfile.state.active');assert page.locator('#transportTitle').inner_text()=='已结束';checks.append('pause / cancel stop / stop / explicit rerun')
-            page.locator('#mobileSpeed').select_option('6');page.select_option('#sohMode','multi')
+            page.locator('#mobileSpeed').select_option('3');page.select_option('#sohMode','multi')
             # Empty selection cannot execute. Restore a non-contiguous subset.
             page.locator('#sohSubset input').evaluate_all('(nodes)=>nodes.forEach(n=>{n.checked=false;n.dispatchEvent(new Event("change"))})');expect(page.locator('#startBtn')).to_be_disabled()
             page.locator('#sohSubset input[value="2"]').check();page.locator('#sohSubset input[value="7"]').check();page.locator('#startBtn').click();page.wait_for_function('!sohProfile.state.active&&sohProfile.state.received?.length===18')

@@ -17,7 +17,7 @@ def main():
    expect(page.locator('#startBtn')).to_be_enabled()
    page.evaluate('''()=>{syncSelection('collection','Panasonic · Bottleneck-level');$('datasetGroup').value='first';renderDatasets('first/-10/UDDS/normalized');}''')
    page.locator('#openAdvanced').click();page.locator('#maxPoints').fill('');page.locator('#closeAdvanced').click()
-   page.locator('#speedRange').fill('6');page.locator('#speedRange').dispatch_event('input')
+   page.locator('#speedRange').fill('3');page.locator('#speedRange').dispatch_event('input')
    page.locator('#startBtn').click();page.wait_for_function('S.summary?.status==="completed"&&!S.active',timeout=90000)
    expect(page.locator('#chartWindow')).to_have_value('all')
    page.wait_for_function('$("mainChart")._chart?.points.length===S.points.length')

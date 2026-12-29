@@ -66,7 +66,7 @@ def main():
             expect(page.locator('#probeResult')).to_contain_text('torch',timeout=30000)
             page.locator('#maxPoints').fill('64')
             page.locator('#closeAdvanced').click()
-            page.locator('#speedRange').fill('6');page.locator('#speedRange').dispatch_event('input')
+            page.locator('#speedRange').fill('3');page.locator('#speedRange').dispatch_event('input')
             record('environment_scan_manual_path_probe')
             for model in initial['models']:
                 page.evaluate('(mid)=>syncSelection("preferredModel",mid)',model['id'])
@@ -80,7 +80,7 @@ def main():
             # Restore the normal three-feature GRU and test lifecycle controls.
             page.evaluate('syncSelection("preferredModel","GRU_Voltage_V_Current_A_T")')
             page.locator('#openAdvanced').click();page.locator('#maxPoints').fill('80');page.locator('#closeAdvanced').click()
-            page.locator('#speedRange').fill('2');page.locator('#speedRange').dispatch_event('input')
+            page.locator('#speedRange').fill('1');page.locator('#speedRange').dispatch_event('input')
             page.locator('#startBtn').click();page.wait_for_function('S.active&&S.points.length>=2',timeout=30000)
             page.locator('#pauseBtn').click();page.wait_for_function('S.paused')
             page.wait_for_timeout(350);n=page.evaluate('S.points.length');page.wait_for_timeout(500)
@@ -88,7 +88,7 @@ def main():
             expect(page.locator('#modelSelect')).to_be_disabled()
             page.locator('#stopBtn').click();expect(page.locator('#endRunDialog')).to_be_visible()
             page.locator('#endRunDialog button[value=cancel]').click();assert page.evaluate('S.paused')
-            page.locator('#pauseBtn').click();page.locator('#speedRange').fill('6');page.locator('#speedRange').dispatch_event('input')
+            page.locator('#pauseBtn').click();page.locator('#speedRange').fill('3');page.locator('#speedRange').dispatch_event('input')
             page.wait_for_function('S.summary?.processed===80&&!S.active',timeout=30000)
             record('pause_resume_speed_and_cancel_end')
             # Missing optional truth never removes predictions.
@@ -116,7 +116,7 @@ def main():
             record('main_chart_tools_display_and_theme')
             run=page.evaluate('S.run')
             page.locator('#openAdvanced').click();page.locator('#maxPoints').fill('100');page.locator('#closeAdvanced').click()
-            page.locator('#speedRange').fill('2');page.locator('#speedRange').dispatch_event('input')
+            page.locator('#speedRange').fill('1');page.locator('#speedRange').dispatch_event('input')
             page.locator('#startBtn').click();page.wait_for_function('S.active&&S.points.length>=2',timeout=30000)
             page.locator('#stopBtn').click();page.locator('#endRunDialog button[value=end]').click()
             page.wait_for_function('!S.active&&S.summary?.status==="stopped"',timeout=30000)

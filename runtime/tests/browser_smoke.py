@@ -52,6 +52,7 @@ def ensure_mobile_control(page,selector):
 
 
 def set_playback_speed(page,value):
+    value={'0':'0','1':'0','2':'1','3':'2','4':'3','5':'3','6':'3'}.get(str(value),str(value))
     page.wait_for_function('!window.FluxWorkbenchLayout || !!document.body.dataset.workbenchLayout')
     selector='#mobileSpeed' if page.locator('#mobileSpeed').is_visible() else '#speedRange'
     ensure_mobile_control(page,selector)

@@ -50,7 +50,7 @@ const pw=require(path.join(os.homedir(),'.cache/codex-runtimes/codex-primary-run
  await page.locator('#probeBtn').click();await page.waitForFunction(()=>$('probeResult').textContent.includes('Python '));
  await page.locator('#previewBtn').click();await page.locator('#closeStats').click();
  await page.locator('#maxPoints').fill('64');await page.locator('#closeAdvanced').click();
- await page.locator('#speedRange').fill('6');await page.locator('#speedRange').dispatchEvent('input');
+ await page.locator('#speedRange').fill('3');await page.locator('#speedRange').dispatchEvent('input');
  await page.locator('#startBtn').click();await page.waitForFunction(()=>$('transportTitle').textContent==='推理完成');
  // Download actions must yield actual files, not dead controls.
  await page.locator('#openResults').click();

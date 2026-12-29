@@ -25,7 +25,7 @@ const pw=require(path.join(os.homedir(),'.cache/codex-runtimes/codex-primary-run
  }
  console.log('BOOT_OK');
  await page.locator('#openAdvanced').click();await page.locator('#maxPoints').fill('256');await page.locator('#closeAdvanced').click();
- await page.locator('#speedRange').fill('6');await page.locator('#speedRange').dispatchEvent('input');
+ await page.locator('#speedRange').fill('3');await page.locator('#speedRange').dispatchEvent('input');
  await page.locator('#startBtn').click();await page.waitForFunction(()=>$('transportTitle').textContent==='推理完成',null,{timeout:60000});
  const result=await page.evaluate(()=>({summary:S.summary,points:S.points.map(p=>({row:p.row,prediction:p.prediction,truth:p.truth})),version:$('version').textContent}));
  if(result.points.length!==256)throw Error('Browser inference missing points');

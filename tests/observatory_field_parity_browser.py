@@ -22,7 +22,7 @@ def close(page,dialog):
 
 def large(page,dialog):
  expect(dialog).to_be_visible()
- page.wait_for_function('(id)=>{const e=document.getElementById(id);return e&&parseFloat(e.style.height)>0}',arg=dialog.get_attribute('id'))
+ page.wait_for_function('(id)=>{const e=document.getElementById(id),z=parseFloat(getComputedStyle(document.documentElement).zoom)||1;return e&&e.getBoundingClientRect().height>=Math.min(innerHeight,window.visualViewport?.height||innerHeight)-24*z-3}',arg=dialog.get_attribute('id'))
  box=dialog.bounding_box();zoom=page.evaluate('parseFloat(getComputedStyle(document.documentElement).zoom)||1')
  available=page.evaluate('Math.min(innerHeight,window.visualViewport?.height||innerHeight)')
  assert abs(box['height']-(available-24*zoom))<=3,(box,available,zoom)
