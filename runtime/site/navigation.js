@@ -11,7 +11,7 @@ function state(v){return {...(history.state||{}),[key]:v,fluxscopeDepth:depth}}
 function url(v){const u=new URL(location.href);u.hash='tab='+v.tab;return u}
 function sync(){if(applying||initializing||leaving||traversal)return;const next=snapshot(),before=past[depth];if(equal(next,before))return;
  if(before&&next.tab===before.tab&&next.view===before.view&&before.dialogs.length&&next.dialogs.length&&!next.dialogs.includes(before.dialogs.at(-1))){past[depth]=next;history.replaceState(state(next),'',url(next));return}
- if(depth>0&&before?.dialogs.length>next.dialogs.length&&next.tab===before.tab&&next.view===before.view&&equal(next,past[depth-1])){let finish;const done=new Promise(resolve=>{finish=resolve});traversal={done,finish};history.back();return}
+ if(depth>0&&before?.dialogs.length>next.dialogs.length&&next.tab===before.tab&&next.view===before.view&&equal(next,past[depth-1])){let finish;const done=new Promise(resolve=>{finish=resolve});traversal={done,finish,snapshot:next};history.back();return}
  depth++;past=past.slice(0,depth);past[depth]=next;history.pushState(state(next),'',url(next));
 }
 function queue(){clearTimeout(timer);if(!applying&&!leaving)timer=setTimeout(sync,0)}
@@ -28,7 +28,7 @@ document.addEventListener('cancel',e=>{if(e.target instanceof HTMLDialogElement)
 document.addEventListener('close',e=>{if(e.target instanceof HTMLDialogElement)queue()},true);
 document.addEventListener('click',e=>{if(e.target.closest('.mobile-work-views button'))queue()});
 function restore(v){applying=true;clearTimeout(timer);try{for(const d of [...opened].reverse())if(d.open)close.call(d);opened.length=0;showTab(valid.includes(v.tab)?v.tab:'studio');const modes={chart:'轨迹',metrics:'指标',inputs:'输入'};const button=[...document.querySelectorAll('.mobile-work-views button')].find(b=>b.textContent===modes[v.view]);if(button&&document.body.dataset.mobileView!==v.view)button.click();for(const id of v.dialogs||[]){const d=document.getElementById(id);if(d instanceof HTMLDialogElement){show.call(d);opened.push(d)}}scheduleDraw();}finally{applying=false}}
-addEventListener('popstate',e=>{const pending=traversal;traversal=null;const v=e.state?.[key];if(v){depth=e.state.fluxscopeDepth||0;past[depth]=v;if(!leaving)restore(v)}pending?.finish()});
+ addEventListener('popstate',e=>{const pending=traversal;traversal=null;const v=e.state?.[key];if(v){depth=e.state.fluxscopeDepth||0;past[depth]=v;if(!leaving){if(pending&&!equal(snapshot(),pending.snapshot))sync();else restore(v)}}pending?.finish()});
 document.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||!a||a.hasAttribute('download')||a.target&&a.target!=='_self')return;const target=new URL(a.href,location.href);if(!['http:','https:'].includes(target.protocol)||target.origin===location.origin&&target.pathname===location.pathname&&target.search===location.search)return;e.preventDefault();window.FluxNavigation.navigate(target.href).catch(()=>{if(typeof toast==='function')toast('页面跳转失败，请重试。')})});
 const initial=history.state?.[key]||{tab:valid.includes(new URLSearchParams(location.hash.slice(1)).get('tab'))?new URLSearchParams(location.hash.slice(1)).get('tab'):S.tab||'studio',view:'chart',dialogs:[]};
 past[0]=initial;history.replaceState(state(initial),'',url(initial));

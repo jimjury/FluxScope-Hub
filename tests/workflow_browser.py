@@ -67,7 +67,7 @@ def main():
             click_control(page,'#experimentToolsOpen');page.locator('#toolTab-live').click();page.select_option('#liveSource','device');page.select_option('#livePin','4');page.locator('#liveStart').click();page.wait_for_function('S.live&&S.points.length===12');assert page.evaluate('S.points.every(p=>p.truth===null&&p.is_scored===false&&Number.isFinite(p.prediction))');expect(page.locator('#weightSelect')).to_be_disabled();expect(page.locator('#rmseValue')).to_have_text('—');expect(page.locator('#sohMape')).to_have_text('—')
             page.locator('#liveStop').click();page.wait_for_function('!S.active&&S.liveRecord?.points.length===12');assert live['stop']==1;assert page.evaluate('S.summary.RMSE===null&&S.summary.scored===0')
             page.locator('#closeExperimentTools').click()
-            with page.expect_download() as dl:page.locator('#sohExport').click()
+            with page.expect_download() as dl:click_control(page,'#sohExport')
             sidebar=json.loads(json.loads(Path(dl.value.path()).read_text())['record_json']);assert sidebar['id']==page.evaluate('S.run') and len(sidebar['points'])==12
             checks.append('explicitly simulated ESP32 UART source feeds actual float32 SOHUDA worker; historical controls locked, scores blank, sidebar export uses the actual live archive')
             click_control(page,'[data-tab=history]')

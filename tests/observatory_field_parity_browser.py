@@ -70,6 +70,14 @@ try:
    context=browser.new_context(viewport={'width':360,'height':740},has_touch=True,device_scale_factor=3)
    if fallback:context.add_init_script("Object.defineProperty(window,'visualViewport',{configurable:true,value:undefined})")
    phone=context.new_page();ready(phone)
+   if not fallback:
+    phone.evaluate('''()=>{window.originalHistoryBack=history.back;history.back=()=>{window.historyBackHeld=true}}''')
+    phone.get_by_role('button',name='参数',exact=True).click();parameters=phone.get_by_role('dialog',name='参数与连接',exact=True)
+    phone.wait_for_function('(id)=>history.state?.fluxscopeNavigation?.dialogs?.includes(id)',arg=parameters.get_attribute('id'))
+    parameters.locator('.dialog-close').click();phone.wait_for_function('window.historyBackHeld===true')
+    phone.get_by_role('button',name='更多',exact=True).click();menu=phone.get_by_role('dialog',name='更多操作',exact=True);expect(menu).to_be_visible()
+    phone.evaluate('''()=>{history.back=window.originalHistoryBack;history.back()}''')
+    phone.wait_for_function('(id)=>history.state?.fluxscopeNavigation?.dialogs?.includes(id)',arg=menu.get_attribute('id'));expect(menu).to_be_visible();close(phone,menu)
    if fallback:
     phone.evaluate('''()=>{const walk=rules=>{for(let i=rules.length-1;i>=0;i--){const r=rules[i];if(r.cssRules){walk(r.cssRules);continue;}if(!r.style)continue;for(const name of [...r.style])if(r.style.getPropertyValue(name).includes('dvh'))r.style.removeProperty(name);if(r.selectorText?.includes(':is(')){r.style.height='';r.style.maxHeight='';}}};for(const sheet of document.styleSheets){try{walk(sheet.cssRules)}catch{}}}''')
    for width,height in [(360,740),(412,850),(800,390)]:
