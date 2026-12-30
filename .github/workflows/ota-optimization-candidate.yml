@@ -1,7 +1,7 @@
 name: OTA optimization candidate
 on:
   pull_request:
-    paths: ['firmware/main/ota.c', 'firmware/main/ota_diagnostics.h', 'firmware/main/web_ota*', 'firmware/main/health.html', 'firmware/VERSION', 'tests/web_ota*', 'tests/ota_https_session_host.py', 'tests/ota_diagnostics_export_host.py', 'tests/device_health_browser.py', '.github/workflows/ota-optimization-candidate.yml']
+    paths: ['firmware/main/ota.c', 'firmware/main/ota_diagnostics.h', 'firmware/main/web_ota*', 'firmware/main/health.html', 'firmware/VERSION', 'tests/web_ota*', 'tests/ota_https_session_host.py', 'tests/ota_diagnostics_export_host.py', 'tests/device_health_browser.py', 'tests/mobile_usability_browser.py', '.github/workflows/ota-optimization-candidate.yml']
   push:
     branches: [ota-optimization-20261223, fix/ota-storage-v1.2.39, fix/ota-boot-v1.2.40]
   workflow_dispatch:
@@ -48,6 +48,9 @@ jobs:
       - run: python tests/device_health_browser.py
         env:
           DEVICE_BROWSER: ${{ matrix.engine }}
+      - name: Verify complete mobile workbench after real bootstrap
+        if: matrix.engine == 'chromium'
+        run: python tests/mobile_usability_browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
