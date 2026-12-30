@@ -28,17 +28,19 @@ class NativeAccessTests(unittest.TestCase):
         from types import SimpleNamespace
         import common
         self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
         try:self.w=tk.Tk()
         except tk.TclError:
             self.tmp.cleanup();self.skipTest('Native display unavailable')
+        self.addCleanup(self.w.destroy)
         self.errors=[];self.w.report_callback_exception=lambda *args:self.errors.append(args)
         self.tabs=ttk.Notebook(self.w);self.tabs.pack(fill='both',expand=True)
         service=ttk.Frame(self.tabs);self.tabs.add(service,text='服务与连接')
         self.m=SimpleNamespace(w=self.w,tabs=self.tabs,service_tab=service,path=tk.StringVar(value=self.tmp.name),status=tk.StringVar(),busy=False,public='')
         self.panel=Panel(self.m,self.tabs,common);self.tabs.select(self.panel.frame)
         self.w.geometry('1120x798')
-    def tearDown(self):
-        self.w.destroy();self.tmp.cleanup()
+    def test_access_tab_follows_service_at_notebook_end(self):
+        self.assertEqual(self.tabs.tabs(),(str(self.m.service_tab),str(self.panel.frame)))
     def test_destroy_cancels_pending_refresh_and_initial_layout(self):
         pending=(self.panel.timer,self.panel.layout_after)
         self.panel.frame.destroy()

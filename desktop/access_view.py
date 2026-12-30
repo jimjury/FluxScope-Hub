@@ -52,7 +52,9 @@ def expiry_value(choice,count='1',unit='天',absolute='',now=None):
 class Panel:
     def __init__(self,manager,parent,common):
         self.m,self.C=manager,common;self.data={};self.root=None;self.supported=False;self.loading=False;self.working=False;self.next=0;self.results=queue.Queue();self.controls={};self.last_rows={}
-        self.frame,self.body,self.canvas=L.scrollable(parent,14);parent.insert(parent.index(manager.service_tab)+1,self.frame,text='访问管理')
+        self.frame,self.body,self.canvas=L.scrollable(parent,14)
+        position=parent.index(manager.service_tab)+1
+        parent.insert('end' if position==len(parent.tabs()) else position,self.frame,text='访问管理')
         head=ttk.Frame(self.body);head.pack(fill='x',pady=(0,10));head.columnconfigure(0,weight=1)
         self.info=tk.StringVar(value='等待读取访问状态');caption=ttk.Label(head,textvariable=self.info,wraplength=450);caption.grid(row=0,column=0,sticky='w')
         toolbar=ttk.Frame(self.body);toolbar.pack(fill='x');toolbar.columnconfigure(0,weight=1)
