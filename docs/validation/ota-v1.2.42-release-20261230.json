@@ -1,0 +1,65 @@
+{
+  "result": "PASS_PUBLIC_V42_PACKAGE",
+  "version": "1.2.42",
+  "commit": "4c3f6b609015779dec8d9cec2d773577f2f6c310",
+  "release_url": "https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-fw-1.2.42",
+  "files": [
+    {
+      "file": "firmware-usb-manifest.json",
+      "size": 456,
+      "sha256": "9c1f61ab3ea35bf910cb45e37a3e89e180612b3e0cec22f9d130df198c797431"
+    },
+    {
+      "file": "FluxScope-Hub-ncm-ota.bin",
+      "size": 1486080,
+      "sha256": "ece144ecae3681d358c17b1ef596ef6c8dff813d3c57b880e99cc595e3975888"
+    },
+    {
+      "file": "FluxScope-Hub-ncm.bin",
+      "size": 15859712,
+      "sha256": "e60cca03d0ed5ae0f0f3f9cefda7244bc62e7a5418d66af897820ae0405e6b66"
+    },
+    {
+      "file": "FluxScope-Hub-rndis-ota.bin",
+      "size": 1469760,
+      "sha256": "3bb0dbd983bbc922182ad2e687fe6daee8c2dec9bd8b74e726977b1dd9ec9037"
+    },
+    {
+      "file": "FluxScope-Hub-rndis.bin",
+      "size": 15859712,
+      "sha256": "081950cfeadcc7c8e14496c25f3a8dc542f94840d8dffc3f8933836be0038a24"
+    },
+    {
+      "file": "FluxScope-Hub-web.bin",
+      "size": 2763924,
+      "sha256": "5100c95e313465edb9fd53d0f142d886c69c4f26690c41210b7fffa247d19920"
+    },
+    {
+      "file": "ota-manifest.json",
+      "size": 690,
+      "sha256": "0174cf30c84821c8817b7aa1134bedd0487977a86eae6ea8a79e58595b145bb7"
+    },
+    {
+      "file": "ota-manifest.sig",
+      "size": 71,
+      "sha256": "1168aafc6ef14dcac3a888555374a75e67cd227733322fed428b44f163cd2000"
+    }
+  ],
+  "unchanged_channels": {
+    "manager-stable": true,
+    "flasher-stable": true,
+    "pc-stable": true,
+    "huawei-cloud": true
+  },
+  "legacy_release_assets_unchanged": true,
+  "candidate_run": 52768296637,
+  "candidate_jobs_passed": 6,
+  "formal_run": 52769089151,
+  "formal_jobs_passed": 34,
+  "stable_index": "hub-fw-1.2.42",
+  "web_identical_to_v41": true,
+  "production_source_identical_to_v41": true,
+  "local_release_tests_passed": 11,
+  "hardware_ota": "NOT_RUN_WAIT_FOR_USER_MIRROR_SYNC",
+  "prior_application_download_failure": "UNRESOLVED_NOT_FIXED_IN_V42"
+}
