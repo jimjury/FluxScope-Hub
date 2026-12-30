@@ -21,6 +21,13 @@ class AccessViewTests(unittest.TestCase):
 
 
 class NativeAccessTests(unittest.TestCase):
+    def pump(self,predicate):
+        import _tkinter,time
+        deadline=time.monotonic()+3
+        while not predicate():
+            if time.monotonic()>deadline:self.fail('Native window did not reach its expected mapped state')
+            self.w.tk.dooneevent(_tkinter.ALL_EVENTS|_tkinter.DONT_WAIT)
+            self.w.update_idletasks();time.sleep(.005)
     def setUp(self):
         import tkinter as tk
         from tkinter import ttk
@@ -33,12 +40,16 @@ class NativeAccessTests(unittest.TestCase):
         except tk.TclError:
             self.tmp.cleanup();self.skipTest('Native display unavailable')
         self.addCleanup(self.w.destroy)
+        import native_controls
+        native_controls.theme(self.w,modern=True)
         self.errors=[];self.w.report_callback_exception=lambda *args:self.errors.append(args)
         self.tabs=ttk.Notebook(self.w);self.tabs.pack(fill='both',expand=True)
         service=ttk.Frame(self.tabs);self.tabs.add(service,text='服务与连接')
         self.m=SimpleNamespace(w=self.w,tabs=self.tabs,service_tab=service,path=tk.StringVar(value=self.tmp.name),status=tk.StringVar(),busy=False,public='')
         self.panel=Panel(self.m,self.tabs,common);self.tabs.select(self.panel.frame)
         self.w.geometry('1120x798')
+        self.pump(self.w.winfo_viewable)
+        self.assertTrue(self.w.winfo_viewable(),'Native fixture must be mapped before opening transient dialogs')
     def test_access_tab_follows_service_at_notebook_end(self):
         self.assertEqual(self.tabs.tabs(),(str(self.m.service_tab),str(self.panel.frame)))
     def test_grant_dialog_is_positioned_and_custom_fields_remain_reachable(self):
@@ -70,8 +81,8 @@ class NativeAccessTests(unittest.TestCase):
         from tkinter import ttk
         from unittest.mock import patch
         from access_registry import Registry,AccessError
-        p=self.panel;r=Registry(Path(self.tmp.name)/'private/access-control.sqlite3')
-        p.auto.set(False);p.root=Path(self.tmp.name);p.next=float('inf');p.supported=True
+        p=self.panel;r=Registry(Path(self.tmp.name).resolve()/'private/access-control.sqlite3')
+        p.auto.set(False);p.root=Path(self.tmp.name).resolve();p.next=float('inf');p.supported=True
         shown=[]
         def load():
             p.data=r.snapshot();p.supported=True;p.render()
@@ -83,7 +94,7 @@ class NativeAccessTests(unittest.TestCase):
                 self.w.update_idletasks();time.sleep(.01)
             self.assertFalse(p.loading)
         def refreshed_snapshot(force=False):
-            p.loading=True;p.read_seq+=1;p.results.put(('snapshot',(Path(self.tmp.name),p.read_seq,p.epoch),(r.snapshot(),True)))
+            p.loading=True;p.read_seq+=1;p.results.put(('snapshot',(Path(self.tmp.name).resolve(),p.read_seq,p.epoch),(r.snapshot(),True)))
         def descendants(node):
             for child in node.winfo_children():
                 yield child
@@ -131,11 +142,11 @@ class NativeAccessTests(unittest.TestCase):
             self.assertEqual(credential_state(p.key(pair['client'],'resource')),'有效')
         self.assertEqual(self.errors,[])
     def test_stale_observation_and_error_cannot_replace_current_authorization(self):
-        p=self.panel;p.auto.set(False);p.root=Path(self.tmp.name);p.read_seq=7;p.epoch=3;p.loading=True
+        p=self.panel;p.auto.set(False);p.root=Path(self.tmp.name).resolve();p.read_seq=7;p.epoch=3;p.loading=True
         c=dict(id='CLI_fixture',name='延迟响应测试',state='allowed',created=1,last=None,ip='127.0.0.1',peer='127.0.0.1',agent='fixture',version=1,reason='')
         key=dict(id='KEY_fixture',client=c['id'],scope='resource',revoked=0,disconnected=0,paused=1,expires=None,version=1)
         current={'clients':[c],'credentials':[key]};old={'clients':[dict(c,version=0)],'credentials':[dict(key,paused=0,version=0)]}
-        root=Path(self.tmp.name)
+        root=Path(self.tmp.name).resolve()
         p.results.put(('snapshot',(root,7,3),(current,True)))
         p.results.put(('snapshot',(root,6,2),(old,True)))
         p.results.put(('read_error',(root,6,2),'old request error'))
@@ -157,7 +168,18 @@ class NativeAccessTests(unittest.TestCase):
         p.data={'clients':[dict(id='CLI_fixture',name='合成任务客户端',state='allowed',created=1,last=None,ip='127.0.0.1',peer='127.0.0.1',agent='fixture',version=1,reason='')],'credentials':[],'jobs':[]}
         p.render();before=set(self.w.tk.call('after','info'));p.tasks_button.invoke()
         dialog=next(w for w in self.w.winfo_children() if isinstance(w,tk.Toplevel))
-        added=set(self.w.tk.call('after','info'))-before;self.assertTrue(added)
+        from tkinter import ttk
+        def descendants(node):
+            for child in node.winfo_children():
+                yield child
+                yield from descendants(child)
+        buttons=[w for w in descendants(dialog) if isinstance(w,ttk.Button)]
+        self.assertEqual(len(buttons),2)
+        self.pump(lambda:dialog.winfo_viewable() and all(button.winfo_height()>1 for button in buttons))
+        for button in buttons:
+            self.assertGreaterEqual(button.winfo_height(),button.winfo_reqheight(),str(dict(text=button.cget('text'),button=button.winfo_geometry(),parent=button.master.winfo_geometry(),body=button.master.master.winfo_geometry(),dialog=dialog.winfo_geometry(),viewable=button.winfo_viewable())))
+            self.assertLessEqual(button.winfo_rooty()+button.winfo_height(),dialog.winfo_rooty()+dialog.winfo_height())
+        added={timer for timer in self.w.tk.call('after','info') if str(self.w.tk.call('after','info',timer)[0]).endswith('poll')};self.assertTrue(added)
         dialog.destroy()
         self.assertFalse(added.intersection(self.w.tk.call('after','info')))
     def test_empty_and_filtered_selection_disables_actions_without_callback_errors(self):

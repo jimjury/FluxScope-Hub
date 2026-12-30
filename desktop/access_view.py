@@ -272,9 +272,10 @@ class Panel:
         rows=[r for r in self.data.get('jobs',[]) if r['client']==c['id'] and r.get('run')]
         w=tk.Toplevel(self.m.w);w.title(c['name']+' · 服务器任务');w.transient(self.m.w)
         body=ttk.Frame(w,padding=16);body.pack(fill='both',expand=True)
-        ttk.Label(body,text='暂停、撤销授权和封禁不终止这些任务。',wraplength=650).pack(anchor='w',pady=(0,12))
-        table=ttk.Treeview(body,columns=('id','state'),show='headings',selectmode='browse',height=8);table.heading('id',text='任务');table.column('id',width=390);table.heading('state',text='实际状态');table.column('state',width=140);table.pack(fill='both',expand=True)
-        status=tk.StringVar(value='请选择任务并检查实际状态。' if rows else '该客户端暂无已登记的服务器任务。');ttk.Label(body,textvariable=status,wraplength=650).pack(fill='x',pady=10)
+        body.columnconfigure(0,weight=1);body.rowconfigure(1,weight=1)
+        ttk.Label(body,text='暂停、撤销授权和封禁不终止这些任务。',wraplength=650).grid(row=0,column=0,sticky='w',pady=(0,12))
+        table=ttk.Treeview(body,columns=('id','state'),show='headings',selectmode='browse',height=8);table.heading('id',text='任务');table.column('id',width=390);table.heading('state',text='实际状态');table.column('state',width=140);table.grid(row=1,column=0,sticky='nsew')
+        status=tk.StringVar(value='请选择任务并检查实际状态。' if rows else '该客户端暂无已登记的服务器任务。');ttk.Label(body,textvariable=status,wraplength=650).grid(row=2,column=0,sticky='ew',pady=10)
         known={};inbox=queue.Queue();context=Path(self.m.path.get()).resolve();pending=[False];closed=[False];timer=[None]
         for r in rows:table.insert('','end',iid=r['run'],values=(r['run'],'尚未检查'))
         def request(path,payload=None,token=None):
@@ -301,7 +302,7 @@ class Panel:
                     inbox.put((rid,state,None))
                 except Exception as e:inbox.put((rid,None,str(e)))
             threading.Thread(target=run,daemon=True).start()
-        buttons=ttk.Frame(body);buttons.pack(fill='x');check=ttk.Button(buttons,text='检查任务',command=lambda:work(False));check.pack(side='left',padx=(0,8));stop=ttk.Button(buttons,text='终止任务',command=lambda:work(True));stop.pack(side='left');stop.configure(state='disabled')
+        buttons=ttk.Frame(body);buttons.grid(row=3,column=0,sticky='ew');check=ttk.Button(buttons,text='检查任务',command=lambda:work(False));check.pack(side='left',padx=(0,8));stop=ttk.Button(buttons,text='终止任务',command=lambda:work(True));stop.pack(side='left');stop.configure(state='disabled')
         def poll():
             if closed[0] or not w.winfo_exists():return
             try:
