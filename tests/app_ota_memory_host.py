@@ -70,7 +70,7 @@ int main(int argc,char **argv){
   assert(output_size==n&&!memcmp(data,output,n)&&previous==n);
   int expected=(int)((n+(alloc_mode==1?4095:16383))/(alloc_mode==1?4096:16384));assert(write_calls==expected&&d.write_calls==(unsigned)expected&&d.verified);
   assert(d.buffer_bytes==(alloc_mode==1?4096:16384)&&last_chunk==(n%d.buffer_bytes?n%d.buffer_bytes:d.buffer_bytes));
-  printf("PASS app batching %s: %d writes vs 40 fragmented 1KiB writes, byte-identical %u bytes\n",mode,write_calls,(unsigned)output_size);
+  printf("PASS app batching %s: %d writes vs %u fragmented 1KiB writes, byte-identical %u bytes\n",mode,write_calls,(unsigned)((n+1023)/1024),(unsigned)output_size);
  }else{
   assert(err!=ESP_OK&&handle==0&&!d.verified);
   if(!strcmp(mode,"write")||!strcmp(mode,"cancel-during")||!strcmp(mode,"cancel-last"))assert(begin_calls==1&&abort_calls==1);

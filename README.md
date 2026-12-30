@@ -1,8 +1,8 @@
 # FluxScope Hub
 
-固件 **V1.2.41** OTA 速度优化正在验证：完全一致的备用网页免重写，应用完整校验后批量写入。[交付范围](docs/V1.2.41-RELEASE_CN.md) · [检查点](docs/V1.2.41-CHECKPOINT.md)。当前实板已通过的版本仍为 V1.2.40；本版发布状态以检查点和独立固件入口为准。
+正式固件 **V1.2.41** 已发布：完全校验一致的备用网页免重写，应用完整下载校验后批量写入，减少重复擦除和碎片写入。[更新说明](docs/V1.2.41-RELEASE_CN.md) · [软件及产物验收](docs/V1.2.41-CHECKPOINT.md)。新提速用于本版运行后的后续 OTA；实板速度及连续多轮待验收。用户先同步正式镜像，再手动确认升级。
 
-正式固件 **V1.2.40** 已发布，修复 USB 旧网页副本占用后续 OTA 空间及回退后健康页持续等待的问题。[更新说明](docs/V1.2.40-RELEASE_CN.md)及[验收检查点](docs/V1.2.40-CHECKPOINT.md)记录软件门禁、已完成的一次实板签名 OTA/正常重启及待验证项；用户设备仍须先同步正式镜像，再手动确认升级。
+当前实板已通过的 **V1.2.40** 修复旧网页残留占用及回退后等待；一次真实签名 OTA、网页/配置和正常重启见[实板记录](docs/V1.2.40-LIVE_ACCEPTANCE_CN.md)，历史结果保留。
 
 **V1.2.39** 已修复可复现的 OTA 已删除块回收失败路径，检查底层擦除结果，并增加写入/关闭诊断与逐文件关闭后读回校验。[更新与验收边界](docs/V1.2.39-RELEASE_CN.md)。电脑入口 **V1.2.6**、管理器 **V1.2.17**、烧录工具 **V1.2.11** 沿用现有正式版本，不重新打包。旧资产保留。管理器 V1.2.17 的独立授权与配套服务源码沿用已发布版本，见[操作说明](docs/MANAGER_ACCESS_CN.md)。
 
@@ -12,7 +12,7 @@ ESP32 提供设备与 SD 卡资源入口，浏览器执行兼容模型推理；�
 
 | 组件 | 独立版本 | 发布入口 |
 | --- | --- | --- |
-| ESP32 固件 | 1.2.40 | [固件](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-fw-1.2.40) |
+| ESP32 固件 | 1.2.41 | [固件](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-fw-1.2.41) |
 | 资源服务管理器 | 1.2.17 | [管理器](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-manager-1.2.17) |
 | 电脑专业版入口 | 1.2.6 | [电脑入口](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-pc-1.2.6) |
 | ESP32 烧录工具 | 1.2.11 | [烧录工具](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-flasher-1.2.11) |
