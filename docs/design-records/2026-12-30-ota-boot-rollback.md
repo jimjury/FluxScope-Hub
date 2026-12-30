@@ -69,3 +69,7 @@
 资料查阅日期：2026-12-30。设备接口以实际枚举 VID/PID 为准：Espressif 原生 USB 下载模式也会显示为 COM 号，不能把 Windows 端口号等同于独立 UART。板卡丝印及原资料见 [硬件资料](../hardware/README.md)。
 
 **Evidence boundary:** These GitHub/web results are for debugging and discovery only. They are not paper-citation evidence and must not be added to the bibliography or used alone to support a research claim.
+
+## 后续单次实板 OTA 验收
+
+2026-12-30 用户同步正式镜像后，本板通过原健康页完成一次 V1.2.39→V1.2.40 签名 OTA、正常启动确认、153 个网页与9项配置核验及一次网络管理页正常重启，观察超过旧180秒确认窗口。实际写入器为 V1.2.39，回收820块、写入153文件，GC/擦除/写入/关闭均未报告错误。原 V1.2.38→V1.2.39 失败记录保留，新单次通过不证明其 PANIC 根因已定位，也不替代连续多轮和断电验收。详细去敏证据及未覆盖项见[实板记录](../V1.2.40-LIVE_ACCEPTANCE_CN.md)。
