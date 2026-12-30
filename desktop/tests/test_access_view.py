@@ -63,6 +63,62 @@ class NativeAccessTests(unittest.TestCase):
             self.assertLessEqual(confirm.winfo_rootx()+confirm.winfo_width(),canvas.winfo_rootx()+canvas.winfo_width())
             self.assertLessEqual(confirm.winfo_rooty()+confirm.winfo_height(),canvas.winfo_rooty()+canvas.winfo_height())
         self.assertEqual(self.errors,[])
+    def test_real_buttons_pair_pause_cancel_blacklist_and_reauthorize(self):
+        import time
+        import tkinter as tk
+        from tkinter import ttk
+        from unittest.mock import patch
+        from access_registry import Registry,AccessError
+        p=self.panel;r=Registry(Path(self.tmp.name)/'private/access-control.sqlite3')
+        p.auto.set(False);p.root=Path(self.tmp.name);p.next=float('inf');p.supported=True
+        shown=[]
+        def load():
+            p.data=r.snapshot();p.supported=True;p.render()
+        def settle():
+            deadline=time.monotonic()+5
+            while p.working:
+                if time.monotonic()>deadline:self.fail('Access mutation did not finish')
+                self.w.update_idletasks();p.tick();time.sleep(.01)
+            load()
+        def descendants(node):
+            for child in node.winfo_children():
+                yield child
+                yield from descendants(child)
+        def confirm_grant(permanent=False):
+            dialog=next(w for w in self.w.winfo_children() if isinstance(w,tk.Toplevel))
+            if permanent:
+                combo=next(w for w in descendants(dialog) if isinstance(w,ttk.Combobox) and '永久有效' in w.cget('values'))
+                combo.set('永久有效')
+                next(w for w in descendants(dialog) if isinstance(w,ttk.Checkbutton) and str(w.cget('text')).startswith('确认永久')).invoke()
+            else:
+                next(w for w in descendants(dialog) if isinstance(w,ttk.Checkbutton) and w.cget('text')=='推理令牌').invoke()
+            next(w for w in descendants(dialog) if isinstance(w,ttk.Button) and w.cget('text')=='确认授权').invoke()
+            settle()
+        with patch.object(p,'secret_dialog',side_effect=lambda title,values:shown.append(values)),patch('access_view.messagebox.askyesno',return_value=True) as answer,patch('tkinter.simpledialog.askstring',return_value='合成测试封禁'):
+            load();p.invite.invoke();settle()
+            invitation=shown.pop()['invitation'];pair=r.pair(invitation,'原生按钮测试','127.0.0.1','synthetic fixture');load()
+            self.assertEqual(p.selected()['state'],'pending')
+            p.approve.invoke();confirm_grant()
+            keys=r.claim(pair['pairing'],pair['claim_secret'])['tokens'];load()
+            self.assertEqual(set(keys),{'resource','compute'})
+            answer.return_value=False;p.controls['resource_pause'].invoke();load()
+            self.assertEqual(credential_state(p.key(pair['client'],'resource')),'有效')
+            answer.return_value=True;p.controls['resource_pause'].invoke();settle()
+            self.assertEqual(credential_state(p.key(pair['client'],'resource')),'已暂停')
+            self.assertEqual(credential_state(p.key(pair['client'],'compute')),'有效')
+            p.controls['resource_resume'].invoke();settle()
+            self.assertEqual(credential_state(p.key(pair['client'],'resource')),'有效')
+            p.controls['block'].invoke();settle();self.assertEqual(p.selected()['state'],'blocked')
+            p.mode.set('黑名单');self.assertEqual(len(p.table.get_children()),1)
+            p.controls['unblock'].invoke();settle();p.mode.set('客户端');load()
+            self.assertEqual(p.selected()['state'],'reauthorize')
+            for scope in ('resource','compute'):
+                with self.assertRaises(AccessError):r.authenticate(keys[scope],scope)
+            p.controls['resource_issue'].invoke();confirm_grant(permanent=True)
+            self.assertIsNone(p.key(pair['client'],'resource')['expires'])
+            self.assertEqual(credential_state(p.key(pair['client'],'compute')),'已撤销')
+            self.assertEqual(len(shown),1)
+        self.assertEqual(self.errors,[])
     def test_destroy_cancels_pending_refresh_and_initial_layout(self):
         pending=(self.panel.timer,self.panel.layout_after)
         self.panel.frame.destroy()
