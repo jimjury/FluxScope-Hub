@@ -64,6 +64,7 @@ class NativeAccessTests(unittest.TestCase):
             self.assertLessEqual(confirm.winfo_rooty()+confirm.winfo_height(),canvas.winfo_rooty()+canvas.winfo_height())
         self.assertEqual(self.errors,[])
     def test_real_buttons_pair_pause_cancel_blacklist_and_reauthorize(self):
+        import _tkinter
         import time
         import tkinter as tk
         from tkinter import ttk
@@ -78,8 +79,11 @@ class NativeAccessTests(unittest.TestCase):
             deadline=time.monotonic()+5
             while p.working:
                 if time.monotonic()>deadline:self.fail('Access mutation did not finish')
-                self.w.update_idletasks();p.tick();time.sleep(.01)
-            load()
+                self.w.tk.dooneevent(_tkinter.ALL_EVENTS|_tkinter.DONT_WAIT)
+                self.w.update_idletasks();time.sleep(.01)
+            self.assertFalse(p.loading)
+        def refreshed_snapshot(force=False):
+            p.loading=True;p.read_seq+=1;p.results.put(('snapshot',(Path(self.tmp.name),p.read_seq,p.epoch),(r.snapshot(),True)))
         def descendants(node):
             for child in node.winfo_children():
                 yield child
@@ -94,7 +98,7 @@ class NativeAccessTests(unittest.TestCase):
                 next(w for w in descendants(dialog) if isinstance(w,ttk.Checkbutton) and w.cget('text')=='推理令牌').invoke()
             next(w for w in descendants(dialog) if isinstance(w,ttk.Button) and w.cget('text')=='确认授权').invoke()
             settle()
-        with patch.object(p,'secret_dialog',side_effect=lambda title,values:shown.append(values)),patch('access_view.messagebox.askyesno',return_value=True) as answer,patch('tkinter.simpledialog.askstring',return_value='合成测试封禁'):
+        with patch.object(p,'secret_dialog',side_effect=lambda title,values:shown.append(values)),patch.object(p,'refresh',side_effect=refreshed_snapshot),patch('access_view.messagebox.askyesno',return_value=True) as answer,patch('tkinter.simpledialog.askstring',return_value='合成测试封禁'):
             load();p.invite.invoke();settle()
             invitation=shown.pop()['invitation'];pair=r.pair(invitation,'原生按钮测试','127.0.0.1','synthetic fixture');load()
             self.assertEqual(p.selected()['state'],'pending')
@@ -118,6 +122,28 @@ class NativeAccessTests(unittest.TestCase):
             self.assertIsNone(p.key(pair['client'],'resource')['expires'])
             self.assertEqual(credential_state(p.key(pair['client'],'compute')),'已撤销')
             self.assertEqual(len(shown),1)
+            registry_version=p.selected()['version']
+            r.change(pair['client'],'pause',registry_version,scope='resource')
+            p.controls['resource_revoke'].invoke();settle()
+            self.assertIn('失败',p.feedback.get())
+            self.assertEqual(credential_state(p.key(pair['client'],'resource')),'已暂停')
+            p.controls['resource_resume'].invoke();settle()
+            self.assertEqual(credential_state(p.key(pair['client'],'resource')),'有效')
+        self.assertEqual(self.errors,[])
+    def test_stale_observation_and_error_cannot_replace_current_authorization(self):
+        p=self.panel;p.auto.set(False);p.root=Path(self.tmp.name);p.read_seq=7;p.epoch=3;p.loading=True
+        c=dict(id='CLI_fixture',name='延迟响应测试',state='allowed',created=1,last=None,ip='127.0.0.1',peer='127.0.0.1',agent='fixture',version=1,reason='')
+        key=dict(id='KEY_fixture',client=c['id'],scope='resource',revoked=0,disconnected=0,paused=1,expires=None,version=1)
+        current={'clients':[c],'credentials':[key]};old={'clients':[dict(c,version=0)],'credentials':[dict(key,paused=0,version=0)]}
+        root=Path(self.tmp.name)
+        p.results.put(('snapshot',(root,7,3),(current,True)))
+        p.results.put(('snapshot',(root,6,2),(old,True)))
+        p.results.put(('read_error',(root,6,2),'old request error'))
+        self.w.after(350,self.w.quit);self.w.mainloop()
+        self.assertFalse(p.loading)
+        self.assertEqual(credential_state(p.key(c['id'],'resource')),'已暂停')
+        self.assertNotIn('old request error',p.feedback.get())
+        self.assertEqual(str(p.controls['resource_resume'].cget('state')),'normal')
         self.assertEqual(self.errors,[])
     def test_destroy_cancels_pending_refresh_and_initial_layout(self):
         pending=(self.panel.timer,self.panel.layout_after)

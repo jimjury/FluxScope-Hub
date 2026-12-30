@@ -51,7 +51,7 @@ def expiry_value(choice,count='1',unit='天',absolute='',now=None):
 
 class Panel:
     def __init__(self,manager,parent,common):
-        self.m,self.C=manager,common;self.data={};self.root=None;self.supported=False;self.loading=False;self.working=False;self.next=0;self.results=queue.Queue();self.controls={};self.last_rows={}
+        self.m,self.C=manager,common;self.data={};self.root=None;self.supported=False;self.loading=False;self.working=False;self.next=0;self.results=queue.Queue();self.controls={};self.last_rows={};self.epoch=0;self.read_seq=0
         self.frame,self.body,self.canvas=L.scrollable(parent,14)
         position=parent.index(manager.service_tab)+1
         parent.insert('end' if position==len(parent.tabs()) else position,self.frame,text='访问管理')
@@ -109,8 +109,8 @@ class Panel:
         return next((k for k in self.data.get('credentials',[]) if k['client']==cid and k['scope']==scope),None)
 
     def refresh(self,force=False):
-        if self.loading or self.working:return
-        root=Path(self.m.path.get()).resolve();self.loading=True
+        if self.working or self.loading and not force:return
+        root=Path(self.m.path.get()).resolve();self.loading=True;self.read_seq+=1;context=(root,self.read_seq,self.epoch)
         def work():
             try:
                 path=root/'private/access-control.sqlite3';data=Registry(path).snapshot() if path.exists() else {}
@@ -120,18 +120,21 @@ class Panel:
                     with opener.open(self.C.local_url(root)+'/health',timeout=2) as response:h=json.loads(response.read(32768))
                     supported=h.get('access_protocol')==1 and I.compare(root,'resource',{'status':200,'body':h})=='CURRENT'
                 except (OSError,ValueError):pass
-                self.results.put(('snapshot',root,(data,supported)))
-            except Exception as e:self.results.put(('error',root,str(e)))
+                self.results.put(('snapshot',context,(data,supported)))
+            except Exception as e:self.results.put(('read_error',context,str(e)))
         threading.Thread(target=work,daemon=True).start()
 
     def tick(self):
         if self.closed:return
         root=Path(self.m.path.get()).resolve()
         if self.root!=root:
-            self.root=root;self.data={};self.supported=False;self.next=0;self.render()
+            self.root=root;self.data={};self.supported=False;self.next=0;self.epoch+=1;self.loading=False;self.render()
         try:
             while True:
                 kind,context,result=self.results.get_nowait()
+                if kind in ('snapshot','read_error'):
+                    if context!=(root,self.read_seq,self.epoch):continue
+                    context=root
                 if kind=='snapshot':
                     self.loading=False
                     if context!=root:continue
@@ -146,10 +149,13 @@ class Panel:
                     if context!=root:continue
                     self.feedback.set(result[0]);self.next=0
                     if result[1]:self.secret_dialog(result[0],result[1])
+                    self.supported=False;self.refresh(True)
                 else:
                     self.loading=False
                     if kind=='mutation_error':self.working=False;self.m.busy=False
-                    if context==root:self.feedback.set('读取或操作失败：'+result);self.next=time.monotonic()+5
+                    if context==root:
+                        self.feedback.set('读取或操作失败：'+result);self.next=time.monotonic()+5
+                        if kind=='mutation_error':self.supported=False;self.refresh(True)
         except queue.Empty:pass
         visible=self.m.tabs.select()==str(self.frame)
         if visible and (self.auto.get() and time.monotonic()>=self.next or not self.data and self.next==0):self.refresh()
@@ -221,7 +227,7 @@ class Panel:
 
     def mutate(self,fn,message):
         if self.working or self.m.busy:return
-        root=Path(self.m.path.get()).resolve();self.working=True;self.m.busy=True;self.feedback.set('正在处理：'+message);self.details()
+        root=Path(self.m.path.get()).resolve();self.epoch+=1;self.read_seq+=1;self.loading=False;self.working=True;self.m.busy=True;self.feedback.set('正在处理：'+message);self.details()
         def run():
             try:
                 result=fn(Registry(root/'private/access-control.sqlite3'))
