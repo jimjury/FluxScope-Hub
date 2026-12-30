@@ -1,0 +1,71 @@
+{
+  "result": "PASS_PUBLIC_V43_PACKAGE",
+  "version": "1.2.43",
+  "commit": "1060032010ddde9f6e9bdc5ffd58852ba6121dab",
+  "release_url": "https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-fw-1.2.43",
+  "files": [
+    {
+      "file": "firmware-usb-manifest.json",
+      "size": 456,
+      "sha256": "d865032c7d38e8a660f57c4c0661420ce5d311ee88b69d47799553a7e0190e45"
+    },
+    {
+      "file": "FluxScope-Hub-ncm-ota.bin",
+      "size": 1487680,
+      "sha256": "ae3fdae97eb90b63cac50d5d0508cbc67f3beae54df204252b69b16577bfa97b"
+    },
+    {
+      "file": "FluxScope-Hub-ncm.bin",
+      "size": 15859712,
+      "sha256": "5e38a1b56bec672f9a6771f8215b250dd5d3b45292a27d5721aff9d0fb4834e0"
+    },
+    {
+      "file": "FluxScope-Hub-rndis-ota.bin",
+      "size": 1471328,
+      "sha256": "da370a346e4f7e0cd0f858272b6ef7878d579e38e299ef0a5ab0cf0ccd6e0dfb"
+    },
+    {
+      "file": "FluxScope-Hub-rndis.bin",
+      "size": 15859712,
+      "sha256": "651faefcda70599187003e664de6e803772eb84058433a7568f690442d690617"
+    },
+    {
+      "file": "FluxScope-Hub-web.bin",
+      "size": 2763924,
+      "sha256": "5100c95e313465edb9fd53d0f142d886c69c4f26690c41210b7fffa247d19920"
+    },
+    {
+      "file": "ota-manifest.json",
+      "size": 690,
+      "sha256": "b61ad286cad944305463ec11b2ff8bf95fc87230a5c4ee5a01fbf23ac66a9742"
+    },
+    {
+      "file": "ota-manifest.sig",
+      "size": 72,
+      "sha256": "af2fd15c83fcd0b48218aebd8e3c6f7619e652b329ec010cdded93fa9e079934"
+    }
+  ],
+  "unchanged_channels": {
+    "manager-stable": true,
+    "flasher-stable": true,
+    "pc-stable": true,
+    "huawei-cloud": true
+  },
+  "legacy_release_assets_unchanged": true,
+  "candidate_run": 52779163725,
+  "candidate_jobs_passed": 6,
+  "formal_run": 52779913722,
+  "formal_jobs_passed": 34,
+  "stable_index": "hub-fw-1.2.43",
+  "local_release_tests_passed": 11,
+  "local_health_browser_engines": [
+    "chromium",
+    "firefox",
+    "webkit"
+  ],
+  "public_apps_contain_new_embedded_observer": true,
+  "public_apps_contain_coherent_identity_guard": true,
+  "previous_v42_assets_unchanged": true,
+  "hardware_ota": "NOT_RUN_WAIT_FOR_USER_MIRROR_SYNC",
+  "receiver_hardware_validation": "NOT_RUN_REQUIRES_SUBSEQUENT_REQUESTS"
+}
