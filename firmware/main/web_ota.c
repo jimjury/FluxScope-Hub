@@ -186,8 +186,10 @@ static esp_err_t prepare(const char *version,const char *commit,archive_reader_t
    if(got!=take){err=failed("readback",ESP_FAIL,saved);break;}rc=mbedtls_sha256_update(&sha,buf,take);remaining-=take;}
   int trailing=fgetc(in);bool read_error=ferror(in);saved=errno;
   if(!rc&&err==ESP_OK)rc=mbedtls_sha256_finish(&sha,digest);
-  mbedtls_sha256_free(&sha);closed=fclose(in);
-  if(err==ESP_OK&&(rc||remaining||trailing!=EOF||read_error||closed||io_error()||memcmp(digest,meta+6,32)))err=failed("readback-verify",ESP_FAIL,saved);
+  mbedtls_sha256_free(&sha);
+  if(err==ESP_OK&&(rc||remaining||trailing!=EOF||read_error||io_error()||memcmp(digest,meta+6,32)))err=failed("readback-verify",ESP_FAIL,saved);
+  operation("readback-close",NULL);closed=fclose(in);saved=errno;
+  if(closed||io_error()){DIAG_DO(diag.close_result=closed;diag.close_errno=saved);if(err==ESP_OK)err=failed("readback-close",ESP_FAIL,saved);}
   if(err!=ESP_OK)goto done;
   DIAG_DO(diag.files_written++);if(progress)progress(f->pos,size);
  }

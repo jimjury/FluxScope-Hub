@@ -64,7 +64,8 @@ static size_t host_strlcpy(char *d,const char *s,size_t cap){size_t n=strlen(s);
 typedef int nvs_handle_t;
 #define NVS_READWRITE 1
 #define NVS_READONLY 0
-static char identity[80];static int fail_commit,fail_write,fail_close,fail_buffer,fail_alloc,read_opens,fail_flush,hidden_close,corrupt_readback;
+static char identity[80];static int fail_commit,fail_write,fail_close,fail_buffer,fail_alloc,read_opens,fail_flush,hidden_close,corrupt_readback,fail_read_close;
+static FILE *read_handle;
 static int nvs_open(const char *ns,int mode,nvs_handle_t *h){*h=1;return 0;}
 static int nvs_erase_key(nvs_handle_t h,const char *key){identity[0]=0;return 0;}
 static int nvs_commit(nvs_handle_t h){return fail_commit?-1:0;}
@@ -73,9 +74,9 @@ static int nvs_set_str(nvs_handle_t h,const char *k,const char *v){strlcpy(ident
 static int nvs_get_str(nvs_handle_t h,const char *k,char *v,size_t *n){strlcpy(v,identity,*n);return 0;}
 static size_t host_write(const void *p,size_t n,size_t c,FILE *f){if(fail_write){errno=ENOSPC;web_ota_note_spiffs_error("write",-10001);return 0;}return fwrite(p,n,c,f);}
 #define fwrite host_write
-static FILE *host_open(const char *path,const char *mode){if(!strcmp(mode,"rb")&&strstr(path,"/b/"))read_opens++;return fopen(path,mode);}
+static FILE *host_open(const char *path,const char *mode){if(!strcmp(mode,"rb")&&strstr(path,"/b/"))read_opens++;FILE *f=fopen(path,mode);if(!strcmp(mode,"rb"))read_handle=f;return f;}
 #define fopen host_open
-static int host_close(FILE *f){int rc=fclose(f);if(fail_close||hidden_close){errno=EIO;web_ota_note_spiffs_error("close",-20009);return fail_close?EOF:0;}return rc;}
+static int host_close(FILE *f){bool read=f==read_handle;if(read)read_handle=NULL;int rc=fclose(f);if(fail_close||hidden_close||(fail_read_close&&read)){errno=EIO;web_ota_note_spiffs_error("close",-20009);return hidden_close?0:EOF;}return rc;}
 #define fclose host_close
 static int host_flush(FILE *f){if(fail_flush){errno=EIO;web_ota_note_spiffs_error("flush",-20008);return EOF;}return fflush(f);}
 #define fflush host_flush
@@ -115,6 +116,7 @@ int main(int argc,char **argv){
  hidden_close=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);hidden_close=0;web_ota_get_diagnostics(&d);assert(!strcmp(d.failed_stage,"close")&&d.spiffs_error==-20009&&d.close_result==0);
  fail_flush=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);fail_flush=0;web_ota_get_diagnostics(&d);assert(!strcmp(d.failed_stage,"flush")&&d.spiffs_error==-20008);
  corrupt_readback=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);corrupt_readback=0;web_ota_get_diagnostics(&d);assert(!strcmp(d.failed_stage,"readback-verify")&&!identity[0]);
+ fail_read_close=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);fail_read_close=0;web_ota_get_diagnostics(&d);assert(!strcmp(d.failed_stage,"readback-close")&&d.sys_errno==EIO&&d.close_errno==EIO&&d.close_result==EOF&&d.spiffs_error==-20009&&!identity[0]);
  fail_gc=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)==-77);fail_gc=0;web_ota_get_diagnostics(&d);assert(!strcmp(d.failed_stage,"gc")&&d.gc_result==-77&&d.gc_failures==1);
  fail_buffer=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);fail_buffer=0;assert(!identity[0]);
  low_space=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);low_space=0;assert(!identity[0]);

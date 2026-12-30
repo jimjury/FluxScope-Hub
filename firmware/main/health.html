@@ -264,7 +264,7 @@ function safeOtaStorage(raw){
  out.target_version=/^\d+\.\d+\.\d+$/.test(raw.target_version||'')?raw.target_version:'unknown';out.target_commit=/^[a-f0-9]{40}$/.test(raw.target_commit||'')?raw.target_commit:'unknown';
  for(const k of ['started_ms','elapsed_ms','gc_elapsed_ms','max_gc_elapsed_ms'])out[k]=otaNumber(raw[k]);
  for(const k of ['error','sys_errno','close_errno','close_result','spiffs_error','flash_error','flash_address','flash_length','erase_calls','erase_bytes','flash_write_calls','gc_calls','gc_failures','gc_result','quick_gc_calls','quick_gc_reclaimed','quick_gc_result','write_calls','files_written','file_size','file_written','cleanup_error'])out[k]=otaNumber(raw[k]);
- const stages=['','preflight','allocate','nvs-open','gc','invalidate','clear-slot','space-info','capacity','archive','open','buffer','write','hash','input-hash','flush','close','readback','readback-open','readback-verify','validate','commit','complete'];
+ const stages=['','preflight','allocate','nvs-open','gc','invalidate','clear-slot','space-info','capacity','archive','open','buffer','write','hash','input-hash','flush','close','readback','readback-open','readback-verify','readback-close','validate','commit','complete'];
  for(const k of ['stage','failed_stage'])out[k]=stages.includes(raw[k])?raw[k]:'unknown';
  for(const k of ['spiffs_operation','flash_operation'])out[k]=['','open','read','write','erase','flush','close','remove','gc','gc-quick'].includes(raw[k])?raw[k]:'unknown';
  out.spiffs_error_name=/^SPIFFS_[A-Z0-9_]{1,60}$/.test(raw.spiffs_error_name||'')?raw.spiffs_error_name:'UNKNOWN';
