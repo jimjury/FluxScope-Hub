@@ -32,6 +32,7 @@ jobs:
           python-version: '3.11'
       - run: sudo apt-get update && sudo apt-get install -y libcjson-dev libmbedtls-dev
       - run: python tests/web_ota_memory_host.py
+      - run: python tests/web_ota_legacy_host.py
       - run: python tests/spiffs_gc_recovery_host.py
       - run: python tests/web_ota_storage_export_host.py
       - run: python tests/ota_recovery_host.py

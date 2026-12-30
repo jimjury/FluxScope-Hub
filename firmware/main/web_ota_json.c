@@ -24,7 +24,7 @@ void web_ota_add_diagnostics(cJSON *json){
  STRING(stage);STRING(failed_stage);STRING(file);STRING(spiffs_operation);STRING(flash_operation);
  STRING(target_version);STRING(target_commit);NUMBER(started_ms);NUMBER(elapsed_ms);NUMBER(gc_elapsed_ms);NUMBER(max_gc_elapsed_ms);
  cJSON_AddStringToObject(v,"spiffs_error_name",web_ota_spiffs_error_name(s->spiffs_error));
- NUMBER(error);NUMBER(sys_errno);NUMBER(close_errno);NUMBER(close_result);NUMBER(spiffs_error);NUMBER(flash_error);NUMBER(flash_address);NUMBER(flash_length);NUMBER(erase_calls);NUMBER(erase_bytes);NUMBER(flash_write_calls);NUMBER(gc_calls);NUMBER(gc_failures);NUMBER(gc_result);NUMBER(quick_gc_calls);NUMBER(quick_gc_reclaimed);NUMBER(quick_gc_result);NUMBER(write_calls);NUMBER(files_written);NUMBER(file_size);NUMBER(file_written);NUMBER(cleanup_error);
+ NUMBER(error);NUMBER(sys_errno);NUMBER(close_errno);NUMBER(close_result);NUMBER(spiffs_error);NUMBER(flash_error);NUMBER(flash_address);NUMBER(flash_length);NUMBER(erase_calls);NUMBER(erase_bytes);NUMBER(flash_write_calls);NUMBER(gc_calls);NUMBER(gc_failures);NUMBER(gc_result);NUMBER(quick_gc_calls);NUMBER(quick_gc_reclaimed);NUMBER(quick_gc_result);NUMBER(write_calls);NUMBER(files_written);NUMBER(file_size);NUMBER(file_written);NUMBER(cleanup_error);NUMBER(legacy_files_removed);NUMBER(legacy_bytes_removed);NUMBER(legacy_files_kept);
 #undef NUMBER
 #undef STRING
  add_space(v,"before_clear",&s->before_clear);add_space(v,"after_clear",&s->after_clear);add_space(v,"before_gc",&s->before_gc);add_space(v,"after_gc",&s->after_gc);add_space(v,"failure_space",&s->failure_space);add_space(v,"final_space",&s->final_space);

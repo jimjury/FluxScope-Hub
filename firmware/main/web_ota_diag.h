@@ -21,6 +21,7 @@ typedef struct {
  char spiffs_operation[20], flash_operation[20];
  uint32_t flash_address, flash_length, erase_calls, erase_bytes, flash_write_calls;
  uint32_t gc_calls, gc_failures, quick_gc_calls, quick_gc_reclaimed, write_calls, files_written, file_size, file_written;
+ uint32_t legacy_files_removed, legacy_bytes_removed, legacy_files_kept;
  int gc_result, quick_gc_result, cleanup_error;
  web_ota_space_t before_clear, after_clear, before_gc, after_gc, failure_space, final_space;
 } web_ota_diag_t;

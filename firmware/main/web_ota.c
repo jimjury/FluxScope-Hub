@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <ctype.h>
 #include <errno.h>
+#include <sys/stat.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_heap_caps.h"
@@ -112,6 +113,60 @@ static esp_err_t preflight(archive_reader_t *f){
  if(f->file&&fseek(f->file,0,SEEK_SET)!=0)return ESP_FAIL;
  f->pos=0;return ESP_OK;
 }
+/* Retire only duplicate signed-target assets in the inactive legacy USB root.
+ * The confirmed managed b slot and unlisted/different legacy files survive. */
+static esp_err_t legacy_digest(const char *path,uint8_t *buffer,uint8_t digest[32]){
+ FILE *file=fopen(path,"rb");if(!file)return failed("legacy-compare",ESP_FAIL,errno);
+ mbedtls_sha256_context sha;mbedtls_sha256_init(&sha);int rc=mbedtls_sha256_starts(&sha,0);size_t n;
+ while(!rc&&(n=fread(buffer,1,4096,file))>0)rc=mbedtls_sha256_update(&sha,buffer,n);
+ int saved=errno;bool bad=ferror(file)!=0;
+ if(!rc&&!bad)rc=mbedtls_sha256_finish(&sha,digest);
+ mbedtls_sha256_free(&sha);int closed=fclose(file);int close_errno=errno;
+ if(rc||bad||closed||io_error())return failed("legacy-compare",ESP_FAIL,closed?close_errno:saved);
+ return ESP_OK;
+}
+static esp_err_t retire_legacy_duplicates(char target,archive_reader_t *f,uint8_t *buffer){
+ if(target!='a'||!ready||strcmp(root,"/www/b"))return ESP_OK;
+ const esp_partition_t *running=esp_ota_get_running_partition();esp_ota_img_states_t state=ESP_OTA_IMG_UNDEFINED;
+ if(slot(running)!='b'||esp_ota_get_state_partition(running,&state)!=ESP_OK||state!=ESP_OTA_IMG_VALID)return ESP_OK;
+ uint8_t head[12],meta[38],old_hash[32],active_hash[32];char rel[61],old_path[128],active_path[128];
+ if(!read_full(f,head,sizeof(head)))return failed("retire-legacy",ESP_FAIL,errno);
+ uint32_t count=be32(head+8);
+ for(uint32_t i=0;i<count;i++){
+  if(!read_full(f,meta,sizeof(meta)))return failed("retire-legacy",ESP_FAIL,errno);
+  unsigned length=((unsigned)meta[0]<<8)|meta[1];uint32_t bytes=be32(meta+2);
+  if(!length||length>60||!read_full(f,rel,length))return failed("retire-legacy",ESP_FAIL,errno);rel[length]=0;
+  operation("retire-legacy",rel);
+  /* A signed future bundle may itself contain a/b subdirectories. In the
+   * legacy root those prefixes belong to managed slots, never old assets. */
+  if(rel[0]=='.'||!strcmp(rel,"a")||!strcmp(rel,"b")||!strncmp(rel,"a/",2)||!strncmp(rel,"b/",2)){
+   if(!skip_bytes(f,bytes))return failed("retire-legacy",ESP_FAIL,errno);
+   continue;
+  }
+  snprintf(old_path,sizeof(old_path),"/www/%s",rel);snprintf(active_path,sizeof(active_path),"/www/b/%s",rel);
+  struct stat old_stat,active_stat;
+  if(stat(old_path,&old_stat)==0){
+   bool candidate=S_ISREG(old_stat.st_mode)&&old_stat.st_size==(off_t)bytes;
+   if(candidate){
+    int exists=stat(active_path,&active_stat);
+    if(exists&&errno!=ENOENT)return failed("legacy-compare",ESP_FAIL,errno);
+    candidate=!exists&&S_ISREG(active_stat.st_mode)&&active_stat.st_size==(off_t)bytes;
+   }
+   if(candidate){
+    esp_err_t err=legacy_digest(old_path,buffer,old_hash);if(err!=ESP_OK)return err;
+    err=legacy_digest(active_path,buffer,active_hash);if(err!=ESP_OK)return err;
+    candidate=!memcmp(old_hash,meta+6,32)&&!memcmp(active_hash,meta+6,32);
+   }
+   if(candidate){
+    if(unlink(old_path)!=0||io_error())return failed("retire-legacy",ESP_FAIL,errno);
+    DIAG_DO(diag.legacy_files_removed++;diag.legacy_bytes_removed+=bytes);
+   }else DIAG_DO(diag.legacy_files_kept++);
+  }else if(errno!=ENOENT)return failed("retire-legacy",ESP_FAIL,errno);
+  if(!skip_bytes(f,bytes))return failed("retire-legacy",ESP_FAIL,errno);
+ }
+ if(f->file&&fseek(f->file,0,SEEK_SET)!=0)return failed("retire-legacy",ESP_FAIL,errno);
+ f->pos=0;return ESP_OK;
+}
 static esp_err_t prepare(const char *version,const char *commit,archive_reader_t *f,size_t size,web_ota_progress_fn progress){
  char s=slot(esp_ota_get_next_update_partition(NULL));
  TaskHandle_t self=xTaskGetCurrentTaskHandle();bool busy;
@@ -122,6 +177,8 @@ static esp_err_t prepare(const char *version,const char *commit,archive_reader_t
  DIAG_DO(diag.started_ms=started/1000;strlcpy(diag.target_version,version?version:"",sizeof(diag.target_version));strlcpy(diag.target_commit,commit?commit:"",sizeof(diag.target_commit)));
  operation("preflight","");
  if(!s||!version||!commit||size<12||size>4*1024*1024){err=failed("preflight",ESP_ERR_INVALID_SIZE,0);goto done;}
+ const esp_partition_t *running=esp_ota_get_running_partition();esp_ota_img_states_t running_state=ESP_OTA_IMG_UNDEFINED;
+ if(running&&esp_ota_get_state_partition(running,&running_state)==ESP_OK&&running_state==ESP_OTA_IMG_PENDING_VERIFY){err=failed("preflight",ESP_ERR_INVALID_STATE,0);goto done;}
  err=preflight(f);if(err!=ESP_OK){failed("preflight",err,errno);goto done;}
  operation("allocate",NULL);write_buffer=malloc(4096);
  if(!write_buffer){err=failed("allocate",ESP_ERR_NO_MEM,ENOMEM);goto done;}
@@ -136,6 +193,7 @@ static esp_err_t prepare(const char *version,const char *commit,archive_reader_t
  err=nvs_commit(nv);if(err!=ESP_OK){failed("invalidate",err,errno);goto done;}invalidated=true;
  operation("clear-slot",NULL);
  if(!clear_slot(s)){err=failed("clear-slot",ESP_FAIL,errno);goto done;}
+ err=retire_legacy_duplicates(s,f,write_buffer);if(err!=ESP_OK)goto done;
  v=sample_space();DIAG_DO(diag.after_clear=v);
  if(v.error!=ESP_OK){err=failed("space-info",v.error,errno);goto done;}
  if((uint64_t)v.logical_used+size+65536>(uint64_t)v.logical_total*3/4){err=failed("capacity",ESP_ERR_NO_MEM,0);goto done;}

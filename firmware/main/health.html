@@ -263,8 +263,8 @@ function safeOtaStorage(raw){
  const out={schema:1,available:raw.available===true,active:raw.active===true,failed:raw.failed===true,slot:['a','b'].includes(raw.slot)?raw.slot:''};
  out.target_version=/^\d+\.\d+\.\d+$/.test(raw.target_version||'')?raw.target_version:'unknown';out.target_commit=/^[a-f0-9]{40}$/.test(raw.target_commit||'')?raw.target_commit:'unknown';
  for(const k of ['started_ms','elapsed_ms','gc_elapsed_ms','max_gc_elapsed_ms'])out[k]=otaNumber(raw[k]);
- for(const k of ['error','sys_errno','close_errno','close_result','spiffs_error','flash_error','flash_address','flash_length','erase_calls','erase_bytes','flash_write_calls','gc_calls','gc_failures','gc_result','quick_gc_calls','quick_gc_reclaimed','quick_gc_result','write_calls','files_written','file_size','file_written','cleanup_error'])out[k]=otaNumber(raw[k]);
- const stages=['','preflight','allocate','nvs-open','gc','invalidate','clear-slot','space-info','capacity','archive','open','buffer','write','hash','input-hash','flush','close','readback','readback-open','readback-verify','readback-close','validate','commit','complete'];
+ for(const k of ['error','sys_errno','close_errno','close_result','spiffs_error','flash_error','flash_address','flash_length','erase_calls','erase_bytes','flash_write_calls','gc_calls','gc_failures','gc_result','quick_gc_calls','quick_gc_reclaimed','quick_gc_result','write_calls','files_written','file_size','file_written','cleanup_error','legacy_files_removed','legacy_bytes_removed','legacy_files_kept'])out[k]=otaNumber(raw[k]);
+ const stages=['','preflight','allocate','nvs-open','gc','invalidate','clear-slot','retire-legacy','legacy-compare','space-info','capacity','archive','open','buffer','write','hash','input-hash','flush','close','readback','readback-open','readback-verify','readback-close','validate','commit','complete'];
  for(const k of ['stage','failed_stage'])out[k]=stages.includes(raw[k])?raw[k]:'unknown';
  for(const k of ['spiffs_operation','flash_operation'])out[k]=['','open','read','write','erase','flush','close','remove','gc','gc-quick'].includes(raw[k])?raw[k]:'unknown';
  out.spiffs_error_name=/^SPIFFS_[A-Z0-9_]{1,60}$/.test(raw.spiffs_error_name||'')?raw.spiffs_error_name:'UNKNOWN';
@@ -347,14 +347,27 @@ function renderOta(s,o){
 }
 async function watchUpdate(){
  if(watching)return;watching=true;$('ota-check').disabled=true;$('ota-install').disabled=true;
+ let last=null,oldIdleReads=0;
  try{
   for(let i=0;i<180&&pending;i++){
-   try{const [s,o]=await Promise.all([api('/api/device/status'),api('/api/device/ota/status')]);renderOta(s,o);if(!pending)break}
-   catch(_){$('ota-message').textContent='设备正在重启或网络暂时断开，尚未确认更新。'}
+   try{
+    const [s,o]=await Promise.all([api('/api/device/status'),api('/api/device/ota/status')]);last={s,o};renderOta(s,o);if(!pending)break;
+    // Two independent GETs can straddle a reboot. Require three coherent idle
+    // observations before ending an attempt which did not reach its target.
+    const oldIdle=o.state==='idle'&&!o.busy&&!o.pending_verify&&!o.latest_version&&o.current_version===s.version&&(s.version!==pending.version||s.build_sha!==pending.commit);
+    oldIdleReads=oldIdle?oldIdleReads+1:0;
+    if(oldIdleReads>=3){setPending(null);$('ota-message').textContent='更新未完成：设备当前仍运行 V'+(s.version||'未知')+'，未确认目标版本。请导出诊断后重新检查更新。';break;}
+   }
+   catch(_){oldIdleReads=0;$('ota-message').textContent='设备正在重启或网络暂时断开，尚未确认更新。'}
    if(pending)await new Promise(r=>setTimeout(r,2000))
   }
-  if(pending)$('ota-message').textContent='未能确认目标版本，请检查设备是否回滚或重新打开健康中心；不要将其视为成功。';
- }finally{watching=false;$('ota-check').disabled=false}
+  if(pending){setPending(null);$('ota-message').textContent='未能确认目标版本，请核对设备状态并导出诊断；本次不自动重试。';}
+ }finally{
+  const message=$('ota-message').textContent;watching=false;
+  if(last)renderOta(last.s,last.o);
+  else{$('ota-check').disabled=false;$('ota-source-check').disabled=false;}
+  $('ota-message').textContent=message;
+ }
 }
 function row(name,value,kind='good'){const d=document.createElement('div');d.className='result '+kind;d.textContent=name+'：'+value;$('diagnostics').append(d)}
 async function refresh(){const [s,d,o]=await Promise.all([api('/api/device/status'),api('/api/device/diagnostics'),api('/api/device/ota/status')]);$('device-id').textContent='设备编号 '+(s.device_id||'旧版固件未提供');$('device-state').textContent=s.wifi?'设备在线':'USB 工作台在线';setDeviceVersion(s.version,s.build_sha);$('device-entry').textContent=location.host==='192.168.10.1'?'192.168.10.1':location.host;$('usb-profile').textContent=(s.usb_profile||'USB')+' · '+(s.cloud?'已配置服务器':'未配置服务器');const wifiAddress=$('wifi-address');wifiAddress.removeAttribute('href');wifiAddress.textContent='';if(d.wifi&&d.wifi_ip&&d.wifi_ip!=='0.0.0.0'){wifiAddress.href='http://'+d.wifi_ip+'/mobile.html';wifiAddress.textContent=wifiAddress.href;$('wifi-address-status').textContent='手机保持热点开启，在浏览器输入上方地址。';}else $('wifi-address-status').textContent='ESP32 尚未连接 Wi-Fi。请先配置并开启手机热点。';$('heap-free').textContent=fmt(d.heap_free);$('heap-min').textContent='最低剩余 '+fmt(d.heap_min);$('flash').textContent=fmt(d.flash_bytes);$('spiffs').textContent='网页 '+fmt(d.spiffs_used)+' / '+fmt(d.spiffs_total);$('psram-free').textContent='PSRAM '+fmt(d.psram_free);renderOta(s,o);await loadServers();return{s,d,o}}

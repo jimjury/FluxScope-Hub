@@ -35,6 +35,7 @@ int main(void){cJSON *j=cJSON_CreateObject();web_ota_add_diagnostics(j);char *s=
     assert r['schema']==1 and r['failed'] and r['sys_errno']==28 and r['spiffs_error']==-10001 and r['file']=='fluxscope/index.html'
     assert r['failure_space']['valid'] and r['failure_space']['free_pages']==33 and r['failure_space']['deleted_pages']==22220
     assert r['failure_space']['internal_largest']==80000 and r['quick_gc_reclaimed']==18
+    assert all(r[k]==0 for k in ['legacy_files_removed','legacy_bytes_removed','legacy_files_kept'])
     assert len([k for k in r if k.endswith('_space') or k in ['before_clear','after_clear','before_gc','after_gc']])==6
     assert not any(k in raw for k in ['https://','password','Authorization','token','ssid'])
 print('PASS storage JSON: native errno/SPIFFS codes, before/after/failure/final snapshots and bounded allocation failure')

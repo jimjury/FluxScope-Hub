@@ -17,6 +17,7 @@ for record in trace['requests']:record['response_seen']=record['http_status']>0
 trace.update(current_target_version='1.2.30',current_target_commit='d'*40,timebase='boot-monotonic-ms')
 storage={'schema':1,'available':True,'active':False,'failed':True,'slot':'b','stage':'write','failed_stage':'write','file':'fluxscope/index.html','error':-1,'sys_errno':28,'spiffs_error':-10001,'spiffs_error_name':'SPIFFS_ERR_FULL','spiffs_operation':'write','quick_gc_reclaimed':18,'failure_space':{'valid':True,'free_pages':33,'deleted_pages':22220,'internal_largest':80000,'token':'storage-secret'},'token':'storage-secret','url':'https://private-storage.invalid'}
 nodes=[{'id':0,'name':'PC','url':'https://pc.test','active':True,'has_token':True}]
+storage.update(legacy_files_removed=149,legacy_bytes_removed=2743887,legacy_files_kept=2)
 with sync_playwright() as pw:
  browser=getattr(pw,os.environ.get('DEVICE_BROWSER','chromium')).launch()
  page=browser.new_page(accept_downloads=True)
@@ -69,6 +70,7 @@ with sync_playwright() as pw:
     if state['reads']>=4:
      state.update(version='1.2.2',sha=commit,phase='confirmed');phase='confirmed'
    payload={'state':phase,'current_version':state['version'],'latest_version':'1.2.2','source':'云端镜像','commit':commit,'size':2000000,'web_size':720000,'progress':100 if phase=='confirmed' else 30 if phase in ('staging-web','writing-web') else 0,'phase_seconds':73,'busy':phase in ('staging-web','writing-web'),'pending_verify':False,'ota_supported':True,'ota_trust_ready':state['trust_ready'],'error':'模拟网页哈希不匹配' if phase=='failed' else '', 'ota_http_requests':trace['total_requests'],'ota_http_operation':trace['operation']}
+   if state.get('returned_old_idle'):payload['latest_version']=''
    if details:payload['ota_http']=trace
    return r.fulfill(json=payload)
   if path=='/api/mobile/reset':
@@ -177,6 +179,8 @@ with sync_playwright() as pw:
  assert report['ota_http']['current_target_version']=='1.2.30' and report['ota_http']['current_target_commit']=='d'*40
  assert len(report['ota_http']['requests'])==2 and report['ota_http']['requests'][0]['cause']=='dns' and report['ota_http']['requests'][1]['http_status']==302 and report['ota_http']['requests'][1]['tls_code']==-9984
  assert report['web_storage']['spiffs_error']==-10001 and report['web_storage']['sys_errno']==28 and report['web_storage']['failure_space']['deleted_pages']==22220
+ assert report['web_storage']['legacy_files_removed']==149 and report['web_storage']['legacy_bytes_removed']==2743887 and report['web_storage']['legacy_files_kept']==2
+ assert page.evaluate("safeOtaStorage({schema:1,stage:'retire-legacy',failed_stage:'legacy-compare'}).failed_stage")=='legacy-compare'
  assert 'storage-secret' not in exported and 'private-storage.invalid' not in exported
  (out/'redacted-export.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
  # A later poll must retain both failures, including their source and action.
@@ -214,6 +218,21 @@ with sync_playwright() as pw:
  expect(page.locator('#ota-check')).to_be_disabled();expect(page.locator('#ota-install')).to_be_disabled()
  expect(page.locator('#ota-message')).to_contain_text('正在写入并校验备用网页 30% · 73 秒',timeout=10000)
  expect(page.locator('#ota-message')).to_contain_text('更新成功：V1.2.2',timeout=15000)
+ # Regression: a reset into the old image clears the device's in-RAM target.
+ # The user must get a terminal failure and usable check controls, not a long
+ # target-confirmation wait or an automatic duplicate installation request.
+ state.update(version='1.2.1',sha='b'*40,phase='idle',returned_old_idle=True)
+ page.evaluate("target=>setPending({version:'1.2.2',commit:target,reloaded:false})",commit)
+ starts_before=state['starts']
+ page.evaluate('void watchUpdate()')
+ expect(page.locator('#ota-message')).to_contain_text('更新未完成',timeout=15000)
+ expect(page.locator('#ota-check')).to_be_enabled()
+ expect(page.locator('#ota-source-check')).to_be_enabled()
+ expect(page.locator('#ota-install')).to_be_disabled()
+ expect(page.locator('#ota-cancel')).to_be_disabled()
+ assert page.evaluate("sessionStorage.getItem('fluxscope-ota-target')") is None
+ assert state['starts']==starts_before,'Recovery must not submit another install'
+ state['returned_old_idle']=False
  assert state['starts']==2
  expect(page.locator('#device-version')).to_contain_text('V1.2.2')
  reveal_health('#subnet').fill('11');dialogs['accept']=False;reveal_health('#change-subnet').click();assert not state['addresses']

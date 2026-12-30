@@ -46,6 +46,7 @@ static int esp_spiffs_gc(const char *label,size_t bytes){return fail_gc?-77:0;}
 #define ESP_PARTITION_SUBTYPE_APP_OTA_1 1
 #define ESP_OTA_IMG_UNDEFINED 0
 #define ESP_OTA_IMG_PENDING_VERIFY 1
+#define ESP_OTA_IMG_VALID 2
 #define ESP_LOGE(...) ((void)0)
 typedef struct {int subtype;} esp_partition_t;
 typedef int esp_ota_img_states_t;
