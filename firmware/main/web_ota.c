@@ -135,7 +135,8 @@ static esp_err_t retire_legacy_duplicates(char target,archive_reader_t *f,uint8_
  for(uint32_t i=0;i<count;i++){
   if(!read_full(f,meta,sizeof(meta)))return failed("retire-legacy",ESP_FAIL,errno);
   unsigned length=((unsigned)meta[0]<<8)|meta[1];uint32_t bytes=be32(meta+2);
-  if(!length||length>60||!read_full(f,rel,length))return failed("retire-legacy",ESP_FAIL,errno);rel[length]=0;
+  if(!length||length>60||!read_full(f,rel,length))return failed("retire-legacy",ESP_FAIL,errno);
+  rel[length]=0;
   operation("retire-legacy",rel);
   /* A signed future bundle may itself contain a/b subdirectories. In the
    * legacy root those prefixes belong to managed slots, never old assets. */
