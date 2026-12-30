@@ -11,7 +11,7 @@ from pathlib import PurePosixPath
 import re
 import subprocess
 
-PRODUCT_FILES={'tools/fluxscope_cli.py','runtime/app/requirements-serial.txt','tools/share_vm.py','tools/remote_compute.py','tools/resource_catalog.py',
+PRODUCT_FILES={'tools/start_vm.py','tools/access_registry.py','tools/access_gateway.py','web/portal/access.html','web/portal/access.js','tools/fluxscope_cli.py','runtime/app/requirements-serial.txt','tools/share_vm.py','tools/remote_compute.py','tools/resource_catalog.py',
                'tools/prepare_cache.py','tools/cache_io.py','tools/browser_assets.py',
                'tools/service_identity.py','tools/diagnostics.py','tools/ota_mirror.py'}
 SUPPORT_FILES={'README.md','CHANGELOG.md','AGENTS.md','tools/source_release.py',
@@ -55,7 +55,8 @@ def verify(baseline,commit,desktop_tested=False,defer_components=False):
     # Main may integrate component work without publishing its installation assets.
     # Such a tree is never eligible for source-stable; keep the strict publisher
     # unchanged and report a deliberate deferral, not a successful source release.
-    component_paths=[p for p in paths if p.startswith(('firmware/','runtime/site/','runtime/web/','web/portal/'))]
+    gateway_pages={'web/portal/access.html','web/portal/access.js'}
+    component_paths=[p for p in paths if p not in gateway_pages and p.startswith(('firmware/','runtime/site/','runtime/web/','web/portal/'))]
     if defer_components and component_paths:
         return {'baseline':baseline,'commit':commit,'source_changed':False,
                 'deferred_to_component_release':True,'component_paths':component_paths,'paths':paths}

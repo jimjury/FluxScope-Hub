@@ -37,6 +37,8 @@ jobs:
       - run: node --check web/portal/portal.js
       - run: node --check web/portal/cloud-client.js
       - run: node --check web/portal/compute.js
+      - run: python -m unittest discover -s tests -p test_access_registry.py -v
+      - run: node --check web/portal/access.js
       - run: python -m unittest discover -s tests -p test_remote_compute.py -v
       # TorchScript remains a supported legacy adapter; PyTorch 2.16 removed its APIs.
       # Keep the actual TorchScript assertions on the last compatible CPU baseline.
@@ -46,6 +48,7 @@ jobs:
       - run: node tests/playback_pacing.cjs
       - run: node --test runtime/tests/input-validation.cjs
       - run: python tests/remote_gru_e2e.py
+      - run: python tests/remote_gru_e2e.py --managed
       - run: python tests/ota_firmware_contract.py
       - run: python tests/recovery_policy_host.py
       - run: python tests/cloud_config_host.py

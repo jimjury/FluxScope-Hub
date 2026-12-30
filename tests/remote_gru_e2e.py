@@ -5,6 +5,7 @@ ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT/'tools'),str(ROO
 from share_vm import ReadServer,index
 from prepare_cache import prepare
 from remote_compute import RemoteCompute
+from access_registry import Registry
 from models.network import Network
 import torch,pandas as pd
 torch.set_num_threads(1)
@@ -21,14 +22,21 @@ def test():
   prepare(rt);cat,blobs=index(rt);assert 'parquet' in cat['datasets'][0]['files']
   assert pd.read_csv(data).shape==pd.read_parquet(blobs[cat['datasets'][0]['files']['parquet']['sha256']][0]).shape
   token='a'*40;ct='b'*40;tp=temp/'compute-token.txt';tp.write_text(ct)
-  server=ReadServer(('127.0.0.1',0),token,(cat,blobs))
+  access=Registry(temp/'access.db') if '--managed' in sys.argv else None
+  client=None
+  if access:
+   invitation=access.invite();pair=access.pair(invitation['invitation'],'synthetic CPU client','127.0.0.1')
+   client=pair['client'];access.approve(client,{'resource':None,'compute':None},0)
+   issued=access.claim(pair['pairing'],pair['claim_secret'])['tokens'];token=issued['resource'];ct=issued['compute']
+  server=ReadServer(('127.0.0.1',0),'a'*40,(cat,blobs),access=access)
   with socket.socket() as probe:probe.bind(('127.0.0.1',0));native_port=probe.getsockname()[1]
   os.environ['HUB_INFERENCE_PORT']=str(native_port)
-  server.compute=RemoteCompute(rt,cat,tp)
+  server.compute=RemoteCompute(rt,cat,tp);server.compute.access=access
   th=threading.Thread(target=server.serve_forever,daemon=True);th.start()
   local=subprocess.Popen([sys.executable,str(rt/'main.py'),'serve','--no-browser','--port',str(native_port)],cwd=rt,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
   opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
-  def post(body,auth=token):
+  def post(body,auth=None):
+   if auth is None:auth=token
    request=urllib.request.Request('http://127.0.0.1:'+str(server.server_port)+'/api/jobs',data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+auth,'Content-Type':'application/json'})
    with opener.open(request,timeout=25) as f:return json.load(f)
   try:
@@ -47,6 +55,20 @@ def test():
    except urllib.error.HTTPError as e:assert e.code==403
    assert post(dict(body,compute_only=True),'')['status']=='accepted'
    assert post(body)['status']=='accepted'
+   if access:
+    def change(action,**kw):
+     current=next(c for c in access.snapshot()['clients'] if c['id']==client)
+     return access.change(client,action,current['version'],**kw)
+    change('block',reason='synthetic keep-job regression')
+    try:post(dict(body,action='status',compute_only=True),'');raise AssertionError('blocked client accessed job')
+    except urllib.error.HTTPError as error:assert error.code==403
+    for _ in range(100):
+     with opener.open('http://127.0.0.1:'+str(native_port)+'/api/run?id=RUN_hub_'+body['job'],timeout=5) as response:actual=json.load(response)
+     if actual['status'] in ('completed','failed','interrupted','stopped'):break
+     time.sleep(.1)
+    assert actual['status']=='completed',actual
+    change('unblock');token=change('issue',scope='resource',expires=None)['token'];ct=change('issue',scope='compute',expires=None)['token'];body['compute_token']=ct
+    assert access.owner(body['job'])==client
    query={'action':'status','job':body['job'],'compute_token':ct}
    for _ in range(100):
     result=post(query)
@@ -56,7 +78,7 @@ def test():
    r=post(dict(query,action='result'));assert r['full_rows']==64 and len(r['points'])==64
    assert r['metrics']['scored']==33 and math.isfinite(r['metrics']['RMSE'])
    assert r['full_available'] is True and len(r['result_version'])==64
-   server.compute=RemoteCompute(rt,cat,tp)
+   server.compute=RemoteCompute(rt,cat,tp);server.compute.access=access
    assert post(query)['status']=='completed'
    assert post(body)['status']=='accepted'
    try:post(dict(body,data='different'));raise AssertionError('changed intent accepted')
