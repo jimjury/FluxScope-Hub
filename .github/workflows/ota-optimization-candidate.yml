@@ -1,7 +1,7 @@
 name: OTA optimization candidate
 on:
   pull_request:
-    paths: ['firmware/main/ota.c', 'firmware/main/app_ota*', 'tests/app_ota*', 'firmware/main/ota_diagnostics.h', 'firmware/main/web_ota*', 'firmware/main/health.html', 'firmware/VERSION', 'tests/web_ota*', 'tests/ota_https_session_host.py', 'tests/ota_diagnostics_export_host.py', 'tests/device_health_browser.py', 'tests/mobile_usability_browser.py', '.github/workflows/ota-optimization-candidate.yml']
+    paths: ['firmware/main/ota.c', 'firmware/main/ota_stream*', 'firmware/main/http_client_checked_read.cmake', 'tests/ota_stream_host.py', 'tests/ota_sdk_read_host.py', 'firmware/main/app_ota*', 'tests/app_ota*', 'firmware/main/ota_diagnostics.h', 'firmware/main/web_ota*', 'firmware/main/health.html', 'firmware/VERSION', 'tests/web_ota*', 'tests/ota_https_session_host.py', 'tests/ota_diagnostics_export_host.py', 'tests/device_health_browser.py', 'tests/mobile_usability_browser.py', '.github/workflows/ota-optimization-candidate.yml']
   push:
     branches: [ota-optimization-20261223, fix/ota-storage-v1.2.39, fix/ota-boot-v1.2.40, perf/ota-v1.2.41]
   workflow_dispatch:
@@ -29,6 +29,8 @@ jobs:
       - run: python tests/spiffs_gc_recovery_host.py
       - run: python tests/web_ota_storage_export_host.py
       - run: python tests/ota_https_session_host.py
+      - run: python tests/ota_stream_host.py
+      - run: python tests/ota_sdk_read_host.py
       - run: python tests/ota_recovery_host.py
       - run: python tests/ota_diagnostics_export_host.py
       - run: python tests/ota_firmware_contract.py

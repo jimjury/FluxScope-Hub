@@ -355,21 +355,24 @@ function renderOta(s,o){
 }
 async function watchUpdate(){
  if(watching)return;watching=true;$('ota-check').disabled=true;$('ota-install').disabled=true;
- let last=null,oldIdleReads=0;
+  let last=null,oldIdleReads=0,unreachableSince=0;
+  // Observation can end without ending the device operation. Keep the target
+  // across a timeout/connection gap so reopening resumes this same operation.
+  const observeUntil=performance.now()+25*60*1000;
  try{
-  for(let i=0;i<180&&pending;i++){
+   while(pending&&performance.now()<observeUntil){
    try{
-    const [s,o]=await Promise.all([api('/api/device/status'),api('/api/device/ota/status')]);last={s,o};renderOta(s,o);if(!pending)break;
+     const [s,o]=await Promise.all([api('/api/device/status'),api('/api/device/ota/status')]);last={s,o};unreachableSince=0;renderOta(s,o);if(!pending)break;
     // Two independent GETs can straddle a reboot. Require three coherent idle
     // observations before ending an attempt which did not reach its target.
     const oldIdle=o.state==='idle'&&!o.busy&&!o.pending_verify&&!o.latest_version&&o.current_version===s.version&&(s.version!==pending.version||s.build_sha!==pending.commit);
     oldIdleReads=oldIdle?oldIdleReads+1:0;
     if(oldIdleReads>=3){setPending(null);$('ota-message').textContent='更新未完成：设备当前仍运行 V'+(s.version||'未知')+'，未确认目标版本。请导出诊断后重新检查更新。';break;}
    }
-   catch(_){oldIdleReads=0;$('ota-message').textContent='设备正在重启或网络暂时断开，尚未确认更新。'}
+    catch(_){oldIdleReads=0;if(!unreachableSince)unreachableSince=performance.now();$('ota-message').textContent='设备正在重启或网络暂时断开，尚未确认更新。';if(performance.now()-unreachableSince>=90000)break;}
    if(pending)await new Promise(r=>setTimeout(r,2000))
   }
-  if(pending){setPending(null);$('ota-message').textContent='未能确认目标版本，请核对设备状态并导出诊断；本次不自动重试。';}
+   if(pending){$('ota-message').textContent=last?.o.busy?'设备仍在更新，目标版本已保留；刷新页面可继续查看，不会重复提交。':'暂未确认目标版本，目标记录已保留；连接恢复后刷新页面继续核对。';}
  }finally{
   const message=$('ota-message').textContent;watching=false;
   if(last)renderOta(last.s,last.o);

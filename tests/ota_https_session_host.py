@@ -9,6 +9,8 @@ production=source[source.index('typedef struct {esp_http_client_handle_t client;
 event_source=source[source.index('static esp_err_t http_event('):source.index('/* One session belongs')]
 diagnostic_source=source[source.index('/* OTA HTTP diagnostics begin'):source.index('/* OTA HTTP diagnostics end */')]
 context_source=source[source.index('typedef struct {uint8_t *buffer;'):source.index('} http_context_t;')+len('} http_context_t;')]
+stream_header=(ROOT/'firmware/main/ota_stream.h').read_text(encoding='utf-8')
+stream_policy=stream_header[stream_header.index('typedef struct {'):stream_header.index('esp_err_t ota_stream_receive(')]
 STUB=r'''
 #include <assert.h>
 #include <stdint.h>
@@ -59,6 +61,7 @@ static void *esp_crt_bundle_attach;
 #define HTTP_EVENT_ON_DATA 1
 #define HTTP_EVENT_REDIRECT 2
 #define HTTP_EVENT_ON_HEADER 3
+#define HTTP_EVENT_ERROR 4
 #define ESP_ERR_INVALID_SIZE 9
 typedef struct {void *user_data;int event_id,data_len;void *data;esp_http_client_handle_t client;const char *header_key,*header_value;} esp_http_client_event_t;
 static esp_err_t http_event(esp_http_client_event_t *event);
@@ -129,6 +132,9 @@ int main(void){
  setter_error=1;assert(request(&a,"https://mirror.example/setter-failure",false)!=0);assert(!a.client);setter_error=0;
  success();success();assert(request(&a,"https://mirror.example/a",false)==0);assert(request(&b,"https://mirror.example/b",false)==0);assert(a.client&&b.client&&a.client!=b.client);
  close_https(&a);assert(!a.client&&b.client);close_https(&b);close_https(&b);assert(creates==destroys&&next_step==step_count);
+  success();http_context_t bulk={.memory_app=true,.expected=3};int bulk_status=0;int64_t bulk_length=-1;
+  assert(perform_https(&a,"https://mirror.example/app",&bulk,&bulk_status,&bulk_length)==ESP_OK);
+  assert(host_stream_calls==1&&bulk.received==3&&bulk_status==200&&bulk_length==3);close_https(&a);
  /* Both source failures survive cleanup, fallback and a later explicit check. */
  s_http_history=(ota_http_history_t){0};begin_http_operation(true);
  next_tls_error=ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME;
@@ -161,6 +167,16 @@ int main(void){
  assert(http_host_role("https://github.com.evil.example/path",OTA_HOST_MIRROR)==OTA_HOST_OTHER);
  assert(http_host_role("/relative?secret=do-not-retain",OTA_HOST_CDN)==OTA_HOST_CDN);
  assert(http_host_role("https://raw.githubusercontent.com/x",OTA_HOST_OTHER)==OTA_HOST_RAW);
+  /* An SDK ERROR callback can be followed by SDK cleanup. Preserve its
+   * numeric details and do not relabel a payload error as transport result. */
+  http_context_t captured={.error=77};
+  connection.socket_errno=ETIMEDOUT;connection.tls_error=0x801a;connection.tls_code=-9984;connection.tls_flags=8;
+  event=(esp_http_client_event_t){.user_data=&captured,.client=&connection,.event_id=HTTP_EVENT_ERROR};
+  assert(http_event(&event)==ESP_OK&&captured.tls_error==0x801a);
+  connection.socket_errno=connection.tls_error=connection.tls_code=connection.tls_flags=0;
+  record_http_request(OTA_INDEX_URL,&captured,&connection,ESP_FAIL,200,3,0,1,false);
+  last=ota_history_at(&s_http_history,s_http_history.count-1);
+  assert(last->result==ESP_FAIL&&last->post_error==77&&last->socket_errno==ETIMEDOUT&&last->tls_error==0x801a&&last->tls_code==-9984&&last->tls_flags==8);
  for(unsigned i=0;i<40;i++)ota_history_append(&s_http_history,(ota_http_record_t){.http_status=(int)i});
  assert(s_http_history.count==OTA_HTTP_HISTORY&&ota_history_at(&s_http_history,0)->http_status==24&&ota_history_at(&s_http_history,15)->http_status==39&&!ota_history_at(&s_http_history,16));
  for(unsigned i=1;i<s_http_history.count;i++)assert(ota_history_at(&s_http_history,i)->sequence==ota_history_at(&s_http_history,i-1)->sequence+1);
@@ -170,6 +186,6 @@ int main(void){
 }
 '''
 with tempfile.TemporaryDirectory() as temp:
- root=Path(temp);c=root/'session.c';c.write_text(STUB.replace('/* HOST_HTTP_CONTEXT */',context_source)+diagnostic_source+event_source+production+TEST,encoding='utf-8');exe=root/('test.exe' if os.name=='nt' else 'test')
+ root=Path(temp);c=root/'session.c';c.write_text(STUB.replace('/* HOST_HTTP_CONTEXT */',context_source)+stream_policy+'\nstatic int host_stream_calls;static int ota_stream_receive(esp_http_client_handle_t c,const ota_stream_policy_t *p){assert(p->context==c->user&&p->expected==c->user->expected&&p->deadline_us==s_transfer_deadline);host_stream_calls++;return esp_http_client_perform(c);}\n'+diagnostic_source+event_source+production+TEST,encoding='utf-8');exe=root/('test.exe' if os.name=='nt' else 'test')
  cmd=json.loads(os.environ.get('FLUX_TEST_CC','["gcc"]'))+['-std=gnu11','-Wall','-Werror','-Wno-unused-parameter','-Wno-unused-function','-Wno-unused-variable','-I',str(ROOT/'firmware/main'),str(c),'-o',str(exe)]
  subprocess.run(cmd,check=True,timeout=180);subprocess.run([str(exe)],check=True,timeout=30)

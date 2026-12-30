@@ -22,6 +22,7 @@
 #include "mbedtls/pk.h"
 #include "web_ota.h"
 #include "app_ota.h"
+#include "ota_stream.h"
 #include "esp_spiffs.h"
 #include "esp_timer.h"
 #include "esp_heap_caps.h"
@@ -67,7 +68,7 @@ static size_t s_latest_size=0,s_web_size=0;
 static char s_web_sha[65];static int64_t checked_at;
 static int64_t s_phase_started;
 static wifi_ps_type_t s_saved_ps;static bool s_restore_ps;
-typedef struct {uint8_t *buffer;size_t capacity,received,expected;esp_ota_handle_t handle;bool write_ota,memory_web,memory_app,redirected,response_seen,fatal_tls;unsigned redirects,retry_after_ms;unsigned *budget;uint32_t trace_sequence;ota_host_t destination;int64_t write_us,max_write_us,hash_us;esp_err_t error;mbedtls_sha256_context sha;} http_context_t;
+typedef struct {uint8_t *buffer;size_t capacity,received,expected;esp_ota_handle_t handle;bool write_ota,memory_web,memory_app,redirected,response_seen,fatal_tls;unsigned redirects,retry_after_ms;unsigned *budget;uint32_t trace_sequence;ota_host_t destination;int64_t write_us,max_write_us,hash_us;int socket_error,tls_error,tls_code,tls_flags;esp_err_t error;mbedtls_sha256_context sha;} http_context_t;
 typedef struct {char version[32],commit[41],tag[64],asset[64],sha256[65],web_sha[65];size_t size,web_size;} release_info_t;
 static void set_state(const char *phase,const char *error){s_phase_started=esp_timer_get_time();strlcpy(s_phase,phase?phase:"idle",sizeof(s_phase));strlcpy(s_error,error?error:"",sizeof(s_error));}
 static void restore_wifi_ps(void){if(s_restore_ps){esp_wifi_set_ps(s_saved_ps);s_restore_ps=false;}}
@@ -109,10 +110,13 @@ static uint32_t record_http_request(const char *url,http_context_t *ctx,esp_http
  /* Read SDK errors before cleanup or another request clears the transport. */
  int tls_code=0,tls_flags=0,socket_error=client?esp_http_client_get_errno(client):0;
  int tls_error=client?esp_http_client_get_and_clear_last_tls_error(client,&tls_code,&tls_flags):0;
+ if(!socket_error)socket_error=ctx->socket_error;
+ if(!tls_error&&!tls_code&&!tls_flags){tls_error=ctx->tls_error;tls_code=ctx->tls_code;tls_flags=ctx->tls_flags;}
  ctx->fatal_tls=tls_flags!=0||tls_error>=ESP_ERR_MBEDTLS_CERT_PARTLY_OK;
  ota_file_t file=http_file_role(url);
  ota_http_record_t record={.elapsed_ms=(uint32_t)((esp_timer_get_time()-started)/1000),.result=result,.http_status=status,.socket_errno=socket_error,.tls_error=tls_error,.tls_code=tls_code,.tls_flags=tls_flags,.content_length=length,.received=ctx->received,.expected=file==OTA_FILE_WEB||file==OTA_FILE_APP?ctx->expected:0,.source=http_source_role(url),.file=file,.destination=ctx->destination,.attempt=attempt,.redirects=ctx->redirects,.reused=reused,.internal_free=heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT),.internal_largest=heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)};
- record.cause=http_failure_cause(result,status,socket_error,tls_error,tls_code,tls_flags,ctx,length);
+  record.post_error=ctx->error;
+  record.cause=http_failure_cause(result,status,socket_error,tls_error,tls_code,tls_flags,ctx,length);
  record.started_ms=started/1000;
  record.response_seen=ctx->response_seen;
  taskENTER_CRITICAL(&s_http_lock);uint32_t sequence=ota_history_append(&s_http_history,record);taskEXIT_CRITICAL(&s_http_lock);
@@ -154,6 +158,13 @@ static void add_http_diagnostics(cJSON *json){
 }
 static esp_err_t http_event(esp_http_client_event_t *event){
  http_context_t *ctx=(http_context_t*)event->user_data;if(!ctx)return ESP_OK;
+ if(event->event_id==HTTP_EVENT_ERROR){
+  int code=0,flags=0,socket_error=esp_http_client_get_errno(event->client);
+  int tls_error=esp_http_client_get_and_clear_last_tls_error(event->client,&code,&flags);
+  if(socket_error)ctx->socket_error=socket_error;
+  if(tls_error||code||flags){ctx->tls_error=tls_error;ctx->tls_code=code;ctx->tls_flags=flags;}
+  return ESP_OK;
+ }
  if(event->event_id==HTTP_EVENT_REDIRECT){ctx->redirected=true;return ESP_OK;}
  if(event->event_id==HTTP_EVENT_ON_HEADER){ctx->response_seen=true;if(event->header_key&&!strcasecmp(event->header_key,"Retry-After"))ctx->retry_after_ms=flux_retry_after_ms(event->header_value);}
  if(event->event_id==HTTP_EVENT_ON_HEADER&&event->header_key&&!strcasecmp(event->header_key,"Location")&&event->header_value){
@@ -183,6 +194,9 @@ static bool https_origin(const char *url,char *out,size_t capacity){
  for(size_t i=8;i<n;i++)if((unsigned char)url[i]<=32||url[i]=='@'||url[i]=='\\')return false;
  memcpy(out,url,n);out[n]=0;return true;
 }
+static bool stream_cancelled(void *context){(void)context;return s_cancel;}
+static esp_err_t stream_error(void *context){return ((http_context_t*)context)->error;}
+static size_t stream_received(void *context){return ((http_context_t*)context)->received;}
 static esp_err_t perform_https(https_session_t *session,const char *url,http_context_t *ctx,int *status,int64_t *content_length){
  char origin[256];if(!https_origin(url,origin,sizeof(origin)))return ESP_ERR_INVALID_ARG;
  if(session->client&&strcmp(origin,session->origin))close_https(session);
@@ -200,12 +214,14 @@ static esp_err_t perform_https(https_session_t *session,const char *url,http_con
    esp_http_client_get_and_clear_last_tls_error(session->client,NULL,NULL);
   esp_http_client_set_header(session->client,"User-Agent","FluxScope-ESP32-OTA");esp_http_client_set_header(session->client,"Cache-Control","no-cache");
   if(ctx->budget){if(!*ctx->budget){close_https(session);return ESP_ERR_TIMEOUT;}--*ctx->budget;}
-  int64_t started=esp_timer_get_time();esp_err_t err=esp_http_client_perform(session->client);
+   int64_t started=esp_timer_get_time();
+   ota_stream_policy_t policy={.context=ctx,.cancelled=stream_cancelled,.error=stream_error,.received=stream_received,.expected=ctx->expected,.deadline_us=s_transfer_deadline};
+   esp_err_t err=ctx->memory_web||ctx->memory_app?ota_stream_receive(session->client,&policy):esp_http_client_perform(session->client);
   int response=esp_http_client_get_status_code(session->client);int64_t length=esp_http_client_get_content_length(session->client);
   if(status)*status=response;
   if(content_length)*content_length=length;
-  if(ctx->error!=ESP_OK)err=ctx->error;
    ctx->trace_sequence=record_http_request(url,ctx,session->client,err,response,length,started,(unsigned)attempt+1,reused);
+   if(ctx->error!=ESP_OK)err=ctx->error;
   /* Release stack context even on successful keep-alive requests. */
   if(esp_http_client_set_user_data(session->client,NULL)!=ESP_OK)close_https(session);
   ESP_LOGI(TAG,"OTA_HTTP result=%d status=%d bytes=%u reused=%d elapsed_ms=%lld",err,response,(unsigned)ctx->received,reused,(long long)((esp_timer_get_time()-started)/1000));

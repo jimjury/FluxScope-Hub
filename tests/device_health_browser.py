@@ -63,6 +63,10 @@ with sync_playwright() as pw:
    if details and state.get('trace_http_error'):return r.fulfill(status=503,json={'error':'fixture unavailable'})
    if details and state.get('hold_trace'):held_trace_routes.append(r);return
    phase=state['phase']
+   if state.get('long_update'):
+    state['long_reads']=state.get('long_reads',0)+1;phase='writing-web'
+    if state['long_reads']>=state['long_update']:
+     state.update(version='1.2.2',sha=commit,phase='confirmed',long_update=0);phase='confirmed'
    if phase=='staging-web':
     state['reads']+=1
     # The two status requests can straddle a reboot. Return a confirmed OTA state
@@ -222,6 +226,33 @@ with sync_playwright() as pw:
  expect(page.locator('#ota-check')).to_be_disabled();expect(page.locator('#ota-install')).to_be_disabled()
  expect(page.locator('#ota-message')).to_contain_text('正在写入并校验备用网页 30% · 73 秒',timeout=10000)
  expect(page.locator('#ota-message')).to_contain_text('更新成功：V1.2.2',timeout=15000)
+ # Real browser regression for the observed six-minute false failure: keep
+ # the backend busy for >180 polls, then complete the same target. Accelerate
+ # only the existing 2s observation timer; do not submit another installation.
+ page.evaluate("""() => {
+  window.__otaTimer=window.setTimeout;window.__otaNow=performance.now.bind(performance);window.__otaClock=0;window.__otaAdvance=2000;
+  performance.now=()=>window.__otaClock;
+  window.setTimeout=(fn,ms,...args)=>window.__otaTimer(()=>{if(ms===2000)window.__otaClock+=window.__otaAdvance;fn(...args)},ms===2000?0:ms);
+ }""")
+ state.update(version='1.2.1',sha='b'*40,phase='writing-web',long_update=185,long_reads=0)
+ starts_before=state['starts']
+ page.evaluate("target=>{setPending({version:'1.2.2',commit:target,reloaded:false});void watchUpdate()}",commit)
+ page.wait_for_function('!watching && !pending',timeout=30000)
+ expect(page.locator('#ota-message')).to_contain_text('更新成功：V1.2.2',timeout=30000)
+ assert state['long_reads']>=185 and state['starts']==starts_before
+ assert page.evaluate("sessionStorage.getItem('fluxscope-ota-target')") is None
+ # Ending browser observation must preserve an active target and busy controls.
+ state.update(version='1.2.1',sha='b'*40,phase='writing-web',long_update=10000,long_reads=0)
+ page.evaluate("target=>{window.__otaAdvance=120000;setPending({version:'1.2.2',commit:target,reloaded:false});void watchUpdate()}",commit)
+ page.wait_for_function('!watching',timeout=15000)
+ expect(page.locator('#ota-message')).to_contain_text('设备仍在更新，目标版本已保留',timeout=15000)
+ assert page.evaluate("JSON.parse(sessionStorage.getItem('fluxscope-ota-target')).commit")==commit
+ expect(page.locator('#ota-install')).to_be_disabled();expect(page.locator('#ota-check')).to_be_disabled()
+ assert state['starts']==starts_before
+ state.update(version='1.2.2',sha=commit,phase='confirmed',long_update=0)
+ page.evaluate('void watchUpdate()')
+ expect(page.locator('#ota-message')).to_contain_text('更新成功：V1.2.2',timeout=15000)
+ page.evaluate('window.setTimeout=window.__otaTimer;performance.now=window.__otaNow')
  # Regression: a reset into the old image clears the device's in-RAM target.
  # The user must get a terminal failure and usable check controls, not a long
  # target-confirmation wait or an automatic duplicate installation request.
