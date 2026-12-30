@@ -327,7 +327,7 @@ function renderOta(s,o){
  $('ota-check').disabled=working||watching;$('ota-source-check').disabled=working||watching;
  $('ota-cancel').disabled=!o.busy||['verifying','rebooting','pending-verify'].includes(state);$('ota-install').disabled=working||watching||state!=='available'||o.ota_supported===false||o.ota_trust_ready===false;
  if(o.ota_trust_ready===false&&!pending){$('ota-check').disabled=true;$('ota-message').textContent='本固件未启用无线 OTA，请使用 Windows 烧录工具通过 USB 升级。';return 'disabled';}
- if(pending&&s.version===pending.version&&s.build_sha===pending.commit&&!o.pending_verify){
+  if(pending&&s.version===pending.version&&s.build_sha===pending.commit&&o.current_version===pending.version&&!o.pending_verify){
   $('ota-message').textContent='更新成功：V'+pending.version+'，提交 '+pending.commit.slice(0,12)+'；设备已确认新版本。';
   $('ota-progress').value=100;setDeviceVersion(s.version,s.build_sha);setPending(null);return 'confirmed';
  }

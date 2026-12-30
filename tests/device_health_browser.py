@@ -226,6 +226,11 @@ with sync_playwright() as pw:
  expect(page.locator('#ota-check')).to_be_disabled();expect(page.locator('#ota-install')).to_be_disabled()
  expect(page.locator('#ota-message')).to_contain_text('正在写入并校验备用网页 30% · 73 秒',timeout=10000)
  expect(page.locator('#ota-message')).to_contain_text('更新成功：V1.2.2',timeout=15000)
+ # Independent status requests can straddle reboot in either direction. A new
+ # device identity plus an old OTA response must not confirm the target early.
+ mixed=page.evaluate("target=>{setPending({version:'1.2.2',commit:target,reloaded:false});const result=renderOta({version:'1.2.2',build_sha:target},{state:'idle',current_version:'1.2.1',busy:false,pending_verify:false,ota_trust_ready:true});return {result,retained:!!pending}}",commit)
+ assert mixed['result']!='confirmed' and mixed['retained']
+ page.evaluate('setPending(null)')
  # Real browser regression for the observed six-minute false failure: keep
  # the backend busy for >180 polls, then complete the same target. Accelerate
  # only the existing 2s observation timer; do not submit another installation.
