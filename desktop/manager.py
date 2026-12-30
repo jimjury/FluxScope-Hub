@@ -21,6 +21,7 @@ import control_state as P
 import refresh_policy as RP
 import task_feedback as F
 import operation_view as OV
+import access_view as AV
 import update_workflow as U
 
 class Manager:
@@ -30,6 +31,7 @@ class Manager:
         if D.CURRENT:self.identity=dict(D.CURRENT)
         self.status_epoch=0;self.checking_epoch=None;self.action_known=False;self.last_result='';self.selected_component=None;self.verified_snapshot=None;self.last_public=None
         V.build(self,w,C,R)
+        self.access_panel=AV.Panel(self,self.tabs,C)
         self.load_refresh();self.task_panel=OV.Panel(self.progress.master,self.progress,self.status,self.root/'private/manager-operations.json')
         self.path.trace_add('write',lambda *args:self.context_changed())
         self.py.trace_add('write',lambda *args:self.context_changed())
@@ -363,7 +365,7 @@ class Manager:
                 return f'旧缓存清理完成，释放 {size/1024**2:.2f} MiB；原始数据和当前缓存保留。'
             self.action('清理旧缓存',fn,False)
     def rotate(self):
-        if messagebox.askyesno('更新令牌','停止资源服务后生成新令牌；所有旧 ESP32 令牌失效，需要重新保存配置。确认？'):
+        if messagebox.askyesno('更新令牌','停止资源服务后生成新令牌；使用旧共享资源令牌的设备需要重新保存配置；独立客户端令牌在访问管理中分别管理。确认？'):
             def fn(r,p):self.offline();C.rotate(r);self.note('令牌已更新；请复制并重新配置 ESP32。')
             self.action('更新令牌',fn,False)
     def enable_compute(self):
@@ -585,7 +587,7 @@ def main():
     D.start('manager')
     if os.name=='nt':
         dll=ctypes.WinDLL('kernel32',use_last_error=True);dll.CreateMutexW.restype=ctypes.c_void_p
-        name='Local\\FluxScopeManagerHub4'+(str(os.getpid()) if any(x in sys.argv for x in ('--smoke','--smoke-online','--maintenance-smoke','--coordinated-smoke')) else '')
+        name='Local\\FluxScopeManagerHub4'+(str(os.getpid()) if any(x in sys.argv for x in ('--smoke','--smoke-online','--maintenance-smoke','--coordinated-smoke','--access-smoke')) else '')
         mutex=dll.CreateMutexW(None,False,name)
         if ctypes.get_last_error()==183:
             ctypes.windll.user32.MessageBoxW(None,'管理器已经运行。','FluxScope',0x40);return

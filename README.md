@@ -1,6 +1,6 @@
 # FluxScope Hub
 
-本轮固件 **V1.2.39** 修复可复现的 OTA 已删除块回收失败路径，检查底层擦除结果，并增加写入/关闭诊断与逐文件关闭后读回校验。[更新与验收边界](docs/V1.2.39-RELEASE_CN.md)。电脑入口 **V1.2.6**、管理器 **V1.2.16**、烧录工具 **V1.2.11** 沿用现有正式版本，不重新打包。旧资产保留。
+本轮固件 **V1.2.39** 修复可复现的 OTA 已删除块回收失败路径，检查底层擦除结果，并增加写入/关闭诊断与逐文件关闭后读回校验。[更新与验收边界](docs/V1.2.39-RELEASE_CN.md)。电脑入口 **V1.2.6**、管理器 **V1.2.17**、烧录工具 **V1.2.11** 沿用现有正式版本，不重新打包。旧资产保留。管理器 V1.2.17 的独立授权与配套服务源码沿用已发布版本，见[操作说明](docs/MANAGER_ACCESS_CN.md)。
 
 ESP32 提供设备与 SD 卡资源入口，浏览器执行兼容模型推理；电脑服务提供资源分发、受限远程推理和固件镜像。
 
@@ -9,7 +9,7 @@ ESP32 提供设备与 SD 卡资源入口，浏览器执行兼容模型推理；�
 | 组件 | 独立版本 | 发布入口 |
 | --- | --- | --- |
 | ESP32 固件 | 1.2.39 | [固件](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-fw-1.2.39) |
-| 资源服务管理器 | 1.2.16 | [管理器](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-manager-1.2.16) |
+| 资源服务管理器 | 1.2.17 | [管理器](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-manager-1.2.17) |
 | 电脑专业版入口 | 1.2.6 | [电脑入口](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-pc-1.2.6) |
 | ESP32 烧录工具 | 1.2.11 | [烧录工具](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-flasher-1.2.11) |
 
