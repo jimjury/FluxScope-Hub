@@ -258,6 +258,23 @@ function safeOtaTrace(trace){
  }
  return result;
 }
+function safeOtaStorage(raw){
+ if(!raw||raw.schema!==1)return null;
+ const out={schema:1,available:raw.available===true,active:raw.active===true,failed:raw.failed===true,slot:['a','b'].includes(raw.slot)?raw.slot:''};
+ out.target_version=/^\d+\.\d+\.\d+$/.test(raw.target_version||'')?raw.target_version:'unknown';out.target_commit=/^[a-f0-9]{40}$/.test(raw.target_commit||'')?raw.target_commit:'unknown';
+ for(const k of ['started_ms','elapsed_ms','gc_elapsed_ms','max_gc_elapsed_ms'])out[k]=otaNumber(raw[k]);
+ for(const k of ['error','sys_errno','close_errno','close_result','spiffs_error','flash_error','flash_address','flash_length','erase_calls','erase_bytes','flash_write_calls','gc_calls','gc_failures','gc_result','quick_gc_calls','quick_gc_reclaimed','quick_gc_result','write_calls','files_written','file_size','file_written','cleanup_error'])out[k]=otaNumber(raw[k]);
+ const stages=['','preflight','allocate','nvs-open','gc','invalidate','clear-slot','space-info','capacity','archive','open','buffer','write','hash','input-hash','flush','close','readback','readback-open','readback-verify','validate','commit','complete'];
+ for(const k of ['stage','failed_stage'])out[k]=stages.includes(raw[k])?raw[k]:'unknown';
+ for(const k of ['spiffs_operation','flash_operation'])out[k]=['','open','read','write','erase','flush','close','remove','gc','gc-quick'].includes(raw[k])?raw[k]:'unknown';
+ out.spiffs_error_name=/^SPIFFS_[A-Z0-9_]{1,60}$/.test(raw.spiffs_error_name||'')?raw.spiffs_error_name:'UNKNOWN';
+ out.file=typeof raw.file==='string'&&/^[\w./-]{0,60}$/.test(raw.file)&&!raw.file.includes('..')?raw.file:'';
+ for(const k of ['before_clear','after_clear','before_gc','after_gc','failure_space','final_space']){
+  const s=raw[k]||{},v={valid:s.valid===true};
+  for(const f of ['error','page_size','block_size','data_pages','allocated_pages','deleted_pages','free_pages','free_blocks','usable_free_bytes','logical_total','logical_used','internal_free','internal_largest','psram_free','psram_largest'])v[f]=otaNumber(s[f]);out[k]=v;
+ }
+ return out;
+}
 function renderOtaTrace(value){
  const panel=$('ota-download-history'),list=$('ota-download-requests'),trace=safeOtaTrace(value);
  const key=JSON.stringify(trace);if(key===otaTraceRendered)return;otaTraceRendered=key;
@@ -367,7 +384,7 @@ $('server-save').onclick=async()=>{if(serverBusy)return;lockServer(true);try{awa
 $('server-select').onclick=async()=>{if(serverBusy||$('server-list').value==='')return;lockServer(true);try{await api('/api/device/servers',{action:'select',id:Number($('server-list').value)});await refresh();$('server-message').textContent='已切换服务器；请刷新云端资源目录'}catch(e){$('server-message').textContent=String(e)}finally{lockServer(false)}};
 $('server-delete').onclick=async()=>{if(serverBusy||!$('server-list').value||!confirm('删除选中的服务器配置？'))return;lockServer(true);try{await api('/api/device/servers',{action:'delete',id:Number($('server-list').value)});await loadServers();$('server-message').textContent='已删除节点'}catch(e){$('server-message').textContent=String(e)}finally{lockServer(false)}};
 $('change-subnet').onclick=async()=>{const n=Number($('subnet').value);if(!Number.isInteger(n)||n<2||n>254)return alert('请输入 2–254 的整数');if(!confirm('切换地址为 192.168.'+n+'.1 并重启？'))return;try{await api('/api/device/address',{subnet:n,confirm:'change-address'});$('ota-message').textContent='已提交，请重新访问 http://192.168.'+n+'.1/'}catch(e){alert(String(e))}};
-$('export-diag').onclick=async()=>{try{const d=await api('/api/device/diagnostics');const safe=Object.fromEntries(Object.entries(d).filter(([k])=>k!=='ota_http'&&!/(token|password|ssid|url|device_id|wifi_ip|mac|address)/i.test(k)));const trace=safeOtaTrace(d.ota_http);if(trace)safe.ota_http=trace;const u=URL.createObjectURL(new Blob([JSON.stringify(safe,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='FluxScope-diagnostics.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}catch(e){alert(String(e))}};
+$('export-diag').onclick=async()=>{try{const d=await api('/api/device/diagnostics');const safe=Object.fromEntries(Object.entries(d).filter(([k])=>k!=='ota_http'&&k!=='web_storage'&&!/(token|password|ssid|url|device_id|wifi_ip|mac|address)/i.test(k)));const trace=safeOtaTrace(d.ota_http);if(trace)safe.ota_http=trace;const storage=safeOtaStorage(d.web_storage);if(storage)safe.web_storage=storage;const u=URL.createObjectURL(new Blob([JSON.stringify(safe,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='FluxScope-diagnostics.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}catch(e){alert(String(e))}};
 refresh().then(()=>{if(pending)watchUpdate()}).catch(e=>{$('device-state').textContent='诊断服务不可用';$('ota-message').textContent=String(e);if(pending)watchUpdate()});
 </script>
 <script>/* Embedded device shell: begin */

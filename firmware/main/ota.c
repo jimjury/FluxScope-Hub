@@ -341,6 +341,7 @@ static esp_err_t stage_web(https_session_t *session){
   if(e==ESP_OK){s_progress=0;set_state("writing-web","");writing=true;e=web_ota_prepare_memory(s_latest_version,s_latest_commit,package,s_web_size,web_progress);}
   if(e!=ESP_OK)record_post_error(ctx.trace_sequence,e,writing?OTA_CAUSE_STORAGE:ctx.received!=s_web_size?OTA_CAUSE_INCOMPLETE:OTA_CAUSE_VERIFY);
  if(e!=ESP_OK)snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_WEB HTTP %d / %s / %u of %u bytes",status,esp_err_to_name(e),(unsigned)ctx.received,(unsigned)s_web_size);
+ if(e!=ESP_OK&&writing){web_ota_diag_t d;web_ota_get_diagnostics(&d);snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_WEB %.24s %.23s %.48s errno=%d SPIFFS=%d Flash=%d",esp_err_to_name(e),d.failed_stage,d.file,d.sys_errno,d.spiffs_error,d.flash_error);}
  free(package);return e;
 }
 static bool alternate_source(void){
@@ -418,7 +419,7 @@ esp_err_t flux_ota_confirm_pending(void){
  if(err==ESP_OK){s_pending_verify=false;set_state("confirmed","");ESP_LOGI(TAG,"OTA application confirmed after successful USB portal request");}else ESP_LOGE(TAG,"Could not confirm OTA app: %s",esp_err_to_name(err));return err;
 }
 void flux_ota_add_diagnostics(cJSON *json){
- add_http_diagnostics(json);
+ add_http_diagnostics(json);web_ota_add_diagnostics(json);
  const esp_partition_t *running=esp_ota_get_running_partition(),*next=esp_ota_get_next_update_partition(NULL);uint32_t flash_size=0;esp_flash_get_size(NULL,&flash_size);esp_ota_img_states_t state=ESP_OTA_IMG_UNDEFINED;if(running)esp_ota_get_state_partition(running,&state);
  const char *name=state==ESP_OTA_IMG_VALID?"valid":state==ESP_OTA_IMG_PENDING_VERIFY?"pending-verify":state==ESP_OTA_IMG_NEW?"new":state==ESP_OTA_IMG_ABORTED?"aborted":state==ESP_OTA_IMG_INVALID?"invalid":"undefined";
  cJSON_AddNumberToObject(json,"flash_bytes",flash_size);cJSON_AddBoolToObject(json,"ota_supported",ota_layout_ready(NULL));cJSON_AddBoolToObject(json,"ota_pending_verify",s_pending_verify);cJSON_AddStringToObject(json,"ota_state",name);cJSON_AddStringToObject(json,"ota_phase",s_phase);cJSON_AddNumberToObject(json,"ota_progress",s_progress);cJSON_AddNumberToObject(json,"ota_slot_bytes",next?next->size:0);if(running)cJSON_AddStringToObject(json,"ota_active_partition",running->label);
@@ -430,7 +431,7 @@ static esp_err_t send_state(httpd_req_t *req,int status){
  taskENTER_CRITICAL(&s_http_lock);uint32_t requests=s_http_history.sequence,operation=s_http_history.operation;taskEXIT_CRITICAL(&s_http_lock);
  cJSON_AddNumberToObject(json,"ota_http_requests",requests);cJSON_AddNumberToObject(json,"ota_http_operation",operation);
  char query[32],details[4];size_t query_size=httpd_req_get_url_query_len(req);
- if(query_size>0&&query_size<sizeof(query)&&httpd_req_get_url_query_str(req,query,sizeof(query))==ESP_OK&&httpd_query_key_value(query,"trace",details,sizeof(details))==ESP_OK&&!strcmp(details,"1"))add_http_diagnostics(json);
+ if(query_size>0&&query_size<sizeof(query)&&httpd_req_get_url_query_str(req,query,sizeof(query))==ESP_OK&&httpd_query_key_value(query,"trace",details,sizeof(details))==ESP_OK&&!strcmp(details,"1")){add_http_diagnostics(json);web_ota_add_diagnostics(json);}
  cJSON_AddNumberToObject(json,"phase_seconds",s_phase_started?(double)(esp_timer_get_time()-s_phase_started)/1000000.0:0);
  char *raw=cJSON_PrintUnformatted(json);cJSON_Delete(json);if(!raw)return ESP_FAIL;httpd_resp_set_status(req,status==202?"202 Accepted":status==409?"409 Conflict":status==503?"503 Service Unavailable":"200 OK");httpd_resp_set_type(req,"application/json; charset=utf-8");httpd_resp_set_hdr(req,"Cache-Control","no-store");esp_err_t err=httpd_resp_sendstr(req,raw);free(raw);return err;
 }

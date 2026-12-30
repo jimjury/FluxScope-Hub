@@ -15,6 +15,7 @@ trace={'schema':1,'available':True,'firmware_version':'1.2.29','firmware_commit'
  {'sequence':2,'operation':2,'action':'install','source':'release','file':'web','destination':'github-cdn','cause':'tls','attempt':1,'http_status':302,'error':28674,'error_name':'ESP_ERR_HTTP_CONNECT','socket_errno':0,'tls_error':32794,'tls_code':-9984,'tls_flags':8,'received_bytes':0,'expected_bytes':1219929,'elapsed_ms':6000,'redirects':1,'token':'trace-secret','url':'https://private-mirror.invalid/?token=trace-secret','headers':{'Authorization':'trace-secret'}}]}
 for record in trace['requests']:record['response_seen']=record['http_status']>0
 trace.update(current_target_version='1.2.30',current_target_commit='d'*40,timebase='boot-monotonic-ms')
+storage={'schema':1,'available':True,'active':False,'failed':True,'slot':'b','stage':'write','failed_stage':'write','file':'fluxscope/index.html','error':-1,'sys_errno':28,'spiffs_error':-10001,'spiffs_error_name':'SPIFFS_ERR_FULL','spiffs_operation':'write','quick_gc_reclaimed':18,'failure_space':{'valid':True,'free_pages':33,'deleted_pages':22220,'internal_largest':80000,'token':'storage-secret'},'token':'storage-secret','url':'https://private-storage.invalid'}
 nodes=[{'id':0,'name':'PC','url':'https://pc.test','active':True,'has_token':True}]
 with sync_playwright() as pw:
  browser=getattr(pw,os.environ.get('DEVICE_BROWSER','chromium')).launch()
@@ -30,7 +31,7 @@ with sync_playwright() as pw:
   if path=='/api/device/status':
    return r.fulfill(json={'version':state['version'],'build_sha':state['sha'],'usb_profile':'rndis','device_id':'CC68C7820BD8-1234567890ABCDEF','wifi':True,'cloud':False})
   if path=='/api/device/diagnostics':
-   return r.fulfill(json={'heap_free':123456,'heap_min':80000,'psram_free':7000000,'flash_bytes':16777216,'spiffs_total':9000000,'spiffs_used':800000,'ota_supported':True,'ota_slot_bytes':3145728,'clock_ready':True,'wifi_ip':'192.0.2.44','device_id':'private-device-id','wifi':True,'reset_reason':1,'password':'must-not-export','ota_http':trace})
+   return r.fulfill(json={'heap_free':123456,'heap_min':80000,'psram_free':7000000,'flash_bytes':16777216,'spiffs_total':9000000,'spiffs_used':800000,'ota_supported':True,'ota_slot_bytes':3145728,'clock_ready':True,'wifi_ip':'192.0.2.44','device_id':'private-device-id','wifi':True,'reset_reason':1,'password':'must-not-export','ota_http':trace,'web_storage':storage})
   if path=='/api/device/servers':
    if r.request.method=='POST':
     body=r.request.post_data_json;state['saved'].append(body)
@@ -175,6 +176,8 @@ with sync_playwright() as pw:
  exported=json.dumps(report);assert all(secret not in exported for secret in ('must-not-export','trace-secret','private-mirror.invalid','private-device-id','192.0.2.44'))
  assert report['ota_http']['current_target_version']=='1.2.30' and report['ota_http']['current_target_commit']=='d'*40
  assert len(report['ota_http']['requests'])==2 and report['ota_http']['requests'][0]['cause']=='dns' and report['ota_http']['requests'][1]['http_status']==302 and report['ota_http']['requests'][1]['tls_code']==-9984
+ assert report['web_storage']['spiffs_error']==-10001 and report['web_storage']['sys_errno']==28 and report['web_storage']['failure_space']['deleted_pages']==22220
+ assert 'storage-secret' not in exported and 'private-storage.invalid' not in exported
  (out/'redacted-export.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
  # A later poll must retain both failures, including their source and action.
  page.locator('#ota-download-history summary').click()

@@ -17,6 +17,8 @@ COMMON=r'''
 #include <dirent.h>
 #include <unistd.h>
 #include <time.h>
+#include <errno.h>
+void web_ota_note_spiffs_error(const char *,int);
 static int64_t esp_timer_get_time(void){return (int64_t)clock()*1000000/CLOCKS_PER_SEC;}
 #define ESP_LOGI(...) ((void)0)
 typedef int esp_err_t;
@@ -25,6 +27,21 @@ typedef int esp_err_t;
 #define ESP_ERR_INVALID_SIZE 2
 #define ESP_ERR_NO_MEM 3
 #define ESP_ERR_INVALID_ARG 4
+#define ESP_ERR_INVALID_STATE 5
+#define ESP_ERR_NVS_NOT_FOUND 6
+#define MALLOC_CAP_INTERNAL 1
+#define MALLOC_CAP_SPIRAM 2
+#define MALLOC_CAP_8BIT 4
+typedef void *TaskHandle_t;
+typedef int portMUX_TYPE;
+#define portMUX_INITIALIZER_UNLOCKED 0
+#define taskENTER_CRITICAL(x) ((void)0)
+#define taskEXIT_CRITICAL(x) ((void)0)
+static TaskHandle_t xTaskGetCurrentTaskHandle(void){return (void*)1;}
+static size_t heap_caps_get_free_size(int caps){return 100000;}
+static size_t heap_caps_get_largest_free_block(int caps){return 90000;}
+static int fail_gc;
+static int esp_spiffs_gc(const char *label,size_t bytes){return fail_gc?-77:0;}
 #define ESP_PARTITION_SUBTYPE_APP_OTA_0 0
 #define ESP_PARTITION_SUBTYPE_APP_OTA_1 1
 #define ESP_OTA_IMG_UNDEFINED 0
@@ -47,19 +64,23 @@ static size_t host_strlcpy(char *d,const char *s,size_t cap){size_t n=strlen(s);
 typedef int nvs_handle_t;
 #define NVS_READWRITE 1
 #define NVS_READONLY 0
-static char identity[80];static int fail_commit,fail_write,fail_close,fail_buffer,fail_alloc,read_opens;
+static char identity[80];static int fail_commit,fail_write,fail_close,fail_buffer,fail_alloc,read_opens,fail_flush,hidden_close,corrupt_readback;
 static int nvs_open(const char *ns,int mode,nvs_handle_t *h){*h=1;return 0;}
 static int nvs_erase_key(nvs_handle_t h,const char *key){identity[0]=0;return 0;}
 static int nvs_commit(nvs_handle_t h){return fail_commit?-1:0;}
 static void nvs_close(nvs_handle_t h){}
 static int nvs_set_str(nvs_handle_t h,const char *k,const char *v){strlcpy(identity,v,sizeof(identity));return 0;}
 static int nvs_get_str(nvs_handle_t h,const char *k,char *v,size_t *n){strlcpy(v,identity,*n);return 0;}
-static size_t host_write(const void *p,size_t n,size_t c,FILE *f){return fail_write?0:fwrite(p,n,c,f);}
+static size_t host_write(const void *p,size_t n,size_t c,FILE *f){if(fail_write){errno=ENOSPC;web_ota_note_spiffs_error("write",-10001);return 0;}return fwrite(p,n,c,f);}
 #define fwrite host_write
 static FILE *host_open(const char *path,const char *mode){if(!strcmp(mode,"rb")&&strstr(path,"/b/"))read_opens++;return fopen(path,mode);}
 #define fopen host_open
-static int host_close(FILE *f){int rc=fclose(f);return fail_close?EOF:rc;}
+static int host_close(FILE *f){int rc=fclose(f);if(fail_close||hidden_close){errno=EIO;web_ota_note_spiffs_error("close",-20009);return fail_close?EOF:0;}return rc;}
 #define fclose host_close
+static int host_flush(FILE *f){if(fail_flush){errno=EIO;web_ota_note_spiffs_error("flush",-20008);return EOF;}return fflush(f);}
+#define fflush host_flush
+static size_t host_read(void *p,size_t n,size_t c,FILE *f){size_t got=fread(p,n,c,f);if(corrupt_readback&&got)((unsigned char*)p)[0]^=1;return got;}
+#define fread host_read
 static int host_buffer(FILE *f,char *buffer,int mode,size_t n){return fail_buffer?1:setvbuf(f,buffer,mode,n);}
 #define setvbuf host_buffer
 static void *host_malloc(size_t n){return fail_alloc?NULL:malloc(n);}
@@ -73,7 +94,7 @@ static void progress(size_t completed,size_t total){assert(completed>=previous&&
 int main(int argc,char **argv){
  FILE *f=fopen(argv[1],"rb");assert(f);fseek(f,0,SEEK_END);size_t n=ftell(f);rewind(f);uint8_t *data=malloc(n);assert(fread(data,1,n,f)==n);fclose(f);
  assert(web_ota_prepare_memory("1.2.20","tested",data,n,progress)==ESP_OK);
- assert(read_opens==sizeof(required)/sizeof(*required));
+ assert(read_opens==85+sizeof(required)/sizeof(*required));
  assert(callbacks==85&&previous==n&&!strcmp(identity,"1.2.20:tested"));
  assert(web_ota_prepare("1.2.20","tested",argv[1],n)==ESP_OK);
  assert(web_ota_prepare("1.2.20","tested",argv[1],n-1)!=ESP_OK);
@@ -87,19 +108,27 @@ int main(int argc,char **argv){
  assert(web_ota_prepare_memory("1.2.20","tested",data,n-1,NULL)!=ESP_OK);assert(!identity[0]);
  uint8_t *extra=malloc(n+1);memcpy(extra,data,n);extra[n]=0;assert(web_ota_prepare_memory("1.2.20","tested",extra,n+1,NULL)!=ESP_OK);free(extra);
  uint8_t saved=data[50];data[50]='/';assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);data[50]=saved;
- fail_write=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);assert(!identity[0]);fail_write=0;
+ fail_write=1;fail_close=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);assert(!identity[0]);fail_write=0;fail_close=0;
+ web_ota_diag_t d;web_ota_get_diagnostics(&d);assert(d.failed&&!d.active&&!strcmp(d.failed_stage,"write")&&d.spiffs_error==-10001&&d.sys_errno==ENOSPC&&d.close_result==EOF&&d.close_errno==EIO&&d.failure_space.internal_largest==90000);
  fail_close=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);fail_close=0;assert(!identity[0]);
+ web_ota_get_diagnostics(&d);assert(!strcmp(d.failed_stage,"close")&&d.spiffs_error==-20009&&d.close_result==EOF);
+ hidden_close=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);hidden_close=0;web_ota_get_diagnostics(&d);assert(!strcmp(d.failed_stage,"close")&&d.spiffs_error==-20009&&d.close_result==0);
+ fail_flush=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);fail_flush=0;web_ota_get_diagnostics(&d);assert(!strcmp(d.failed_stage,"flush")&&d.spiffs_error==-20008);
+ corrupt_readback=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);corrupt_readback=0;web_ota_get_diagnostics(&d);assert(!strcmp(d.failed_stage,"readback-verify")&&!identity[0]);
+ fail_gc=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)==-77);fail_gc=0;web_ota_get_diagnostics(&d);assert(!strcmp(d.failed_stage,"gc")&&d.gc_result==-77&&d.gc_failures==1);
  fail_buffer=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);fail_buffer=0;assert(!identity[0]);
  low_space=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);low_space=0;assert(!identity[0]);
  fail_commit=1;assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)!=ESP_OK);fail_commit=0;
  assert(web_ota_prepare_memory("1.2.20","tested",data,n,NULL)==ESP_OK);assert(files_ok(WWW "/b"));
  f=fopen(WWW "/a/keep","rb");assert(f);char keep[5]={0};assert(fread(keep,1,4,f)==4&&!strcmp(keep,"safe"));fclose(f);
- free(data);puts("PASS actual C web OTA: memory/file parity, real per-file SHA256, progress, truncation/trailing/path/hash/write/NVS rejection, retry, active-slot preservation;85 generated files,28 verification opens, duplicate/allocation/close/buffer/space errors");return 0;
+ free(data);puts("PASS actual C web OTA: 85 closed-file SHA readbacks + 28 required assets; first write error survives failed close/cleanup; hidden VFS close error, flush, corrupt readback, GC, NVS/space/preflight rejection, retry and active-slot preservation");return 0;
 }
 '''
 with tempfile.TemporaryDirectory() as temp:
     root=Path(temp);inc=root/'include';inc.mkdir();(inc/'common.h').write_text(COMMON)
-    for name in ('esp_err.h','esp_ota_ops.h','esp_app_desc.h','esp_spiffs.h','nvs.h','esp_log.h','esp_timer.h'):(inc/name).write_text('#include "common.h"\n')
+    for name in ('esp_err.h','esp_ota_ops.h','esp_app_desc.h','esp_spiffs.h','nvs.h','esp_log.h','esp_timer.h','esp_heap_caps.h'):(inc/name).write_text('#include "common.h"\n')
+    (inc/'freertos').mkdir();[(inc/'freertos'/n).write_text('#include \"common.h\"\n') for n in ['FreeRTOS.h','task.h']]
+    (inc/'web_ota_diag.h').write_bytes((ROOT/'firmware/main/web_ota_diag.h').read_bytes())
     (inc/'mbedtls').mkdir();(inc/'mbedtls/sha256.h').write_text('#include "/usr/include/mbedtls/sha256.h"\n#include <mbedtls/version.h>\n#if MBEDTLS_VERSION_MAJOR < 3\n#define mbedtls_sha256_starts mbedtls_sha256_starts_ret\n#define mbedtls_sha256_update mbedtls_sha256_update_ret\n#define mbedtls_sha256_finish mbedtls_sha256_finish_ret\n#endif\n')
     if os.name=='nt':(inc/'mbedtls/sha256.h').write_bytes((ROOT/'tests/ota_windows_sha.h').read_bytes())
     source=(ROOT/'firmware/main/web_ota.c').read_text();names=re.findall(r'"/([^"]+)"',re.search(r'required\[\].*?\{(.*?)\};',source,re.S)[1])
@@ -125,5 +154,5 @@ static int host_closedir(DIR *d){free(d);return 0;}
 #define closedir host_closedir
 '''
     (root/'test.c').write_text('#define WWW "'+www.as_posix()+'"\n#include "common.h"\n'+listing+source+'\n'+HARNESS)
-    exe=root/'test';subprocess.run(json.loads(os.environ.get('FLUX_TEST_CC','["gcc"]'))+['-std=gnu11','-g']+([] if os.name=='nt' else ['-fsanitize=address,undefined'])+['-I'+str(inc),str(root/'test.c'),'-o',str(exe)]+(['-lbcrypt'] if os.name=='nt' else ['-lmbedcrypto']),check=True)
+    exe=root/'test';subprocess.run(json.loads(os.environ.get('FLUX_TEST_CC','["gcc"]'))+['-std=gnu11','-g','-UNDEBUG']+([] if os.name=='nt' else ['-fsanitize=address,undefined'])+['-I'+str(inc),str(root/'test.c'),'-o',str(exe)]+(['-lbcrypt'] if os.name=='nt' else ['-lmbedcrypto']),check=True)
     subprocess.run([str(exe),str(root/'archive.bin'),str(root/'duplicate.bin')],check=True,timeout=30)

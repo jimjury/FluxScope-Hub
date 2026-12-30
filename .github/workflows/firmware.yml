@@ -21,6 +21,9 @@ jobs:
         run: |
           source /opt/esp/idf/export.sh
           bash tools/build_firmware.sh ${{ matrix.profile }}
+      - name: Verify OTA storage adapters, checked erase and actual trusted artifacts
+        shell: bash
+        run: python tools/check_ota_storage_build.py firmware/build-${{ matrix.profile }} --commit "$GITHUB_SHA"
       - name: Verify AP authentication firewall is linked into lwIP
         shell: bash
         run: |

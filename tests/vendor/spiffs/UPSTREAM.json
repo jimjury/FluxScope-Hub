@@ -1,0 +1,6 @@
+{
+  "repository": "pellepl/spiffs",
+  "commit": "0dbb3f71c5f6fae3747a9d935372773762baf852",
+  "source": "ESP-IDF v5.5.3 components/spiffs/spiffs",
+  "purpose": "Host-only storage regression; not linked as a second production filesystem"
+}

@@ -30,7 +30,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: sudo apt-get update && sudo apt-get install -y libcjson-dev
+      - run: sudo apt-get update && sudo apt-get install -y libcjson-dev libmbedtls-dev
+      - run: python tests/web_ota_memory_host.py
+      - run: python tests/spiffs_gc_recovery_host.py
+      - run: python tests/web_ota_storage_export_host.py
+      - run: python tests/ota_recovery_host.py
       - run: python tests/ota_https_session_host.py
       - run: python tests/ota_diagnostics_export_host.py
       - run: python tests/device_access_host.py

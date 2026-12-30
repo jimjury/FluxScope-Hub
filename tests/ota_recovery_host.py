@@ -21,6 +21,8 @@ STUB=r'''
 #include "recovery_policy.h"
 #include "ota_diagnostics.h"
 typedef int esp_err_t,esp_ota_handle_t;
+#include "web_ota_diag.h"
+void web_ota_get_diagnostics(web_ota_diag_t *d){memset(d,0,sizeof(*d));strcpy(d->failed_stage,"write");strcpy(d->file,"fluxscope/index.html");d->sys_errno=28;d->spiffs_error=-10001;}
 enum{ESP_OK,ESP_FAIL,ESP_ERR_NO_MEM,ESP_ERR_HTTP_CONNECT,ESP_ERR_HTTP_EAGAIN,ESP_ERR_HTTP_FETCH_HEADER,ESP_ERR_HTTP_INCOMPLETE_DATA,ESP_ERR_HTTP_READ_TIMEOUT,ESP_ERR_TIMEOUT,ESP_ERR_INVALID_CRC,ESP_ERR_INVALID_SIZE};
 typedef struct{size_t bytes;}mbedtls_sha256_context;
 typedef struct{int dummy;}https_session_t;
@@ -112,14 +114,14 @@ int main(void){
  reset();fatal_tls=true;step(false,0,0,ESP_ERR_HTTP_CONNECT);assert(run()==2&&requests==1&&!boots);
  reset();bad_web_hash=true;step(false,FULL,200,0);assert(run()==2&&requests==1&&!web_commits&&!boots);
  reset();bad_app_hash=true;step(false,FULL,200,0);step(true,FULL,200,0);assert(run()==2&&app_aborts==1&&!app_ends&&!boots);
- reset();web_error=ESP_FAIL;step(false,FULL,200,0);assert(run()==2&&requests==1&&!app_begins&&!boots);
+ reset();web_error=ESP_FAIL;step(false,FULL,200,0);assert(run()==2&&requests==1&&!app_begins&&!boots);assert(strstr(s_fetch_error,"write fluxscope/index.html")&&strstr(s_fetch_error,"SPIFFS=-10001"));
  reset();cancel_last=true;step(false,FULL,200,0);step(true,FULL,200,0);assert(run()==2&&!strcmp(phase,"cancelled")&&app_aborts==1&&!app_ends&&!boots);
  assert(flux_retry_after_ms("120")==60000&&flux_retry_after_ms("999999999999999999999")==60000&&flux_retry_after_ms("17")==17000&&!flux_retry_after_ms("-1")&&!flux_retry_after_ms("Wed, 1 Jan"));
  puts("PASS production OTA loops: web/app cuts at 0,20003,50%,last byte; fresh handle/hash; shared 3+1 request limit; one web commit; bounded Retry-After; TLS/hash/storage/cancel fail closed without boot activation");
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
-    p=Path(tmp);c=p/'recovery.c';c.write_text(STUB.replace('/* CONTEXT */',context)+fail+flow+TEST,encoding='utf-8');exe=p/('test.exe' if os.name=='nt' else 'test')
+    p=Path(tmp);(p/'esp_err.h').write_text('#pragma once\ntypedef int esp_err_t;\n');c=p/'recovery.c';c.write_text(STUB.replace('/* CONTEXT */',context)+fail+flow+TEST,encoding='utf-8');exe=p/('test.exe' if os.name=='nt' else 'test')
     cc=json.loads(os.environ.get('FLUX_TEST_CC','["gcc"]'))
-    subprocess.run(cc+['-std=gnu11','-Wall','-Werror','-Wno-unused-function','-Wno-unused-variable','-Wno-unused-parameter','-I',str(ROOT/'firmware/main'),str(c),'-o',str(exe)],check=True,timeout=180)
+    subprocess.run(cc+['-std=gnu11','-Wall','-Werror','-Wno-unused-function','-Wno-unused-variable','-Wno-unused-parameter','-I',str(p),'-I',str(ROOT/'firmware/main'),str(c),'-o',str(exe)],check=True,timeout=180)
     subprocess.run([str(exe)],check=True,timeout=30)

@@ -6,6 +6,10 @@
 #include <dirent.h>
 #include <unistd.h>
 #include <ctype.h>
+#include <errno.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_heap_caps.h"
 #include "esp_ota_ops.h"
 #include "esp_app_desc.h"
 #include "esp_spiffs.h"
@@ -19,16 +23,59 @@
 static const char *TAG="web_ota";
 static char root[16]="/www";
 static bool ready;
+static web_ota_diag_t diag;
+static TaskHandle_t diag_owner;
+static portMUX_TYPE diag_lock=portMUX_INITIALIZER_UNLOCKED;
+static web_ota_space_t *space_sink;
+#define DIAG_DO(code) do { taskENTER_CRITICAL(&diag_lock); code; taskEXIT_CRITICAL(&diag_lock); } while(0)
+bool web_ota_owns_io(void){TaskHandle_t owner;DIAG_DO(owner=diag_owner);return owner&&owner==xTaskGetCurrentTaskHandle();}
+void web_ota_get_diagnostics(web_ota_diag_t *out){if(out)DIAG_DO(*out=diag);}
+void web_ota_note_spiffs_error(const char *op,int result){
+ if(!web_ota_owns_io()||result>=0)return;
+ DIAG_DO(if(!diag.failed&&!diag.spiffs_error){diag.spiffs_error=result;strlcpy(diag.spiffs_operation,op,sizeof(diag.spiffs_operation));});
+}
+void web_ota_note_flash_io(const char *op,uint32_t address,uint32_t length,int result){
+ if(!web_ota_owns_io())return;
+ DIAG_DO(if(!strcmp(op,"erase")){diag.erase_calls++;diag.erase_bytes+=length;}else diag.flash_write_calls++;
+  if(!diag.failed&&result!=ESP_OK&&!diag.flash_error){diag.flash_error=result;diag.flash_address=address;diag.flash_length=length;strlcpy(diag.flash_operation,op,sizeof(diag.flash_operation));});
+}
+void web_ota_note_quick_gc(int result){if(web_ota_owns_io())DIAG_DO(diag.quick_gc_calls++;diag.quick_gc_result=result;if(result==0)diag.quick_gc_reclaimed++);}
+void web_ota_note_fs_space(uint32_t page,uint32_t block,uint32_t pages,uint32_t allocated,uint32_t deleted,uint32_t blocks){
+ if(!space_sink||!web_ota_owns_io())return;
+ web_ota_space_t *v=space_sink;v->valid=true;v->page_size=page;v->block_size=block;v->data_pages=pages;v->allocated_pages=allocated;v->deleted_pages=deleted;v->free_blocks=blocks;
+ v->free_pages=pages>=allocated+deleted?pages-allocated-deleted:0;
+ uint32_t reserved=page?2*(block/page-1):0;
+ v->usable_free_bytes=page>5&&v->free_pages>reserved?(v->free_pages-reserved)*(page-5):0;
+}
+static web_ota_space_t sample_space(void){
+ web_ota_space_t v={0};size_t total=0,used=0;space_sink=&v;v.error=esp_spiffs_info("web",&total,&used);space_sink=NULL;
+ v.logical_total=total;v.logical_used=used;
+ v.internal_free=heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);v.internal_largest=heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
+ v.psram_free=heap_caps_get_free_size(MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);v.psram_largest=heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);return v;
+}
+static void operation(const char *stage,const char *file){
+ DIAG_DO(if(!diag.failed){strlcpy(diag.stage,stage,sizeof(diag.stage));if(file)strlcpy(diag.file,file,sizeof(diag.file));diag.spiffs_error=0;diag.flash_error=0;diag.spiffs_operation[0]=0;diag.flash_operation[0]=0;});errno=0;
+}
+static bool io_error(void){bool bad;DIAG_DO(bad=diag.spiffs_error!=0||diag.flash_error!=ESP_OK);return bad;}
+static esp_err_t failed(const char *stage,esp_err_t error,int sys_errno){
+ bool first;DIAG_DO(first=!diag.failed;if(first){diag.failed=true;diag.error=error;diag.sys_errno=sys_errno;strlcpy(diag.failed_stage,stage,sizeof(diag.failed_stage));});
+ if(first){web_ota_space_t v=sample_space();DIAG_DO(diag.failure_space=v);}return error;
+}
+static esp_err_t prepare_window(void){
+ operation("gc",NULL);web_ota_space_t before=sample_space();int64_t started=esp_timer_get_time();esp_err_t e=esp_spiffs_gc("web",32768);int saved=errno;uint32_t elapsed=(esp_timer_get_time()-started)/1000;web_ota_space_t after=sample_space();
+ DIAG_DO(diag.before_gc=before;diag.after_gc=after;diag.gc_calls++;diag.gc_result=e;diag.gc_elapsed_ms+=elapsed;if(elapsed>diag.max_gc_elapsed_ms)diag.max_gc_elapsed_ms=elapsed;if(e!=ESP_OK)diag.gc_failures++);
+ return e==ESP_OK?ESP_OK:failed("gc",e,saved);
+}
 static const char *required[]={"/mobile.html","/mobile.js","/mobile.css","/mobile-history.js","/index.html","/portal.js","/portal.css","/network.html","/resources.html","/resources.js","/compute.html","/compute.js","/cloud-client.js","/fluxscope/index.html","/fluxscope/app.js","/fluxscope/style.css","/fluxscope/bridge.js","/fluxscope/gru-worker.js","/fluxscope/parquet-worker.js","/fluxscope/task-context.js","/fluxscope/task-profiles.js","/fluxscope/task-profiles.css","/fluxscope/experiment-contract.js","/fluxscope/sohuda-kernel.js","/fluxscope/experiment-tools.js","/fluxscope/experiment-tools.css","/resource-catalog.js","/fluxscope/resource-catalog.js"};
 static char slot(const esp_partition_t *p){return p&&p->subtype==ESP_PARTITION_SUBTYPE_APP_OTA_0?'a':p&&p->subtype==ESP_PARTITION_SUBTYPE_APP_OTA_1?'b':0;}
-static bool files_ok(const char *base){char path[128];for(size_t i=0;i<sizeof(required)/sizeof(*required);i++){snprintf(path,sizeof(path),"%s%s",base,required[i]);FILE *f=fopen(path,"rb");if(!f)return false;int ch=fgetc(f);fclose(f);if(ch==EOF)return false;}return true;}
+static bool files_ok(const char *base){char path[128];for(size_t i=0;i<sizeof(required)/sizeof(*required);i++){snprintf(path,sizeof(path),"%s%s",base,required[i]);FILE *f=fopen(path,"rb");if(!f)return false;int ch=fgetc(f);int closed=fclose(f);if(ch==EOF||closed)return false;}return true;}
 _Static_assert(sizeof(required)/sizeof(*required)<32,"required mask capacity");
 static bool name_ok(const char *name,size_t n){if(!n||n>60||name[0]=='/'||name[n-1]=='/'||strstr(name,"..")||strstr(name,"//"))return false;for(size_t i=0;i<n;i++)if(!(isalnum((unsigned char)name[i])||strchr("_-./",name[i])))return false;return true;}
 static bool clear_slot(char s){
  /* SPIFFS is flat; enumerate the mount root and remove matching virtual paths. */
  DIR *d=opendir("/www");if(!d)return false;
  struct dirent *e;char path[160];bool ok=true;
- while((e=readdir(d))){const char *n=e->d_name;while(*n=='/')n++;if(n[0]==s&&n[1]=='/'){int k=snprintf(path,sizeof(path),"/www/%s",n);if(k<0||k>=sizeof(path)||unlink(path)!=0)ok=false;}}
+ while((e=readdir(d))){const char *n=e->d_name;while(*n=='/')n++;if(n[0]==s&&n[1]=='/'){int k=snprintf(path,sizeof(path),"/www/%s",n);if(k<0||(size_t)k>=sizeof(path)){errno=ENAMETOOLONG;ok=false;break;}if(unlink(path)!=0){int saved=errno;failed("clear-slot",ESP_FAIL,saved);ok=false;break;}}}
  closedir(d);if(!ok)return false;
  d=opendir("/www");if(!d)return false;
  while((e=readdir(d))){const char *n=e->d_name;while(*n=='/')n++;if(n[0]==s&&n[1]=='/'){ok=false;break;}}
@@ -66,52 +113,99 @@ static esp_err_t preflight(archive_reader_t *f){
  f->pos=0;return ESP_OK;
 }
 static esp_err_t prepare(const char *version,const char *commit,archive_reader_t *f,size_t size,web_ota_progress_fn progress){
- char s=slot(esp_ota_get_next_update_partition(NULL));if(!s||size<12||size>4*1024*1024)return ESP_ERR_INVALID_SIZE;
- int64_t started=esp_timer_get_time(),preflight_started=started;
- esp_err_t inspected=preflight(f);if(inspected!=ESP_OK)return inspected;
- int64_t preflight_us=esp_timer_get_time()-preflight_started;
- /* A file-owned buffer avoids small libc default-buffer writes to SPIFFS.
-  * Keep it off the OTA task stack and release it on every exit path. */
- uint8_t *write_buffer=malloc(4096);if(!write_buffer)return ESP_ERR_NO_MEM;
- nvs_handle_t nv;if(nvs_open("fluxweb",NVS_READWRITE,&nv)!=ESP_OK){free(write_buffer);return ESP_FAIL;}
- char key[8];snprintf(key,sizeof(key),"slot_%c",s);nvs_erase_key(nv,key);if(nvs_commit(nv)!=ESP_OK){nvs_close(nv);free(write_buffer);return ESP_FAIL;}
- int64_t clear_started=esp_timer_get_time();
- if(!clear_slot(s)){nvs_close(nv);free(write_buffer);return ESP_FAIL;}
- int64_t clear_us=esp_timer_get_time()-clear_started;
- size_t total=0,used=0;if(esp_spiffs_info("web",&total,&used)!=ESP_OK||used+size+65536>total*3/4){nvs_close(nv);free(write_buffer);return ESP_ERR_NO_MEM;}
- uint8_t head[12],meta[38],digest[32],buf[4096];char rel[61],path[128],base[16],identity[80];esp_err_t err=ESP_FAIL;
- uint32_t files_written=0,writes=0;int64_t write_us=0,close_us=0,max_write_us=0,open_us=0,hash_us=0,validate_us=0,commit_us=0;
+ char s=slot(esp_ota_get_next_update_partition(NULL));
+ TaskHandle_t self=xTaskGetCurrentTaskHandle();bool busy;
+ DIAG_DO(busy=diag_owner!=NULL;if(!busy){memset(&diag,0,sizeof(diag));diag.available=true;diag.active=true;diag.slot=s;diag_owner=self;});
+ if(busy)return ESP_ERR_INVALID_STATE;
+ esp_err_t err=ESP_FAIL;bool nv_open=false,invalidated=false;uint8_t *write_buffer=NULL;nvs_handle_t nv=0;
+ int64_t started=esp_timer_get_time();
+ DIAG_DO(diag.started_ms=started/1000;strlcpy(diag.target_version,version?version:"",sizeof(diag.target_version));strlcpy(diag.target_commit,commit?commit:"",sizeof(diag.target_commit)));
+ operation("preflight","");
+ if(!s||!version||!commit||size<12||size>4*1024*1024){err=failed("preflight",ESP_ERR_INVALID_SIZE,0);goto done;}
+ err=preflight(f);if(err!=ESP_OK){failed("preflight",err,errno);goto done;}
+ operation("allocate",NULL);write_buffer=malloc(4096);
+ if(!write_buffer){err=failed("allocate",ESP_ERR_NO_MEM,ENOMEM);goto done;}
+ operation("nvs-open",NULL);err=nvs_open("fluxweb",NVS_READWRITE,&nv);
+ if(err!=ESP_OK){failed("nvs-open",err,errno);goto done;}nv_open=true;
+ web_ota_space_t v=sample_space();DIAG_DO(diag.before_clear=v);
+ /* Deletion needs metadata writes too. Never format the shared partition. */
+ err=prepare_window();if(err!=ESP_OK)goto done;
+ char key[8];snprintf(key,sizeof(key),"slot_%c",s);
+ operation("invalidate",NULL);err=nvs_erase_key(nv,key);
+ if(err!=ESP_OK&&err!=ESP_ERR_NVS_NOT_FOUND){failed("invalidate",err,errno);goto done;}
+ err=nvs_commit(nv);if(err!=ESP_OK){failed("invalidate",err,errno);goto done;}invalidated=true;
+ operation("clear-slot",NULL);
+ if(!clear_slot(s)){err=failed("clear-slot",ESP_FAIL,errno);goto done;}
+ v=sample_space();DIAG_DO(diag.after_clear=v);
+ if(v.error!=ESP_OK){err=failed("space-info",v.error,errno);goto done;}
+ if((uint64_t)v.logical_used+size+65536>(uint64_t)v.logical_total*3/4){err=failed("capacity",ESP_ERR_NO_MEM,0);goto done;}
+ uint8_t head[12],meta[38],digest[32],buf[4096];char rel[61],path[128],base[16],identity[80];
  snprintf(base,sizeof(base),"/www/%c",s);
- if(!read_full(f,head,12)||memcmp(head,"FSWEB1\r\n",8))goto done;
- uint32_t count=be32(head+8);if(!count||count>512)goto done;
+ operation("archive","");
+ if(!read_full(f,head,12)){err=failed("archive",ESP_FAIL,errno);goto done;}
+ uint32_t count=be32(head+8);
  for(uint32_t i=0;i<count;i++){
-  if(!read_full(f,meta,38))goto done;
+  operation("archive","");
+  if(!read_full(f,meta,38)){err=failed("archive",ESP_FAIL,errno);goto done;}
   unsigned n=((unsigned)meta[0]<<8)|meta[1];uint32_t bytes=be32(meta+2);
-  if(!n||n>60||bytes>2*1024*1024||!read_full(f,rel,n))goto done;
-  rel[n]=0;if(strlen(rel)!=n||!name_ok(rel,n))goto done;
+  if(!n||n>60||!read_full(f,rel,n)){err=failed("archive",ESP_FAIL,errno);goto done;}rel[n]=0;
+  operation("gc",rel);DIAG_DO(diag.file_size=bytes;diag.file_written=0);
+  err=prepare_window();if(err!=ESP_OK)goto done;
   snprintf(path,sizeof(path),"%s/%s",base,rel);
-  int64_t open_started=esp_timer_get_time();FILE *out=fopen(path,"wb");open_us+=esp_timer_get_time()-open_started;if(!out)goto done;
-  if(setvbuf(out,(char*)write_buffer,_IOFBF,4096)!=0){fclose(out);goto done;}
-  mbedtls_sha256_context sha;mbedtls_sha256_init(&sha);int rc=mbedtls_sha256_starts(&sha,0);
-  uint32_t remaining=bytes;
-  while(!rc&&remaining){size_t take=remaining>sizeof(buf)?sizeof(buf):remaining;const uint8_t *chunk=buf;if(f->file){if(!read_full(f,buf,take)){rc=-1;break;}}else{if(take>f->size-f->pos){rc=-1;break;}chunk=f->data+f->pos;f->pos+=take;}int64_t write_started=esp_timer_get_time();size_t written=fwrite(chunk,1,take,out);int64_t elapsed=esp_timer_get_time()-write_started;write_us+=elapsed;if(elapsed>max_write_us)max_write_us=elapsed;writes++;if(written!=take){rc=-1;break;}int64_t hash_started=esp_timer_get_time();rc=mbedtls_sha256_update(&sha,chunk,take);hash_us+=esp_timer_get_time()-hash_started;remaining-=take;}
-  if(!rc){rc=mbedtls_sha256_finish(&sha,digest);}
+  operation("open",rel);FILE *out=fopen(path,"wb");int saved=errno;
+  if(!out){err=failed("open",ESP_FAIL,saved);goto done;}
+  err=ESP_OK;operation("buffer",NULL);
+  if(setvbuf(out,(char*)write_buffer,_IOFBF,4096)!=0)err=failed("buffer",ESP_FAIL,errno);
+  mbedtls_sha256_context sha;mbedtls_sha256_init(&sha);
+  int rc=mbedtls_sha256_starts(&sha,0);uint32_t remaining=bytes,since_gc=0;
+  if(rc&&err==ESP_OK)err=failed("hash",ESP_FAIL,0);
+  while(err==ESP_OK&&remaining){
+   if(since_gc>=16384){err=prepare_window();since_gc=0;if(err!=ESP_OK)break;}
+   size_t take=remaining>sizeof(buf)?sizeof(buf):remaining;const uint8_t *chunk=buf;
+   operation("archive",NULL);
+   if(f->file){if(!read_full(f,buf,take)){err=failed("archive",ESP_FAIL,errno);break;}}
+   else{if(take>f->size-f->pos){err=failed("archive",ESP_FAIL,0);break;}chunk=f->data+f->pos;f->pos+=take;}
+   operation("write",NULL);size_t written=fwrite(chunk,1,take,out);saved=errno;
+   DIAG_DO(diag.write_calls++;diag.file_written+=written);
+   if(written!=take||ferror(out)||io_error()){err=failed("write",ESP_FAIL,saved);break;}
+   operation("hash",NULL);rc=mbedtls_sha256_update(&sha,chunk,take);
+   if(rc){err=failed("hash",ESP_FAIL,0);break;}remaining-=take;since_gc+=take;
+  }
+  if(err==ESP_OK){operation("hash",NULL);rc=mbedtls_sha256_finish(&sha,digest);if(rc||memcmp(digest,meta+6,32))err=failed("input-hash",ESP_FAIL,0);}
   mbedtls_sha256_free(&sha);
-  int64_t close_started=esp_timer_get_time();int closed=fclose(out);close_us+=esp_timer_get_time()-close_started;
-  if(closed!=0||rc||remaining||memcmp(digest,meta+6,32))goto done;
-  files_written++;
-  if(progress)progress(f->pos,size);
+  if(err==ESP_OK){operation("flush",NULL);int flushed=fflush(out);saved=errno;if(flushed||io_error())err=failed("flush",ESP_FAIL,saved);}
+  operation("close",NULL);int closed=fclose(out);saved=errno;
+  DIAG_DO(diag.close_result=closed;diag.close_errno=saved);
+  if((closed||io_error())&&err==ESP_OK)err=failed("close",ESP_FAIL,saved);
+  if(err!=ESP_OK)goto done;
+  /* Verify actual closed-file bytes before reporting progress or committing. */
+  operation("readback",NULL);FILE *in=fopen(path,"rb");saved=errno;
+  if(!in){err=failed("readback-open",ESP_FAIL,saved);goto done;}
+  mbedtls_sha256_init(&sha);rc=mbedtls_sha256_starts(&sha,0);remaining=bytes;
+  while(!rc&&remaining){size_t take=remaining>sizeof(buf)?sizeof(buf):remaining;size_t got=fread(buf,1,take,in);saved=errno;
+   if(got!=take){err=failed("readback",ESP_FAIL,saved);break;}rc=mbedtls_sha256_update(&sha,buf,take);remaining-=take;}
+  int trailing=fgetc(in);bool read_error=ferror(in);saved=errno;
+  if(!rc&&err==ESP_OK)rc=mbedtls_sha256_finish(&sha,digest);
+  mbedtls_sha256_free(&sha);closed=fclose(in);
+  if(err==ESP_OK&&(rc||remaining||trailing!=EOF||read_error||closed||io_error()||memcmp(digest,meta+6,32)))err=failed("readback-verify",ESP_FAIL,saved);
+  if(err!=ESP_OK)goto done;
+  DIAG_DO(diag.files_written++);if(progress)progress(f->pos,size);
  }
- int64_t validate_started=esp_timer_get_time();bool valid=f->pos==f->size&&!(f->file&&ferror(f->file))&&files_ok(base);validate_us=esp_timer_get_time()-validate_started;if(!valid)goto done;
+ operation("validate","");
+ if(f->pos!=f->size||(f->file&&ferror(f->file))||!files_ok(base)||io_error()){err=failed("validate",ESP_FAIL,errno);goto done;}
  snprintf(identity,sizeof(identity),"%s:%s",version,commit);
- int64_t commit_started=esp_timer_get_time();int committed=nvs_set_str(nv,key,identity);if(committed==ESP_OK)committed=nvs_commit(nv);commit_us=esp_timer_get_time()-commit_started;if(committed!=ESP_OK)goto done;
- err=ESP_OK;
+ operation("commit",NULL);err=nvs_set_str(nv,key,identity);if(err==ESP_OK)err=nvs_commit(nv);
+ if(err!=ESP_OK){failed("commit",err,errno);goto done;}
+ operation("complete","");
 done:
- nvs_close(nv);free(write_buffer);if(err!=ESP_OK)clear_slot(s);
- ESP_LOGI(TAG,"OTA_WEB result=%d bytes=%u files=%u writes=%u total_ms=%lld preflight_ms=%lld clear_ms=%lld write_ms=%lld close_ms=%lld max_write_ms=%lld",err,(unsigned)size,(unsigned)files_written,(unsigned)writes,(long long)((esp_timer_get_time()-started)/1000),(long long)(preflight_us/1000),(long long)(clear_us/1000),(long long)(write_us/1000),(long long)(close_us/1000),(long long)(max_write_us/1000));
- ESP_LOGI(TAG,"OTA_WEB_DETAIL open_ms=%lld hash_ms=%lld validate_ms=%lld commit_ms=%lld",(long long)(open_us/1000),(long long)(hash_us/1000),(long long)(validate_us/1000),(long long)(commit_us/1000));
+ if(err!=ESP_OK&&invalidated){int cleanup=clear_slot(s)?ESP_OK:ESP_FAIL;DIAG_DO(diag.cleanup_error=cleanup);}
+ if(nv_open)nvs_close(nv);
+ free(write_buffer);
+ {web_ota_space_t final=sample_space();uint32_t elapsed=(esp_timer_get_time()-started)/1000;DIAG_DO(diag.final_space=final;diag.elapsed_ms=elapsed;diag.error=err;diag.active=false;diag_owner=NULL);}
+ ESP_LOGI(TAG,"OTA_WEB result=%d bytes=%u total_ms=%lld",err,(unsigned)size,(long long)((esp_timer_get_time()-started)/1000));
  return err;
 }
+
 esp_err_t web_ota_prepare(const char *version,const char *commit,const char *archive,size_t size){
  FILE *file=fopen(archive,"rb");if(!file)return ESP_FAIL;
  /* Reject trailing bytes just as the memory path does. */
