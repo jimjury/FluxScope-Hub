@@ -333,7 +333,7 @@ class Panel:
     def grant_dialog(self,c,action,scope=None):
         if self.m.busy:return
         w=tk.Toplevel(self.m.w);w.title('批准首次配对' if action=='approve' else LABEL[scope]+' · '+ACTIONS[action]);w.transient(self.m.w);w.grab_set()
-        body=ttk.Frame(w,padding=18);body.pack(fill='both',expand=True)
+        outer,body,canvas=L.scrollable(w,18);outer.pack(fill='both',expand=True)
         ttk.Label(body,text=c['name']+'\n'+c['id'],wraplength=540).pack(anchor='w',pady=(0,12))
         chosen={s:tk.BooleanVar(value=s=='resource' if action=='approve' else s==scope) for s in SCOPES}
         if action=='approve':
@@ -372,6 +372,7 @@ class Panel:
                 return {LABEL[scope]:result['token']} if action=='issue' else None
             self.mutate(apply,'配对已批准，请客户端领取令牌' if action=='approve' else LABEL[scope]+'授权已更新')
         row=ttk.Frame(body);row.pack(fill='x',pady=(14,0));ttk.Button(row,text='取消',command=w.destroy).pack(side='right',padx=(8,0));ttk.Button(row,text='确认授权',command=save).pack(side='right');w.bind('<Escape>',lambda e:w.destroy());update();w.update_idletasks()
+        L.fit_window(w,580,max(420,body.winfo_reqheight()),min_width=500,min_height=360)
 
     def strict_dialog(self):
         if not self.supported or self.m.busy:return
