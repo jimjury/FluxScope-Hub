@@ -21,9 +21,10 @@ STUB=r'''
 #include "recovery_policy.h"
 #include "ota_diagnostics.h"
 typedef int esp_err_t,esp_ota_handle_t;
+static void app_ota_reset_diagnostics(void){}
 #include "web_ota_diag.h"
 void web_ota_get_diagnostics(web_ota_diag_t *d){memset(d,0,sizeof(*d));strcpy(d->failed_stage,"write");strcpy(d->file,"fluxscope/index.html");d->sys_errno=28;d->spiffs_error=-10001;}
-enum{ESP_OK,ESP_FAIL,ESP_ERR_NO_MEM,ESP_ERR_HTTP_CONNECT,ESP_ERR_HTTP_EAGAIN,ESP_ERR_HTTP_FETCH_HEADER,ESP_ERR_HTTP_INCOMPLETE_DATA,ESP_ERR_HTTP_READ_TIMEOUT,ESP_ERR_TIMEOUT,ESP_ERR_INVALID_CRC,ESP_ERR_INVALID_SIZE};
+enum{ESP_OK,ESP_FAIL,ESP_ERR_NO_MEM,ESP_ERR_HTTP_CONNECT,ESP_ERR_HTTP_EAGAIN,ESP_ERR_HTTP_FETCH_HEADER,ESP_ERR_HTTP_INCOMPLETE_DATA,ESP_ERR_HTTP_READ_TIMEOUT,ESP_ERR_TIMEOUT,ESP_ERR_INVALID_CRC,ESP_ERR_INVALID_SIZE,ESP_ERR_INVALID_STATE};
 typedef struct{size_t bytes;}mbedtls_sha256_context;
 typedef struct{int dummy;}https_session_t;
 typedef struct{int dummy;}esp_partition_t;
@@ -71,6 +72,7 @@ static int web_ota_prepare_memory(const char *v,const char *c,const uint8_t *p,s
 static int mbedtls_sha256(const uint8_t *p,size_t n,uint8_t *hash,int is224){memset(hash,bad_web_hash?1:0,32);return 0;}
 static void mbedtls_sha256_init(mbedtls_sha256_context *sha){sha->bytes=0;}
 static int mbedtls_sha256_starts(mbedtls_sha256_context *sha,int is224){assert(sha->bytes==0);return 0;}
+static int mbedtls_sha256_update(mbedtls_sha256_context *sha,const void *p,size_t n){sha->bytes+=n;return 0;}
 static int mbedtls_sha256_finish(mbedtls_sha256_context *sha,uint8_t *hash){assert(sha->bytes==FULL);memset(hash,bad_app_hash?1:0,32);return 0;}
 static void mbedtls_sha256_free(mbedtls_sha256_context *sha){}
 static int esp_ota_begin(const esp_partition_t *p,size_t n,int *handle){assert(n==FULL);*handle=++app_begins;app_bytes=0;return ESP_OK;}
@@ -78,15 +80,15 @@ static int esp_ota_abort(int handle){assert(handle==app_begins);app_aborts++;ret
 static int esp_ota_end(int handle){assert(handle==app_begins&&app_bytes==FULL);app_ends++;return 0;}
 static int esp_ota_get_partition_description(const esp_partition_t *p,esp_app_desc_t *out){snprintf(out->version,sizeof(out->version),"1.2.31");snprintf(out->project_name,sizeof(out->project_name),"fluxscope_hub");return 0;}
 static int esp_ota_set_boot_partition(const esp_partition_t *p){boots++;return 0;}
+static int app_ota_prepare_memory(const esp_partition_t *p,const uint8_t *data,size_t n,const uint8_t expected[32],bool(*cancelled)(void),void(*progress)(size_t,size_t),int *h){assert(!cancelled()&&n==FULL);int e=esp_ota_begin(p,n,h);if(e)return e;app_bytes=n;return ESP_OK;}
 static bool enter_commit(void){return flux_ota_commit(&gate);}
 typedef struct{bool app;size_t bytes;int status,error;unsigned retry_after;}Step;
 static Step steps[16];
 static esp_err_t perform_https(https_session_t *session,const char *url,http_context_t *ctx,int *status,int64_t *length){
  assert(next_step<step_count&&ctx->budget&&*ctx->budget);--*ctx->budget;requests++;
- Step step=steps[next_step++];assert(ctx->write_ota==step.app);assert(ctx->received==0&&ctx->error==ESP_OK);
+ Step step=steps[next_step++];assert(ctx->memory_app==step.app&&!ctx->write_ota);assert(ctx->received==0&&ctx->error==ESP_OK);
  *status=step.status;*length=FULL;ctx->fatal_tls=fatal_tls;ctx->retry_after_ms=step.retry_after;
- if(step.app){assert(ctx->sha.bytes==0&&app_bytes==0);app_bytes=step.bytes;ctx->sha.bytes=step.bytes;}
- else memset(ctx->buffer,0,step.bytes);
+ assert(app_begins==0&&app_bytes==0);memset(ctx->buffer,0,step.bytes);
  ctx->received=step.bytes;
  if(cancel_last&&step.app&&step.bytes==FULL){s_cancel=true;flux_ota_cancel(&gate);}
  return step.error;
@@ -106,18 +108,18 @@ int main(void){
  size_t cuts[]={0,20003,FULL/2,FULL-1};
  for(unsigned i=0;i<4;i++)for(unsigned app=0;app<2;app++){
   reset();if(app)step(false,FULL,200,ESP_OK);step(app,cuts[i],200,ESP_ERR_HTTP_INCOMPLETE_DATA);step(app,FULL,200,ESP_OK);if(!app)step(true,FULL,200,ESP_OK);
-  assert(run()==1&&boots==1&&app_ends==1&&web_commits==1&&requests==3);assert(app_begins==(app?2:1)&&app_aborts==(app?1:0));assert(clock_us>=3000000&&!s_restore_ps);
+  assert(run()==1&&boots==1&&app_ends==1&&web_commits==1&&requests==3);assert(app_begins==1&&app_aborts==0);assert(clock_us>=3000000&&!s_restore_ps);
  }
  reset();for(int i=0;i<4;i++)step(false,0,0,ESP_ERR_HTTP_CONNECT);assert(run()==2&&requests==4&&!boots&&!web_commits&&strstr(s_release_base,"github.com"));
- reset();step(false,FULL,200,0);for(int i=0;i<4;i++)step(true,0,0,ESP_ERR_HTTP_CONNECT);assert(run()==2&&requests==5&&app_begins==4&&app_aborts==4&&web_commits==1&&!boots);
+ reset();step(false,FULL,200,0);for(int i=0;i<4;i++)step(true,0,0,ESP_ERR_HTTP_CONNECT);assert(run()==2&&requests==5&&app_begins==0&&app_aborts==0&&web_commits==1&&!boots);
  reset();step(false,0,429,ESP_OK);steps[0].retry_after=60000;step(false,FULL,200,0);step(true,FULL,200,0);assert(run()==1&&clock_us>=61000000);
  reset();fatal_tls=true;step(false,0,0,ESP_ERR_HTTP_CONNECT);assert(run()==2&&requests==1&&!boots);
  reset();bad_web_hash=true;step(false,FULL,200,0);assert(run()==2&&requests==1&&!web_commits&&!boots);
- reset();bad_app_hash=true;step(false,FULL,200,0);step(true,FULL,200,0);assert(run()==2&&app_aborts==1&&!app_ends&&!boots);
+ reset();bad_app_hash=true;step(false,FULL,200,0);step(true,FULL,200,0);assert(run()==2&&!app_begins&&!app_aborts&&!app_ends&&!boots);
  reset();web_error=ESP_FAIL;step(false,FULL,200,0);assert(run()==2&&requests==1&&!app_begins&&!boots);assert(strstr(s_fetch_error,"write fluxscope/index.html")&&strstr(s_fetch_error,"SPIFFS=-10001"));
- reset();cancel_last=true;step(false,FULL,200,0);step(true,FULL,200,0);assert(run()==2&&!strcmp(phase,"cancelled")&&app_aborts==1&&!app_ends&&!boots);
+ reset();cancel_last=true;step(false,FULL,200,0);step(true,FULL,200,0);assert(run()==2&&!strcmp(phase,"cancelled")&&!app_begins&&!app_aborts&&!app_ends&&!boots);
  assert(flux_retry_after_ms("120")==60000&&flux_retry_after_ms("999999999999999999999")==60000&&flux_retry_after_ms("17")==17000&&!flux_retry_after_ms("-1")&&!flux_retry_after_ms("Wed, 1 Jan"));
- puts("PASS production OTA loops: web/app cuts at 0,20003,50%,last byte; fresh handle/hash; shared 3+1 request limit; one web commit; bounded Retry-After; TLS/hash/storage/cancel fail closed without boot activation");
+ puts("PASS production OTA loops: web/app cuts at 0,20003,50%,last byte; download retries before any erase; shared 3+1 request limit; one web commit; bounded Retry-After; TLS/hash/storage/cancel fail closed without boot activation");
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:

@@ -115,15 +115,64 @@ static esp_err_t preflight(archive_reader_t *f){
 }
 /* Retire only duplicate signed-target assets in the inactive legacy USB root.
  * The confirmed managed b slot and unlisted/different legacy files survive. */
-static esp_err_t legacy_digest(const char *path,uint8_t *buffer,uint8_t digest[32]){
- FILE *file=fopen(path,"rb");if(!file)return failed("legacy-compare",ESP_FAIL,errno);
+static esp_err_t file_digest(const char *path,uint8_t *buffer,uint8_t digest[32],const char *stage){
+ FILE *file=fopen(path,"rb");if(!file)return failed(stage,ESP_FAIL,errno);
  mbedtls_sha256_context sha;mbedtls_sha256_init(&sha);int rc=mbedtls_sha256_starts(&sha,0);size_t n;
  while(!rc&&(n=fread(buffer,1,4096,file))>0)rc=mbedtls_sha256_update(&sha,buffer,n);
  int saved=errno;bool bad=ferror(file)!=0;
  if(!rc&&!bad)rc=mbedtls_sha256_finish(&sha,digest);
  mbedtls_sha256_free(&sha);int closed=fclose(file);int close_errno=errno;
- if(rc||bad||closed||io_error())return failed("legacy-compare",ESP_FAIL,closed?close_errno:saved);
+ if(rc||bad||closed||io_error())return failed(stage,ESP_FAIL,closed?close_errno:saved);
  return ESP_OK;
+}
+static esp_err_t legacy_digest(const char *path,uint8_t *buffer,uint8_t digest[32]){return file_digest(path,buffer,digest,"legacy-compare");}
+/* Reuse only an exact, closed-file verified inactive inventory. A miss leaves
+ * both slots untouched and takes the original writer; real I/O errors stop. */
+static esp_err_t try_reuse_slot(char target,archive_reader_t *f,uint8_t *buffer,bool *match){
+ *match=false;
+ const esp_partition_t *running=esp_ota_get_running_partition();esp_ota_img_states_t state=ESP_OTA_IMG_UNDEFINED;
+ char active=slot(running),base[16];snprintf(base,sizeof(base),"/www/%c",active);
+ if(!ready||!active||active==target||strcmp(root,base)||esp_ota_get_state_partition(running,&state)!=ESP_OK||state!=ESP_OTA_IMG_VALID)return ESP_OK;
+ int64_t started=esp_timer_get_time();DIAG_DO(diag.reuse_attempted=true);operation("reuse-inventory","");
+ uint8_t head[12],meta[38],digest[32];char rel[61],path[128];esp_err_t err=ESP_OK;bool equal=true;
+ if(!read_full(f,head,sizeof(head))){err=failed("reuse-archive",ESP_FAIL,errno);goto done;}
+ uint32_t count=be32(head+8),found=0;
+ DIR *dir=opendir("/www");if(!dir){err=failed("reuse-inventory",ESP_FAIL,errno);goto done;}
+ struct dirent *entry;
+ for(;;){errno=0;entry=readdir(dir);if(!entry){if(errno)err=failed("reuse-inventory",ESP_FAIL,errno);break;}
+  const char *name=entry->d_name;while(*name=='/')name++;if(name[0]==target&&name[1]=='/')found++;
+ }
+ if(closedir(dir)!=0&&err==ESP_OK)err=failed("reuse-inventory",ESP_FAIL,errno);
+ if(err!=ESP_OK)goto done;
+ if(found!=count)goto done;
+ for(uint32_t i=0;i<count;i++){
+  operation("reuse-verify","");
+  if(!read_full(f,meta,sizeof(meta))){err=failed("reuse-archive",ESP_FAIL,errno);goto done;}
+  unsigned n=((unsigned)meta[0]<<8)|meta[1];uint32_t bytes=be32(meta+2);
+  if(!n||n>60||!read_full(f,rel,n)){err=failed("reuse-archive",ESP_FAIL,errno);goto done;}rel[n]=0;operation("reuse-verify",rel);
+  /* Hash the input body as well: metadata alone must never bless corruption. */
+  mbedtls_sha256_context sha;mbedtls_sha256_init(&sha);int rc=mbedtls_sha256_starts(&sha,0);size_t remaining=bytes;
+  while(!rc&&remaining){size_t take=remaining>4096?4096:remaining;if(!read_full(f,buffer,take)){rc=-1;break;}rc=mbedtls_sha256_update(&sha,buffer,take);remaining-=take;}
+  if(!rc)rc=mbedtls_sha256_finish(&sha,digest);
+  mbedtls_sha256_free(&sha);
+  if(rc||memcmp(digest,meta+6,32)){err=failed("reuse-input-hash",ESP_FAIL,errno);goto done;}
+  snprintf(path,sizeof(path),"/www/%c/%s",target,rel);struct stat st;
+  if(stat(path,&st)!=0){if(errno!=ENOENT){err=failed("reuse-stat",ESP_FAIL,errno);goto done;}equal=false;break;}
+  if(!S_ISREG(st.st_mode)||st.st_size!=(off_t)bytes){equal=false;break;}
+  err=file_digest(path,buffer,digest,"reuse-readback");if(err!=ESP_OK)goto done;
+  DIAG_DO(diag.reuse_files_checked++;diag.reuse_bytes_checked+=bytes);
+  if(memcmp(digest,meta+6,32)){equal=false;break;}
+ }
+ if(equal&&f->pos==f->size){*match=true;}
+done:
+ DIAG_DO(diag.reuse_check_ms=(esp_timer_get_time()-started)/1000);
+ if(f->file&&fseek(f->file,0,SEEK_SET)!=0&&err==ESP_OK)err=failed("reuse-rewind",ESP_FAIL,errno);
+ f->pos=0;return err;
+}
+static esp_err_t commit_identity(nvs_handle_t nv,char s,const char *version,const char *commit){
+ char key[8],identity[80];snprintf(key,sizeof(key),"slot_%c",s);snprintf(identity,sizeof(identity),"%s:%s",version,commit);
+ operation("commit",NULL);esp_err_t err=nvs_set_str(nv,key,identity);if(err==ESP_OK)err=nvs_commit(nv);
+ return err==ESP_OK?ESP_OK:failed("commit",err,errno);
 }
 static esp_err_t retire_legacy_duplicates(char target,archive_reader_t *f,uint8_t *buffer){
  if(target!='a'||!ready||strcmp(root,"/www/b"))return ESP_OK;
@@ -179,6 +228,7 @@ static esp_err_t prepare(const char *version,const char *commit,archive_reader_t
  operation("preflight","");
  if(!s||!version||!commit||size<12||size>4*1024*1024){err=failed("preflight",ESP_ERR_INVALID_SIZE,0);goto done;}
  const esp_partition_t *running=esp_ota_get_running_partition();esp_ota_img_states_t running_state=ESP_OTA_IMG_UNDEFINED;
+ if(slot(running)==s){err=failed("preflight",ESP_ERR_INVALID_STATE,0);goto done;}
  if(running&&esp_ota_get_state_partition(running,&running_state)==ESP_OK&&running_state==ESP_OTA_IMG_PENDING_VERIFY){err=failed("preflight",ESP_ERR_INVALID_STATE,0);goto done;}
  err=preflight(f);if(err!=ESP_OK){failed("preflight",err,errno);goto done;}
  operation("allocate",NULL);write_buffer=malloc(4096);
@@ -186,6 +236,14 @@ static esp_err_t prepare(const char *version,const char *commit,archive_reader_t
  operation("nvs-open",NULL);err=nvs_open("fluxweb",NVS_READWRITE,&nv);
  if(err!=ESP_OK){failed("nvs-open",err,errno);goto done;}nv_open=true;
  web_ota_space_t v=sample_space();DIAG_DO(diag.before_clear=v);
+ bool reused=false;err=try_reuse_slot(s,f,write_buffer,&reused);if(err!=ESP_OK)goto done;
+ if(reused){
+  /* No new webpage bytes are allocated, but retain the occupancy safety gate. */
+  if(v.error!=ESP_OK){err=failed("space-info",v.error,errno);goto done;}
+  if((uint64_t)v.logical_used+65536>(uint64_t)v.logical_total*3/4){err=failed("capacity",ESP_ERR_NO_MEM,0);goto done;}
+  err=commit_identity(nv,s,version,commit);if(err!=ESP_OK)goto done;
+  DIAG_DO(diag.slot_reused=true;diag.reused_files=diag.reuse_files_checked;diag.reused_bytes=diag.reuse_bytes_checked;diag.after_clear=v);if(progress)progress(size,size);operation("complete","");goto done;
+ }
  /* Deletion needs metadata writes too. Never format the shared partition. */
  err=prepare_window();if(err!=ESP_OK)goto done;
  char key[8];snprintf(key,sizeof(key),"slot_%c",s);
@@ -198,7 +256,7 @@ static esp_err_t prepare(const char *version,const char *commit,archive_reader_t
  v=sample_space();DIAG_DO(diag.after_clear=v);
  if(v.error!=ESP_OK){err=failed("space-info",v.error,errno);goto done;}
  if((uint64_t)v.logical_used+size+65536>(uint64_t)v.logical_total*3/4){err=failed("capacity",ESP_ERR_NO_MEM,0);goto done;}
- uint8_t head[12],meta[38],digest[32],buf[4096];char rel[61],path[128],base[16],identity[80];
+ uint8_t head[12],meta[38],digest[32],buf[4096];char rel[61],path[128],base[16];
  snprintf(base,sizeof(base),"/www/%c",s);
  operation("archive","");
  if(!read_full(f,head,12)){err=failed("archive",ESP_FAIL,errno);goto done;}
@@ -254,9 +312,7 @@ static esp_err_t prepare(const char *version,const char *commit,archive_reader_t
  }
  operation("validate","");
  if(f->pos!=f->size||(f->file&&ferror(f->file))||!files_ok(base)||io_error()){err=failed("validate",ESP_FAIL,errno);goto done;}
- snprintf(identity,sizeof(identity),"%s:%s",version,commit);
- operation("commit",NULL);err=nvs_set_str(nv,key,identity);if(err==ESP_OK)err=nvs_commit(nv);
- if(err!=ESP_OK){failed("commit",err,errno);goto done;}
+ err=commit_identity(nv,s,version,commit);if(err!=ESP_OK)goto done;
  operation("complete","");
 done:
  if(err!=ESP_OK&&invalidated){int cleanup=clear_slot(s)?ESP_OK:ESP_FAIL;DIAG_DO(diag.cleanup_error=cleanup);}

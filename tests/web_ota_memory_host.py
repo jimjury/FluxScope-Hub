@@ -150,7 +150,7 @@ with tempfile.TemporaryDirectory() as temp:
     listing+=r'''
 typedef struct {size_t i;struct dirent entry;} host_dir_t;
 static DIR *host_opendir(const char *path){return (DIR*)calloc(1,sizeof(host_dir_t));}
-static struct dirent *host_readdir(DIR *d){host_dir_t *dir=(host_dir_t*)d;while(dir->i<sizeof(host_files)/sizeof(*host_files)){const char *name=host_files[dir->i++];char full[512];snprintf(full,sizeof(full),"%s/%s",WWW,name);if(access(full,F_OK)==0){strcpy(dir->entry.d_name,name);return &dir->entry;}}return NULL;}
+static struct dirent *host_readdir(DIR *d){host_dir_t *dir=(host_dir_t*)d;while(dir->i<sizeof(host_files)/sizeof(*host_files)){const char *name=host_files[dir->i++];char full[512];snprintf(full,sizeof(full),"%s/%s",WWW,name);if(access(full,F_OK)==0){strcpy(dir->entry.d_name,name);return &dir->entry;}}errno=0;return NULL;}
 static int host_closedir(DIR *d){free(d);return 0;}
 #define opendir host_opendir
 #define readdir host_readdir

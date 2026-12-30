@@ -21,6 +21,7 @@
 #include "mbedtls/sha256.h"
 #include "mbedtls/pk.h"
 #include "web_ota.h"
+#include "app_ota.h"
 #include "esp_spiffs.h"
 #include "esp_timer.h"
 #include "esp_heap_caps.h"
@@ -66,7 +67,7 @@ static size_t s_latest_size=0,s_web_size=0;
 static char s_web_sha[65];static int64_t checked_at;
 static int64_t s_phase_started;
 static wifi_ps_type_t s_saved_ps;static bool s_restore_ps;
-typedef struct {uint8_t *buffer;size_t capacity,received,expected;esp_ota_handle_t handle;bool write_ota,memory_web,redirected,response_seen,fatal_tls;unsigned redirects,retry_after_ms;unsigned *budget;uint32_t trace_sequence;ota_host_t destination;int64_t write_us,max_write_us,hash_us;esp_err_t error;mbedtls_sha256_context sha;} http_context_t;
+typedef struct {uint8_t *buffer;size_t capacity,received,expected;esp_ota_handle_t handle;bool write_ota,memory_web,memory_app,redirected,response_seen,fatal_tls;unsigned redirects,retry_after_ms;unsigned *budget;uint32_t trace_sequence;ota_host_t destination;int64_t write_us,max_write_us,hash_us;esp_err_t error;mbedtls_sha256_context sha;} http_context_t;
 typedef struct {char version[32],commit[41],tag[64],asset[64],sha256[65],web_sha[65];size_t size,web_size;} release_info_t;
 static void set_state(const char *phase,const char *error){s_phase_started=esp_timer_get_time();strlcpy(s_phase,phase?phase:"idle",sizeof(s_phase));strlcpy(s_error,error?error:"",sizeof(s_error));}
 static void restore_wifi_ps(void){if(s_restore_ps){esp_wifi_set_ps(s_saved_ps);s_restore_ps=false;}}
@@ -160,12 +161,12 @@ static esp_err_t http_event(esp_http_client_event_t *event){
   if(status>=300&&status<400){ctx->redirected=true;if(ctx->redirects<255)ctx->redirects++;ctx->destination=http_host_role(event->header_value,ctx->destination);}
   return ESP_OK;
  }
- if((ctx->write_ota||ctx->memory_web)&&(s_cancel||(s_transfer_deadline&&esp_timer_get_time()>s_transfer_deadline))){ctx->error=s_cancel?ESP_ERR_INVALID_STATE:ESP_ERR_TIMEOUT;return ESP_FAIL;}
+ if((ctx->write_ota||ctx->memory_web||ctx->memory_app)&&(s_cancel||(s_transfer_deadline&&esp_timer_get_time()>s_transfer_deadline))){ctx->error=s_cancel?ESP_ERR_INVALID_STATE:ESP_ERR_TIMEOUT;return ESP_FAIL;}
  if(event->event_id!=HTTP_EVENT_ON_DATA)return ESP_OK;
  if(esp_http_client_get_status_code(event->client)!=200||event->data_len<=0)return ESP_OK;
  if(ctx->received+(size_t)event->data_len>ctx->expected){ctx->error=ESP_ERR_INVALID_SIZE;return ESP_FAIL;}
  if(ctx->write_ota){int64_t write_started=esp_timer_get_time();esp_err_t err=esp_ota_write(ctx->handle,event->data,event->data_len);int64_t elapsed=esp_timer_get_time()-write_started;ctx->write_us+=elapsed;if(elapsed>ctx->max_write_us)ctx->max_write_us=elapsed;if(err!=ESP_OK){ctx->error=err;return ESP_FAIL;}int64_t hash_started=esp_timer_get_time();int hashed=mbedtls_sha256_update(&ctx->sha,event->data,(size_t)event->data_len);ctx->hash_us+=esp_timer_get_time()-hash_started;if(hashed!=0){ctx->error=ESP_FAIL;return ESP_FAIL;}ctx->received+=(size_t)event->data_len;s_progress=ctx->expected?(unsigned)(ctx->received*100/ctx->expected):0;}
- else{if(!ctx->buffer||ctx->received+(size_t)event->data_len>=ctx->capacity){ctx->error=ESP_ERR_INVALID_SIZE;return ESP_FAIL;}memcpy(ctx->buffer+ctx->received,event->data,(size_t)event->data_len);ctx->received+=(size_t)event->data_len;ctx->buffer[ctx->received]=0;if(ctx->memory_web)s_progress=(unsigned)(ctx->received*100/ctx->expected);}
+ else{if(!ctx->buffer||ctx->received+(size_t)event->data_len>=ctx->capacity){ctx->error=ESP_ERR_INVALID_SIZE;return ESP_FAIL;}memcpy(ctx->buffer+ctx->received,event->data,(size_t)event->data_len);ctx->received+=(size_t)event->data_len;ctx->buffer[ctx->received]=0;if(ctx->memory_web||ctx->memory_app)s_progress=(unsigned)(ctx->received*100/ctx->expected);}
  return ESP_OK;
 }
 /* One session belongs to one check/update task. Never retain a caller's
@@ -185,7 +186,7 @@ static bool https_origin(const char *url,char *out,size_t capacity){
 static esp_err_t perform_https(https_session_t *session,const char *url,http_context_t *ctx,int *status,int64_t *content_length){
  char origin[256];if(!https_origin(url,origin,sizeof(origin)))return ESP_ERR_INVALID_ARG;
  if(session->client&&strcmp(origin,session->origin))close_https(session);
- int timeout=ctx->write_ota||ctx->memory_web?60000:8000;
+ int timeout=ctx->write_ota||ctx->memory_web||ctx->memory_app?60000:8000;
  bool reused=session->client!=NULL;
  for(int attempt=0;attempt<2;attempt++){
    ctx->destination=http_source_role(url)==OTA_FROM_MIRROR?OTA_HOST_MIRROR:http_host_role(url,OTA_HOST_OTHER);ctx->redirects=0;ctx->response_seen=false;
@@ -355,7 +356,9 @@ static bool alternate_source(void){
  }
  return true;
 }
+static bool app_cancelled(void){return s_cancel||(s_transfer_deadline&&esp_timer_get_time()>s_transfer_deadline);}
 static void update_task(void *arg){
+ app_ota_reset_diagnostics();
  begin_http_operation(true);
  (void)arg;https_session_t session={0};release_info_t release={0};strlcpy(release.version,s_latest_version,sizeof(release.version));strlcpy(release.commit,s_latest_commit,sizeof(release.commit));strlcpy(release.tag,s_latest_tag,sizeof(release.tag));strlcpy(release.asset,s_latest_asset,sizeof(release.asset));strlcpy(release.sha256,s_latest_sha,sizeof(release.sha256));release.size=s_latest_size;
  const esp_partition_t *target=NULL;if(!wifi_and_clock_ready()||!ota_layout_ready(&target))fail_update(&session,"设备网络或 OTA 分区不可用");
@@ -375,16 +378,28 @@ static void update_task(void *arg){
  log_ota_memory("web-ready");
  for(int attempt=0;attempt<4;attempt++){
  if(s_cancel)fail_update(&session,"更新已取消");
- esp_ota_handle_t handle=0;int64_t erase_started=esp_timer_get_time();esp_err_t prepared=esp_ota_begin(target,release.size,&handle);ESP_LOGI(TAG,"OTA_APP_PREPARE result=%d elapsed_ms=%lld",prepared,(long long)((esp_timer_get_time()-erase_started)/1000));if(prepared!=ESP_OK)fail_update(&session,"无法准备备用固件分区");
- http_context_t ctx={.expected=release.size,.handle=handle,.write_ota=true,.error=ESP_OK,.budget=&s_request_budget};mbedtls_sha256_init(&ctx.sha);
- if(mbedtls_sha256_starts(&ctx.sha,0)!=0){esp_ota_abort(handle);mbedtls_sha256_free(&ctx.sha);fail_update(&session,"无法初始化 SHA256 校验");}
+ /* The web PSRAM package has been freed. Keep the entire application off
+  * Flash until its length and signed digest are verified. */
+ uint8_t *package=heap_caps_malloc(release.size+1,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+ if(!package)fail_update(&session,"无法分配固件暂存内存；旧固件保持不变");
+ http_context_t ctx={.buffer=package,.capacity=release.size+1,.expected=release.size,.memory_app=true,.error=ESP_OK,.budget=&s_request_budget};
  char url[384];snprintf(url,sizeof(url),"%s%s/%s",s_release_base,release.tag,release.asset);
  int status=0;int64_t length=-1;set_state("downloading","");
  esp_err_t err=perform_https(&session,url,&ctx,&status,&length);s_retry_after_ms=ctx.retry_after_ms;
- if(s_cancel||err!=ESP_OK||status!=200||ctx.received!=release.size||(length>0&&(size_t)length!=release.size)){esp_ota_abort(handle);mbedtls_sha256_free(&ctx.sha);snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_APP_DOWNLOAD HTTP %d / %s / %u of %u bytes",status,esp_err_to_name(err),(unsigned)ctx.received,(unsigned)release.size);if(transfer_retryable(&ctx,err,status)){if(!s_request_budget&&!app_alternate&&attempt<3&&alternate_source()){app_alternate=true;s_request_budget=1;}if(s_request_budget&&transfer_wait(&session))continue;}fail_update(&session,s_fetch_error);}
- uint8_t digest[32];char hex[65];if(mbedtls_sha256_finish(&ctx.sha,digest)!=0){esp_ota_abort(handle);mbedtls_sha256_free(&ctx.sha);fail_update(&session,"SHA256 计算失败");}mbedtls_sha256_free(&ctx.sha);
+ if(s_cancel||err!=ESP_OK||status!=200||ctx.received!=release.size||(length>0&&(size_t)length!=release.size)){
+  free(package);snprintf(s_fetch_error,sizeof(s_fetch_error),"OTA_APP_DOWNLOAD HTTP %d / %s / %u of %u bytes",status,esp_err_to_name(err),(unsigned)ctx.received,(unsigned)release.size);
+  if(transfer_retryable(&ctx,err,status)){if(!s_request_budget&&!app_alternate&&attempt<3&&alternate_source()){app_alternate=true;s_request_budget=1;}if(s_request_budget&&transfer_wait(&session))continue;}
+  fail_update(&session,s_fetch_error);
+ }
+ close_https(&session);set_state("checking-app","");
+ uint8_t digest[32];char hex[65];mbedtls_sha256_context sha;mbedtls_sha256_init(&sha);
+ int hashed=mbedtls_sha256_starts(&sha,0);if(!hashed)hashed=mbedtls_sha256_update(&sha,package,release.size);if(!hashed)hashed=mbedtls_sha256_finish(&sha,digest);mbedtls_sha256_free(&sha);
+ if(hashed){free(package);fail_update(&session,"SHA256 计算失败");}
  for(int i=0;i<32;i++)snprintf(hex+i*2,3,"%02x",digest[i]);
-  if(strcmp(hex,release.sha256)){record_post_error(ctx.trace_sequence,ESP_ERR_INVALID_CRC,OTA_CAUSE_VERIFY);esp_ota_abort(handle);fail_update(&session,"SHA256 不匹配；旧固件保持不变");}
+ if(strcmp(hex,release.sha256)){record_post_error(ctx.trace_sequence,ESP_ERR_INVALID_CRC,OTA_CAUSE_VERIFY);free(package);fail_update(&session,"SHA256 不匹配；旧固件保持不变");}
+ esp_ota_handle_t handle=0;set_state("writing-app","");s_progress=0;
+ err=app_ota_prepare_memory(target,package,release.size,digest,app_cancelled,web_progress,&handle);free(package);
+ if(err!=ESP_OK){record_post_error(ctx.trace_sequence,err,OTA_CAUSE_VERIFY);fail_update(&session,"备用固件校验或写入失败；旧固件保持不变");}
  if(!enter_commit()){esp_ota_abort(handle);fail_update(&session,"更新已取消");}
   set_state("verifying","");err=esp_ota_end(handle);if(err!=ESP_OK)fail_update(&session,"固件镜像结构校验失败；旧固件保持不变");
  esp_app_desc_t desc={0};if(esp_ota_get_partition_description(target,&desc)!=ESP_OK||strcmp(desc.version,release.version)||strcmp(desc.project_name,"fluxscope_hub"))fail_update(&session,"固件版本或项目标识与发布清单不一致");
@@ -418,8 +433,15 @@ esp_err_t flux_ota_confirm_pending(void){
  esp_err_t err=esp_ota_mark_app_valid_cancel_rollback();
  if(err==ESP_OK){s_pending_verify=false;set_state("confirmed","");ESP_LOGI(TAG,"OTA application confirmed after successful USB portal request");}else ESP_LOGE(TAG,"Could not confirm OTA app: %s",esp_err_to_name(err));return err;
 }
+static void add_app_diagnostics(cJSON *json){
+ app_ota_diag_t s;app_ota_get_diagnostics(&s);cJSON *v=cJSON_AddObjectToObject(json,"app_storage");if(!v)return;
+ cJSON_AddNumberToObject(v,"schema",1);cJSON_AddBoolToObject(v,"available",s.available);cJSON_AddBoolToObject(v,"active",s.active);cJSON_AddBoolToObject(v,"verified",s.verified);
+#define APP_NUMBER(key) cJSON_AddNumberToObject(v,#key,s.key)
+ APP_NUMBER(error);APP_NUMBER(bytes);APP_NUMBER(written);APP_NUMBER(buffer_bytes);APP_NUMBER(write_calls);APP_NUMBER(prepare_ms);APP_NUMBER(write_ms);APP_NUMBER(max_write_ms);APP_NUMBER(hash_ms);
+#undef APP_NUMBER
+}
 void flux_ota_add_diagnostics(cJSON *json){
- add_http_diagnostics(json);web_ota_add_diagnostics(json);
+ add_http_diagnostics(json);web_ota_add_diagnostics(json);add_app_diagnostics(json);
  const esp_partition_t *running=esp_ota_get_running_partition(),*next=esp_ota_get_next_update_partition(NULL);uint32_t flash_size=0;esp_flash_get_size(NULL,&flash_size);esp_ota_img_states_t state=ESP_OTA_IMG_UNDEFINED;if(running)esp_ota_get_state_partition(running,&state);
  const char *name=state==ESP_OTA_IMG_VALID?"valid":state==ESP_OTA_IMG_PENDING_VERIFY?"pending-verify":state==ESP_OTA_IMG_NEW?"new":state==ESP_OTA_IMG_ABORTED?"aborted":state==ESP_OTA_IMG_INVALID?"invalid":"undefined";
  cJSON_AddNumberToObject(json,"flash_bytes",flash_size);cJSON_AddBoolToObject(json,"ota_supported",ota_layout_ready(NULL));cJSON_AddBoolToObject(json,"ota_pending_verify",s_pending_verify);cJSON_AddStringToObject(json,"ota_state",name);cJSON_AddStringToObject(json,"ota_phase",s_phase);cJSON_AddNumberToObject(json,"ota_progress",s_progress);cJSON_AddNumberToObject(json,"ota_slot_bytes",next?next->size:0);if(running)cJSON_AddStringToObject(json,"ota_active_partition",running->label);
@@ -431,7 +453,7 @@ static esp_err_t send_state(httpd_req_t *req,int status){
  taskENTER_CRITICAL(&s_http_lock);uint32_t requests=s_http_history.sequence,operation=s_http_history.operation;taskEXIT_CRITICAL(&s_http_lock);
  cJSON_AddNumberToObject(json,"ota_http_requests",requests);cJSON_AddNumberToObject(json,"ota_http_operation",operation);
  char query[32],details[4];size_t query_size=httpd_req_get_url_query_len(req);
- if(query_size>0&&query_size<sizeof(query)&&httpd_req_get_url_query_str(req,query,sizeof(query))==ESP_OK&&httpd_query_key_value(query,"trace",details,sizeof(details))==ESP_OK&&!strcmp(details,"1")){add_http_diagnostics(json);web_ota_add_diagnostics(json);}
+ if(query_size>0&&query_size<sizeof(query)&&httpd_req_get_url_query_str(req,query,sizeof(query))==ESP_OK&&httpd_query_key_value(query,"trace",details,sizeof(details))==ESP_OK&&!strcmp(details,"1")){add_http_diagnostics(json);web_ota_add_diagnostics(json);add_app_diagnostics(json);}
  cJSON_AddNumberToObject(json,"phase_seconds",s_phase_started?(double)(esp_timer_get_time()-s_phase_started)/1000000.0:0);
  char *raw=cJSON_PrintUnformatted(json);cJSON_Delete(json);if(!raw)return ESP_FAIL;httpd_resp_set_status(req,status==202?"202 Accepted":status==409?"409 Conflict":status==503?"503 Service Unavailable":"200 OK");httpd_resp_set_type(req,"application/json; charset=utf-8");httpd_resp_set_hdr(req,"Cache-Control","no-store");esp_err_t err=httpd_resp_sendstr(req,raw);free(raw);return err;
 }
