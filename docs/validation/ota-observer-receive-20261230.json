@@ -1,0 +1,46 @@
+{
+  "code_commit": "ed5b105f7e9de6683bcf5be002ee619ecc5f9dea",
+  "result": "PASS_LOCAL_SOFTWARE_AND_TWO_CROSS_BUILDS",
+  "browser_engines": [
+    "chromium",
+    "firefox",
+    "webkit"
+  ],
+  "sdk_before_after_real_parser": "PASS",
+  "stream_faults": "PASS",
+  "https_session": "PASS",
+  "recovery": "PASS",
+  "diagnostic_export": "PASS",
+  "firmware_contract": "PASS",
+  "ui_copy": "PASS",
+  "builds": {
+    "rndis": {
+      "result": "PASS_CROSS_BUILD",
+      "app_bytes": 1471808,
+      "sha256": "42e71fe8bbacb5a232e3b799f42d599d40a3dcf5b1f63cce793159dc68d1cb13",
+      "checked_sdk_source_compiled": true,
+      "stream_source_compiled": true,
+      "hardware_execution": false,
+      "distribution": "LOCAL_UNPUBLISHED_CANDIDATE_NOT_FOR_INSTALL"
+    },
+    "ncm": {
+      "result": "PASS_CROSS_BUILD",
+      "app_bytes": 1488160,
+      "sha256": "623d3159ae8601843141ddaeaa28ab819f6083c1fa2c5e53d8e43099ee46de7b",
+      "checked_sdk_source_compiled": true,
+      "stream_source_compiled": true,
+      "hardware_execution": false,
+      "distribution": "LOCAL_UNPUBLISHED_CANDIDATE_NOT_FOR_INSTALL"
+    }
+  },
+  "shared_sdk_unchanged": true,
+  "new_candidate_hardware": "NOT_RUN",
+  "published_v42_changed": false,
+  "user_manual_v42": "NORMAL_BOOT_CONFIRMED_VALID_NINE_CONFIG_FIELDS_RETAINED",
+  "known_prior_v41_failure": "PRESERVED_NOT_CLOSED_BY_V42_SUCCESS",
+  "test_harness_corrections": [
+    "Python indentation matched existing tests",
+    "Wait for observer completion instead of previous success text"
+  ],
+  "private_evidence_uploaded": false
+}
