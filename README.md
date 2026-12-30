@@ -1,6 +1,6 @@
 # FluxScope Hub
 
-正式固件 **V1.2.41** 已发布：完全校验一致的备用网页免重写，应用完整下载校验后批量写入，减少重复擦除和碎片写入。[更新说明](docs/V1.2.41-RELEASE_CN.md) · [软件及产物验收](docs/V1.2.41-CHECKPOINT.md)。新提速用于本版运行后的后续 OTA；实板速度及连续多轮待验收。用户先同步正式镜像，再手动确认升级。
+固件 **V1.2.42** 沿用 V1.2.41 功能，仅递增固件版本并重新构建签名产物。[更新说明](docs/V1.2.42-RELEASE_CN.md) · [发布检查点](docs/V1.2.42-CHECKPOINT.md)。V1.2.40→V1.2.41 的应用下载失败仍未解决，本版不包含传输修复，也不代表 OTA 已通过；先完成正式发布和云端镜像同步，再另行实板验收。
 
 当前实板已通过的 **V1.2.40** 修复旧网页残留占用及回退后等待；一次真实签名 OTA、网页/配置和正常重启见[实板记录](docs/V1.2.40-LIVE_ACCEPTANCE_CN.md)，历史结果保留。
 
@@ -12,7 +12,7 @@ ESP32 提供设备与 SD 卡资源入口，浏览器执行兼容模型推理；�
 
 | 组件 | 独立版本 | 发布入口 |
 | --- | --- | --- |
-| ESP32 固件 | 1.2.41 | [固件](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-fw-1.2.41) |
+| ESP32 固件 | 1.2.42 | [固件](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-fw-1.2.42) |
 | 资源服务管理器 | 1.2.17 | [管理器](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-manager-1.2.17) |
 | 电脑专业版入口 | 1.2.6 | [电脑入口](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-pc-1.2.6) |
 | ESP32 烧录工具 | 1.2.11 | [烧录工具](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-flasher-1.2.11) |
