@@ -29,7 +29,7 @@ int main(void){cJSON *j=cJSON_CreateObject();web_ota_add_diagnostics(j);char *s=
     cjson=os.environ.get('FLUX_TEST_CJSON_SOURCE')
     cc=json.loads(os.environ.get('FLUX_TEST_CC','["gcc"]'))
     exe=work/('test.exe' if os.name=='nt' else 'test')
-    sources=['-I',str(Path(cjson).parent),cjson] if cjson else ['-lcjson']
+    sources=['-I',str(Path(cjson).parent),cjson] if cjson else ['-I','/usr/include/cjson','-lcjson']
     subprocess.run(cc+['-std=gnu11','-UNDEBUG','-I',str(work),'-I',str(ROOT/'firmware/main'),str(work/'test.c'),str(ROOT/'firmware/main/web_ota_json.c'),*sources,'-o',str(exe)],check=True,timeout=180)
     raw=subprocess.check_output([str(exe)],text=True,timeout=30);r=json.loads(raw)['web_storage']
     assert r['schema']==1 and r['failed'] and r['sys_errno']==28 and r['spiffs_error']==-10001 and r['file']=='fluxscope/index.html'
