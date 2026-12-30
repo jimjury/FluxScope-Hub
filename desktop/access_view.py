@@ -269,7 +269,7 @@ class Panel:
         ttk.Label(body,text='暂停、撤销授权和封禁不终止这些任务。',wraplength=650).pack(anchor='w',pady=(0,12))
         table=ttk.Treeview(body,columns=('id','state'),show='headings',selectmode='browse',height=8);table.heading('id',text='任务');table.column('id',width=390);table.heading('state',text='实际状态');table.column('state',width=140);table.pack(fill='both',expand=True)
         status=tk.StringVar(value='请选择任务并检查实际状态。' if rows else '该客户端暂无已登记的服务器任务。');ttk.Label(body,textvariable=status,wraplength=650).pack(fill='x',pady=10)
-        known={};inbox=queue.Queue();context=Path(self.m.path.get()).resolve();pending=[False];closed=[False]
+        known={};inbox=queue.Queue();context=Path(self.m.path.get()).resolve();pending=[False];closed=[False];timer=[None]
         for r in rows:table.insert('','end',iid=r['run'],values=(r['run'],'尚未检查'))
         def request(path,payload=None,token=None):
             headers={'Content-Type':'application/json'}
@@ -307,9 +307,15 @@ class Panel:
                         known[rid]=state;table.item(rid,values=(rid,{'completed':'已完成','running':'运行中','loading':'加载中','queued':'排队中','paused':'已暂停','failed':'失败','interrupted':'已中断','stopped':'已停止','finalizing':'正在结束','stopping':'正在停止'}.get(state,state)));status.set('已读取服务端实际状态；提交终止后请再次检查是否已停止。')
             except queue.Empty:pass
             ids=table.selection();available=not pending[0] and bool(ids) and Path(self.m.path.get()).resolve()==context and not self.m.busy
-            N.apply_state(check,'normal' if available else 'disabled');N.apply_state(stop,'normal' if available and known.get(ids[0]) in ('running','loading','paused','queued') else 'disabled');w.after(300,poll)
+            N.apply_state(check,'normal' if available else 'disabled');N.apply_state(stop,'normal' if available and known.get(ids[0]) in ('running','loading','paused','queued') else 'disabled');timer[0]=w.after(300,poll)
+        def destroyed(event):
+            if event.widget is not w:return
+            closed[0]=True
+            if timer[0] is not None:
+                try:w.after_cancel(timer[0])
+                except tk.TclError:pass
         def close():closed[0]=True;w.destroy()
-        w.protocol('WM_DELETE_WINDOW',close);w.bind('<Escape>',lambda e:close());L.fit_window(w,720,480);poll()
+        w.bind('<Destroy>',destroyed,add='+');w.protocol('WM_DELETE_WINDOW',close);w.bind('<Escape>',lambda e:close());L.fit_window(w,720,480);poll()
 
     def change(self,action,scope=None):
         c=self.selected()

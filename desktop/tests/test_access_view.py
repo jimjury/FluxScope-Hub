@@ -125,6 +125,15 @@ class NativeAccessTests(unittest.TestCase):
         self.assertTrue(self.panel.closed)
         remaining=self.w.tk.call('after','info')
         for callback in pending:self.assertNotIn(callback,remaining)
+    def test_task_dialog_destroy_cancels_its_pending_poll(self):
+        import tkinter as tk
+        p=self.panel;p.supported=True
+        p.data={'clients':[dict(id='CLI_fixture',name='合成任务客户端',state='allowed',created=1,last=None,ip='127.0.0.1',peer='127.0.0.1',agent='fixture',version=1,reason='')],'credentials':[],'jobs':[]}
+        p.render();before=set(self.w.tk.call('after','info'));p.tasks_button.invoke()
+        dialog=next(w for w in self.w.winfo_children() if isinstance(w,tk.Toplevel))
+        added=set(self.w.tk.call('after','info'))-before;self.assertTrue(added)
+        dialog.destroy()
+        self.assertFalse(added.intersection(self.w.tk.call('after','info')))
     def test_empty_and_filtered_selection_disables_actions_without_callback_errors(self):
         self.panel.render();self.panel.details()
         for scope in ('resource','compute'):
