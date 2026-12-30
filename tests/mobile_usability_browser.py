@@ -37,7 +37,11 @@ with sync_playwright() as pw:
   server=ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=str(ROOT/'runtime'/ed)));Thread(target=server.serve_forever,daemon=True).start()
   page=browser.new_page(viewport={'width':1440,'height':900},has_touch=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   try:
-   page.goto('http://127.0.0.1:'+str(server.server_port)+'/');page.wait_for_function('typeof S!=="undefined" && !!S.overviewZoom');page.evaluate(FIXTURE);page.evaluate("document.getElementById('chartEmpty').classList.add('hidden')")
+   page.goto('http://127.0.0.1:'+str(server.server_port)+'/')
+   # bind() creates overviewZoom before asynchronous catalog/IndexedDB bootstrap
+   # completes. Injecting then lets late initialization erase the test run.
+   page.wait_for_function('window.FluxWorkbenchReady===true && typeof S!=="undefined" && !!S.overviewZoom')
+   page.evaluate(FIXTURE);page.evaluate("document.getElementById('chartEmpty').classList.add('hidden')")
    for w,h in [(1024,640),(1440,640),(1440,900),(1024,900)]:
     page.set_viewport_size({'width':w,'height':h});page.wait_for_timeout(180);geometry(page,(ed,w,h));card(page,(ed,w,h))
     # The requested design moves the point-error plot into Run details and places
