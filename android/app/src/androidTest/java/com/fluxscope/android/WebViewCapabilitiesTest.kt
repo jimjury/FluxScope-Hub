@@ -16,6 +16,18 @@ import android.widget.FrameLayout
 
 /** Executes real system WebView JS and persistence APIs; never substitutes desktop Chromium. */
 class WebViewCapabilitiesTest {
+    @Test fun nativeDeviceCookieIsAcceptedBeforeWorkbenchCreation() {
+        val i=InstrumentationRegistry.getInstrumentation();val completed=CountDownLatch(1)
+        val id=UUID.randomUUID().toString().replace("-","").take(12).uppercase();val origin=Origin.parse("http://192.168.4.1")
+        var accepted=false;var actual=""
+        i.runOnMainSync {
+            ProfileSessions.attachCookie(VerifiedDevice(id,"Synthetic cookie fixture","1.2.43","hub_session=synthetic-cookie-test",origin), {
+                accepted=true;actual=ProfileSessions.cookie(id,origin);completed.countDown()
+            }, { completed.countDown() })
+        }
+        assertTrue("Cookie callback timeout",completed.await(10,TimeUnit.SECONDS))
+        assertTrue("Profile cookie was rejected",accepted);assertTrue("Cookie was not readable in its own profile",actual.contains("hub_session=synthetic-cookie-test"))
+    }
     @Test fun workerWasmCanvasIndexedDbAndSameOriginProfileIsolation() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val scenario = ActivityScenario.launch(MainActivity::class.java)

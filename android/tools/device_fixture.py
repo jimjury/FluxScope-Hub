@@ -21,6 +21,8 @@ class Handler(SimpleHTTPRequestHandler):
         pass  # Never log request bodies or session values.
 
     def packet(self, value, code=200, cookie=False):
+        # Structured fixture diagnostics deliberately omit all credentials/bodies.
+        print(json.dumps({"method": self.command, "path": urlsplit(self.path).path, "status": code, "cookie_present": bool(self.headers.get("Cookie"))}), flush=True)
         raw = json.dumps(value).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")

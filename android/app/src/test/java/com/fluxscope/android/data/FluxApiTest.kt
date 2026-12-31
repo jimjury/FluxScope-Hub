@@ -63,4 +63,11 @@ class FluxApiTest {
             try { api().probe(origin(s));fail("oversized response accepted") } catch (_: IllegalArgumentException) { }
         }
     }
+    @Test fun unknownServerErrorDoesNotEchoSensitivePayload() = runBlocking {
+        MockWebServer().use { s ->
+            val privateValue = "synthetic-private-value"
+            s.enqueue(json("""{"error":"ACCESS_$privateValue"}""").setResponseCode(403))
+            try { api().probe(origin(s));fail("HTTP failure accepted") } catch(e: IllegalStateException) { assertFalse(e.message.orEmpty().contains(privateValue)) }
+        }
+    }
 }

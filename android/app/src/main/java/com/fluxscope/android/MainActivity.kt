@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -105,7 +106,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState);enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF3C70B8), secondary = Color(0xFF556B83), background = Color(0xFFF5F7FA), surface = Color.White, surfaceVariant = Color(0xFFEDF2F8), outline = Color(0xFFD4DDE8), onSurface = Color(0xFF243448))) {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF3C70B8), primaryContainer = Color(0xFFE6EEF8), secondary = Color(0xFF556B83), secondaryContainer = Color(0xFFE6EEF8), onSecondaryContainer = Color(0xFF335D8D), background = Color(0xFFF5F7FA), surface = Color.White, surfaceTint = Color.Transparent, surfaceContainer = Color(0xFFF5F7FA), surfaceContainerHigh = Color.White, surfaceContainerHighest = Color(0xFFEDF2F8), surfaceVariant = Color(0xFFEDF2F8), outline = Color(0xFFD4DDE8), outlineVariant = Color(0xFFDCE3EC), onSurface = Color(0xFF243448))) {
                 AppContent()
             }
         }
@@ -170,7 +171,7 @@ class MainActivity : ComponentActivity() {
             val icons = listOf(Icons.Outlined.Devices, Icons.Outlined.ShowChart, Icons.Outlined.FolderOpen, Icons.Outlined.Settings)
             Scaffold(containerColor = MaterialTheme.colorScheme.background,
                 topBar = { Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(color = MaterialTheme.colorScheme.primary, shape = MaterialTheme.shapes.small) { Icon(Icons.Outlined.ShowChart, null, Modifier.padding(7.dp).size(25.dp), tint = Color.White) }
+                    Icon(painterResource(R.drawable.ic_fluxscope), null, Modifier.size(40.dp), tint = Color.Unspecified)
                     Text("FluxScope", Modifier.padding(start = 10.dp).weight(1f), fontWeight = FontWeight.Bold, fontSize = 23.sp)
                     if (page == 0) IconButton(onClick = { scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("扫描设备热点码或网页码").setBeepEnabled(false).setOrientationLocked(false)) }) { Icon(Icons.Outlined.QrCodeScanner, "扫描设备二维码") }
                 } },
@@ -210,6 +211,7 @@ class MainActivity : ComponentActivity() {
         var address by rememberSaveable { mutableStateOf("") };var password by remember { mutableStateOf("") };var reveal by remember { mutableStateOf(false) }
         val connection = model.connection;val busy = connection.phase in listOf(ConnectionPhase.Checking, ConnectionPhase.LoggingIn)
         Panel("连接设备") {
+            Text("当前支持连接 ESP32 自身热点后登录。局域网发现可列出候选，其他地址的连接尚未开放。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("设备地址") }, placeholder = { Text("192.168.4.1") }, singleLine = true, enabled = !busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = { networkAction { model.connect(address) } }, enabled = address.isNotBlank() && !busy) { Text("连接") }
@@ -280,6 +282,7 @@ class MainActivity : ComponentActivity() {
         Panel("诊断与帮助") {
             val provider = WebView.getCurrentWebViewPackage()
             Text("Android ${Build.VERSION.RELEASE} · App ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
+            Text("构建 ${BuildConfig.BUILD_COMMIT.take(12)}", style = MaterialTheme.typography.bodySmall)
             Text("网页组件：${provider?.versionName ?: "无法读取"}", style = MaterialTheme.typography.bodySmall)
             Text(if (model.missingCapabilities.isEmpty()) "独立会话与文件交互能力可用" else "缺少：${model.missingCapabilities.joinToString()}", color = if (model.missingCapabilities.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
             OutlinedButton(onClick = { startActivity(Intent(Settings.ACTION_SETTINGS)) }) { Text("打开系统设置") }

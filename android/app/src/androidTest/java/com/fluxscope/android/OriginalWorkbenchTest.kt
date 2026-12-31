@@ -13,6 +13,7 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import androidx.lifecycle.ViewModelProvider
 
 /** Uses the original staged workbench and synthetic hardware state on the runner. */
 class OriginalWorkbenchTest {
@@ -37,7 +38,12 @@ class OriginalWorkbenchTest {
         compose.waitUntil(20000) { compose.onAllNodesWithText("设备密码").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("设备密码").performTextInput("synthetic-only-password")
         compose.onNodeWithText("登录").performClick()
-        compose.waitUntil(20000) { compose.onAllNodesWithText("设备登录有效").fetchSemanticsNodes().isNotEmpty() }
+        try { compose.waitUntil(20000) { compose.onAllNodesWithText("设备登录有效").fetchSemanticsNodes().isNotEmpty() } }
+        catch(_: androidx.compose.ui.test.ComposeTimeoutException) {
+            TestEvidence.screenshot("failure-native-login")
+            val state=compose.runOnIdle { ViewModelProvider(compose.activity)[AppModel::class.java].connection }
+            fail("Native login state ${state.phase}: ${state.message}")
+        }
         assertTrue(compose.onAllNodesWithText("模拟 ESP32 · 云端验收夹具").fetchSemanticsNodes().isNotEmpty())
         compose.onNodeWithText("打开观测台").performClick()
         val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(45)

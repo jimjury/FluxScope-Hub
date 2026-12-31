@@ -5,8 +5,9 @@
 ## 当前实施断点
 
 - 工程：`android/`；分支 `android/implementation-20261231`；基于真实规划提交 `fc49d8395e9d123c380391727e85745508721fb7`。
-- 本机 `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 成功，13 项 JVM 单元测试通过；仪器 APK 已编译，运行结果不能据此推断。
+- 本机最新 `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 成功，19 项 JVM 单元测试通过；云端已实际启动 Android 15 / WebView124，第三轮 4 项仪器中 3 通过、1 登录集成失败，见实施记录，不能称全部通过。
 - 用户选择先模拟器、后安装验收；本地虚拟化尚不可用，用户提出用 GitHub 云端模拟。新增独立只读权限预览工作流，保留 APK/截图/报告，不触发固件或 EXE 发布。
+- 用户随后明确回复“允许推送该分支并运行云端模拟器”，授权目标为 `jimjury/FluxScope-Hub` 的 `android/implementation-20261231`；源码/测试/工作流可持续修复并推送验证，不合并 main、不正式发布，不上传凭据、科研数据或本机配置；无需重复询问同一操作。
 - 原工作区直接复用；目前 exact AP HTTP 和 HTTPS 服务器，动态 LAN HTTP/S3 仍是未关闭门禁。先补云端 WebView/文件/隔离证据，再处理明确范围的缺口；不放开全局任意 HTTP，不降级会话隔离。
 - 下一步跟进云端运行，针对实际失败修复，提供真实截图和开发 APK 供 P1 审阅；继续关闭实施记录中的未验证项。
 

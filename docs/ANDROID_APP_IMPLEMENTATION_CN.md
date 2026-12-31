@@ -14,7 +14,7 @@
 
 ## 已执行软件检查与首次失败闭环
 
-- `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 本机成功；单元测试共 13 项，0 失败。覆盖精确来源/QR、同址不同身份键、迟到代次、分块导出字节/SHA/截断/乱序、真实 HTTP 登录 Cookie 传递、完整 ID 不匹配拒绝、非 AP 首设不发密码、重定向拒绝、丢失回复不重发 POST、超大响应拒绝。
+- `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 本机成功；最新单元测试共 19 项，0 失败。覆盖精确来源/QR、同址不同身份键、迟到代次、分块导出字节/SHA/截断/乱序、真实 HTTP 登录 Cookie 传递、完整 ID 不匹配拒绝、非 AP 首设不发密码、重定向拒绝、丢失回复不重发 POST、超大响应拒绝、错误不回显输入，以及合成 HTTPS 服务器的配对范围、明确永久期限/缺失期限拒绝、仅资源不产生推理授权、待批不产生令牌和无效邀请不发请求。测试 CA 仅存在于 JVM 测试客户端，未放宽应用 TLS。
 - 首次新协议测试使用 IP 配置自定义 DNS，OkHttp 对 IP 不查 DNS，导致连接测试地址失败。测试改为严格允许的合成 FluxScope `.local` 主机并仅在测试客户端解析到 loopback；未放宽生产地址或 TLS。
 - 首次 lint 检出本机 SDK Windows 冒号未转义，修复不入库的路径生成；同时修复新版系统备份排除、WebView 能力守卫和导出旧回调问题。未以禁用 lint 规避失败。
 - 系统 WebView 和原生导航仪器测试已编译；必须实际安装执行后才标为通过。测试含 Web Worker/WASM/Canvas/IndexedDB、多 profile 同源隔离与重开、原生四入口/取消/非法地址、真实模拟器截图。
@@ -24,7 +24,7 @@
 
 S3 动态局域网 HTTP 策略仍阻断完整近场交付：Android 网络安全配置不是动态 CIDR 控制器。全局 HTTP 放开被自动审批拒绝，现实现保留 exact AP 和 debug-only 模拟宿主白名单，HTTPS 不忽略证书。WebView 请求拦截对重定向后子资源/Service Worker 的覆盖还需负面实测，不能据当前拦截器宣称全面网络隔离。如需代理或传输架构变更须提出具体范围确认。
 
-S1/S4/S5 已有编译通过的仪器测试，但实际 WebView 引擎、原工作区代表性模型、会话 Cookie/缓存、SAF/Blob 真读写和生命周期尚待云端执行补齐。原生档案当前是隔离工作区入口，尚无跨设备原生汇总。二维码相机、手机热点、NSD 实网、厂商系统、真实云端批准/撤销、ESP32/SD/OTA及长期性能均未验收。未获 UI 审阅和正式版本/签名确认，不合并 main、不发布正式 APK。
+S1/S4 已有第三轮真实系统 WebView 的 Worker/WASM/Canvas/IndexedDB 及同源不同 profile 的 localStorage/IndexedDB 隔离、重开持久化证据。原工作区代表性模型、会话 Cookie/缓存、SAF/Blob 真读写和生命周期仍需补齐；第三轮原生登录集成失败尚未关闭。原生档案当前是隔离工作区入口，尚无跨设备原生汇总。二维码相机、手机热点、NSD 实网、厂商系统、真实云端批准/撤销、ESP32/SD/OTA及长期性能均未验收。未获 UI 审阅和正式版本/签名确认，不合并 main、不发布正式 APK。
 
 ## AND 验收矩阵当前状态
 
@@ -73,4 +73,6 @@ S1/S4/S5 已有编译通过的仪器测试，但实际 WebView 引擎、原工�
 - [首轮 52978465762](https://github.com/jimjury/FluxScope-Hub/actions/runs/52978465762)：提交 `44f22c166dd2c8da3b291637cef2cffb50f61133`；运行器/JDK/检出成功，SDK 安装 Action 默认请求已被官方移除的旧 `tools` 包而失败，应用和模拟器阶段未执行。修正为显式只安装 `platform-tools`，不用重跑同一失败配置碰运气。
 - [第二轮 52978699372](https://github.com/jimjury/FluxScope-Hub/actions/runs/52978699372)：提交 `8243d7cb51cfb508d237fd014f8a00958d4f6c18`；Ubuntu/KVM、构建、13 项单元、lint、APK 安装成功；Android 15 / 系统 WebView `124.0.6367.219`。原生导航/取消/非法地址用例通过；WebView 能力用例超时，尚不能判为引擎不支持。测试原先创建了未挂到可见 Activity 的 WebView，改为真实 Activity 挂载并增加 Worker 定向超时；不延长总等待掩盖问题。应用私有截图随测试清理丢失，改用 AGP `additionalTestOutputDir` 并归档 host additional output。失败证据和原 APK 保留于该运行 Artifacts。
 - 第三轮准备：除上述修复，增加原生登录→原版 staged 观察台真实加载、Keystore 功能测试；模拟接口在云端仅监听 loopback，经模拟器标准 `10.0.2.2` 访问。本机已校验夹具的未登录拒绝、错误密码拒绝、登录 Cookie、完整身份与原网页分发。新增服务器网页码确认，修复页面间授权交接和旧文件选择回调隔离；本机重新完成 13 项单元、lint、两 APK 构建，云端结果待执行。
+- [第三轮 52980571264](https://github.com/jimjury/FluxScope-Hub/actions/runs/52980571264)：提交 `6d1f7c3a145345ba2952c6a85c8412c49596625a`；4 项仪器测试中 3 通过、1 失败。Keystore 读写/无明文、原生导航、真实 Worker/WASM/Canvas/IndexedDB 和多 profile 隔离/重开均通过，后者用时 3.877 秒，确认上轮超时与测试未挂载可见 Activity 有关。六张原生截图通过 AGP additional output 成功归档。原工作区集成已探测设备并进入密码表单，但登录后未观察到就绪；增加安全的实际连接状态、独立 Cookie 回调和合成服务请求阶段诊断，未直接猜测或增加等待值。
+- 第四轮准备：合并上述定向诊断、最新 19 项单元边界与 APK 内构建提交标识/签名校验；修正原生默认紫色容器为已确认蓝灰，并复用现有波形标识。开发包清楚说明当前设备 HTTP 入口限制，不把可发现等同于已支持动态 IP 登录。
 - 预览截图、真实系统 WebView 和最终产物继续按后续运行补齐；工作流成功与功能验收分别记录。

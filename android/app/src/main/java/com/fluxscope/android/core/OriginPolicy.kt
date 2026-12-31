@@ -67,8 +67,10 @@ object QrParser {
         require(!escaped);field()
         val ssid = fields["S"].orEmpty();val password = fields["P"].orEmpty();val security = fields["T"] ?: "nopass"
         require(ssid.toByteArray().size in 1..32 && ssid.startsWith("FluxScope-")) { "请选择 FluxScope 设备热点码" }
+        require(ssid.none { it.code < 32 }) { "热点名称包含无效字符" }
         require(security in listOf("WPA", "WPA2", "nopass") && password.length <= 63) { "不支持此热点认证方式" }
         require(security == "nopass" || password.length >= 8)
+        require(security == "nopass" || password.all { it.code in 32..126 }) { "热点密码应为8至63位可打印英文、数字或符号" }
         return ScannedTarget.Wifi(ssid, password, security)
     }
 }

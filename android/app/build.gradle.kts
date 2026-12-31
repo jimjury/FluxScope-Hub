@@ -14,6 +14,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["additionalTestOutputDir"] = "/sdcard/Android/media/com.fluxscope.android.preview/additional_test_output"
         buildConfigField("String", "SOURCE_BASELINE", "\"fc49d8395e9d123c380391727e85745508721fb7\"")
+        val commit = System.getenv("GITHUB_SHA")?.takeIf { Regex("[0-9a-f]{40}").matches(it) } ?: "local-development"
+        buildConfigField("String", "BUILD_COMMIT", "\"$commit\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     buildTypes {
@@ -38,6 +40,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
     testImplementation("org.json:json:20250517")
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

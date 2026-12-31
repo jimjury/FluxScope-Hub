@@ -35,6 +35,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         is java.net.SocketTimeoutException -> "连接超时，请核对网络和地址后重试"
         is javax.net.ssl.SSLException -> "服务器证书校验失败，连接已停止"
         is java.net.ConnectException -> "无法连接目标，请检查同一网络及设备供电"
+        is java.net.URISyntaxException -> "地址格式无效，请只填写设备或服务器根地址"
+        is org.json.JSONException -> "目标响应格式无效，请核对服务版本与来源"
         else -> e.message?.take(220) ?: "操作未完成，请重试"
     }
     fun showMessage(value: String) { notice = value }
@@ -109,16 +111,24 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun pair(name: String, invitation: String) {
         val s = selectedServer ?: return
         if (serverBusy || pairing != null || pairingUnknown) return
+        val input=try { PairingInput.parse(name,invitation) } catch(e: IllegalArgumentException) { notice=message(e);return }
         val generation = pairingGate.begin();serverBusy = true;notice = "正在提交配对申请…"
         pairingJob = viewModelScope.launch {
             try {
                 vault.write("pair-unknown:${s.origin}", JSONObject().put("created", System.currentTimeMillis()).put("name", name.take(80)))
                 if (pairingGate.current(generation)) pairingUnknown = true
-                val result = api.requestPairing(Origin.parse(s.origin, true), name, invitation)
+                val result = api.requestPairing(Origin.parse(s.origin, true), input.name, input.invitation)
                 // Preserve a received pending request even if the page was left; never resubmit it.
                 vault.savePairing(result);vault.remove("pair-unknown:${s.origin}")
                 if (pairingGate.current(generation)) { pairing = result;pairingUnknown = false;notice = "申请已提交，请管理员在 Manager 中批准" }
-            } catch(e: Exception) { if (e !is CancellationException && pairingGate.current(generation)) notice = message(e) + "；若提交结果未知，请先由管理员核对，勿重复申请" }
+            } catch(e: Exception) { if (e !is CancellationException && pairingGate.current(generation)) {
+                val rejected=e is ApiRejected && e.errorCode in setOf("ACCESS_INVITATION_INVALID","ACCESS_NAME_INVALID","ACCESS_CLIENT_LIMIT","ACCESS_PAIRING_LIMIT")
+                if(rejected) {
+                    try { vault.remove("pair-unknown:${s.origin}");pairingUnknown=false;notice=message(e) }
+                    catch(_:Exception) { notice="申请被拒绝，但本机状态未保存，请检查存储后再核对" }
+                }
+                else notice = message(e) + "；若提交结果未知，请先由管理员核对，勿重复申请"
+            } }
             finally { if (pairingGate.current(generation)) serverBusy = false }
         }
     }

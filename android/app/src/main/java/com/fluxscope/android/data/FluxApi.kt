@@ -12,6 +12,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
+class ApiRejected(val status: Int, val errorCode: String, message: String) : IllegalStateException(message)
+
 class FluxApi(client: OkHttpClient = OkHttpClient()) {
     private val client = client.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
     private suspend fun request(origin: Origin, path: String, body: JSONObject? = null, cookie: String = ""): Pair<JSONObject, String> = withContext(Dispatchers.IO) {
@@ -29,13 +31,23 @@ class FluxApi(client: OkHttpClient = OkHttpClient()) {
                 if (!response.isSuccessful) {
                     val code = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                     val message = when {
-                        code.startsWith("ACCESS_") -> code
+                        code == "ACCESS_INVITATION_INVALID" -> "邀请码无效，请管理员核对或重新签发"
+                        code == "ACCESS_PAIRING_EXPIRED" -> "申请领取期限已过，请管理员核对"
+                        code == "ACCESS_PAIRING_CONSUMED" -> "领取入口已使用，请管理员核对原授权"
+                        code == "ACCESS_PAIRING_INVALID" -> "申请凭证无效，请管理员核对原申请"
+                        code == "ACCESS_BLOCKED" -> "客户端已被封禁；解除后仍需管理员重新授权"
+                        code == "ACCESS_APPROVAL_REQUIRED" -> "客户端尚未获批准"
+                        code == "ACCESS_SCOPE_DENIED" -> "当前凭据不具备所需权限"
+                        code == "ACCESS_PAUSED" -> "当前权限已暂停，请管理员处理"
+                        code == "ACCESS_EXPIRED" -> "当前授权已到期，请管理员重新签发"
+                        code == "ACCESS_REVOKED" -> "当前授权已撤销，请管理员重新签发"
+                        code == "ACCESS_DISCONNECTED" -> "当前授权连接已断开，请管理员核对"
                         raw.contains("DEVICE_SETUP_AP") -> "首次设密需连接 ESP32 自身热点"
                         response.code == 403 -> "登录或授权被拒绝，请检查密码、接口或管理员状态"
                         response.code == 429 -> "操作过于频繁，请稍后明确重试"
                         else -> "请求失败（HTTP ${response.code}）"
                     }
-                    error(message)
+                    throw ApiRejected(response.code, code, message)
                 }
                 JSONObject(raw) to response.headers.values("Set-Cookie").joinToString("; ") { it.substringBefore(';') }
             }
@@ -61,15 +73,25 @@ class FluxApi(client: OkHttpClient = OkHttpClient()) {
         return VerifiedDevice(id, d.optString("name", "FluxScope · ${id.takeLast(6)}"), d.getString("version"), cookie, origin)
     }
     suspend fun requestPairing(server: Origin, name: String, invitation: String): PairingRequest {
-        require(server.scheme == "https" && name.trim().length in 1..80 && invitation.trim().length in 1..512)
-        val d = request(server, "/api/access/pair", JSONObject().put("action", "request").put("name", name.trim()).put("invitation", invitation.trim())).first
+        require(server.scheme == "https")
+        val input=PairingInput.parse(name,invitation)
+        val d = request(server, "/api/access/pair", JSONObject().put("action", "request").put("name", input.name).put("invitation", input.invitation)).first
+        require(Regex("CLI_[a-f0-9]{24}").matches(d.getString("client")) && Regex("[a-f0-9]{32}").matches(d.getString("pairing")) && Regex("[A-Za-z0-9_-]{43}").matches(d.getString("claim_secret")) && d.getLong("expires")>0) { "申请响应不完整，请管理员核对提交结果" }
         return PairingRequest(server.value, d.getString("client"), d.getString("pairing"), d.getString("claim_secret"), d.getLong("expires"))
     }
     suspend fun claim(p: PairingRequest): ServerGrants? {
         val d = request(Origin.parse(p.server, true), "/api/access/pair", JSONObject().put("action", "claim").put("pairing", p.pairing).put("claim_secret", p.secret)).first
         if (d.optString("state") == "pending") return null
+        require(d.optString("state") == "approved" && d.getString("client") == p.client) { "领取结果身份或状态不匹配，请管理员核对" }
         val tokens = d.getJSONObject("tokens");val expires = d.getJSONObject("expires")
-        fun scope(name: String): Grant? = tokens.optString(name).takeIf { it.isNotBlank() }?.let { Grant(it, if (expires.isNull(name)) null else expires.getLong(name)) }
+        require(tokens.length() in 1..2 && tokens.keys().asSequence().all { it in listOf("resource","compute") }) { "领取权限范围无效" }
+        fun scope(name: String): Grant? {
+            if (!tokens.has(name)) return null
+            val token=tokens.getString(name);val prefix=if(name=="resource") "fsr_" else "fsc_"
+            require(Regex(prefix+"[A-Za-z0-9_-]{43}").matches(token) && expires.has(name)) { "领取权限或期限不完整，请管理员核对" }
+            val expiry=if(expires.isNull(name)) null else expires.getLong(name).also { require(it>0) }
+            return Grant(token,expiry)
+        }
         return ServerGrants(p.server, scope("resource"), scope("compute"))
     }
 }

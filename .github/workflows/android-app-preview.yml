@@ -59,6 +59,7 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > reports/android-app/source-commit.txt
           if test -f android/app/build/outputs/apk/debug/app-debug.apk; then
             sha256sum android/app/build/outputs/apk/debug/app-debug.apk > reports/android-app/APK-SHA256.txt
+            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs android/app/build/outputs/apk/debug/app-debug.apk > reports/android-app/APK-SIGNATURE.txt
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
