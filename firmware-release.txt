@@ -1,1 +1,1 @@
-huawei-fw-1.2.2
+huawei-fw-1.2.3
