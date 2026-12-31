@@ -6,7 +6,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import okhttp3.OkHttpClient
-import okhttp3.ConnectionPool
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
@@ -15,16 +14,18 @@ import java.util.concurrent.TimeUnit
 
 class ApiRejected(val status: Int, val errorCode: String, message: String) : IllegalStateException(message)
 
-class FluxApi(client: OkHttpClient = OkHttpClient()) {
+class FluxApi(baseClient: OkHttpClient? = null) {
     // These small control requests must not recover by replaying a mutation.
-    // Zero idle connections also avoids reusing a just-closed HTTP/1.0 socket.
-    private val client = client.newBuilder().connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
+    // HTTP/1 controls explicitly close; retain the standard pool for safe HTTP/2 multiplexing.
+    // A zero-idle pool can race HTTP/2's reader on a newly established TLS connection.
+    private val client = (baseClient ?: OkHttpClient()).newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
+    private val deviceClient = if (baseClient != null) client else client.newBuilder().dns(DeviceDns).proxy(java.net.Proxy.NO_PROXY).build()
     private suspend fun request(origin: Origin, path: String, body: JSONObject? = null, cookie: String = ""): Pair<JSONObject, String> = withContext(Dispatchers.IO) {
         require(path.startsWith("/api/"))
-        val builder = Request.Builder().url(origin.url(path)).header("Accept", "application/json").header("Cache-Control", "no-store").header("Origin", origin.value)
+        val builder = Request.Builder().url(origin.url(path)).header("Accept", "application/json").header("Cache-Control", "no-store").header("Connection", "close").header("Origin", origin.value)
         if (cookie.isNotEmpty()) builder.header("Cookie", cookie)
         if (body != null) builder.post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-        val call = client.newCall(builder.build());val cancel = currentCoroutineContext().job.invokeOnCompletion { if (it != null) call.cancel() }
+        val call = (if (origin.scheme == "http") deviceClient else client).newCall(builder.build());val cancel = currentCoroutineContext().job.invokeOnCompletion { if (it != null) call.cancel() }
         try {
             call.execute().use { response ->
                 require(response.code !in 300..399) { "目标返回了重定向，已停止连接" }

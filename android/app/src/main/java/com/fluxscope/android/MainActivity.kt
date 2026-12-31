@@ -220,7 +220,7 @@ class MainActivity : ComponentActivity() {
         val canLogin = !busy && password.length in 6..63 && (connection.mobile?.passwordSet == true || connection.mobile?.viaAp == true)
         val submitLogin: () -> Unit = { if (canLogin) { val value=password;password="";focus.clearFocus();keyboard?.hide();model.login(value) } }
         Panel("连接设备") {
-            Text("当前支持连接 ESP32 自身热点后登录。局域网发现可列出候选，其他地址的连接尚未开放。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("可核对设备自身热点或同网 IPv4 地址。动态地址接入处于开发验收中；域名可用于识别，工作区暂需局域网 IPv4。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("设备地址") }, placeholder = { Text("192.168.4.1") }, singleLine = true, enabled = !busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = { networkAction { model.connect(address) } }, enabled = address.isNotBlank() && !busy) { Text("连接") }

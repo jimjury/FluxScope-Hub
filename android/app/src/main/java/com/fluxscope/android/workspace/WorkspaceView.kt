@@ -18,11 +18,18 @@ class WorkspaceView(context: Context, val spec: WorkspaceSpec, grants: ServerGra
     private val onExternal: (Uri) -> Unit, private val onChooseInput: (ValueCallback<Array<Uri>>, Array<String>, Boolean) -> Unit,
     chooseOutput: (StagedExport) -> Unit) : WebView(context) {
     private val files: WorkspaceFiles
+    private val deviceResources: DeviceResourceLoader?
     private var disposed = false
     private val credentialsApplied = mutableSetOf<String>()
     init {
         require(spec.kind != "server" || spec.origin.scheme == "https")
         ProfileSessions.apply(this, spec)
+        // ProfileStore/profile selection stay on the UI thread; only CookieManager's
+        // thread-safe read is used by background shouldInterceptRequest callbacks.
+        deviceResources = if (spec.kind == "device" && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+            val cookies = WebViewCompat.getProfile(this).cookieManager
+            DeviceResourceLoader(spec) { cookies.getCookie(spec.origin.value).orEmpty().split(';').map { it.trim() }.firstOrNull { it.startsWith("hub_session=") }.orEmpty() }
+        } else null
         setBackgroundColor(android.graphics.Color.rgb(245, 247, 250))
         settings.apply {
             javaScriptEnabled = true;domStorageEnabled = true;allowFileAccess = false;allowContentAccess = false
@@ -41,7 +48,14 @@ class WorkspaceView(context: Context, val spec: WorkspaceSpec, grants: ServerGra
             }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url.toString()
-                if (spec.origin.contains(url) || url.startsWith("blob:${spec.origin.value}/")) return null
+                if (spec.origin.contains(url)) {
+                    if (deviceResources != null) {
+                        if (request.method == "GET") return deviceResources.load(url, request.isForMainFrame)
+                        if (request.isForMainFrame) return DeviceResourceLoader.blocked()
+                    }
+                    return null
+                }
+                if (url.startsWith("blob:${spec.origin.value}/")) return null
                 return WebResourceResponse("text/plain", "UTF-8", 403, "Blocked origin", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream("Origin not selected".toByteArray()))
             }
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) { handler.cancel();onStatus("证书校验失败，已停止连接") }
@@ -111,7 +125,7 @@ class WorkspaceView(context: Context, val spec: WorkspaceSpec, grants: ServerGra
         }
     }
     fun dispose() {
-        if (disposed) return;disposed = true;files.close();stopLoading();webChromeClient = null
+        if (disposed) return;disposed = true;deviceResources?.close();files.close();stopLoading();webChromeClient = null
         (parent as? android.view.ViewGroup)?.removeView(this);destroy()
     }
 }

@@ -71,6 +71,7 @@ jobs:
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             android/app/build/reports/tests/
+            android/app/build/test-results/testDebugUnitTest/TEST-*.xml
             android/app/build/reports/androidTests/
             android/app/build/outputs/connected_android_test_additional_output/
             android/app/build/outputs/androidTest-results/

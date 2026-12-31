@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 import json
 import importlib.util
+import threading
 
 ROOT = Path(__file__).resolve().parents[2]
 STAGE = ROOT / "firmware/web_image"
@@ -16,6 +17,15 @@ _spec = importlib.util.spec_from_file_location("public_soh_fixture", ROOT / "tes
 _fixture = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_fixture)
 _model, _data, _catalog = _fixture.fixture(groups=3)
+_outside_requests = []
+
+class OutsideHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+    def do_GET(self):
+        _outside_requests.append(self.command)
+        self.send_response(200); self.end_headers(); self.wfile.write(b"outside")
+    do_POST = do_GET
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -41,6 +51,28 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path == "/__fixture/boundary/count":
+            return self.packet({"requests": len(_outside_requests)})
+        if path == "/__fixture/boundary/redirect":
+            self.send_response(302)
+            self.send_header("Location", "http://10.0.2.2:18944/forbidden")
+            self.end_headers(); return
+        if path in ("/__fixture/boundary", "/__fixture/boundary/worker.js"):
+            worker = path.endswith("worker.js")
+            raw = ('''self.onmessage=async()=>{for(const url of ['http://10.0.2.2:18944/forbidden','/__fixture/boundary/redirect']){try{await fetch(url)}catch(e){}}try{importScripts('/__fixture/boundary/redirect')}catch(e){}postMessage('worker-complete')};''' if worker else '''<!doctype html><meta charset="utf-8"><title>Selected-device boundary fixture</title><script>
+            window.boundary={violations:0,done:false,worker:false,blob:false};document.addEventListener('securitypolicyviolation',()=>boundary.violations++);
+            async function test(){
+              const blobURL=URL.createObjectURL(new Blob(['synthetic-blob-integrity'],{type:'text/plain'}));try{boundary.blob=await(await fetch(blobURL)).text()==='synthetic-blob-integrity'}finally{URL.revokeObjectURL(blobURL)}
+              for(const url of ['http://10.0.2.2:18944/forbidden','/__fixture/boundary/redirect']){
+                try{await fetch(url)}catch(e){}
+                for(const tag of ['img','script','iframe']){const e=document.createElement(tag);e.src=url;document.body.appendChild(e)}
+              }
+              try{const w=new Worker('/__fixture/boundary/worker.js');w.onmessage=()=>{boundary.worker=true;w.terminate()};w.postMessage('start')}catch(e){}
+              boundary.done=true;
+            }window.addEventListener('load',test);
+            </script><body>Only synthetic network probes</body>''').encode()
+            self.send_response(200);self.send_header("Content-Type", "application/javascript" if worker else "text/html; charset=utf-8")
+            self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
         if path == "/__fixture/science":
             return self.packet({"model": _model, "data": _data})
         authenticated = self.session_valid and "hub_session=synthetic-cloud-fixture" in self.headers.get("Cookie", "")
@@ -78,4 +110,6 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    outside = ThreadingHTTPServer(("127.0.0.1", 18944), OutsideHandler)
+    threading.Thread(target=outside.serve_forever, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", 18943), Handler).serve_forever()
