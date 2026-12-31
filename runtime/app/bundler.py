@@ -5,7 +5,7 @@ import json
 import shutil
 import zipfile
 from pathlib import Path
-from app.storage import ROOT, VERSION, archive, catalog, read_json, sha, snapshot, uid, write_json
+from app.storage import CODE_ROOT, ROOT, VERSION, archive, catalog, read_json, sha, snapshot, uid, write_json
 
 FEATURES = ['Voltage_V', 'Current_A', 'T']
 GROUP_FEATURES = {'V': FEATURES[:1], 'VI': FEATURES[:2], 'VT': [FEATURES[0], FEATURES[2]], 'VIT': FEATURES}
@@ -190,10 +190,11 @@ def package():
     included = ['app', 'models', 'web', 'config', 'AGENT', 'manifest', 'docs', 'tests', 'browser', 'site']
     with zipfile.ZipFile(str(dest), 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for folder in included:
-            for p in (ROOT / folder).rglob('*'):
+            base=ROOT if folder in ('config','manifest') else CODE_ROOT
+            for p in (base / folder).rglob('*'):
                 if p.is_file() and not {'__pycache__', 'node_modules'}.intersection(p.parts):
-                    z.write(str(p), 'FluxScope/' + p.relative_to(ROOT).as_posix())
-        export_tool = ROOT / 'tools/export_browser_model.py'
+                    z.write(str(p), 'FluxScope/' + p.relative_to(base).as_posix())
+        export_tool = CODE_ROOT / 'tools/export_browser_model.py'
         if export_tool.is_file():
             z.write(str(export_tool), 'FluxScope/tools/export_browser_model.py')
         # Export only registered resources, not orphan uploads or archived replacements.
@@ -211,7 +212,7 @@ def package():
                 raise FileNotFoundError('Registered asset is missing: ' + relative)
             z.write(str(p), 'FluxScope/' + relative)
         for name in ['main.py', 'START.cmd', 'README.md', 'requirements.txt', 'AGENTS.md', '.gitignore']:
-            p = ROOT / name
+            p = CODE_ROOT / name
             if p.exists():
                 z.write(str(p), 'FluxScope/' + name)
     return dest

@@ -72,6 +72,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_huawei.py -v
       - run: python -m unittest discover -s tests -p test_huawei_sync.py -v
       - run: python -m unittest discover -s tests -p test_huawei_v123.py -v
+      - run: python -m unittest discover -s tests -p test_huawei_split_root.py -v
       - run: python -m compileall -q huawei desktop runtime/app tools tests
       - run: python tests/version_consistency.py
       - run: python tests/release_workflow_smoke.py

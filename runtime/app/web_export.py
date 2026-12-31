@@ -2,7 +2,7 @@
 import json
 import shutil
 from datetime import datetime
-from app.storage import ROOT, VERSION, write_json
+from app.storage import CODE_ROOT, ROOT, VERSION, write_json
 
 
 def build():
@@ -10,16 +10,16 @@ def build():
     stage = ROOT / 'publish' / ('FluxScope_source_' + datetime.now().strftime('%Y%m%d_%H%M%S_%f'))
     stage.mkdir(parents=True)
     for folder in ['app', 'models', 'web', 'docs', 'AGENT', 'browser']:
-        for source in (ROOT / folder).rglob('*'):
+        for source in (CODE_ROOT / folder).rglob('*'):
             if source.is_file() and not {'__pycache__', 'node_modules'}.intersection(source.parts):
-                target = stage / source.relative_to(ROOT)
+                target = stage / source.relative_to(CODE_ROOT)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(str(source), str(target))
     (stage / 'tools').mkdir()
-    shutil.copy2(str(ROOT / 'tools/export_browser_model.py'), str(stage / 'tools/export_browser_model.py'))
+    shutil.copy2(str(CODE_ROOT / 'tools/export_browser_model.py'), str(stage / 'tools/export_browser_model.py'))
     for name in ['README.md', 'main.py', 'START.cmd', 'requirements.txt', 'requirements-serial.txt', 'AGENTS.md']:
-        if (ROOT/name).is_file():
-            shutil.copy2(str(ROOT / name), str(stage / name))
+        if (CODE_ROOT/name).is_file():
+            shutil.copy2(str(CODE_ROOT / name), str(stage / name))
     if not (stage/'README.md').exists():
         (stage/'README.md').write_text('FluxScope source edition\n\nInstall requirements.txt in your chosen Python environment, then run `python main.py serve`. Experimental resources must be imported separately.\n',encoding='utf-8')
     if not (stage/'START.cmd').exists():
@@ -28,9 +28,9 @@ def build():
     write_json(stage / 'config/catalog.json', empty)
     site = stage / 'site'
     site.mkdir()
-    for source in (ROOT / 'browser').glob('*.js'):
+    for source in (CODE_ROOT / 'browser').glob('*.js'):
         shutil.copy2(str(source), str(site / source.name))
-    html = (ROOT / 'web/index.html').read_text(encoding='utf-8')
+    html = (CODE_ROOT / 'web/index.html').read_text(encoding='utf-8')
     html = html.replace('href="/favicon.svg"', 'href="./favicon.svg"').replace('href="/style.css"', 'href="./style.css"')
     html = html.replace('src="/workspace-ui.js"', 'src="./workspace-ui.js"')
     for name in ['ui-theme.css','workbench-layout.css','workbench-refinement.css','workbench-layout.js','canvas-axis.js','correlation-core.js','correlation-ui.js','correlation-worker.js','resource-catalog.js','experiment-contract.js','task-context.js','task-profiles.js','task-profiles.css','experiment-tools.js','experiment-tools.css','workflow-core.js','offline-report.js','workflow-ui.js','sd-client.js','submission.js']:
@@ -39,12 +39,12 @@ def build():
     html=html.replace('<script defer src="./experiment-contract.js">','<script defer src="./bridge.js"></script><script defer src="./experiment-contract.js">')
     (site / 'index.html').write_text(html, encoding='utf-8')
     for name in ['style.css', 'app.js', 'workspace-ui.js', 'favicon.svg','task-profiles.js','task-profiles.css','experiment-tools.js','experiment-tools.css','workflow-core.js','offline-report.js','workflow-ui.js','sd-client.js','submission.js']:
-        shutil.copy2(str(ROOT / 'web' / name), str(site / name))
-    if (ROOT / 'site/demo').is_dir():
-        shutil.copytree(str(ROOT / 'site/demo'), str(site / 'demo'))
+        shutil.copy2(str(CODE_ROOT / 'web' / name), str(site / name))
+    if (CODE_ROOT / 'site/demo').is_dir():
+        shutil.copytree(str(CODE_ROOT / 'site/demo'), str(site / 'demo'))
     for name in ['parquet-worker.js', 'parquet-licenses.txt']:
-        if (ROOT / 'site' / name).is_file():
-            shutil.copy2(str(ROOT / 'site' / name), str(site / name))
+        if (CODE_ROOT / 'site' / name).is_file():
+            shutil.copy2(str(CODE_ROOT / 'site' / name), str(site / name))
     write_json(site / 'catalog.json', empty)
     (site / '.nojekyll').write_text('', encoding='utf-8')
     assert not (stage / 'library').exists()
