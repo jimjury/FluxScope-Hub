@@ -157,6 +157,11 @@ with sync_playwright() as pw:
  page.locator('#ota-download-history').evaluate('e=>e.open=false')
  for width in (375,1440):
   page.set_viewport_size({'width':width,'height':1000});page.locator('#ota-download-history').evaluate('e=>e.open=true');page.locator('#ota-download-history').scroll_into_view_if_needed();page.screenshot(path=str(out/('diagnostics-'+str(width)+'.png')),full_page=True)
+ for width in (320,375,680,768,1024,1440):
+  page.set_viewport_size({'width':width,'height':1000});reveal_health('#server-ca')
+  geometry=page.locator('#server-ca').evaluate("e=>{const r=e.getBoundingClientRect(),p=e.closest('.field').getBoundingClientRect();return {font:parseFloat(getComputedStyle(e).fontSize),inside:r.left>=p.left-1&&r.right<=p.right+1,overflow:document.documentElement.scrollWidth>innerWidth+1}}")
+  assert geometry['font']>=16 and geometry['inside'] and not geometry['overflow'],(width,geometry)
+  assert page.locator('#server-public').evaluate('e=>e.getBoundingClientRect().width<=24')
  page.locator('#ota-download-history').evaluate('e=>e.open=false')
  page.set_viewport_size({'width':1280,'height':1000})
  expect(page.locator('#psram-free')).to_contain_text('6.68 MiB')

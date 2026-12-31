@@ -13,21 +13,24 @@ program=r'''
 #include <ctype.h>
 typedef int esp_err_t;
 typedef struct { int unused; } httpd_req_t;
-typedef struct { const char *url, *token; } cJSON;
+typedef struct { const char *url, *token, *ca; } cJSON;
 static cJSON input;
 static bool transferring, fault, authorized=true,live_busy;
-static char cloud_url[192],cloud_token[192],saved_url[192],saved_token[192];
-typedef struct {char name[32],url[192],token[192];} server_profile_t;
+static char cloud_url[192],cloud_token[192],saved_url[192],saved_token[192],cloud_ca[3072];
+typedef struct {char name[32],url[192],token[192],ca[3072];} server_profile_t;
 static server_profile_t server_profiles[8];
 static int settings,server_count,active_server=-1,writes;
 #define ESP_OK 0
 #define REQUIRE_USB(r) do { if(!authorized) return 403; } while(0)
 static size_t strlcpy(char *to,const char *from,size_t n){size_t len=strlen(from);if(n){size_t k=len<n-1?len:n-1;memcpy(to,from,k);to[k]=0;}return len;}
+static bool restarting;
+/* Certificate parsing itself is covered by mbedTLS in the firmware build. */
+static bool valid_ca(const char *ca){return ca&&(!ca[0]||!strcmp(ca,"fixture-ca"));}
 static bool flux_sd_busy(void){return false;}
 static bool flux_live_busy(void){return live_busy;}
 static bool flux_ota_busy(void){return false;}
 static cJSON *read_body(httpd_req_t *r){(void)r;return &input;}
-static const char *jstr(cJSON *j,const char *key){return !strcmp(key,"url")?j->url:j->token;}
+static const char *jstr(cJSON *j,const char *key){return !strcmp(key,"url")?j->url:!strcmp(key,"token")?j->token:!strcmp(key,"ca_pem")?j->ca:NULL;}
 static void cJSON_Delete(cJSON *j){(void)j;}
 static esp_err_t error(httpd_req_t *r,const char *code,const char *detail){(void)r;(void)detail;return code[0]=='4'?400:500;}
 static esp_err_t ok(httpd_req_t *r){(void)r;return 0;}
@@ -47,6 +50,12 @@ int main(void){
  httpd_req_t r={0};int previous=writes;input=(cJSON){"http://insecure.test",""};assert(cloud_handler(&r)==400&&writes==previous&&!strcmp(cloud_token,a));
  input=(cJSON){"https://node-b.test","short"};assert(cloud_handler(&r)==400&&writes==previous);
   live_busy=true;input=(cJSON){"https://other.test",b};assert(cloud_handler(&r)==400&&writes==previous&&!strcmp(cloud_url,"https://node-b.test")&&!strcmp(cloud_token,a));live_busy=false;
+  input=(cJSON){"https://node-b.test","","fixture-ca"};assert(cloud_handler(&r)==0);assert(!strcmp(cloud_ca,"fixture-ca")&&!strcmp(cloud_token,a));
+  apply("https://node-b.test/","");assert(!strcmp(cloud_ca,"fixture-ca"));
+  input=(cJSON){"https://node-b.test","","bad-ca"};assert(cloud_handler(&r)==400&&!strcmp(cloud_ca,"fixture-ca"));
+  input=(cJSON){"https://node-b.test","",""};assert(cloud_handler(&r)==0&&!cloud_ca[0]);
+  input=(cJSON){"https://node-b.test","","fixture-ca"};assert(cloud_handler(&r)==0);
+  apply("https://node-c.test","");assert(!cloud_ca[0]&&!cloud_token[0]);previous=writes;
   authorized=false;assert(cloud_handler(&r)==403&&writes==previous);
  puts("PASS actual cloud handler: same address/trailing slash preserve, explicit replacement, different-address compute-only clears, other node unchanged, invalid input/auth cannot persist");
 }

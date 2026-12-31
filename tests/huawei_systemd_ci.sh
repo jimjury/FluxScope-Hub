@@ -37,6 +37,18 @@ sys.path.insert(0,'/opt/fluxscope-huawei/current/huawei')
 import deploy
 assert deploy.health()['counts']=={'models':1,'weights':1,'datasets':1}
 assert not deploy.health()['compute_enabled']
+import base64,subprocess,pwd,json
+controller=str(deploy.APP/'current/huawei/deploy.py')
+def rpc(method,*args):
+    payload=base64.b64encode(json.dumps(dict(method=method,args=args,kwargs={})).encode()).decode()
+    return json.loads(subprocess.check_output(['/usr/bin/python3','-B',controller,'access',payload]))
+snapshot,supported=rpc('read_snapshot');assert supported
+assert (deploy.STATE/'runtime/access-control.sqlite3').stat().st_uid==pwd.getpwnam(deploy.USER).pw_uid
+rpc('set_policy',{'resource':True,'compute':False},snapshot['policy_version'])
+subprocess.run(['/usr/bin/python3','-B',controller,'restart'],check=True)
+assert deploy.health()['counts']=={'models':1,'weights':1,'datasets':1}
+snapshot,supported=rpc('read_snapshot');assert supported and snapshot['strict']['resource']
+rpc('set_policy',{'resource':False,'compute':False},snapshot['policy_version'])
 assert (deploy.APP/'current/VERSION').read_text().strip()==__import__('pathlib').Path('VERSION').read_text().strip()
 assert deploy.config()['bind']=='127.0.0.1'
 PY

@@ -390,18 +390,7 @@ static bool activate_server(int id){
     strlcpy(cloud_url,server_profiles[id].url,sizeof(cloud_url));strlcpy(cloud_token,server_profiles[id].token,sizeof(cloud_token));strlcpy(cloud_ca,server_profiles[id].ca,sizeof(cloud_ca));
     return nvs_set_str(settings,"cloud_url",cloud_url)==ESP_OK&&nvs_set_str(settings,"cloud_token",cloud_token)==ESP_OK&&persist_server_profiles();
 }
-static esp_err_t cloud_handler(httpd_req_t *r){
- REQUIRE_USB(r);if(transferring||restarting||flux_sd_busy()||flux_live_busy()||flux_ota_busy())return error(r,"409 Conflict","Cloud transfer or firmware update in progress");
- cJSON *j=read_body(r);if(!j)return error(r,"400 Bad Request","Invalid JSON");
- const char *url=jstr(j,"url"),*token=jstr(j,"token"),*ca=jstr(j,"ca_pem");if(!ca)ca="";
- if(!valid_url(url)||!token||(strlen(token)>0&&strlen(token)<24)||strlen(token)>=sizeof(cloud_token)||strpbrk(token,"\r\n")||!valid_ca(ca)){cJSON_Delete(j);return error(r,"400 Bad Request","Invalid HTTPS profile or certificate");}
- char normalized[192];strlcpy(normalized,url,sizeof(normalized));if(normalized[strlen(normalized)-1]=='/')normalized[strlen(normalized)-1]=0;
- int id=-1;for(int i=0;i<server_count;i++)if(!strcmp(server_profiles[i].url,normalized)){id=i;break;}
- if(id<0){if(server_count>=MAX_SERVER_PROFILES){cJSON_Delete(j);return error(r,"409 Conflict","Server profile limit reached");}id=server_count++;memset(&server_profiles[id],0,sizeof(server_profiles[id]));strlcpy(server_profiles[id].name,"默认服务器",sizeof(server_profiles[id].name));}
- strlcpy(server_profiles[id].url,normalized,sizeof(server_profiles[id].url));strlcpy(server_profiles[id].token,token,sizeof(server_profiles[id].token));strlcpy(server_profiles[id].ca,ca,sizeof(server_profiles[id].ca));cJSON_Delete(j);
- if(!activate_server(id)){return error(r,"500 Internal Server Error","NVS write failed");}
- fault=false;return ok(r);
-}
+static esp_err_t cloud_handler(httpd_req_t *r){REQUIRE_USB(r);if(transferring||restarting||flux_sd_busy()||flux_live_busy()||flux_ota_busy())return error(r,"409 Conflict","Cloud transfer or firmware update in progress");cJSON *j=read_body(r);if(!j)return error(r,"400 Bad Request","Invalid JSON");const char *url=jstr(j,"url"),*token=jstr(j,"token"),*ca=jstr(j,"ca_pem");if(!valid_url(url)||!token||(strlen(token)>0&&strlen(token)<24)||strlen(token)>=sizeof(cloud_token)||strpbrk(token,"\r\n")||(ca&&!valid_ca(ca))){cJSON_Delete(j);return error(r,"400 Bad Request","Use HTTPS root URL; read token is optional for compute-only");}size_t url_len=strlen(url);if(url_len&&url[url_len-1]=='/')url_len--;bool same_address=strlen(cloud_url)==url_len&&!strncmp(cloud_url,url,url_len);bool preserve_token=!token[0]&&same_address;if(ca)strlcpy(cloud_ca,ca,sizeof(cloud_ca));else if(!same_address)cloud_ca[0]=0;strlcpy(cloud_url,url,sizeof(cloud_url));if(cloud_url[strlen(cloud_url)-1]=='/')cloud_url[strlen(cloud_url)-1]=0;if(!preserve_token)strlcpy(cloud_token,token,sizeof(cloud_token));cJSON_Delete(j);if(server_count==0){server_count=1;active_server=0;strlcpy(server_profiles[0].name,"默认服务器",sizeof(server_profiles[0].name));}if(active_server<0||active_server>=server_count)active_server=0;strlcpy(server_profiles[active_server].url,cloud_url,sizeof(server_profiles[active_server].url));strlcpy(server_profiles[active_server].token,cloud_token,sizeof(server_profiles[active_server].token));strlcpy(server_profiles[active_server].ca,cloud_ca,sizeof(server_profiles[active_server].ca));if(!server_profiles[active_server].name[0])strlcpy(server_profiles[active_server].name,"默认服务器",sizeof(server_profiles[active_server].name));if(nvs_set_str(settings,"cloud_url",cloud_url)!=ESP_OK||nvs_set_str(settings,"cloud_token",cloud_token)!=ESP_OK||!persist_server_profiles())return error(r,"500 Internal Server Error","NVS write failed");fault=false;return ok(r);}
 static esp_err_t servers_handler(httpd_req_t *r){
     REQUIRE_USB(r);
     if(r->method==HTTP_GET){

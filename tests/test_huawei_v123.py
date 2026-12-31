@@ -1,5 +1,5 @@
 """Huawei/main integration regressions; only synthetic data and disposable state."""
-import base64,importlib.util,json,sys,tempfile,unittest
+import base64,importlib.util,json,sys,tempfile,unittest,os
 from pathlib import Path
 from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1]
@@ -60,5 +60,17 @@ class HuaweiLatest(unittest.TestCase):
         for file,ids in [('firmware/main/health.html',['server-ca','server-public']),('web/portal/network.html',['caPem','profileFile','clearCa'])]:
             h=IDs();h.feed((ROOT/file).read_text(encoding='utf8'))
             for id in ids:self.assertEqual(h.ids.count(id),1);self.assertIn(id,h.labels)
+
+    def test_private_profile_preserves_paged_resource_query(self):
+        from app import hub
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/'profile.json'
+            path.write_text(json.dumps(dict(protocol=1,url='https://192.0.2.10:8766',token='a'*40,ca_pem='synthetic certificate fixture')))
+            with patch.dict(os.environ,FLUXSCOPE_HUAWEI_PROFILE=str(path)),patch.object(hub.ssl,'create_default_context'),patch.object(hub.urllib.request,'build_opener') as opener:
+                hub.hub_open('/api/hub/resources?view=index&part=1&revision=synthetic')
+                request=opener.return_value.open.call_args.args[0]
+                self.assertEqual(request.full_url,'https://192.0.2.10:8766/api/resources?view=index&part=1&revision=synthetic')
+                self.assertEqual(request.get_header('Authorization'),'Bearer '+'a'*40)
+                with self.assertRaises(ValueError):hub.hub_open('https://elsewhere.test/api/hub/resources')
 
 if __name__=='__main__':unittest.main()

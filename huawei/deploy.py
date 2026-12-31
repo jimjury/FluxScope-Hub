@@ -137,6 +137,7 @@ def health(timeout=100):
                 if service_identity.compare((APP/'current').resolve(),'resource',{'status':200,'body':result})!='CURRENT':raise RuntimeError('Resource service identity mismatch')
                 metrics=STATE/'metrics/metrics.json'
                 result['counts']=json.loads(metrics.read_text()).get('counts',{})
+                result['compute_enabled']=compute_enabled()
                 return result
         except Exception as e:last=type(e).__name__;time.sleep(.5)
     raise RuntimeError('Local authenticated TLS health failed: '+last)
