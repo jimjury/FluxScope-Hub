@@ -60,6 +60,7 @@ class HuaweiLatest(unittest.TestCase):
             pairing=r.pair(invite['invitation'],'Android synthetic client','192.0.2.20')
             cid=pairing['client'];call('approve',cid,{'resource':None,'compute':None},0)
             tokens=r.claim(pairing['pairing'],pairing['claim_secret'])['tokens']
+            self.assertTrue(call('compatibility')['required'])
             self.assertEqual(r.authenticate(tokens['resource'],'resource')['client'],cid)
             with self.assertRaises(AccessError):call('change',cid,'pause',0,scope='resource')
             client=next(x for x in call('snapshot')['clients'] if x['id']==cid)

@@ -12,7 +12,7 @@ COMPUTE='fluxscope-huawei-inference.service'
 COMPUTE_PORT=18879
 COMPUTE_ENV=APP/'compute-venv'
 PREFIX='FluxScope-Hub/'
-REQUIRED={'huawei/gateway.py','huawei/deploy.py','tools/share_vm.py','tools/remote_compute.py','tools/import_local_archive.py','tools/prepare_cache.py','cloud/catalog_store.py','web/portal/resources.html','web/portal/resources.js','web/portal/portal.css','web/portal/cloud-client.js'}
+REQUIRED={'huawei/compatibility.json','huawei/gateway.py','huawei/deploy.py','tools/share_vm.py','tools/remote_compute.py','tools/import_local_archive.py','tools/prepare_cache.py','cloud/catalog_store.py','web/portal/resources.html','web/portal/resources.js','web/portal/portal.css','web/portal/cloud-client.js'}
 REQUIRED |= {'desktop/versions/source','huawei/access_admin.py','tools/access_registry.py','tools/access_gateway.py','runtime/app/diagnostics.py','runtime/app/service_identity.py','huawei/launch.py','VERSION','tools/browser_assets.py','tools/ota_mirror.py','tools/ota_package.py','web/portal/pc.html','web/portal/pc.js','runtime/site/index.html','runtime/site/app.js','runtime/site/bridge.js','runtime/site/gru-worker.js','runtime/site/style.css','runtime/site/parquet-worker.js','runtime/main.py','runtime/app/server.py','runtime/app/storage.py','runtime/models/network.py'}
 ALLOWED=set(REQUIRED)|{'web/portal/compute.html','web/portal/compute.js'}
 def allowed(rel):
@@ -131,7 +131,7 @@ def certificates(ip,force=False):
         return True
     except Exception:
         shutil.rmtree(new,ignore_errors=True);raise
-def health(timeout=100):
+def health(timeout=100,legacy_rollback=False):
     cfg=config();ctx=ssl.create_default_context(cafile=str(STATE/'tls/ca.pem'))
     deadline=time.monotonic()+timeout;last=''
     while time.monotonic()<deadline:
@@ -139,10 +139,14 @@ def health(timeout=100):
             # TCP to loopback, verify TLS against the configured public IP.
             with socket.create_connection(('127.0.0.1',8766),timeout=3) as raw,ctx.wrap_socket(raw,server_hostname=cfg['ip']) as s:
                 token=(STATE/'read-token.txt').read_text().strip()
-                s.sendall(('GET /health HTTP/1.1\r\nHost: '+cfg['ip']+'\r\nAuthorization: Bearer '+token+'\r\nConnection: close\r\n\r\n').encode('ascii'))
+                endpoint='/api/resources?group=summary' if legacy_rollback else '/health'
+                s.sendall(('GET '+endpoint+' HTTP/1.1\r\nHost: '+cfg['ip']+'\r\nAuthorization: Bearer '+token+'\r\nConnection: close\r\n\r\n').encode('ascii'))
                 response=http.client.HTTPResponse(s);response.begin()
                 if response.status!=200:raise RuntimeError('Health HTTP '+str(response.status))
                 result=json.loads(response.read(1024*1024))
+                if legacy_rollback:
+                    if not isinstance(result.get('counts'),dict) or set(result['counts'])!={'models','datasets','weights'}:raise RuntimeError('Legacy resource contract mismatch')
+                    result.update(status='ok',identity_status='LEGACY_UNVERIFIED');return result
                 sys.path.insert(0,str(APP/'current/runtime'))
                 from app import service_identity
                 if service_identity.compare((APP/'current').resolve(),'resource',{'status':200,'body':result})!='CURRENT':raise RuntimeError('Resource service identity mismatch')
@@ -279,16 +283,37 @@ def change_bind(bind):
     c=config();old=c.copy();c['bind']=bind;set_config(c)
     try:run('systemctl','restart',UNIT);health()
     except Exception:set_config(old);run('systemctl','restart',UNIT,check=False);raise
+def access_state_requires_protocol():
+    if not (STATE/'runtime/access-control.sqlite3').is_file():return False
+    import base64
+    payload=base64.b64encode(json.dumps({'method':'compatibility','args':[],'kwargs':{}}).encode()).decode('ascii')
+    raw=subprocess.check_output(['runuser','-u',USER,'--','/usr/bin/python3','-B',str(APP/'current/huawei/access_admin.py'),str(STATE),payload],timeout=20)
+    value=json.loads(raw)
+    if value.get('state_schema')!=1 or value.get('access_protocol')!=1 or type(value.get('required')) is not bool:raise RuntimeError('无法核验当前访问授权状态，已停止回滚。')
+    return value['required']
+
+def check_rollback_access(target):
+    if not access_state_requires_protocol():return
+    try:
+        path=target/'huawei/compatibility.json'
+        if path.is_symlink() or path.stat().st_size>4096:raise ValueError('Invalid compatibility record')
+        value=json.loads(path.read_text())
+        if not isinstance(value,dict) or value.get('schema')!=1 or value.get('state_schema')!=1 or value.get('access_protocol')!=1:raise ValueError('Unsupported access state')
+    except (OSError,ValueError,TypeError) as error:
+        raise RuntimeError('上一版不支持当前客户端授权，无法回退；请使用兼容的服务器版本。') from error
+
 def rollback():
     previous=(APP/'previous').read_text().strip()
     if not re.fullmatch('[0-9a-f]{40}',previous) or not (APP/'releases'/previous).is_dir():raise RuntimeError('No previous release')
     if compute_enabled() and not (APP/'releases'/previous/'huawei/launch.py').is_file():raise RuntimeError('Disable cloud inference before rolling back to a legacy release')
+    check_rollback_access(APP/'releases'/previous)
+    legacy_rollback=not (APP/'releases'/previous/'huawei/compatibility.json').is_file()
     current=(APP/'current').resolve().name;was_compute=compute_active()
     if was_compute:run('systemctl','stop',COMPUTE)
     link_current(previous)
     try:
         if was_compute:run('systemctl','start',COMPUTE);compute_health()
-        run('systemctl','restart',UNIT);health();atomic(APP/'previous',current.encode())
+        run('systemctl','restart',UNIT);health(legacy_rollback=legacy_rollback);atomic(APP/'previous',current.encode())
     except Exception:
         link_current(current)
         if was_compute:run('systemctl','restart',COMPUTE,check=False)

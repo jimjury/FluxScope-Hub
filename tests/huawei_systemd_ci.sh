@@ -53,7 +53,39 @@ assert (deploy.APP/'current/VERSION').read_text().strip()==__import__('pathlib')
 assert deploy.config()['bind']=='127.0.0.1'
 PY
 sudo /usr/bin/python3 -B huawei/deploy.py install "$src" "$hash" "$b" 192.0.2.10
-sudo /usr/bin/python3 -B "$ctl" rollback
+sudo /usr/bin/python3 -B - <<'PY'
+import sys,json,base64,subprocess
+from pathlib import Path
+sys.path.insert(0,'/opt/fluxscope-huawei/current/huawei')
+import deploy
+controller=str(deploy.APP/'current/huawei/deploy.py')
+def rpc(method,*args):
+    payload=base64.b64encode(json.dumps(dict(method=method,args=args,kwargs={})).encode()).decode()
+    return json.loads(subprocess.check_output(['/usr/bin/python3','-B',controller,'access',payload]))
+snapshot=rpc('snapshot');rpc('set_policy',{'resource':True,'compute':False},snapshot['policy_version'])
+assert rpc('compatibility')['required']
+marker=deploy.APP/'releases'/('a'*40)/'huawei/compatibility.json';saved=marker.read_bytes();marker.unlink()
+try:
+    result=subprocess.run(['/usr/bin/python3','-B',controller,'rollback'],capture_output=True,text=True)
+    assert result.returncode and '不支持当前客户端授权' in result.stderr,result
+    assert (deploy.APP/'current').resolve().name=='b'*40
+    assert deploy.health()['status']=='ok'
+finally:marker.write_bytes(saved);marker.chmod(0o644)
+# A compatible previous release retains and enforces the same strict policy.
+subprocess.run(['/usr/bin/python3','-B',controller,'rollback'],check=True)
+assert rpc('snapshot')['strict']['resource'] and deploy.health()['status']=='ok'
+snapshot=rpc('snapshot');rpc('set_policy',{'resource':False,'compute':False},snapshot['policy_version'])
+# With no managed clients or strict rules, the legacy authenticated-summary
+# contract remains usable; it is never presented as a current source identity.
+legacy=deploy.APP/'releases'/('b'*40)/'huawei/compatibility.json';saved=legacy.read_bytes();legacy.unlink()
+try:
+    subprocess.run(['/usr/bin/python3','-B',controller,'rollback'],check=True)
+    assert (deploy.APP/'current').resolve().name=='b'*40
+    result=deploy.health(legacy_rollback=True)
+    assert result['identity_status']=='LEGACY_UNVERIFIED' and result['counts']['datasets']==1
+finally:legacy.write_bytes(saved);legacy.chmod(0o644)
+subprocess.run(['/usr/bin/python3','-B',controller,'rollback'],check=True)
+PY
 sudo /usr/bin/python3 -B "$ctl" status | python -c "import sys,json; r=json.load(sys.stdin); assert r['active'] and r['commit']=='a'*40 and not r['public']"
 sudo /usr/bin/python3 -B "$ctl" stop
 sudo /usr/bin/python3 -B "$ctl" start

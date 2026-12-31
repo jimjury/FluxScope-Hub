@@ -10,6 +10,9 @@ def dispatch(state,body):
     method=body.get('method');args=body.get('args',[]);kwargs=body.get('kwargs',{})
     if not isinstance(args,list) or not isinstance(kwargs,dict):raise ValueError('ACCESS_RPC_INVALID')
     registry=Registry(state/'runtime/access-control.sqlite3')
+    if method=='compatibility':
+        snapshot=registry.snapshot()
+        return {'state_schema':1,'access_protocol':1,'required':bool(snapshot['clients']) or any(snapshot['strict'].values())}
     if method=='read_snapshot':
         import ssl,socket,http.client
         from app import service_identity as identity

@@ -7,6 +7,17 @@ from gateway import TLSReadServer,context
 from huawei_client import profile_check,verify_key,validate_host,NoRedirect
 import deploy
 class Huawei(unittest.TestCase):
+    def test_rollback_refuses_to_weaken_access_policy(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            target=Path(directory);(target/'huawei').mkdir()
+            with patch.object(deploy,'access_state_requires_protocol',return_value=True):
+                with self.assertRaisesRegex(RuntimeError,'不支持当前客户端授权'):deploy.check_rollback_access(target)
+                (target/'huawei/compatibility.json').write_text(json.dumps({'schema':1,'state_schema':1,'access_protocol':1}))
+                deploy.check_rollback_access(target)
+                (target/'huawei/compatibility.json').write_text('{}')
+                with self.assertRaises(RuntimeError):deploy.check_rollback_access(target)
+            with patch.object(deploy,'access_state_requires_protocol',return_value=False):deploy.check_rollback_access(target)
     def test_explicit_start_recovers_only_owned_systemd_budget(self):
         from unittest.mock import patch
         with patch.object(deploy.subprocess,'run',return_value=subprocess.CompletedProcess([],0)) as process:
