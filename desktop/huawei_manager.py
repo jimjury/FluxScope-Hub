@@ -6,6 +6,7 @@ from tkinter import ttk,messagebox,filedialog
 import common as C
 import native_controls as N
 import native_design as D
+import native_layout as L
 from access_view import Panel
 from huawei_access import RemoteRegistry
 import hashlib
@@ -15,7 +16,8 @@ import huawei_client as H
 NAME='FluxScope-Huawei-Manager.exe'
 class Manager:
     def __init__(self,w):
-        self.w=w;self.q=queue.Queue();self.busy=False;self.manifest=None;self.buttons=[];self.callback_buttons={};self.profile=None
+        self.w=w;self.q=queue.Queue();self.busy=False;self.manifest=None;self.buttons=[];self.callback_buttons={};self.profile=None;self.after_ids=set()
+        w.bind('<Destroy>',self.destroyed,add='+')
         self.settings=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FluxScope-Huawei'
         cfg=C.read_json(self.settings/'manager.json',{})
         self.host=tk.StringVar(value=cfg.get('host',''));self.port=tk.StringVar(value=str(cfg.get('port',22)));self.fp=tk.StringVar(value=cfg.get('fingerprints',''));self.password=tk.StringVar();self.key=tk.StringVar(value=cfg.get('key',''))
@@ -25,9 +27,12 @@ class Manager:
         N.theme(w,modern=True)
         h=ttk.Frame(w,padding=16);h.pack(fill='x');ttk.Label(h,text='华为云资源管理',font=('Microsoft YaHei UI',19,'bold')).pack(anchor='w');ttk.Label(h,textvariable=self.status,wraplength=930).pack(anchor='w',pady=5)
         tabs=ttk.Notebook(w);self.tabs=tabs;tabs.pack(fill='both',expand=True,padx=16,pady=(0,12))
-        remote=ttk.Frame(tabs,padding=16);local=ttk.Frame(tabs,padding=16);release=ttk.Frame(tabs,padding=16);logs=ttk.Frame(tabs,padding=12)
-        for f,t in [(remote,'云端部署 / 资源'),(local,'本地推理 / 设备'),(release,'更新中心'),(logs,'诊断日志')]:tabs.add(f,text=t)
-        self.service_tab=remote;self.path=tk.StringVar();self.public=''
+        remote_tab,remote,self.remote_canvas=L.scrollable(tabs,16)
+        local_tab,local,self.local_canvas=L.scrollable(tabs,16)
+        release_tab,release,self.release_canvas=L.scrollable(tabs,16)
+        logs=ttk.Frame(tabs,padding=12)
+        for f,t in [(remote_tab,'云端部署 / 资源'),(local_tab,'本地推理 / 设备'),(release_tab,'更新中心'),(logs,'诊断日志')]:tabs.add(f,text=t)
+        self.service_tab=remote_tab;self.path=tk.StringVar();self.public=''
         def identity(*args):
             key='|'.join(v.get() for v in (self.host,self.port,self.fp))
             self.path.set(str(self.settings/'connections'/hashlib.sha256(key.encode()).hexdigest()))
@@ -68,11 +73,23 @@ class Manager:
         self.row(release,[('下载连接设置',self.network_settings)])
         self.log=tk.Text(logs,bg='#172820',fg='#d9eadf',wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
         self.row(logs,[('清空显示',self.clear_log),('打开日志目录',lambda:R.open_folder(self.settings))])
+        L.fit_window(w,1180,820,min_width=900,min_height=650)
         D.finish(w,repaint=True)
-        w.protocol('WM_DELETE_WINDOW',self.close);w.after(150,self.tick)
-        if '--smoke' in sys.argv:w.after(800,w.destroy)
-        elif '--smoke-huawei' in sys.argv:w.after(100,lambda:self.smoke_callbacks(Path(sys.argv[sys.argv.index('--smoke-huawei')+1])))
-        else:w.after(1800,lambda:self.check_release() if not self.busy else None)
+        w.protocol('WM_DELETE_WINDOW',self.close);self.after(150,self.tick)
+        if '--smoke' in sys.argv:self.after(800,w.destroy)
+        elif '--smoke-huawei' in sys.argv:self.after(100,lambda:self.smoke_callbacks(Path(sys.argv[sys.argv.index('--smoke-huawei')+1])))
+        else:self.after(1800,lambda:self.check_release() if not self.busy else None)
+    def after(self,delay,fn):
+        ident=None
+        def call():
+            self.after_ids.discard(ident);fn()
+        ident=self.w.after(delay,call);self.after_ids.add(ident);return ident
+    def destroyed(self,event):
+        if event.widget is not self.w:return
+        for ident in self.after_ids:
+            try:self.w.after_cancel(ident)
+            except tk.TclError:pass
+        self.after_ids.clear()
     def row(self,parent,items,accent=False):
         row=ttk.Frame(parent);row.pack(fill='x',pady=5)
         for i,(label,fn) in enumerate(items):
@@ -324,7 +341,7 @@ class Manager:
             work.cleanup();self.w.destroy()
         def tick():
             nonlocal stage
-            if self.busy:self.w.after(100,tick);return
+            if self.busy:self.after(100,tick);return
             try:
                 if stage==0:
                     assert calls==['manager','flasher','pc','esp32','source'],calls
@@ -346,8 +363,8 @@ class Manager:
                     assert len(spawned)==1 and spawned[0]['env']['FLUXSCOPE_HUB_URL']=='http://192.168.11.1',spawned
                     finish();return
             except Exception as exc:finish(exc);return
-            self.w.after(100,tick)
-        self.callback_buttons['检测更新'].invoke();self.w.after(100,tick)
+            self.after(100,tick)
+        self.callback_buttons['检测更新'].invoke();self.after(100,tick)
     def clear_log(self):
         self.log.configure(state='normal');self.log.delete('1.0','end');self.log.configure(state='disabled')
     def tick(self):
@@ -373,7 +390,7 @@ class Manager:
                     if int(self.log.index('end-1c').split('.')[0])>2000:self.log.delete('1.0','500.0')
                     self.log.configure(state='disabled')
         except queue.Empty:pass
-        self.w.after(150,self.tick)
+        self.after(150,self.tick)
 def main():
     if R.special_mode():return
     w=tk.Tk();Manager(w);w.mainloop()

@@ -22,6 +22,10 @@ def allowed(rel):
     return rel.startswith(('tools/','huawei/','cloud/','runtime/site/','runtime/app/','runtime/models/','runtime/web/','runtime/browser/','runtime/sdk/','runtime/tools/','runtime/docs/','web/portal/')) and p.suffix in ('.py','.html','.js','.css','.json','.svg','.txt','.md','.csv','.wasm')
 
 def run(*args,timeout=120,check=True):
+    # An explicit controller start/restart is a recovery action. Keep systemd's
+    # automatic crash-loop limit; only reset our own units for this new action.
+    if len(args)==3 and args[0]=='systemctl' and args[1] in ('start','restart') and args[2] in (UNIT,COMPUTE):
+        subprocess.run(['systemctl','reset-failed',str(args[2])],check=True,timeout=20)
     return subprocess.run([str(x) for x in args],check=check,timeout=timeout)
 def sha(path):
     h=hashlib.sha256()

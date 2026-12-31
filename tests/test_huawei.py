@@ -7,6 +7,14 @@ from gateway import TLSReadServer,context
 from huawei_client import profile_check,verify_key,validate_host,NoRedirect
 import deploy
 class Huawei(unittest.TestCase):
+    def test_explicit_start_recovers_only_owned_systemd_budget(self):
+        from unittest.mock import patch
+        with patch.object(deploy.subprocess,'run') as process:
+            deploy.run('systemctl','start',deploy.UNIT)
+            self.assertEqual([call.args[0] for call in process.call_args_list],[['systemctl','reset-failed',deploy.UNIT],['systemctl','start',deploy.UNIT]])
+        with patch.object(deploy.subprocess,'run') as process:
+            deploy.run('systemctl','start','unrelated.service')
+            process.assert_called_once_with(['systemctl','start','unrelated.service'],check=True,timeout=120)
     def test_key_pin(self):
         from huawei_client import fingerprint
         class Key:

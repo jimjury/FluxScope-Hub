@@ -101,6 +101,7 @@ jobs:
       - run: python tests/full_cloud_studio_version_browser.py
       - run: python tests/compute_only_sample_browser.py
       - run: python tests/device_health_browser.py
+      - run: python tests/huawei_network_browser.py
       - run: python tests/device_settings_browser.py
       - run: python tests/device_reconnect_browser.py
       - run: python tests/android_mobile_browser.py
