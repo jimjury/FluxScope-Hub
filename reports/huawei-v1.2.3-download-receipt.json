@@ -1,0 +1,62 @@
+{
+  "version": "1.2.3",
+  "commit": "2ee1ecaee2f4336bdbcd0952e0b35c5b4ec61a44",
+  "verified_at": "2026-12-31 20:15:19 +0800",
+  "components": {
+    "manager": {
+      "tag": "huawei-manager-1.2.3",
+      "files": {
+        "FluxScope-Huawei-Manager.exe": {
+          "size": 19231093,
+          "sha256": "962dea8a1f830aebe2337f6ea228f9f7165ee3aca35a7d510a03aa96dea3860f"
+        }
+      }
+    },
+    "flasher": {
+      "tag": "huawei-flasher-1.2.3",
+      "files": {
+        "FluxScope-ESP32-Flasher.exe": {
+          "size": 19345457,
+          "sha256": "66802d640f84dcc28af0c2a8dcebd1e2b27c26206543f3f47d8668d667ac4986"
+        }
+      }
+    },
+    "pc": {
+      "tag": "huawei-pc-1.2.3",
+      "files": {
+        "FluxScope-PC.exe": {
+          "size": 13139816,
+          "sha256": "7ac642d99c71690331b16557c37103158e4ffaa6d5f80ea78a2fde0fae734b1f"
+        }
+      }
+    },
+    "esp32": {
+      "tag": "huawei-fw-1.2.3",
+      "files": {
+        "FluxScope-Hub-ncm.bin": {
+          "size": 15859712,
+          "sha256": "c4fc1dbd908114ed882947b6fa66190a1934b7e92321b0411f12a899cd8fd406"
+        },
+        "FluxScope-Hub-rndis.bin": {
+          "size": 15859712,
+          "sha256": "741298eca9dd210955ed48cd593572ca551eb69cec83b0142c52b542f64638c5"
+        }
+      }
+    },
+    "source": {
+      "tag": "huawei-source-1.2.3",
+      "files": {
+        "FluxScope-Huawei-Source.zip": {
+          "size": 3581097,
+          "sha256": "f850c4d551680845f6ed7eff20dbd8026c7a6ebc6ddb4194b68118b0a5ea9356"
+        }
+      }
+    }
+  },
+  "ota": {
+    "tag": "huawei-fw-1.2.3",
+    "signature": "verified",
+    "payload_hashes": "verified",
+    "mirror_gateway": "verified"
+  }
+}

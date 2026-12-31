@@ -1,0 +1,272 @@
+{
+  "schema": 1,
+  "status": "formally_published",
+  "version": "1.2.3",
+  "source_commit": "2ee1ecaee2f4336bdbcd0952e0b35c5b4ec61a44",
+  "main_baseline": "720685cdc2ce3b3e126c10d2c8349cf4c39890a7",
+  "previous_huawei": "4d722b3f3188804fd94acd9acdddcd7857e971d8",
+  "source_component_versions": {
+    "firmware": "1.2.43",
+    "manager": "1.2.17",
+    "flasher": "1.2.11",
+    "pc": "1.2.6"
+  },
+  "candidate_run": 52958553389,
+  "formal_run": 52960063214,
+  "formal_jobs": [
+    {
+      "id": 163970456149,
+      "name": "linux-install",
+      "result": "success"
+    },
+    {
+      "id": 163970456434,
+      "name": "regression / integrated-projects / browsers (chromium)",
+      "result": "success"
+    },
+    {
+      "id": 163970456491,
+      "name": "protocol",
+      "result": "success"
+    },
+    {
+      "id": 163970456551,
+      "name": "regression / resource-tests",
+      "result": "success"
+    },
+    {
+      "id": 163970456558,
+      "name": "huawei-compute",
+      "result": "success"
+    },
+    {
+      "id": 163970456605,
+      "name": "scope",
+      "result": "success"
+    },
+    {
+      "id": 163970456698,
+      "name": "regression / integrated-projects / production-c",
+      "result": "success"
+    },
+    {
+      "id": 163970456746,
+      "name": "regression / integrated-projects / project-state (windows-latest)",
+      "result": "success"
+    },
+    {
+      "id": 163970456815,
+      "name": "regression / integrated-projects / project-state (ubuntu-latest)",
+      "result": "success"
+    },
+    {
+      "id": 163970456867,
+      "name": "regression / integrated-projects / browsers (webkit)",
+      "result": "success"
+    },
+    {
+      "id": 163970456889,
+      "name": "regression / integrated-projects / browsers (firefox)",
+      "result": "success"
+    },
+    {
+      "id": 163970563107,
+      "name": "source",
+      "result": "success"
+    },
+    {
+      "id": 163970563114,
+      "name": "windows",
+      "result": "success"
+    },
+    {
+      "id": 163970563215,
+      "name": "firmware / firmware (ncm)",
+      "result": "success"
+    },
+    {
+      "id": 163970563272,
+      "name": "firmware / firmware (rndis)",
+      "result": "success"
+    },
+    {
+      "id": 163971697087,
+      "name": "ota-package",
+      "result": "success"
+    },
+    {
+      "id": 163975756075,
+      "name": "publish",
+      "result": "success"
+    }
+  ],
+  "counted_suites": {
+    "desktop": {
+      "passed": 151,
+      "failed": 0,
+      "job": 163970563114
+    },
+    "huawei_protocol": {
+      "passed": 27,
+      "failed": 0,
+      "job": 163970456491
+    },
+    "soh_adapter": {
+      "passed": 4,
+      "failed": 0,
+      "job": 163970456558
+    }
+  },
+  "count_note": "These suites are separate known counts, not an invented all-function total. Other integration/browser/hardware-host scripts are identified by CI job and step.",
+  "release_assets": [
+    {
+      "tag": "huawei-source-1.2.3",
+      "url": "https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-source-1.2.3",
+      "files": [
+        {
+          "name": "component-manifest.json",
+          "size": 343,
+          "digest": "sha256:5218cd8c6377118484181ce0f6b8ddbd2e142691c392b40ffdfd0e104ae146b0",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-source-1.2.3/component-manifest.json"
+        },
+        {
+          "name": "FluxScope-Huawei-Source.zip",
+          "size": 3581097,
+          "digest": "sha256:f850c4d551680845f6ed7eff20dbd8026c7a6ebc6ddb4194b68118b0a5ea9356",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-source-1.2.3/FluxScope-Huawei-Source.zip"
+        }
+      ]
+    },
+    {
+      "tag": "huawei-pc-1.2.3",
+      "url": "https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-pc-1.2.3",
+      "files": [
+        {
+          "name": "component-manifest.json",
+          "size": 325,
+          "digest": "sha256:493b2681e9ed014b2e68b3208a1d352c7b5f8a2e1fb900f9ff50281b77bac98d",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-pc-1.2.3/component-manifest.json"
+        },
+        {
+          "name": "FluxScope-PC.exe",
+          "size": 13139816,
+          "digest": "sha256:7ac642d99c71690331b16557c37103158e4ffaa6d5f80ea78a2fde0fae734b1f",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-pc-1.2.3/FluxScope-PC.exe"
+        }
+      ]
+    },
+    {
+      "tag": "huawei-manager-1.2.3",
+      "url": "https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-manager-1.2.3",
+      "files": [
+        {
+          "name": "component-manifest.json",
+          "size": 347,
+          "digest": "sha256:0bf3d6a59fe1378f45a3b70994d4b708646d7b245f2dace1ebc6ac794838d971",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-manager-1.2.3/component-manifest.json"
+        },
+        {
+          "name": "FluxScope-Huawei-Manager.exe",
+          "size": 19231093,
+          "digest": "sha256:962dea8a1f830aebe2337f6ea228f9f7165ee3aca35a7d510a03aa96dea3860f",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-manager-1.2.3/FluxScope-Huawei-Manager.exe"
+        }
+      ]
+    },
+    {
+      "tag": "huawei-fw-1.2.3",
+      "url": "https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-fw-1.2.3",
+      "files": [
+        {
+          "name": "firmware-usb-manifest.json",
+          "size": 480,
+          "digest": "sha256:0a458f42a38bdfa05dc67f33c739307916fc33ce8e1e3e046ab1db65b0d02893",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.3/firmware-usb-manifest.json"
+        },
+        {
+          "name": "FluxScope-Hub-ncm-ota.bin",
+          "size": 1490064,
+          "digest": "sha256:b9aee627cf7726ef6fc31962eeece9a9459e4388271bbf39ca30405a2fe3fc49",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.3/FluxScope-Hub-ncm-ota.bin"
+        },
+        {
+          "name": "FluxScope-Hub-ncm.bin",
+          "size": 15859712,
+          "digest": "sha256:c4fc1dbd908114ed882947b6fa66190a1934b7e92321b0411f12a899cd8fd406",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.3/FluxScope-Hub-ncm.bin"
+        },
+        {
+          "name": "FluxScope-Hub-rndis-ota.bin",
+          "size": 1473760,
+          "digest": "sha256:7bb10139cdbb0734277e3d1eb0960e8026ef239fb7772196a04a71195bd21abf",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.3/FluxScope-Hub-rndis-ota.bin"
+        },
+        {
+          "name": "FluxScope-Hub-rndis.bin",
+          "size": 15859712,
+          "digest": "sha256:741298eca9dd210955ed48cd593572ca551eb69cec83b0142c52b542f64638c5",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.3/FluxScope-Hub-rndis.bin"
+        },
+        {
+          "name": "FluxScope-Hub-web.bin",
+          "size": 2766836,
+          "digest": "sha256:236b663baf2de23659d386fadf4cb31a917260a1c0b983f7600835994005f210",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.3/FluxScope-Hub-web.bin"
+        },
+        {
+          "name": "ota-manifest.json",
+          "size": 691,
+          "digest": "sha256:95d10d74b7325334dad0c57e85ee430b1874b2764a9362886d43751495ee80d8",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.3/ota-manifest.json"
+        },
+        {
+          "name": "ota-manifest.sig",
+          "size": 72,
+          "digest": "sha256:4954206671c446ac2c350b925985f62a76293ea9599b7318d7ec5c415a597e98",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-fw-1.2.3/ota-manifest.sig"
+        }
+      ]
+    },
+    {
+      "tag": "huawei-flasher-1.2.3",
+      "url": "https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-flasher-1.2.3",
+      "files": [
+        {
+          "name": "component-manifest.json",
+          "size": 346,
+          "digest": "sha256:f7c0281c721af2f888349fdaf46d743a4eadbd38a170bd17a470be96cc4e179e",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-flasher-1.2.3/component-manifest.json"
+        },
+        {
+          "name": "FluxScope-ESP32-Flasher.exe",
+          "size": 19345457,
+          "digest": "sha256:66802d640f84dcc28af0c2a8dcebd1e2b27c26206543f3f47d8668d667ac4986",
+          "url": "https://github.com/jimjury/FluxScope-Hub/releases/download/huawei-flasher-1.2.3/FluxScope-ESP32-Flasher.exe"
+        }
+      ]
+    }
+  ],
+  "unchanged_hub": {
+    "verified": true,
+    "evidence": "reports/huawei-v1.2.3-hub-boundary.json"
+  },
+  "not_executed": [
+    "Actual ECS deployment and installed environment",
+    "Physical ESP32 USB/OTA/power-loss",
+    "Physical Android",
+    "Windows taskbar-button restore path"
+  ],
+  "local_published_verification": {
+    "result": "passed",
+    "receipt": "reports/huawei-v1.2.3-download-receipt.json",
+    "scope": [
+      "five live indexes and manifests",
+      "all official files size/SHA256/commit",
+      "three released EXE startup identity and callbacks",
+      "actual Manager check/no-update controls",
+      "production OTA signature and payloads",
+      "isolated Huawei gateway routing"
+    ],
+    "network": "Normal network with isolated system-route settings; no TLS bypass or global proxy changes"
+  }
+}

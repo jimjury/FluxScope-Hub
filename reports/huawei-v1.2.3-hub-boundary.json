@@ -1,0 +1,101 @@
+{
+  "verified_equal": true,
+  "before": {
+    "main": "720685cdc2ce3b3e126c10d2c8349cf4c39890a7",
+    "manager-stable": "dbf6c9380105d155773c822d2c9810e9784825f1",
+    "flasher-stable": "0bb75711e0c9a92fbe1273365cea000500d73a00",
+    "pc-stable": "214cc15a70a4ac2fe13587b41a607ea992b022b5",
+    "source-stable": "7eb535ea985652dd48293af32e7d582effff5bfd",
+    "esp32-ota-stable": "a76ceae2f209eb1f97032d8cca97747f47617e8e",
+    "latest": {
+      "id": 469106126,
+      "tag": "hub-47330179719-1",
+      "assets": [
+        {
+          "id": 831984952,
+          "name": "FluxScope-ESP32-Flasher.exe",
+          "digest": "sha256:416ca4276baade9b167f0b343f5dbed2824b589a4b3e0a9fffc61c4bc9ee70ad"
+        },
+        {
+          "id": 831985046,
+          "name": "FluxScope-Hub-ncm.bin",
+          "digest": "sha256:d3b777ac907d699e0fade9fdecdb507b42c62d10caee850259fcc73a32aa3868"
+        },
+        {
+          "id": 831984996,
+          "name": "FluxScope-Hub-rndis.bin",
+          "digest": "sha256:f98b7b5ecad5656c515a1d902aaedad05729aa8655bc6cfb05b3fcc5e652b42c"
+        },
+        {
+          "id": 831984967,
+          "name": "FluxScope-Manager.exe",
+          "digest": "sha256:64499fbeff92c376809c5999ccf77e64ff80324f955bfde5093e589880fbb438"
+        },
+        {
+          "id": 831984963,
+          "name": "FluxScope-PC.exe",
+          "digest": "sha256:ed0f5bcac208fa76a62ff15948a047dbb3b2262d335956db6194e26169ac5e69"
+        },
+        {
+          "id": 831984953,
+          "name": "manifest.json",
+          "digest": "sha256:67b3c674338b1013c7810d266a142e76611c3820c75512fb1267618ecec3685c"
+        },
+        {
+          "id": 831984961,
+          "name": "pc-manifest.json",
+          "digest": "sha256:effaaa82ea7f9411a6f8205e2e25a5155f547ca94b1248e63946de4a6a568cdb"
+        }
+      ]
+    }
+  },
+  "after": {
+    "main": "720685cdc2ce3b3e126c10d2c8349cf4c39890a7",
+    "manager-stable": "dbf6c9380105d155773c822d2c9810e9784825f1",
+    "flasher-stable": "0bb75711e0c9a92fbe1273365cea000500d73a00",
+    "pc-stable": "214cc15a70a4ac2fe13587b41a607ea992b022b5",
+    "source-stable": "7eb535ea985652dd48293af32e7d582effff5bfd",
+    "esp32-ota-stable": "a76ceae2f209eb1f97032d8cca97747f47617e8e",
+    "latest": {
+      "id": 469106126,
+      "tag": "hub-47330179719-1",
+      "assets": [
+        {
+          "id": 831984952,
+          "name": "FluxScope-ESP32-Flasher.exe",
+          "digest": "sha256:416ca4276baade9b167f0b343f5dbed2824b589a4b3e0a9fffc61c4bc9ee70ad"
+        },
+        {
+          "id": 831985046,
+          "name": "FluxScope-Hub-ncm.bin",
+          "digest": "sha256:d3b777ac907d699e0fade9fdecdb507b42c62d10caee850259fcc73a32aa3868"
+        },
+        {
+          "id": 831984996,
+          "name": "FluxScope-Hub-rndis.bin",
+          "digest": "sha256:f98b7b5ecad5656c515a1d902aaedad05729aa8655bc6cfb05b3fcc5e652b42c"
+        },
+        {
+          "id": 831984967,
+          "name": "FluxScope-Manager.exe",
+          "digest": "sha256:64499fbeff92c376809c5999ccf77e64ff80324f955bfde5093e589880fbb438"
+        },
+        {
+          "id": 831984963,
+          "name": "FluxScope-PC.exe",
+          "digest": "sha256:ed0f5bcac208fa76a62ff15948a047dbb3b2262d335956db6194e26169ac5e69"
+        },
+        {
+          "id": 831984953,
+          "name": "manifest.json",
+          "digest": "sha256:67b3c674338b1013c7810d266a142e76611c3820c75512fb1267618ecec3685c"
+        },
+        {
+          "id": 831984961,
+          "name": "pc-manifest.json",
+          "digest": "sha256:effaaa82ea7f9411a6f8205e2e25a5155f547ca94b1248e63946de4a6a568cdb"
+        }
+      ]
+    }
+  }
+}

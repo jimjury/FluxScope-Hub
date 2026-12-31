@@ -25,6 +25,8 @@
 
 本次按候选分支验证 → huawei-cloud 全量门禁 → Huawei 独立资产发布 → 公开入口回读验收交付。正式发布以 Actions 和不可变 Release 为准；最终提交、产物和验证记录另列交付报告。根 VERSION 仍为历史协议基线 1.2.2，独立组件版本均为 1.2.3。不得把源码合并、编译或模拟测试当作 ECS/ESP32/Android 实机通过。
 
+2026-12-31 正式交付完成：构建提交 `2ee1ecaee2f4336bdbcd0952e0b35c5b4ec61a44`，正式门禁 [52960063214](https://github.com/jimjury/FluxScope-Hub/actions/runs/52960063214) 的 17 个任务通过，五个 Huawei 独立组件均发布 V1.2.3。发布后从公开入口重新下载并校验文件，三个最终 EXE 启动/回调、管理器实际检测更新、生产签名 OTA 镜像均通过。本地现用 Hub 部署与 Funnel 未调整；主支和 Hub 发布边界核对一致。[完整交付与现场边界](HUAWEI_V1.2.3_RELEASE_CN.md)，机器可读证据见 `reports/huawei-v1.2.3-release.json`。此后仅文档记录不重打包、不替换已发布资产。
+
 
 ## 集成中发现并闭环的场景
 

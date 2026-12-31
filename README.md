@@ -4,6 +4,16 @@
 
 安装与更新见 [华为云部署说明](docs/HUAWEI_DEPLOY.md)；本次范围与验收断点见 [V1.2.3 同步记录](docs/HUAWEI_V1.2.3_CHECKPOINT.md)。正式可安装版本以 Huawei 独立发布页为准；候选分支不推进正式索引。以下主支历史说明仅作功能参考。
 
+| 华为云组件 | 正式版本与下载 |
+| --- | --- |
+| 华为云管理器 | [V1.2.3](https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-manager-1.2.3) |
+| ESP32 烧录工具 | [V1.2.3](https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-flasher-1.2.3) |
+| 电脑工作台 | [V1.2.3](https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-pc-1.2.3) |
+| ESP32 固件与签名 OTA | [V1.2.3](https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-fw-1.2.3) |
+| 华为云服务源码 | [V1.2.3](https://github.com/jimjury/FluxScope-Hub/releases/tag/huawei-source-1.2.3) |
+
+正式构建提交为 `2ee1ecaee2f4336bdbcd0952e0b35c5b4ec61a44`；后续仅文档记录不改变该构建或替换发布文件。[交付与验收记录](docs/HUAWEI_V1.2.3_RELEASE_CN.md)。Huawei 与 Hub 为独立通道；Hub 较高数字版本迁移到 Huawei 须采用完整 USB 镜像，不绕过 OTA 防降级。
+
 ---
 
 # FluxScope Hub
@@ -25,7 +35,7 @@ ESP32 提供设备与 SD 卡资源入口，浏览器执行兼容模型推理；�
 | 电脑专业版入口 | 1.2.6 | [电脑入口](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-pc-1.2.6) |
 | ESP32 烧录工具 | 1.2.11 | [烧录工具](https://github.com/jimjury/FluxScope-Hub/releases/tag/hub-flasher-1.2.11) |
 
-以上为本分支组件版本；下载以对应组件稳定索引和已发布 release 为准。组件独立更新，服务源码使用 `source-stable`，不按仓库根 `VERSION` 或统一 latest 判断所有组件。
+以上表格为同步基线主支的历史组件版本与 Hub 通道链接；本华为云分支下载使用本文顶部的 Huawei V1.2.3 入口。Huawei 服务源码使用 `huawei-source-stable`，不按仓库根 `VERSION` 或统一 latest 判断所有组件。
 
 - [首次部署](docs/FIRST_RUN_SETUP.md) · [服务生命周期](docs/MANAGER_SERVICE_LIFECYCLE.md) · [发布规则](docs/COMPONENT_RELEASE_POLICY_CN.md)
 - [SD 卡使用](docs/SD_CARD_GUIDE_CN.md) · [硬件接线与模块照片](docs/hardware/README.md)
