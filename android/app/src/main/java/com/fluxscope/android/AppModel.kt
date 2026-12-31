@@ -68,13 +68,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             catch(e: Exception) { if (e !is CancellationException && connectionGate.current(generation)) connection = ConnectionUi(ConnectionPhase.LoginRequired, message(e), state, expectedId = expected) }
         }
     }
-    private fun ready(d: VerifiedDevice, generation: Long) {
+    private fun ready(d: VerifiedDevice, generation: Long, afterReady: () -> Unit = {}) {
         if (!connectionGate.current(generation)) return
         val done: () -> Unit = {
             if (connectionGate.current(generation)) {
                 try {
                     store.remember(DeviceRecord(d.id, d.name, d.origin.value, d.version, System.currentTimeMillis()));devices = store.devices()
                     connection = ConnectionUi(ConnectionPhase.Ready, "设备登录有效", device = d)
+                    afterReady()
                 } catch(e: Exception) { connection = ConnectionUi(ConnectionPhase.Failed, "设备已响应，但本机记录未保存，请检查存储空间后重试") }
             }
         }
@@ -93,8 +94,24 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun stopDiscovery() { discovery.stop();discovering = false }
     fun enterDevice(route: String = "/fluxscope/") {
         val d = connection.device ?: run { notice = "请先连接并登录设备";return }
+        if (connection.phase != ConnectionPhase.Ready) return
         if (missingCapabilities.isNotEmpty()) { notice = "系统 WebView 缺少：${missingCapabilities.joinToString()}，请更新后再进入";return }
-        workspace = WorkspaceSpec(d.origin, d.id, "device", d.name, route)
+        val generation=connectionGate.begin();connectionJob?.cancel();discovery.stop();discovering=false
+        connection=ConnectionUi(ConnectionPhase.Checking,"正在复核设备身份与登录…",expectedId=d.id)
+        notice="正在复核设备身份与登录…"
+        connectionJob=viewModelScope.launch {
+            try {
+                val cookie=ProfileSessions.cookie(d.id,d.origin);val state=api.probe(d.origin,cookie)
+                if(!connectionGate.current(generation)) return@launch
+                require(state.hostname.endsWith(d.id.takeLast(6).lowercase())) { "此地址的设备与原记录不一致，请从新设备入口核对" }
+                if(!state.authenticated || cookie.isBlank()) {
+                    connection=ConnectionUi(ConnectionPhase.LoginRequired,"设备登录已失效，请重新登录",state,expectedId=d.id);notice="设备登录已失效，请重新登录"
+                } else {
+                    val verified=api.identity(d.origin,cookie,d.id)
+                    ready(verified,generation) { notice="";workspace=WorkspaceSpec(verified.origin,verified.id,"device",verified.name,route) }
+                }
+            } catch(e:Exception) { if(e !is CancellationException && connectionGate.current(generation)) { connection=ConnectionUi(ConnectionPhase.Failed,message(e));notice=message(e) } }
+        }
     }
     fun closeWorkspace() { workspace = null }
     fun refreshCapabilities() { missingCapabilities = ProfileSessions.missingCapabilities() }

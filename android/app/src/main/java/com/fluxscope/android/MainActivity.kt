@@ -36,6 +36,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -122,6 +127,7 @@ class MainActivity : ComponentActivity() {
         var rendererFailed by remember(model.workspace?.profileName) { mutableStateOf(false) }
         var external by remember { mutableStateOf<Uri?>(null) }
         var editingServer by remember { mutableStateOf(false) }
+        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val spec = model.workspace
         if (spec != null) {
             BackHandler { workspaceView?.back { active -> if (active) confirmExit = true else model.closeWorkspace() } ?: model.closeWorkspace() }
@@ -129,7 +135,7 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text("工作区已中断", style = MaterialTheme.typography.headlineSmall)
                     Text("网页进程已结束。本机计算不能视为完成；原服务器任务和已保存记录仍保留。")
-                    Button(onClick = { rendererFailed = false }) { Text("重新打开工作区") }
+                    Button(onClick = { rendererFailed = false;if(spec.kind=="device") { model.closeWorkspace();model.enterDevice(spec.route) } }) { Text("重新打开工作区") }
                     OutlinedButton(onClick = model::closeWorkspace) { Text("返回设备") }
                 }
             } else {
@@ -175,7 +181,7 @@ class MainActivity : ComponentActivity() {
                     Text("FluxScope", Modifier.padding(start = 10.dp).weight(1f), fontWeight = FontWeight.Bold, fontSize = 23.sp)
                     if (page == 0) IconButton(onClick = { scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("扫描设备热点码或网页码").setBeepEnabled(false).setOrientationLocked(false)) }) { Icon(Icons.Outlined.QrCodeScanner, "扫描设备二维码") }
                 } },
-                bottomBar = { NavigationBar(containerColor = Color.White) { titles.forEachIndexed { index, title -> NavigationBarItem(selected = page == index, onClick = { page = index }, icon = { Icon(icons[index], title) }, label = { Text(title) }) } } }
+                bottomBar = { if (!imeVisible) NavigationBar(containerColor = Color.White) { titles.forEachIndexed { index, title -> NavigationBarItem(selected = page == index, onClick = { page = index }, icon = { Icon(icons[index], title) }, label = { Text(title) }) } } }
             ) { insets ->
                 Column(Modifier.fillMaxSize().padding(insets).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(titles[page], style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -210,6 +216,9 @@ class MainActivity : ComponentActivity() {
     @Composable private fun DevicePage() {
         var address by rememberSaveable { mutableStateOf("") };var password by remember { mutableStateOf("") };var reveal by remember { mutableStateOf(false) }
         val connection = model.connection;val busy = connection.phase in listOf(ConnectionPhase.Checking, ConnectionPhase.LoggingIn)
+        val keyboard = LocalSoftwareKeyboardController.current;val focus = LocalFocusManager.current
+        val canLogin = !busy && password.length in 6..63 && (connection.mobile?.passwordSet == true || connection.mobile?.viaAp == true)
+        val submitLogin: () -> Unit = { if (canLogin) { val value=password;password="";focus.clearFocus();keyboard?.hide();model.login(value) } }
         Panel("连接设备") {
             Text("当前支持连接 ESP32 自身热点后登录。局域网发现可列出候选，其他地址的连接尚未开放。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("设备地址") }, placeholder = { Text("192.168.4.1") }, singleLine = true, enabled = !busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
@@ -222,8 +231,8 @@ class MainActivity : ComponentActivity() {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(connection.message, style = MaterialTheme.typography.bodyMedium, color = if (connection.phase == ConnectionPhase.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             if (connection.phase in listOf(ConnectionPhase.LoginRequired, ConnectionPhase.LoggingIn)) {
-                OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text(if (connection.mobile?.passwordSet == false) "设置设备密码" else "设备密码") }, singleLine = true, enabled = !busy, visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), trailingIcon = { IconButton(onClick = { reveal = !reveal }) { Icon(if (reveal) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (reveal) "隐藏密码" else "显示密码") } })
-                Button(onClick = { val value = password;password = "";model.login(value) }, enabled = !busy && password.length in 6..63 && (connection.mobile?.passwordSet == true || connection.mobile?.viaAp == true)) { Text(if (connection.mobile?.passwordSet == false) "设置并登录" else "登录") }
+                OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text(if (connection.mobile?.passwordSet == false) "设置设备密码" else "设备密码") }, singleLine = true, enabled = !busy, visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submitLogin() }), trailingIcon = { IconButton(onClick = { reveal = !reveal }) { Icon(if (reveal) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (reveal) "隐藏密码" else "显示密码") } })
+                Button(onClick = submitLogin, enabled = canLogin) { Text(if (connection.mobile?.passwordSet == false) "设置并登录" else "登录") }
             }
             connection.device?.let { d ->
                 HorizontalDivider();Text(d.name, fontWeight = FontWeight.SemiBold);Text("固件 V${d.version} · ${d.origin.value}", style = MaterialTheme.typography.bodySmall)

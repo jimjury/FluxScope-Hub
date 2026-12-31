@@ -14,6 +14,7 @@ assert (STAGE / "fluxscope/index.html").is_file(), "Run tools/stage_web.py first
 
 
 class Handler(SimpleHTTPRequestHandler):
+    session_valid = True
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(STAGE), **kwargs)
 
@@ -35,7 +36,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        authenticated = "hub_session=synthetic-cloud-fixture" in self.headers.get("Cookie", "")
+        authenticated = self.session_valid and "hub_session=synthetic-cloud-fixture" in self.headers.get("Cookie", "")
         if path == "/api/mobile/state":
             return self.packet(dict(hostname="fluxscope-f00d01", password_set=True, via_ap=True, authenticated=authenticated))
         if path == "/api/device/status":
@@ -53,11 +54,18 @@ class Handler(SimpleHTTPRequestHandler):
         if not 0 <= length <= 4096:
             return self.packet({"error": "TOO_LARGE"}, 413)
         raw = self.rfile.read(length)
+        if urlsplit(self.path).path == "/__fixture/session/expire":
+            if self.headers.get("X-FluxScope-Fixture-Control") != "synthetic-test":
+                return self.packet({"error": "FIXTURE_CONTROL_REQUIRED"}, 403)
+            Handler.session_valid = False
+            return self.packet({"ok": True})
         if urlsplit(self.path).path == "/api/mobile/login":
             try:
                 valid = json.loads(raw).get("password") == "synthetic-only-password"
             except (ValueError, AttributeError):
                 valid = False
+            if valid:
+                Handler.session_valid = True
             return self.packet({"ok": valid}, 200 if valid else 403, cookie=valid)
         return self.packet({"error": "FIXTURE_ENDPOINT_NOT_IMPLEMENTED"}, 404)
 

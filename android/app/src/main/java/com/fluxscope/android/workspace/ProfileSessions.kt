@@ -14,7 +14,7 @@ object ProfileSessions {
     }
     fun cookie(id: String, origin: Origin): String {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) error("请更新系统 WebView")
-        return ProfileStore.getInstance().getOrCreateProfile(identityProfile("device", id)).cookieManager.getCookie(origin.value).orEmpty()
+        return ProfileStore.getInstance().getOrCreateProfile(identityProfile("device", id)).cookieManager.getCookie(origin.value).orEmpty().split(';').map { it.trim() }.firstOrNull { it.startsWith("hub_session=") }.orEmpty()
     }
     fun attachCookie(d: VerifiedDevice, complete: () -> Unit, failed: () -> Unit) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) error("请更新系统 WebView")
