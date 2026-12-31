@@ -1,0 +1,42 @@
+{
+  "pages": [
+    "pages/device/index",
+    "pages/resources/index",
+    "pages/jobs/index",
+    "pages/settings/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "FluxScope",
+    "navigationBarBackgroundColor": "#f5f7f8",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f5f7f8"
+  },
+  "tabBar": {
+    "color": "#526374",
+    "selectedColor": "#1e5d8b",
+    "backgroundColor": "#ffffff",
+    "list": [
+      {
+        "pagePath": "pages/device/index",
+        "text": "设备"
+      },
+      {
+        "pagePath": "pages/resources/index",
+        "text": "资源"
+      },
+      {
+        "pagePath": "pages/jobs/index",
+        "text": "任务"
+      },
+      {
+        "pagePath": "pages/settings/index",
+        "text": "授权"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "networkTimeout": {
+    "request": 15000
+  }
+}

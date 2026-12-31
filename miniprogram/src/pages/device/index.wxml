@@ -1,0 +1,9 @@
+<view class="page"><view wx:if="{{demo}}" class="demo">演示模式 · 合成数据，不连接真实设备</view>
+<view class="heading">设备连接</view><view class="card"><view class="title">ESP32</view>
+<label class="label" for="device-address">设备地址</label><input id="device-address" data-field="address" value="{{address}}" bindinput="field" disabled="{{busy}}" placeholder="http://192.168.4.1"/>
+<view class="muted">先在系统 Wi-Fi 中连接设备热点，或与设备加入同一局域网。手机热点隔离时可能无法直连。</view>
+<view class="actions"><button class="primary" bindtap="connect" disabled="{{busy}}" loading="{{busy}}">连接设备</button><button bindtap="scan" disabled="{{busy}}">扫码填入</button><button bindtap="disconnect" disabled="{{busy || !snapshot.device}}">断开</button></view>
+</view><view wx:if="{{snapshot.deviceState}}" class="card"><view class="title">{{snapshot.deviceState.hostname}}</view><view class="status">{{snapshot.deviceState.authenticated ? '已登录' : '待登录'}} · {{snapshot.deviceState.via_ap ? '设备热点' : '局域网'}}</view>
+<label class="label" for="device-password">{{snapshot.deviceState.password_set ? '设备访问密码' : '设置设备访问密码'}}</label><input id="device-password" password value="{{password}}" data-field="password" bindinput="field" disabled="{{busy}}" maxlength="63"/>
+<view class="actions"><button class="primary" bindtap="login" disabled="{{busy || snapshot.deviceState.authenticated}}">{{snapshot.deviceState.password_set ? '登录设备' : '设置并登录'}}</button></view><view class="muted">设备会话仅保留在本次运行内。断开不会停止设备或服务器任务。</view></view>
+<view wx:if="{{error}}" class="status error" role="alert">{{error}}</view><view wx:if="{{feedback}}" class="status">{{feedback}}</view></view>

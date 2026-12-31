@@ -1,0 +1,12 @@
+{
+  "name": "fluxscope-wechat-candidate",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "node scripts/check.js",
+    "preview": "node preview/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
