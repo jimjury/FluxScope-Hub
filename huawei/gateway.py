@@ -10,10 +10,13 @@ class TLSReadServer(ReadServer):
         self.context=context
         self.ota_root=state/'ota-mirror' if state is not None else ROOT/'private'/'ota-mirror'
         self.slots=threading.BoundedSemaphore(4)
-        super().__init__(addr,token,resources,metrics,runtime=None)
+        from access_registry import Registry
+        access=Registry(state/'runtime/access-control.sqlite3') if state is not None else None
+        super().__init__(addr,token,resources,metrics,runtime=None,ota_root=self.ota_root,access=access,ota_channel='huawei',diagnostic_root=(state/'runtime') if state is not None else ROOT)
         if state is not None:
             from remote_compute import RemoteCompute
             self.compute=RemoteCompute(state/'runtime',self.catalog,state/'compute-token.txt',interpreter=ROOT.parents[1]/'compute-venv/bin/python',port=18879)
+            self.compute.access=access
     def process_request(self,request,address):
         if not self.slots.acquire(blocking=False):
             request.close()

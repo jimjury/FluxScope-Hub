@@ -1,0 +1,2 @@
+importScripts('./correlation-core.js');
+self.onmessage=e=>{const {id,features,target,method,missing}=e.data;try{const rows=[];for(let i=0;i<features.length;i++){rows.push({feature:features[i].name,...FluxCorrelation.calculate(features[i].values,target,method,missing)});self.postMessage({id,type:'progress',done:i+1,total:features.length});}self.postMessage({id,type:'result',rows});}catch(error){self.postMessage({id,type:'error',message:error.message});}};

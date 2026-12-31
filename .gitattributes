@@ -1,0 +1,2 @@
+*.sh text eol=lf
+tests/vendor/spiffs/* whitespace=-blank-at-eol

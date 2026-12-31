@@ -1,0 +1,12 @@
+{
+  "format": "fluxscope.instrument.v1",
+  "name": "电池电压 / 电流 / 温度 · Pico + INA219 + DS18B20",
+  "source_id": "battery-pico-01",
+  "revision": 1,
+  "protocol": "serial-text",
+  "fields": [
+    {"name": "Voltage_V", "unit": "V", "key": "Voltage_V"},
+    {"name": "Current_A", "unit": "A", "key": "Current_A"},
+    {"name": "T", "unit": "°C", "key": "T"}
+  ]
+}

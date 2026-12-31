@@ -1,0 +1,277 @@
+{
+  "date": "2026-12-11",
+  "release_status": "official published component; hardware acceptance pending",
+  "component": "ESP32",
+  "version": "1.2.8",
+  "commit": "5658b97e68efe7cb728f143d8f7a29f45cf13b67",
+  "tag": "hub-fw-1.2.8",
+  "pr": 8,
+  "scope": "ESP32 firmware and necessary shared UI source; no desktop EXE release",
+  "desktop_versions": {
+    "Manager": "1.2.5",
+    "PC": "1.2.3",
+    "Flasher": "1.2.3"
+  },
+  "shared_VERSION": "1.2.2",
+  "requirements": [
+    {
+      "id": "S01",
+      "requirement": "DEVICE_ORIGIN",
+      "steps_expected_actual": "旧版源复现、IPv4/映射IPv6、默认端口、Host/Origin、会话与限速",
+      "status": "PASS",
+      "evidence": "tests/mobile_access_host.py；正式 mobile-auth CI"
+    },
+    {
+      "id": "S02",
+      "requirement": "设备密码最短6位",
+      "steps_expected_actual": "5/6位边界、WPA2热点密码独立、模拟NVS重启读取原密码",
+      "status": "PASS",
+      "evidence": "C处理函数测试；android_mobile_browser"
+    },
+    {
+      "id": "S03",
+      "requirement": "显示/隐藏密码",
+      "steps_expected_actual": "实际点击小眼睛，输入值保留，成功后清空并恢复隐藏",
+      "status": "PASS",
+      "evidence": "android_mobile_browser"
+    },
+    {
+      "id": "S04",
+      "requirement": "首次设密和热点访问流程",
+      "steps_expected_actual": "AP首次设密、STA首次阻止并引导、已有密码登录、错误重试、地址变化",
+      "status": "PASS",
+      "evidence": "android_mobile_browser；手机连接说明"
+    },
+    {
+      "id": "S05",
+      "requirement": "健康页无线地址",
+      "steps_expected_actual": "打开即展示可访问链接、长地址换行、六宽度和200% CSS缩放",
+      "status": "PASS",
+      "evidence": "device_health_browser；模拟设备接口"
+    },
+    {
+      "id": "S06",
+      "requirement": "首页专业模式小字移除",
+      "steps_expected_actual": "源码、打包网页和文案反例回归不再包含指定说明",
+      "status": "PASS",
+      "evidence": "ui_copy_contract；正式包内容核验"
+    },
+    {
+      "id": "S07",
+      "requirement": "浏览器观测台首帧",
+      "steps_expected_actual": "延迟脚本时显示加载状态，完成后手机/桌面初始化；503脚本显示失败",
+      "status": "PASS",
+      "evidence": "mobile_first_render_browser；本机夹具，非板卡速度测量"
+    },
+    {
+      "id": "S08",
+      "requirement": "当前预测标题简化",
+      "steps_expected_actual": "可见标题固定当前预测；目标名称/单位保留于选择、title与可访问名称",
+      "status": "PASS",
+      "evidence": "generic_trajectory_browser；原browser_smoke"
+    },
+    {
+      "id": "S09",
+      "requirement": "输入小字与自动识别",
+      "steps_expected_actual": "少量输入不显示X个模型输入；模型声明和10/30路动态输入、映射、分页仍有效",
+      "status": "PASS",
+      "evidence": "原browser_smoke；generic_trajectory_browser"
+    },
+    {
+      "id": "S10",
+      "requirement": "示例卡小字移除",
+      "steps_expected_actual": "删除指定说明，原始曲线/实例演示按钮仍执行真实流程",
+      "status": "PASS",
+      "evidence": "ui_copy_contract；原browser_smoke；正式包核验"
+    },
+    {
+      "id": "S11",
+      "requirement": "原功能关联回归",
+      "steps_expected_actual": "完整/抽样、结果版本、任务恢复、暂停/继续/速度/结束、数据与模型导入、Parquet、多目标、图表导出、历史；78桌面单元",
+      "status": "PASS",
+      "evidence": "本地10组浏览器回归；主分支CI；Windows兼容检查"
+    },
+    {
+      "id": "S12",
+      "requirement": "正式交付与独立版本",
+      "steps_expected_actual": "两种固件编译、签名、8个正式资产摘要、打包网页逐项、现有烧录EXE真实下载回调、未变组件入口/二进制",
+      "status": "PASS",
+      "evidence": "formal-ci.json；formal-release-validation.json；published-flasher-probe.json；component-indices-after.json"
+    },
+    {
+      "id": "S13",
+      "requirement": "短密码与旧版回滚兼容",
+      "steps_expected_actual": "执行真实旧版mobile_init复现旧项6位导致非法WPA2配置；新版独立13字符NVS键、旧密码读取、双键重置及15字符键约束回归",
+      "status": "PASS",
+      "evidence": "实际C处理函数Linux CI；平台NVS/Wi-Fi桩，非真实硬件回滚"
+    },
+    {
+      "id": "H01",
+      "requirement": "真实一加首次连接与热点访问",
+      "steps_expected_actual": "需对应手机/板卡验证AP设密、同机热点主机访问和mDNS/IP行为",
+      "status": "未验证",
+      "evidence": "本轮没有操作用户手机或烧录板卡"
+    },
+    {
+      "id": "H02",
+      "requirement": "真实USB/OTA/断电与回滚",
+      "steps_expected_actual": "需硬件验证USB枚举、写入、断电恢复、双槽回滚及实际NVS保留",
+      "status": "未验证",
+      "evidence": "编译与主机C模拟不能替代"
+    },
+    {
+      "id": "H03",
+      "requirement": "手机真实规模及长期行为",
+      "steps_expected_actual": "需用用户常用数据规模测试锁屏、切后台、热点断开与长期回放",
+      "status": "未验证",
+      "evidence": "现有13,788点与浏览器生命周期测试为软件夹具"
+    }
+  ],
+  "counts": {
+    "scope": "16 acceptance groups, not a product-wide or physical-device inventory",
+    "passed": 13,
+    "failed": 0,
+    "unverified": 3,
+    "not_applicable": 0
+  },
+  "formal_ci": {
+    "commit": "5658b97e68efe7cb728f143d8f7a29f45cf13b67",
+    "candidate": "589e12e2c32453a1e39623f6fe333836f1d1e2a4",
+    "tree": "4c2da4c372498d754db2ea64082162e15c18f2b8",
+    "runs": [
+      {
+        "id": 48792305495,
+        "name": "ESP32 signed component",
+        "head_sha": "5658b97e68efe7cb728f143d8f7a29f45cf13b67",
+        "conclusion": "success",
+        "jobs": [
+          {
+            "id": 150008298158,
+            "name": "legacy-flasher",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150008298679,
+            "name": "mobile-auth",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150008299003,
+            "name": "firmware / firmware (ncm)",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150008299014,
+            "name": "tests / resource-tests",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150008299047,
+            "name": "firmware / firmware (rndis)",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150010444937,
+            "name": "sign",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150010560145,
+            "name": "publish",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "id": 48792305553,
+        "name": "Chinese manual screenshots and example test",
+        "head_sha": "5658b97e68efe7cb728f143d8f7a29f45cf13b67",
+        "conclusion": "success",
+        "jobs": [
+          {
+            "id": 150008298153,
+            "name": "manual",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ]
+  },
+  "artifacts": {
+    "status": "PASS",
+    "version": "1.2.8",
+    "commit": "5658b97e68efe7cb728f143d8f7a29f45cf13b67",
+    "tag": "hub-fw-1.2.8",
+    "signature": "ECDSA P-256 SHA256, existing published production public key",
+    "files": {
+      "firmware-usb-manifest.json": {
+        "size": 454,
+        "sha256": "9c0128f1a925439260502c579dab7f49f2095536faae4a417a4cbd98bc93ea7a",
+        "official_release_digest": true
+      },
+      "FluxScope-Hub-ncm-ota.bin": {
+        "size": 1203360,
+        "sha256": "f4dc9148fbe07106214da3fb00124f14a3b7e16681a490c2cd5c358e174aa4dd",
+        "official_release_digest": true
+      },
+      "FluxScope-Hub-ncm.bin": {
+        "size": 15859712,
+        "sha256": "5a637c0fd3d7d1dec2b87ebf4b043f76e03378eacaaef0e4d62c566431f92fc0",
+        "official_release_digest": true
+      },
+      "FluxScope-Hub-rndis-ota.bin": {
+        "size": 1187024,
+        "sha256": "7d596bc128cbfd2f47ac36d02bb094d5e834932727bdf25a22fc8da4c6830ec0",
+        "official_release_digest": true
+      },
+      "FluxScope-Hub-rndis.bin": {
+        "size": 15859712,
+        "sha256": "936f73b142c3fbc57f6bd4033da783bd6c56558e113eb46bb8ceae27b2297a44",
+        "official_release_digest": true
+      },
+      "FluxScope-Hub-web.bin": {
+        "size": 761667,
+        "sha256": "5585b861a02b58546867fb5f365cd9c2315bd69f4d88df3b05701ef6c08d0b0b",
+        "official_release_digest": true
+      },
+      "ota-manifest.json": {
+        "size": 687,
+        "sha256": "a76b8883f9effa24a7abb2cff834561bc56e26ad4d62969d6860cdf4dd0a8312",
+        "official_release_digest": true
+      },
+      "ota-manifest.sig": {
+        "size": 72,
+        "sha256": "47df0b501006397f5772f04c93f90c548bda19357c13ca5c26a79d9722227f3d",
+        "official_release_digest": true
+      }
+    },
+    "bundled_web_files_verified": 55,
+    "web_source_match": "Exact raw content, with Linux HTML fingerprinting and gzip decompression; signed asset hashes verified separately",
+    "hardware_flashing": false
+  },
+  "published_flasher_callback": {
+    "status": "PASS",
+    "exe_version": "1.2.3",
+    "exe_sha256": "12448e63cd74959c6d180edadbc8be47f989e380661e8417ef2c07b5b9647715",
+    "firmware_sha256": "936f73b142c3fbc57f6bd4033da783bd6c56558e113eb46bb8ceae27b2297a44",
+    "physical_serial_io": false
+  },
+  "unmodified_desktop_channels": true,
+  "local_delivery": "交付/ESP32-V1.2.8-手机连接修复",
+  "production_B_service": "Not stopped or redeployed by this side-conversation task; use existing Manager source update if PC/shared pages also need synchronization",
+  "device_flashing": false,
+  "known_limits": [
+    "The exact OnePlus request was not packet-captured; corrected defects were reproduced using actual C handlers and host platform stubs",
+    "AP first registration remains required; six-character login is separate from WPA2 setup password",
+    "OTA does not actively erase saved passwords; a full USB image may overwrite NVS and require setup again",
+    "No private model execution, scientific asset upload, training environment changes or unrelated EXE publication"
+  ]
+}

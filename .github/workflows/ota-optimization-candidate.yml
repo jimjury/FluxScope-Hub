@@ -1,0 +1,64 @@
+name: OTA optimization candidate
+on:
+  pull_request:
+    paths: ['firmware/main/ota.c', 'firmware/main/ota_stream*', 'firmware/main/http_client_checked_read.cmake', 'tests/ota_stream_host.py', 'tests/ota_sdk_read_host.py', 'firmware/main/app_ota*', 'tests/app_ota*', 'firmware/main/ota_diagnostics.h', 'firmware/main/web_ota*', 'firmware/main/health.html', 'firmware/VERSION', 'tests/web_ota*', 'tests/ota_https_session_host.py', 'tests/ota_diagnostics_export_host.py', 'tests/device_health_browser.py', 'tests/mobile_usability_browser.py', '.github/workflows/ota-optimization-candidate.yml']
+  push:
+    branches: [ota-optimization-20261223, fix/ota-storage-v1.2.39, fix/ota-boot-v1.2.40, perf/ota-v1.2.41]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ota-optimization-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  firmware:
+    uses: ./.github/workflows/firmware.yml
+  ota-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y libmbedtls-dev libcjson-dev
+      - run: python -m pip install cryptography
+      - run: python tests/app_ota_memory_host.py
+      - run: python tests/web_ota_reuse_host.py
+      - run: python tests/web_ota_memory_host.py
+      - run: python tests/web_ota_legacy_host.py
+      - run: python tests/spiffs_gc_recovery_host.py
+      - run: python tests/web_ota_storage_export_host.py
+      - run: python tests/ota_https_session_host.py
+      - run: python tests/ota_stream_host.py
+      - run: python tests/ota_sdk_read_host.py
+      - run: python tests/ota_recovery_host.py
+      - run: python tests/ota_diagnostics_export_host.py
+      - run: python tests/ota_firmware_contract.py
+      - run: python -m unittest discover -s tests -p test_ota_package.py -v
+      - run: python -m unittest discover -s tests -p test_ota_mirror.py -v
+      - run: python tests/ui_copy_contract.py
+  browser:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps ${{ matrix.engine }}
+      - run: python tests/device_health_browser.py
+        env:
+          DEVICE_BROWSER: ${{ matrix.engine }}
+      - name: Verify complete mobile workbench after real bootstrap
+        if: matrix.engine == 'chromium'
+        run: python tests/mobile_usability_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ota-diagnostics-${{ matrix.engine }}
+          path: reports/ota-diagnostics-browser/
+          if-no-files-found: warn

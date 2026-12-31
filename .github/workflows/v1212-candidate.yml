@@ -1,0 +1,16 @@
+name: V1.2.12 signed candidate
+on:
+  push:
+    branches: [codex/esp32-v1.2.12]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: v1212-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  release-gates:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/esp32-release.yml
+    secrets: inherit

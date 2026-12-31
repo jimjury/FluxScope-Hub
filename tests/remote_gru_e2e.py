@@ -1,19 +1,18 @@
 """Real CPU GRU worker on synthetic data, through authenticated HTTP gateway."""
-import json,sys,tempfile,shutil,subprocess,time,threading,urllib.request,urllib.error,hashlib,math,os,ssl
+import json,sys,tempfile,shutil,subprocess,time,threading,urllib.request,urllib.error,hashlib,math,socket,os
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT/'tools'),str(ROOT/'runtime')]
 from share_vm import ReadServer,index
 from prepare_cache import prepare
 from remote_compute import RemoteCompute
+from access_registry import Registry
 from models.network import Network
 import torch,pandas as pd
 torch.set_num_threads(1)
 
 def test():
- huawei='--huawei' in sys.argv
  with tempfile.TemporaryDirectory() as d:
   temp=Path(d);rt=temp/'runtime';shutil.copytree(ROOT/'runtime',rt,ignore=shutil.ignore_patterns('library','runs','Archive','reports','__pycache__'))
-  code=ROOT/'runtime' if huawei else rt
   lib=rt/'library';lib.mkdir(exist_ok=True);w=lib/'sample.pt';data=lib/'sample.csv'
   torch.manual_seed(42);torch.save({'model':Network(input_dim=3,hidden=8,bottleneck=4,projection=6,head_dim=5).state_dict()},w)
   pd.DataFrame({'V':[.2+i/200 for i in range(64)],'I':[.4]*64,'T':[.5]*64,'SOC':[1-i/100 for i in range(64)]}).to_csv(data,index=False)
@@ -23,26 +22,44 @@ def test():
   prepare(rt);cat,blobs=index(rt);assert 'parquet' in cat['datasets'][0]['files']
   assert pd.read_csv(data).shape==pd.read_parquet(blobs[cat['datasets'][0]['files']['parquet']['sha256']][0]).shape
   token='a'*40;ct='b'*40;tp=temp/'compute-token.txt';tp.write_text(ct)
-  if huawei:
-   sys.path.insert(0,str(ROOT/'huawei'));from gateway import TLSReadServer,context
+  access=Registry(temp/'access.db') if '--managed' in sys.argv else None
+  client=None
+  if access:
+   invitation=access.invite();pair=access.pair(invitation['invitation'],'synthetic CPU client','127.0.0.1')
+   client=pair['client'];access.approve(client,{'resource':None,'compute':None},0)
+   issued=access.claim(pair['pairing'],pair['claim_secret'])['tokens'];token=issued['resource'];ct=issued['compute']
+  tls='--huawei' in sys.argv
+  if tls:
+   import ssl
+   sys.path.insert(0,str(ROOT/'huawei'))
+   from gateway import TLSReadServer,context
    cert=temp/'cert.pem';key=temp/'key.pem'
    subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-keyout',str(key),'-out',str(cert),'-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-   server=TLSReadServer(('127.0.0.1',0),token,(cat,blobs),context(cert,key),None)
-  else:server=ReadServer(('127.0.0.1',0),token,(cat,blobs))
-  server.compute=RemoteCompute(rt,cat,tp,interpreter=sys.executable if huawei else None,port=18879 if huawei else None)
+   server=TLSReadServer(('127.0.0.1',0),'a'*40,(cat,blobs),context(cert,key),temp/'metrics.json')
+   from access_gateway import attach
+   attach(server,access)
+  else:server=ReadServer(('127.0.0.1',0),'a'*40,(cat,blobs),access=access)
+  gateway_url=('https' if tls else 'http')+'://127.0.0.1:'+str(server.server_port)
+  with socket.socket() as probe:probe.bind(('127.0.0.1',0));native_port=probe.getsockname()[1]
+  os.environ['HUB_INFERENCE_PORT']=str(native_port)
+  server.compute=RemoteCompute(rt,cat,tp);server.compute.access=access
   th=threading.Thread(target=server.serve_forever,daemon=True);th.start()
-  env=os.environ.copy()
-  if huawei:env['FLUXSCOPE_DATA_ROOT']=str(rt)
-  local=subprocess.Popen([sys.executable,str(code/'main.py'),'serve','--no-browser','--port','18879' if huawei else '8879'],cwd=rt,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-  opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),*([urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=str(cert)))] if huawei else []))
-  def post(body,auth=token):
-   request=urllib.request.Request(('https' if huawei else 'http')+'://127.0.0.1:'+str(server.server_port)+'/api/jobs',data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+auth,'Content-Type':'application/json'})
+  code_rt=ROOT/'runtime' if tls else rt
+  child_env=dict(os.environ)
+  if tls:child_env['FLUXSCOPE_DATA_ROOT']=str(rt)
+  local=subprocess.Popen([sys.executable,str(code_rt/'main.py'),'serve','--no-browser','--port',str(native_port)],cwd=rt,env=child_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+  handlers=[urllib.request.ProxyHandler({})]
+  if tls:handlers.append(urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=str(cert))))
+  opener=urllib.request.build_opener(*handlers)
+  def post(body,auth=None):
+   if auth is None:auth=token
+   request=urllib.request.Request(gateway_url+'/api/jobs',data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+auth,'Content-Type':'application/json'})
    with opener.open(request,timeout=25) as f:return json.load(f)
   try:
    for _ in range(80):
     if local.poll() is not None:raise RuntimeError('Local service stopped')
     try:
-     with opener.open('http://127.0.0.1:'+('18879' if huawei else '8879')+'/api/bootstrap',timeout=1):break
+     with opener.open('http://127.0.0.1:'+str(native_port)+'/api/bootstrap',timeout=1):break
     except OSError:time.sleep(.1)
    else:raise RuntimeError('Local server not ready')
    body={'action':'start','job':'1'*32,'compute_token':ct,'model':cat['models'][0]['id'],'weight':cat['weights'][0]['id'],'data':cat['datasets'][0]['id']}
@@ -54,6 +71,20 @@ def test():
    except urllib.error.HTTPError as e:assert e.code==403
    assert post(dict(body,compute_only=True),'')['status']=='accepted'
    assert post(body)['status']=='accepted'
+   if access:
+    def change(action,**kw):
+     current=next(c for c in access.snapshot()['clients'] if c['id']==client)
+     return access.change(client,action,current['version'],**kw)
+    change('block',reason='synthetic keep-job regression')
+    try:post(dict(body,action='status',compute_only=True),'');raise AssertionError('blocked client accessed job')
+    except urllib.error.HTTPError as error:assert error.code==403
+    for _ in range(100):
+     with opener.open('http://127.0.0.1:'+str(native_port)+'/api/run?id=RUN_hub_'+body['job'],timeout=5) as response:actual=json.load(response)
+     if actual['status'] in ('completed','failed','interrupted','stopped'):break
+     time.sleep(.1)
+    assert actual['status']=='completed',actual
+    change('unblock');token=change('issue',scope='resource',expires=None)['token'];ct=change('issue',scope='compute',expires=None)['token'];body['compute_token']=ct
+    assert access.owner(body['job'])==client
    query={'action':'status','job':body['job'],'compute_token':ct}
    for _ in range(100):
     result=post(query)
@@ -63,7 +94,7 @@ def test():
    r=post(dict(query,action='result'));assert r['full_rows']==64 and len(r['points'])==64
    assert r['metrics']['scored']==33 and math.isfinite(r['metrics']['RMSE'])
    assert r['full_available'] is True and len(r['result_version'])==64
-   server.compute=RemoteCompute(rt,cat,tp,interpreter=sys.executable if huawei else None,port=18879 if huawei else None)
+   server.compute=RemoteCompute(rt,cat,tp);server.compute.access=access
    assert post(query)['status']=='completed'
    assert post(body)['status']=='accepted'
    try:post(dict(body,data='different'));raise AssertionError('changed intent accepted')
@@ -115,12 +146,12 @@ def test():
    request.pop('hub_job',None);request.pop('hub_intent',None)
    (folder/'request.json').write_text(json.dumps(request),encoding='utf-8')
    (folder/'control.json').write_text(json.dumps({'speed':'1','paused':False,'stop':False}),encoding='utf-8')
-   worker=subprocess.Popen([sys.executable,'-u',str(code/'app/worker.py'),str(folder/'request.json')],cwd=rt,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+   worker=subprocess.Popen([sys.executable,'-u',str(rt/'app/worker.py'),str(folder/'request.json')],cwd=rt,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
    def local_api(path,body=None):
     headers={}
     if body is not None:
      headers={'X-Flux-Token':local_api('/api/bootstrap')['token'],'Content-Type':'application/json'}
-    req=urllib.request.Request('http://127.0.0.1:'+('18879' if huawei else '8879')+path,data=None if body is None else json.dumps(body).encode(),headers=headers)
+    req=urllib.request.Request('http://127.0.0.1:'+str(native_port)+''+path,data=None if body is None else json.dumps(body).encode(),headers=headers)
     with opener.open(req,timeout=10) as response:return json.load(response)
    def until_status(run_id,terminal=('completed','failed','stopped'),limit=150):
     for _ in range(limit):
@@ -137,10 +168,20 @@ def test():
      time.sleep(.1)
     else:raise AssertionError('no checkpoints before simulated crash')
    finally:
-    if worker.poll() is None:worker.kill()
+    if worker.poll() is None:
+     # A Windows venv interpreter can be a launcher; kill this fixture family.
+      if os.name=='nt':
+       import psutil
+       owned=psutil.Process(worker.pid);children=owned.children(recursive=True)
+       for child in reversed(children):
+        try:child.kill()
+        except psutil.NoSuchProcess:pass
+       owned.kill();psutil.wait_procs(children,timeout=10)
+      else:worker.kill()
     worker.wait(timeout=10)
    saved=prefix(folder/'events.jsonl');assert 4<=len(saved)<64
-   assert local_api('/api/run?id='+folder.name)['status']=='interrupted'
+   stopped=local_api('/api/run?id='+folder.name)
+   assert stopped['status']=='interrupted',{'status':stopped['status'],'runtime':stopped['runtime'],'worker_exit':worker.returncode}
    # A torn last record must be discarded, not interpreted as a valid prediction.
    with (folder/'events.jsonl').open('wb') as out:
     for point in saved:out.write((json.dumps(point)+'\n').encode())
@@ -209,6 +250,19 @@ def test():
    assert not stop_dir.exists() and (rt/deleted['archive']).is_dir()
    assert stop_id not in [x['id'] for x in local_api('/api/history')]
    print('PASS: local worker pause/resume, speed change, graceful stop, partial-result save and recoverable record deletion',flush=True)
+  except BaseException:
+   # Preserve bounded synthetic-run diagnostics before TemporaryDirectory removes
+   # the evidence; never export checkpoint weights, input data or environment.
+   diagnostic={}
+   for folder in (rt/'runs').glob('RUN_*'):
+    files={}
+    for name in ('runtime.json','control.json','summary.json','failure.json','worker.log'):
+     path=folder/name
+     if path.is_file():files[name]=path.read_bytes()[-16384:].decode('utf-8','replace')
+    diagnostic[folder.name]=files
+   output=ROOT/'reports/remote-gru-failure.json';output.parent.mkdir(exist_ok=True)
+   output.write_text(json.dumps({'synthetic_fixture_only':True,'runs':diagnostic},ensure_ascii=False,indent=2),encoding='utf-8')
+   raise
   finally:
    server.shutdown();server.server_close();local.terminate()
    try:local.wait(timeout=10)

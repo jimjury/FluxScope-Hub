@@ -44,19 +44,19 @@ class HuaweiSync(unittest.TestCase):
         before={'unchanged':'main/latest'}
         with tempfile.TemporaryDirectory() as work:
             work=Path(work);(work/'FluxScope-Huawei-Manager.exe').write_bytes(b'MZsynthetic')
-            with patch.dict(os.environ,{'GITHUB_REF':'refs/heads/huawei-cloud'}),patch.object(publication,'assert_current'),patch.object(publication,'snapshot',return_value=before),patch.object(publication,'prior_version',return_value='1.2.1'),patch.object(publication,'release') as release,patch.object(publication,'point') as point:
+            with patch.dict(os.environ,{'GITHUB_REF':'refs/heads/huawei-cloud'}),patch.object(publication,'assert_current'),patch.object(publication,'snapshot',return_value=before),patch.object(publication,'prior_version',return_value='1.2.2'),patch.object(publication,'release') as release,patch.object(publication,'point') as point:
                 publication.publish(['manager'],work,'jimjury/FluxScope-Hub','a'*40)
                 self.assertEqual(release.call_count,1)
                 self.assertEqual(point.call_args.args[1],'manager')
                 self.assertEqual(point.call_count,1)
-                self.assertEqual(release.call_args.args[1],'huawei-manager-1.2.2')
+                self.assertEqual(release.call_args.args[1],'huawei-manager-1.2.3')
     def test_all_components_migration_keeps_legacy_bridge(self):
         with tempfile.TemporaryDirectory() as work:
             dist=Path(work)
             for names in publication.FILES.values():
                 for name in names:(dist/name).write_bytes(b'MZfixture' if name.endswith('.exe') else b'fixture')
             (dist/'ota-enabled.txt').write_text('false')
-            with patch.dict(os.environ,{'GITHUB_REF':'refs/heads/huawei-cloud','GITHUB_RUN_ID':'123','GITHUB_RUN_ATTEMPT':'1'}),patch.object(publication,'assert_current'),patch.object(publication,'snapshot',return_value={'unchanged':True}),patch.object(publication,'prior_version',return_value='1.2.1'),patch.object(publication,'release') as release,patch.object(publication,'point') as point,patch.object(publication,'api',return_value=None),patch.object(publication,'gh') as gh:
+            with patch.dict(os.environ,{'GITHUB_REF':'refs/heads/huawei-cloud','GITHUB_RUN_ID':'123','GITHUB_RUN_ATTEMPT':'1'}),patch.object(publication,'assert_current'),patch.object(publication,'snapshot',return_value={'unchanged':True}),patch.object(publication,'prior_version',return_value='1.2.2'),patch.object(publication,'release') as release,patch.object(publication,'point') as point,patch.object(publication,'api',return_value=None),patch.object(publication,'gh') as gh:
                 publication.publish(publication.selected('all'),dist,'jimjury/FluxScope-Hub','a'*40)
                 self.assertEqual(release.call_count,6)
                 self.assertEqual(point.call_count,5)
@@ -119,7 +119,9 @@ class HuaweiSync(unittest.TestCase):
         ota_code=(ROOT/'firmware/main/ota.c').read_text()
         self.assertIn('huawei-esp32-ota-stable',ota_code)
         self.assertIn('strncmp(tag,"huawei-fw-",10)',ota_code)
-        self.assertIn('.cert_pem=mirror&&s_mirror_ca[0]?s_mirror_ca:NULL',ota_code)
+        self.assertIn('s_mirror_ca[0]&&s_mirror[0]&&!strcmp(origin,s_mirror)',ota_code)
+        self.assertIn('config.cert_pem=s_mirror_ca;config.crt_bundle_attach=NULL',ota_code)
+        self.assertNotIn('skip_cert_common_name_check=true',ota_code)
         self.assertIn('strcmp(hex,release.sha256)',ota_code)
     def test_split_data_worker_and_server(self):
         worker=(ROOT/'runtime/app/worker.py').read_text()

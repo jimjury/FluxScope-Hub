@@ -166,7 +166,15 @@ else:
 '''
     for name, content in (("gh", gh), ("git", git)):
         path = folder / name
-        path.write_text(content, encoding="utf-8")
+        if os.name == "nt":
+            # Git Bash does not guarantee a python3 executable on Windows.
+            script = folder / (name + ".py")
+            script.write_text(content, encoding="utf-8")
+            executable = sys.executable.replace("\\", "/")
+            source = str(script).replace("\\", "/")
+            path.write_text('#!/bin/sh\nexec "' + executable + '" "' + source + '" "$@"\n', encoding="utf-8")
+        else:
+            path.write_text(content, encoding="utf-8")
         path.chmod(0o755)
 
 
@@ -190,6 +198,13 @@ def run_publish_case(publish_shell: str, state: dict, run_id: str = "123456", ot
             "GITHUB_RUN_ID": run_id,
             "GITHUB_RUN_ATTEMPT": "1",
         })
+        if os.name == "nt":
+            # Git Bash prepends its own git.exe to PATH. Keep this fixture
+            # isolated from real repositories and remotes on that platform.
+            init = work / "mock-init.sh"
+            mock_dir = str(bin_dir).replace("\\", "/")
+            init.write_text('git(){ "' + mock_dir + '/git" "$@"; }\ngh(){ "' + mock_dir + '/gh" "$@"; }\n', encoding="utf-8")
+            env["BASH_ENV"] = str(init)
         result = subprocess.run(
             ["bash", "-c", publish_shell],
             cwd=work,
@@ -262,7 +277,8 @@ def test_ota_signing_modes(sign_shell: str) -> None:
         for profile in ("rndis", "ncm"):
             (dist / ota.ASSETS[profile]).write_bytes(b"\xe9test-image")
         (work / "VERSION").write_text(VERSION, encoding="utf-8")
-        (work / "tools").symlink_to(ROOT / "tools", target_is_directory=True)
+        if os.name=="nt":shutil.copytree(ROOT / "tools",work / "tools")
+        else:(work / "tools").symlink_to(ROOT / "tools", target_is_directory=True)
         priv, pub = work / "test-private.pem", work / "test-public.pem"
         subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(priv)], check=True)
         subprocess.run(["openssl", "pkey", "-in", str(priv), "-pubout", "-out", str(pub)], check=True)

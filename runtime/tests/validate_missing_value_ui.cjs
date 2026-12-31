@@ -14,7 +14,7 @@ const pw=require(path.join(os.homedir(),'.cache/codex-runtimes/codex-primary-run
   if(!(await page.locator('#scoreNote').textContent()).includes('仅预测'))throw Error('Prediction-only score note missing');
   await page.locator('#maxPoints').fill('35');
   await page.locator('#closeAdvanced').click();
-  await page.locator('#speedRange').fill('6');await page.locator('#speedRange').dispatchEvent('input');
+  await page.locator('#speedRange').fill('3');await page.locator('#speedRange').dispatchEvent('input');
   await page.locator('#startBtn').click();
   await page.waitForFunction(()=>S.summary?.processed===35,null,{timeout:60000});
   const first=await page.evaluate(()=>({summary:S.summary,count:S.points.length,valid:S.points.every(p=>p.truth==null&&p.error==null&&p.is_scored===false),note:document.querySelector('#lcdState').textContent}));

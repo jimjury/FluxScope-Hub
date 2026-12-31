@@ -1,0 +1,30 @@
+name: Shared server source validation
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  regression:
+    uses: ./.github/workflows/hub3-tests.yml
+  desktop-validation:
+    uses: ./.github/workflows/desktop-validation.yml
+  storage:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s runtime/tests -p test_storage_io.py -v
+      - if: matrix.os == 'windows-latest'
+        run: python -m unittest discover -s tests -p test_storage_windows.py -v
+      - run: python -m unittest discover -s tests -p test_source_release.py -v
+      - run: python -m pip install cryptography psutil
+      - run: python -m unittest discover -s tests -p test_system_maintenance.py -v
+      - if: matrix.os == 'windows-latest'
+        run: python tests/ota_service_lifecycle.py

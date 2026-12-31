@@ -1,7 +1,6 @@
 name: Huawei published entry verification
 on:
-  push:
-    branches: [huawei-validation-20261210]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

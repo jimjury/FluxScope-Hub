@@ -1,0 +1,31 @@
+#sdDialog{box-sizing:border-box;width:min(620px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:24px;border-radius:16px}
+#sdDialog *{box-sizing:border-box;min-width:0}
+#sdDialog h2{margin:0}
+#sdDialog .sd-heading,#sdDialog .sd-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#sdDialog .sd-heading{justify-content:space-between}
+#sdDialog .sd-actions{margin-top:16px;padding-bottom:4px}
+#sdDialog label{display:flex;flex-direction:column;gap:6px;margin-top:16px}
+.sd-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+@media(max-width:480px){.sd-filters{gap:0 12px}.sd-filters label:nth-child(-n+2){grid-column:1/-1}}
+#sdDialog select{width:100%;min-height:44px;font-size:16px}
+#sdDialog button{min-height:44px;white-space:normal}
+#sdDialog p,#sdStatus,#sdSaved{overflow-wrap:anywhere}
+#sdProgress{width:100%;margin-top:16px}
+#sdStatus{min-height:2.5em;margin:16px 0 0}
+#sdStatus:empty,#sdSaved:empty{display:none}
+.sd-error{color:var(--error,#b43b35)}
+#sdOpen{width:100%}
+#sdSaveStatus{overflow-wrap:anywhere;max-width:100%}
+@media(max-width:480px){#sdDialog{padding:16px}#sdDialog .sd-actions button{flex:1 1 auto}}
+
+#sdDialog [hidden]{display:none!important}
+
+#sdDialog label.sd-pair-mode{flex-direction:row;align-items:center;gap:8px;min-height:44px}
+#sdIndependent{width:20px;height:20px;flex:0 0 20px}
+#sdPairStatus{margin:8px 0 0}
+#sdResourceDetails{margin-top:8px}
+#sdResourceDetails summary{min-height:44px;padding:12px 0;cursor:pointer}
+#sdResourceDetails p{margin:8px 0;overflow-wrap:anywhere}
+
+#sdDialog .sd-actions .icon-label-button{border-radius:6px;min-height:44px;flex:0 1 auto}
+@media(max-width:480px){#sdDialog .sd-actions{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr);gap:8px}#sdDialog .sd-actions #sdLoad,#sdDialog .sd-actions #sdSaveAgain,#sdDialog .sd-actions #sdCancel{grid-column:1/-1}#sdDialog .sd-actions button{margin:0}}

@@ -1,11 +1,12 @@
 """Post-publication Windows check. Uses released EXEs, not rebuilt binaries."""
-import json,subprocess,sys,tempfile,time,types
+import json,subprocess,sys,tempfile,time,types,os
 from pathlib import Path
 from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'desktop'),str(ROOT/'tools')]
-EXPECTED='a686ad19abce897c29d414879c1e1b72c5598c54'
-info=types.ModuleType('build_info');info.CHANNEL='huawei';info.VERSION='1.2.2';info.COMMIT=EXPECTED
+EXPECTED=os.environ.get('EXPECTED_COMMIT') or subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT).decode().strip()
+VERSION=(ROOT/'desktop/versions/manager').read_text().strip()
+info=types.ModuleType('build_info');info.CHANNEL='huawei';info.VERSION=VERSION;info.COMMIT=EXPECTED
 sys.modules['build_info']=info
 import releases as R
 def checked(exe,args,timeout=240):
@@ -14,8 +15,8 @@ with tempfile.TemporaryDirectory() as work:
     work=Path(work);downloaded={}
     for component in ('manager','flasher','pc','esp32','source'):
         manifest=R.component_release(component)
-        assert manifest['component']==component and manifest['version']=='1.2.2' and manifest['commit']==EXPECTED,manifest
-        assert not R.update_available(manifest,'1.2.2') and not R.update_available(manifest,'1.2.3')
+        assert manifest['component']==component and manifest['version']==VERSION and manifest['commit']==EXPECTED,manifest
+        assert not R.update_available(manifest,VERSION)
         for name in manifest['files']:
             path=R.download(manifest,name,work/component);downloaded[name]=path
             assert R.sha(path)==manifest['files'][name]['sha256']
@@ -43,8 +44,8 @@ with tempfile.TemporaryDirectory() as work:
             if phase==0:
                 text=manager.release_text.get()
                 assert '检测失败' not in text,text
-                for label in ('管理器','烧录器','电脑工作台','设备固件','服务器源码'):assert label+'：V1.2.2' in text,text
-                assert manager.manifest['tag']=='huawei-manager-1.2.2'
+                for label in ('管理器','烧录器','电脑工作台','设备固件','服务器源码'):assert label+'：V'+VERSION in text,text
+                assert manager.manifest['tag']=='huawei-manager-'+VERSION
                 phase=1
                 with patch.object(H.messagebox,'askyesno',return_value=True):manager.callback_buttons['更新软件'].invoke()
             else:

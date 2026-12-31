@@ -1,0 +1,75 @@
+name: V1.2.12 WiFi and mobile validation
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths: ['web/portal/**', 'firmware/main/**', 'runtime/site/**', 'tests/campus*', 'tests/navigation_transition_browser.py', 'tests/navigation_raw_browser.py', 'tests/browser_navigation.py', 'tests/test_browser_navigation.py', '.github/workflows/v1212*']
+permissions:
+  contents: read
+jobs:
+  campus-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python tests/campus_access_host.py
+      - run: node --check web/portal/campus.js && node --check runtime/site/navigation.js && node --check web/portal/portal.js
+      - run: python tests/ui_copy_contract.py
+  mobile-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Playwright package
+        timeout-minutes: 5
+        run: python -m pip install playwright
+      - name: Install browser and system dependencies
+        timeout-minutes: 8
+        run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - run: python tests/navigation_raw_browser.py
+        env:
+          FLUX_BROWSER: ${{ matrix.browser }}
+      - run: python tests/navigation_transition_browser.py
+        env:
+          FLUX_BROWSER: ${{ matrix.browser }}
+      - run: python tests/ui_conventions_browser.py
+        env:
+          FLUX_BROWSER: ${{ matrix.browser }}
+      - run: python tests/catalog_library_browser.py
+        env:
+          FLUX_CATALOG_BROWSER: ${{ matrix.browser }}
+      - run: python tests/campus_mobile_browser.py
+        env:
+          FLUX_BROWSER: ${{ matrix.browser }}
+      - run: python tests/v1214_readout_browser.py
+        env:
+          FLUX_BROWSER: ${{ matrix.browser }}
+      - run: python tests/v1215_workspace_browser.py
+        env:
+          FLUX_BROWSER: ${{ matrix.browser }}
+      - run: python tests/observatory_field_parity_browser.py
+        env:
+          FLUX_BROWSER: ${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v1212-mobile-${{ matrix.browser }}
+          path: |
+            reports/v1212/
+            reports/v1214/
+            reports/v1215/
+            reports/navigation-transitions/**
+            reports/ui-conventions/**
+            reports/resource-library/**
+            reports/observatory-field/**
+          if-no-files-found: warn

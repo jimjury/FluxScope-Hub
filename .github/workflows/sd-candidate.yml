@@ -1,0 +1,58 @@
+name: SD resource candidate
+on:
+  push:
+    branches: [codex/sd-resource-support]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sd-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verified-release:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/esp32-release.yml
+    secrets: inherit
+  published-updater:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify actual published flasher buttons and firmware download
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./tools/verify_published_flasher.ps1 -OutDir published-updater-probe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: published-updater-baseline
+          path: |
+            published-updater-probe/result.json
+            published-updater-probe/online-*.txt
+          if-no-files-found: warn
+  package:
+    needs: [verified-release, published-updater]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: FluxScope-Hub-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: sd-browser-evidence
+          path: candidate/reports/sd-resources
+      - run: python tools/package_sd_candidate.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FluxScope-SD-V1.2.11-candidate
+          path: candidate/
+          if-no-files-found: error

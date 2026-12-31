@@ -50,6 +50,10 @@ def main():
     parse=ota_c.index('parse_release(buffer,ctx.received,release)',sig)
     assert sig<parse
     assert 'strcmp(hex,release.sha256)' in ota_c
+    app=read('firmware/main/app_ota.c')
+    assert app.index('hash_memory(data,size,digest,cancelled)')<app.index('esp_ota_begin(target,size,&handle)')
+    assert ota_c.index('free(package);',ota_c.index('app_ota_prepare_memory'))<ota_c.index('if(!enter_commit())')
+    assert 'MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT' in app and 'esp_ota_abort(handle)' in app
     assert 'strcmp(hex,s_web_sha)' in ota_c
     assert 'esp_ota_end(handle)' in ota_c and 'esp_ota_set_boot_partition(target)' in ota_c
     assert 'esp_ota_mark_app_invalid_rollback_and_reboot()' in web

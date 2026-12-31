@@ -1,0 +1,35 @@
+.rail>.brand{padding-top:12px;padding-bottom:8px;font-size:23px;gap:8px;min-height:0}
+.rail>.brand svg{width:27px;height:27px}
+.rail .profile-switch{display:flex;align-items:center;gap:8px;margin:0;padding:4px 16px 8px;white-space:nowrap;font-size:13px;font-weight:500}
+.rail .profile-switch select{flex:1;min-width:0;width:auto;font:inherit}
+@media(max-width:950px){.rail .profile-switch select{font-size:16px;min-height:44px}}
+.mobile-head .brand{font-size:23px}.mobile-head .brand svg{width:27px;height:27px}
+
+/* Task-specific additions only. Fonts, SVG icons, cards and mobile behavior are SOC's. */
+.soh-profile .task-choices[hidden],.soh-profile .task-grid[hidden]{display:none}
+.soh-profile .metric-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+.soh-profile .task-choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.soh-profile .task-choices label{display:flex;gap:6px;align-items:center}
+.soh-profile .task-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;overflow:auto;min-height:0;flex:1;padding:0 14px 12px}
+.soh-profile .task-grid article{min-width:0;border:1px solid var(--line);border-radius:8px;padding:10px}
+.soh-profile .task-grid canvas{width:100%;height:145px;display:block}
+.soh-profile .task-grid h3{font:inherit;margin:0 0 6px}.soh-profile .task-grid p{font-size:11px;margin:7px 0 0;line-height:1.6}
+.soh-profile #sohContext{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;max-width:50vw}
+@media(max-width:950px){.soh-profile .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.soh-profile .task-grid{grid-template-columns:1fr}.soh-profile .task-choices label{min-width:44px;min-height:44px}}
+
+
+.soh-profile .task-choices{display:grid;grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(36px,1fr));gap:7px;margin-top:10px}
+.soh-profile .task-choices[hidden]{display:none}
+.soh-profile .task-choices label{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;min-height:36px;border:1px solid var(--line);border-radius:6px;background:var(--panel);cursor:pointer;margin:0}
+.soh-profile .task-choices input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.soh-profile .task-choices label:has(input:checked){background:#e7f2eb;border-color:#88b59f;color:#17664f}
+.soh-profile .task-choices label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.soh-profile .task-grid{align-content:start;gap:9px;padding:0 10px 10px}
+.soh-profile .task-grid article{padding:9px;display:flex;flex-direction:column;gap:5px}
+.soh-profile .task-grid header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.soh-profile .task-grid h3{margin:0;min-width:0;font-size:12px;line-height:1.5}
+.soh-profile .task-grid button{flex-shrink:0;padding:5px 8px;min-height:30px;margin:0}
+.soh-profile .task-grid p{margin:0;line-height:1.5;font-size:11px;min-height:17px}
+.soh-profile .task-grid canvas{height:138px}
+.soh-profile .chart-footer:has(#chartZoomNote:empty){display:none}
+@media(max-width:950px){.soh-profile .task-choices{grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}.soh-profile .task-choices label{min-height:44px}.soh-profile .task-grid button{min-height:44px}.soh-profile .task-grid canvas{height:165px}.soh-profile .task-grid p{font-size:12px}}

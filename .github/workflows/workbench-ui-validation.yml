@@ -1,7 +1,6 @@
 name: Huawei workbench UI validation
 on:
   pull_request:
-    branches: [huawei-cloud]
     paths:
       - 'runtime/web/**'
       - 'runtime/site/**'
@@ -35,15 +34,33 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install -r desktop/requirements-build.txt "paramiko>=3.5,<5"
+      - run: python -m pip install -r desktop/requirements-build.txt
       - run: python -m unittest discover -s desktop/tests -v
-      - name: Build and exercise packaged Huawei PC
-        env:
-          DESKTOPS: '["pc"]'
-        run: python tools/huawei_build.py "$env:DESKTOPS" "$env:GITHUB_SHA"
+      - name: Build unchanged PC launcher for compatibility validation
+        shell: pwsh
+        run: |
+          $v=(Get-Content desktop/versions/pc -Raw).Trim()
+          Set-Content desktop/build_info.py -Encoding ascii -Value @(('COMMIT = "'+$env:GITHUB_SHA+'"'),('VERSION = "'+$v+'"'))
+          python tools/windows_version.py pc
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --paths tools --paths runtime --version-file build/pc-version.txt --name FluxScope-PC desktop/pc.py
+          if ($LASTEXITCODE -ne 0) { throw 'PC build failed' }
+      - name: Exercise packaged PC callbacks
+        shell: pwsh
+        run: |
+          $exe=(Resolve-Path dist/FluxScope-PC.exe).Path
+          function Run-Checked($arg) {
+            $p=Start-Process -FilePath $exe -ArgumentList $arg -PassThru -WindowStyle Hidden
+            if (-not $p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; throw "timeout: $arg" }
+            if ($p.ExitCode -ne 0) { throw "failed: $arg" }
+          }
+          Run-Checked '--smoke'
+          Run-Checked '--update-probe probe.txt'
+          if ((Get-Content probe.txt -Raw) -ne $env:GITHUB_SHA) { throw 'Wrong PC build' }
+          Run-Checked '--smoke-pc callback.txt'
+          if ((Get-Content callback.txt -Raw) -ne 'PASS') { throw 'PC callback failed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: Huawei-PC-workbench-compatibility
+          name: pc-workbench-compatibility
           path: |
-            huawei-pc.log
-            FluxScope-PC.version
+            callback.txt
+            probe.txt

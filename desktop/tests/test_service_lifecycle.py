@@ -33,13 +33,18 @@ class Lifecycle(unittest.TestCase):
 
     def test_close_only_destroys_window(self):
         m=M.Manager.__new__(M.Manager);m.busy=False;m.jobs={'资源':Mock()};m.w=Mock();m.stop_impl=Mock()
-        with patch.object(M.messagebox,'askyesno') as confirm:m.close()
-        m.w.destroy.assert_called_once();m.stop_impl.assert_not_called();confirm.assert_not_called()
+        with patch.object(M.messagebox,'askyesno',return_value=True) as confirm:m.close()
+        m.w.destroy.assert_called_once();m.stop_impl.assert_not_called();confirm.assert_called_once()
 
     def test_close_waits_for_an_active_maintenance_action(self):
         m=M.Manager.__new__(M.Manager);m.busy=True;m.w=Mock()
         with patch.object(M.messagebox,'showinfo') as message:m.close()
         message.assert_called_once();m.w.destroy.assert_not_called()
+
+    def test_cancel_window_close_keeps_window_and_services(self):
+        m=M.Manager.__new__(M.Manager);m.busy=False;m.w=Mock();m.stop_impl=Mock()
+        with patch.object(M.messagebox,'askyesno',return_value=False):m.close()
+        m.w.destroy.assert_not_called();m.stop_impl.assert_not_called()
 
     def test_reopen_start_reuses_service_before_it_binds_a_port(self):
         m=M.Manager.__new__(M.Manager);m.jobs={};m.note=Mock()

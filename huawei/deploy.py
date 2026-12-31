@@ -13,11 +13,14 @@ COMPUTE_PORT=18879
 COMPUTE_ENV=APP/'compute-venv'
 PREFIX='FluxScope-Hub/'
 REQUIRED={'huawei/gateway.py','huawei/deploy.py','tools/share_vm.py','tools/remote_compute.py','tools/import_local_archive.py','tools/prepare_cache.py','cloud/catalog_store.py','web/portal/resources.html','web/portal/resources.js','web/portal/portal.css','web/portal/cloud-client.js'}
-REQUIRED |= {'huawei/launch.py','VERSION','tools/browser_assets.py','tools/ota_mirror.py','tools/ota_package.py','web/portal/pc.html','web/portal/pc.js','runtime/site/index.html','runtime/site/app.js','runtime/site/bridge.js','runtime/site/gru-worker.js','runtime/site/style.css','runtime/site/parquet-worker.js','runtime/main.py','runtime/app/server.py','runtime/app/storage.py','runtime/models/network.py'}
+REQUIRED |= {'desktop/versions/source','huawei/access_admin.py','tools/access_registry.py','tools/access_gateway.py','runtime/app/diagnostics.py','runtime/app/service_identity.py','huawei/launch.py','VERSION','tools/browser_assets.py','tools/ota_mirror.py','tools/ota_package.py','web/portal/pc.html','web/portal/pc.js','runtime/site/index.html','runtime/site/app.js','runtime/site/bridge.js','runtime/site/gru-worker.js','runtime/site/style.css','runtime/site/parquet-worker.js','runtime/main.py','runtime/app/server.py','runtime/app/storage.py','runtime/models/network.py'}
 ALLOWED=set(REQUIRED)|{'web/portal/compute.html','web/portal/compute.js'}
 def allowed(rel):
     p=PurePosixPath(rel)
-    return rel in ALLOWED or (rel.startswith(('runtime/site/','runtime/app/','runtime/models/','runtime/web/','runtime/docs/')) and p.suffix in ('.py','.html','.js','.css','.json','.svg','.txt','.md','.csv') and not any(x in p.parts for x in ('private','library','runs','__pycache__')))
+    if rel in ALLOWED or rel in ('VERSION','firmware/VERSION','runtime/main.py','desktop/versions/source'):return True
+    if p.is_absolute() or any(x in p.parts for x in ('..','.','private','library','runs','__pycache__','Archive','cache','logs','reports')):return False
+    return rel.startswith(('tools/','huawei/','cloud/','runtime/site/','runtime/app/','runtime/models/','runtime/web/','runtime/browser/','runtime/sdk/','runtime/tools/','runtime/docs/','web/portal/')) and p.suffix in ('.py','.html','.js','.css','.json','.svg','.txt','.md','.csv','.wasm')
+
 def run(*args,timeout=120,check=True):
     return subprocess.run([str(x) for x in args],check=check,timeout=timeout)
 def sha(path):
@@ -125,11 +128,15 @@ def health(timeout=100):
             # TCP to loopback, verify TLS against the configured public IP.
             with socket.create_connection(('127.0.0.1',8766),timeout=3) as raw,ctx.wrap_socket(raw,server_hostname=cfg['ip']) as s:
                 token=(STATE/'read-token.txt').read_text().strip()
-                s.sendall(('GET /api/resources?group=summary HTTP/1.1\r\nHost: '+cfg['ip']+'\r\nAuthorization: Bearer '+token+'\r\nConnection: close\r\n\r\n').encode('ascii'))
+                s.sendall(('GET /health HTTP/1.1\r\nHost: '+cfg['ip']+'\r\nAuthorization: Bearer '+token+'\r\nConnection: close\r\n\r\n').encode('ascii'))
                 response=http.client.HTTPResponse(s);response.begin()
                 if response.status!=200:raise RuntimeError('Health HTTP '+str(response.status))
                 result=json.loads(response.read(1024*1024))
-                if not isinstance(result.get('counts'),dict):raise RuntimeError('Missing resource summary')
+                sys.path.insert(0,str(APP/'current/runtime'))
+                from app import service_identity
+                if service_identity.compare((APP/'current').resolve(),'resource',{'status':200,'body':result})!='CURRENT':raise RuntimeError('Resource service identity mismatch')
+                metrics=STATE/'metrics/metrics.json'
+                result['counts']=json.loads(metrics.read_text()).get('counts',{})
                 return result
         except Exception as e:last=type(e).__name__;time.sleep(.5)
     raise RuntimeError('Local authenticated TLS health failed: '+last)
@@ -252,7 +259,7 @@ def import_archive(archive,expected):
         if was:run('systemctl','start',UNIT);health()
 def status():
     c=config();m=STATE/'metrics/metrics.json'
-    print(json.dumps({'installed':installed(),'active':active(),'commit':(APP/'current').resolve().name,'version':(APP/'current/VERSION').read_text().strip() if (APP/'current/VERSION').is_file() else 'legacy','compute':compute_enabled(),'public':c['bind']=='0.0.0.0','url':'https://'+c['ip']+':8766','metrics':json.loads(m.read_text()) if m.exists() else {}},ensure_ascii=False))
+    print(json.dumps({'installed':installed(),'active':active(),'commit':(APP/'current').resolve().name,'version':(APP/'current/desktop/versions/source').read_text().strip() if (APP/'current/desktop/versions/source').is_file() else 'legacy','compute':compute_enabled(),'public':c['bind']=='0.0.0.0','url':'https://'+c['ip']+':8766','metrics':json.loads(m.read_text()) if m.exists() else {}},ensure_ascii=False))
 def profile():
     c=config()
     print(json.dumps({'protocol':1,'url':'https://'+c['ip']+':8766','token':(STATE/'read-token.txt').read_text().strip(),'ca_pem':(STATE/'tls/ca.pem').read_text()},ensure_ascii=False))
@@ -355,13 +362,16 @@ def import_ota(archive,expected):
 def main():
     if os.geteuid()!=0:raise SystemExit('Run through authorized root SSH')
     os.umask(0o077)
-    p=argparse.ArgumentParser();p.add_argument('action',choices=['install','import','status','profile','start','stop','restart','publish','private','rollback','renew','rotate','logs','cache','compute-enable','compute-disable','compute-token','ota-import']);p.add_argument('args',nargs='*');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('action',choices=['install','import','status','profile','start','stop','restart','publish','private','rollback','renew','rotate','logs','cache','compute-enable','compute-disable','compute-token','ota-import','access']);p.add_argument('args',nargs='*');a=p.parse_args()
     STAGE.mkdir(mode=0o700,exist_ok=True)
     with (STAGE/'deploy.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         if a.action=='install':install(*a.args);return
         if not installed():raise RuntimeError('Huawei service not installed')
         if a.action=='import':import_archive(*a.args)
+        elif a.action=='access':
+            if len(a.args)!=1 or len(a.args[0])>65536:raise ValueError('ACCESS_RPC_SIZE')
+            run('runuser','-u',USER,'--','/usr/bin/python3','-B',APP/'current/huawei/access_admin.py',STATE,a.args[0],timeout=50)
         elif a.action=='status':status()
         elif a.action=='profile':profile()
         elif a.action=='publish':change_bind('0.0.0.0')

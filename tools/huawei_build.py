@@ -11,11 +11,12 @@ def main():
         version=(ROOT/'desktop/versions'/component).read_text().strip()
         (ROOT/'desktop/build_info.py').write_text(f'COMMIT = "{a.commit}"\nCHANNEL = "huawei"\nVERSION = "{version}"\n',encoding='ascii')
         name=NAMES[component]
+        subprocess.run([sys.executable,'tools/windows_version.py',component],check=True)
         extra=['--paths','tools','--hidden-import','ota_mirror','--hidden-import','ota_package','--collect-all','paramiko','--collect-all','cryptography'] if component=='manager' else []
         if component=='flasher':
             for module in ('esptool','espsecure','espefuse','serial'):extra+=['--collect-all',module]
         source='huawei_manager' if component=='manager' else component
-        subprocess.run([sys.executable,'-m','PyInstaller','--noconfirm','--clean','--onefile','--windowed','--name',name,*extra,'desktop/'+source+'.py'],check=True)
+        subprocess.run([sys.executable,'-m','PyInstaller','--noconfirm','--clean','--onefile','--windowed','--paths','tools','--paths','runtime','--version-file',f'build/{component}-version.txt','--name',name,*extra,'desktop/'+source+'.py'],check=True)
         exe=ROOT/'dist'/(name+'.exe')
         subprocess.run([str(exe),'--smoke'],check=True,timeout=60)
         marker=ROOT/(name+'.version')

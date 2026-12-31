@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-30",
+  "version": "1.2.40",
+  "firmware_commit": "01d6a132be29e76b0b32e6ff98e3d919c1fc1976",
+  "profile": "rndis",
+  "result": "PASS single signed V1.2.39-to-V1.2.40 physical OTA and normal UI restart",
+  "mirror_files_verified": 5,
+  "mirror_signature_valid": true,
+  "install_confirmations": 1,
+  "ota_elapsed_s": 779.06,
+  "published_web_files_verified": 153,
+  "preserved_configuration_fields": 9,
+  "normal_restart_confirmations": 1,
+  "reset_reason_after_restart": 3,
+  "confirmed_ota_state": "valid",
+  "last_observed_uptime_s": 209,
+  "same_version_discovery": "up-to-date",
+  "same_version_install_disabled": true,
+  "confirmation_window_observation_samples": 10,
+  "storage_writer_version": "1.2.39",
+  "storage": {
+    "files_written": 153,
+    "gc_calls": 276,
+    "gc_failures": 0,
+    "quick_gc_calls": 820,
+    "quick_gc_reclaimed": 820,
+    "erase_calls": 820,
+    "flash_write_calls": 40534
+  },
+  "storage_errors": {
+    "error": 0,
+    "sys_errno": 0,
+    "close_errno": 0,
+    "close_result": 0,
+    "spiffs_error": 0,
+    "flash_error": 0,
+    "gc_failures": 0
+  },
+  "spiffs_used_before": 2827264,
+  "spiffs_used_after": 5654528,
+  "spiffs_total": 8667281,
+  "diagnostic_export_css_viewports": [
+    1440,
+    375
+  ],
+  "physical_android_browser_tested": false,
+  "sd_mounted": false,
+  "not_verified": [
+    "V40 automatic legacy retirement on hardware: the legacy copies were already retired by authorized V39 maintenance",
+    "multiple successive OTA upgrades",
+    "power-loss injection",
+    "long-duration endurance",
+    "original V38-to-V39 panic root cause"
+  ],
+  "original_V38_to_V39_failure_preserved": true,
+  "private_raw_evidence_uploaded": false
+}

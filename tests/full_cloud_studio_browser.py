@@ -1,5 +1,7 @@
 """Remote full transfer to the actual shared studio, over PC and simulated device transport."""
 from pathlib import Path
+from ui_navigation_support import click_control,set_playback_speed
+from browser_navigation import wait_for_saved_run
 from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1]
@@ -26,7 +28,7 @@ with sync_playwright() as pw:
      import base64
      state['upload'].append(base64.b64decode(body['chunk']));return r.fulfill(json={'job':j,'next_offset':body['offset']+len(state['upload'][-1]),'total':body['total']})
     if a=='start':
-     state['start']+=1
+     state.setdefault('job',j);state['start']+=1
      if not direct:assert body['data']=='upload' and body['normalized'] and body['upload_target']=='SOC' and body['upload_factor']==100
      return r.fulfill(json={'status':'accepted','job':j})
     if a=='status':return r.fulfill(json={'status':'completed','processed':count,'total':count})
@@ -58,7 +60,7 @@ with sync_playwright() as pw:
    job=page.locator('#job-id').input_value();state['reentered']=True
    page.goto(origin+'/');page.goto(origin+'/compute.html')
    expect(page.locator('#job-id')).to_have_value(job);page.locator('#compute-token').fill('compute-token');page.locator('#resume').click()
-  page.wait_for_url('**/fluxscope/?run=*',timeout=90000)
+  wait_for_saved_run(page,origin=origin,expected_run='RUN_remote_'+state['job'],timeout=90000)
   page.wait_for_function('S.points.length===13788 && S.summary?.scored===13757',timeout=90000)
   expect(page.locator('#transportTitle')).to_have_text('推理完成')
   expect(page.locator('#remoteRunSource')).to_contain_text('Cloud weight')
@@ -70,14 +72,14 @@ with sync_playwright() as pw:
   with page.expect_download() as dl:page.locator('#downloadCsv').evaluate('b=>b.click()')
   assert len(dl.value.path().read_text(encoding='utf-8-sig').splitlines())==count+1
   page.reload();page.wait_for_function('S.points.length===13788',timeout=90000)
-  before=list(offsets);page.goto(origin+'/compute.html');page.locator('#open-local').click();page.wait_for_url('**/fluxscope/?run=*',timeout=15000);page.wait_for_function('S.points.length===13788',timeout=30000);assert offsets==before
+  before=list(offsets);page.goto(origin+'/compute.html');page.locator('#open-local').click();wait_for_saved_run(page,origin=origin,expected_run='RUN_remote_'+state['job'],timeout=15000);page.wait_for_function('S.points.length===13788',timeout=30000);assert offsets==before
   assert page.locator('#remoteRunSelect').input_value().startswith('RUN_remote_')
-  page.locator('#speedRange').fill('6');expect(page.locator('#startBtn')).to_contain_text('回放云端结果')
+  set_playback_speed(page,'6');expect(page.locator('#startBtn')).to_contain_text('回放云端结果')
   page.locator('#startBtn').click();page.wait_for_function('S.replay && S.points.length>0 && S.points.length<S.remoteData.length')
   page.locator('#pauseBtn').click();page.wait_for_function('S.paused');frozen=page.evaluate('S.points.length');page.wait_for_timeout(200);assert page.evaluate('S.points.length')==frozen
   page.locator('#pauseBtn').click();page.wait_for_function('!S.active && S.points.length===13788',timeout=20000);assert offsets==before
-  page.locator('#remoteLocal').click();expect(page.locator('#startBtn')).to_contain_text('开始本地推理');assert page.evaluate('S.remoteData===null')
-  page.locator('#remoteRunSelect').select_option(index=1);page.wait_for_function('S.points.length===13788');page.locator('#remoteDelete').click();expect(page.locator('#remoteRunSelect option')).to_have_count(1);assert offsets==before
+  click_control(page,'#remoteLocal');expect(page.locator('#startBtn')).to_contain_text('执行推理');assert page.evaluate('S.remoteData===null')
+  page.locator('#remoteRunSelect').select_option(index=1);page.wait_for_function('S.points.length===13788');click_control(page,'#remoteDelete');expect(page.locator('#remoteRunSelect option')).to_have_count(1);assert offsets==before
   assert not errors,errors
   page.close()
  browser.close()

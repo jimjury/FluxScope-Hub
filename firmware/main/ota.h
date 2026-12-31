@@ -11,3 +11,5 @@ void flux_ota_add_diagnostics(cJSON *json);
 esp_err_t flux_ota_check_handler(httpd_req_t *req);
 esp_err_t flux_ota_start_handler(httpd_req_t *req);
 esp_err_t flux_ota_status_handler(httpd_req_t *req);
+
+esp_err_t flux_ota_cancel_handler(httpd_req_t *req);

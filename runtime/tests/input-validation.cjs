@@ -87,6 +87,7 @@ test('prediction-only export has zero scoring flags and keeps causal state', asy
 });
 test('application API imports, rejects before replay, and exports from a safe rerun', async () => {
   const persisted = new Map();
+  let rejectFinalPut=false;
   const finish = value => {
     const req = {result:value};
     queueMicrotask(() => req.onsuccess?.());
@@ -99,7 +100,8 @@ test('application API imports, rejects before replay, and exports from a safe re
     tx.objectStore=()=>({
       get:key=>result(values.get(key)),
       getAll:()=>result([...values.values()]),
-      put:job=>{values.set(job.id,job);return result(job.id);},
+      put:job=>{if(rejectFinalPut&&job.points?.length)throw new DOMException('Fixture quota','QuotaExceededError');values.set(job.id,job);return result(job.id);},
+      add:job=>{if(values.has(job.id))throw new DOMException('Duplicate identity','ConstraintError');values.set(job.id,structuredClone(job));return result(job.id);},
       delete:key=>{values.delete(key);return result(null);},
       clear:()=>{values.clear();return result(null);},
     });
@@ -114,7 +116,11 @@ test('application API imports, rejects before replay, and exports from a safe re
     terminate(){}
   }
   const window={fetch:async()=>Response.json({weights:[],models:[],datasets:[]})};
-  runInNewContext(bridge,{window,Worker,Response,URL,location:{href:'http://localhost/'},
+  const FluxWorkflow=require('../browser/workflow-core.js');
+  // This VM tests the real API and worker. Browser module byte identities
+  // are covered by actual-browser tests; label that dependency explicitly.
+  const FluxWorkflowUI={engineIdentity:async()=>({kind:'unit-fixture'})};
+  runInNewContext(bridge,{window,Worker,Response,URL,FluxWorkflow,FluxWorkflowUI,location:{href:'http://localhost/'},
     indexedDB:{open:()=>finish(db)},document:{addEventListener(){}}});
   const api=async (path,data)=>(await window.fetch('/api/'+path,{body:data&&JSON.stringify(data)})).json();
   const upload=async(name,contents)=>(await (await window.fetch('/api/upload?name='+name,{body:new Blob([contents])})).json()).path;
@@ -145,6 +151,17 @@ test('application API imports, rejects before replay, and exports from a safe re
   assert.equal(valid.summary.scored,0);
   const out=await (await window.fetch('/api/download?path=runs/'+valid.id+'/predictions.csv')).text();
   assert.ok(out.trim().split('\n').slice(1).every(row=>row.split(',')[5]==='false'));
+  const earlier=await getResult({...req,target_column:'',submission_id:'f'.repeat(32)});
+  const later=await getResult({...req,target_column:'',submission_id:'0'.repeat(32)});
+  assert.equal((await api('history'))[0].id,later.id,'history must use time rather than opaque submission hashes');
+  for(let i=0;i<9;i++)await getResult({...req,target_column:''});
+  const restored=await api('run?id='+earlier.id);
+  assert.equal(restored.points.length,4,'old durable runs remain available after cache eviction');
+  rejectFinalPut=true;
+  const unsaved=await getResult({...req,target_column:'',submission_id:'e'.repeat(32)});
+  assert.match(unsaved.storage_warning,/未能保存/);
+  assert.match((await api('start',{...req,target_column:'',submission_id:'d'.repeat(32)})).error,/未保存/);
+  assert.equal((await api('run?id='+unsaved.id)).points.length,4,'unsaved results remain available for explicit export');
 });
 
 test('multi-target GRU enforces ordered dimensions and scores each output independently', async () => {
@@ -194,4 +211,23 @@ test('a numeric chart coordinate is separate from pacing and validated before re
   assert.match((await run({...request(rows),axis_column:'cycle'})).error,/第3条数据.*横轴列「cycle」/);
   rows[2].cycle=9;
   assert.match((await run({...request(rows),axis_column:'cycle'})).error,/横轴列「cycle」.*非递减/);
+});
+
+test('portable primary-output aliases are lossless and keep non-duplicate and multiple outputs', () => {
+  const W=require('../browser/workflow-core.js');
+  const primary={prediction:0.12345678901234566,truth:null,error:null,is_scored:false,rmse:null,mae:null,scored:0};
+  const point={row:0,time:1,features:[1.0000000000000002],...primary,outputs:{trend:{...primary}}};
+  const record={id:'RUN_alias',status:'completed',request:{model:{features:['x'],outputs:[{id:'trend'}]}},points:[point]};
+  const compact=W.publicRecord(record);
+  assert.equal(compact.points[0].outputs,undefined);
+  for(const [key,value] of Object.entries(primary))assert.equal(compact.points[0][key],value);
+  assert.equal(compact.points[0].features[0],point.features[0]);
+  assert.ok(point.outputs,'the in-memory original is unchanged');
+  assert.equal(W.validateRecord(JSON.parse(JSON.stringify(compact))).points.length,1);
+  point.outputs.trend.additional=42;
+  assert.equal(W.publicRecord(record).points[0].outputs.trend.additional,42);
+  delete point.outputs.trend.additional;point.outputs.trend.prediction=0.5;
+  assert.equal(W.publicRecord(record).points[0].outputs.trend.prediction,0.5);
+  record.request.model.outputs.push({id:'other'});point.outputs.other={...primary,prediction:2};
+  assert.equal(W.publicRecord(record).points[0].outputs.other.prediction,2);
 });

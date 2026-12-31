@@ -1,0 +1,15 @@
+/* Shared icon fallback: begin */
+if(typeof setActionIcon!=='function')window.setActionIcon=function(e,k,l,v=''){if(!e)return e;e.textContent=v||({search:'搜索',files:'查看文件',download:'下载',refresh:'刷新',next:'下一页'}[k]||l);e.setAttribute('aria-label',l);return e};
+/* Shared icon fallback: end */
+setActionIcon(document.getElementById('retry-state'),'refresh','重新检测','重新检测');
+(function(){'use strict';var $=function(id){return document.getElementById(id);},busy=false,device=null;
+function visibility(show){$('password').type=show?'text':'password';$('toggle-password').setAttribute('aria-pressed',String(show));$('toggle-password').setAttribute('aria-label',show?'隐藏密码':'显示密码');}
+$('toggle-password').onclick=function(){visibility($('password').type==='password');};
+function message(e){var s=String(e.message||e);if(s.indexOf('DEVICE_ORIGIN')>=0)return '访问来源校验失败（DEVICE_ORIGIN）。请在独立浏览器中使用 http://设备IP/mobile.html 或设备域名打开，勿使用网页翻译或代理入口。';return e.name==='AbortError'?'连接超时，请检查 Wi-Fi 后重试。':s;}
+async function request(path,body){var c=new AbortController(),timer=setTimeout(function(){c.abort();},12000);try{var r=await fetch(path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:c.signal});if(!r.ok)throw Error((await r.text()).slice(0,240));return await r.json();}finally{clearTimeout(timer);}}
+async function inspect(){if(busy)return;busy=true;$('submit').disabled=true;$('retry-state').hidden=true;try{device=await request('/api/mobile/state');if(device.authenticated){location.replace('/');return;}var first=!device.password_set;$('login-title').textContent=first?'设置设备密码':'登录设备';$('password').autocomplete=first?'new-password':'current-password';$('submit').textContent=first?'保存设备密码':'登录';$('setup-guide').textContent=first?(device.via_ap?'请设置设备登录密码。保存后可配置手机热点。':'首次设密需连接 ESP32 自身的 FluxScope-设备后六位 热点，再打开 http://192.168.4.1/mobile.html。'):'输入已设置的设备密码。忘记密码时，可通过电脑 USB 设备健康页重置。';$('submit').disabled=first&&!device.via_ap;$('message').textContent='';}catch(e){$('message').textContent=message(e);$('retry-state').hidden=false;}finally{busy=false;}}
+$('login').onsubmit=async function(e){e.preventDefault();if(busy||$('submit').disabled)return;var password=$('password').value;if(password.length<6||password.length>63||!/^[\x21-\x7e]+$/.test(password)){$('message').textContent='使用 6–63 位英文、数字或符号密码，不含空格。';return;}busy=true;$('submit').disabled=true;$('message').textContent='正在连接…';try{await request('/api/mobile/login',{password:password});device.password_set=true;$('submit').textContent='登录';$('login-title').textContent='登录设备';$('password').autocomplete='current-password';$('password').value='';visibility(false);location.replace('/');}catch(e){$('message').textContent=message(e);}finally{busy=false;$('submit').disabled=!!device&&!device.password_set&&!device.via_ap;}};
+$('retry-state').onclick=inspect;
+if(!(window.fetch&&window.Promise&&window.AbortController&&window.indexedDB)){$('message').textContent='浏览器缺少所需功能，请更新 Android Chrome 后重试。';return;}
+inspect();
+})();

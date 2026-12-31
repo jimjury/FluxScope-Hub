@@ -1,6 +1,7 @@
 /* Exact PyTorch GRU gate convention, causal state, no future observations. */
 'use strict';
 let weights,features,hidden,state,model,specs,control={paused:false,stop:false,speed:'1'},running=false;
+let rowKernel=null;
 const f32=Math.fround;
 function tensor(spec){
   const bytes=Uint8Array.from(atob(spec.data),c=>c.charCodeAt(0));
@@ -12,6 +13,13 @@ function tensor(spec){
   return result;
 }
 function init(value){
+  rowKernel=null;
+  if(value.format==='fluxscope.sohuda.fp32.v1'){
+    if(typeof SOHUDAKernel==='undefined')importScripts('./sohuda-kernel.js');
+    features=value.features;model=value;specs=outputSpecs(value);
+    if(specs.length!==1)throw Error('SOHUDA只有一个输出');
+    rowKernel=new SOHUDAKernel(value,tensor);return;
+  }
   if(value.format!=='fluxscope.gru.fp32.v1')throw Error('浏览器仅支持FluxScope导出的GRU权重');
   features=value.features;model=value;specs=outputSpecs(value);
   if(!Array.isArray(features)||!features.length||features.some(f=>typeof f!=='string'||!f.trim())||new Set(features).size!==features.length)throw Error('权重必须声明不同的输入特征');
@@ -39,6 +47,7 @@ function linear(x,w,b,out){
   return y;
 }
 function infer(vector){
+  if(rowKernel)return rowKernel.infer(vector);
   const w=weights;
   const u=linear(vector,w['proj.0.weight'],w['proj.0.bias'],w['proj.0.bias'].length);
   for(let i=0;i<u.length;i++)u[i]=u[i]/(1+Math.exp(-u[i]));
@@ -163,9 +172,10 @@ async function replay(req){
     const runtime={status:'running',total:n,device:'browser-cpu',output_unit:specs[0].unit,
       outputs:specs,features,warmup,memory_sampling:'浏览器不提供可靠进程RSS，内存不显示'};
     postMessage({type:'runtime',runtime});
-    const batch=[];let lastFlush=performance.now();
+    const batch=[];let lastFlush=performance.now(),fastTick=performance.now(),fastBudget=0,fastMode=control.speed;
     for(let i=0;i<n;i++){
-      while(control.paused&&!control.stop)await sleep(30);
+      while(control.paused&&!control.stop){await sleep(30);fastTick=performance.now();fastBudget=0;}
+      if(fastMode!==control.speed){fastMode=control.speed;fastTick=performance.now();fastBudget=0;}
       if(control.stop)break;
       const row=data[i],physical=columns.map(c=>numericCell(row[c]));
       const x=Float32Array.from(physical,(v,j)=>{
@@ -184,15 +194,26 @@ async function replay(req){
       }));
       const p={row:i,time,...outputs[first],inference_ms:dt,memory_MiB:null,memory_peak_MiB:null,
         features:physical,...(Object.hasOwn(model,'outputs')?{outputs}:{})};
+      if(req.experiment)p.group=String(row.segment),p.sample_key=row.Cycle,p.display_row=row.display_index;
       if(axis)p.axis_x=axis[i];
       points.push(p);durations.push(dt);batch.push(p);
-      if(control.speed!=='max'||performance.now()-lastFlush>35||i===n-1){postMessage({type:'points',points:batch.splice(0)});lastFlush=performance.now();}
-      if(control.speed!=='max'&&i<n-1){
+      const fast=control.speed==='max'||control.speed==='max70';
+      if(!fast||performance.now()-lastFlush>35||i===n-1){postMessage({type:'points',points:batch.splice(0)});lastFlush=performance.now();}
+      if(!fast&&i<n-1){
         const nextTime=times[i+1];
         const speed=Number(control.speed),until=performance.now()+Math.max(0,nextTime-time)*1000/speed;
         if(!Number.isFinite(speed)||speed<=0)throw Error('回放速度无效');
         while(performance.now()<until){await sleep(Math.min(30,Math.max(0,until-performance.now())));if(control.stop||control.paused||control.speed!==String(speed))break;}
-      }else if(i%24===0)await sleep(0);
+      }else if(i%24===0){
+        await sleep(0);
+        if(control.speed==='max70'){
+          // Match the unthrottled path, including its normal cooperative yield.
+          // Add 3/7 waiting per unit of work: work / (work + wait) = 70%.
+          fastBudget+=Math.max(0,performance.now()-fastTick)*3/7;
+          if(fastBudget>=12){const until=performance.now()+fastBudget;fastBudget=0;while(performance.now()<until){await sleep(Math.min(30,Math.max(0,until-performance.now())));if(control.stop||control.paused||control.speed!=='max70')break;}}
+        }else fastBudget=0;
+        fastTick=performance.now();
+      }
     }
     if(batch.length)postMessage({type:'points',points:batch.splice(0)});
     const sorted=durations.slice().sort((a,b)=>a-b),total=durations.reduce((a,b)=>a+b,0);
@@ -202,12 +223,47 @@ async function replay(req){
       inference_total_seconds:total/1000,inference_mean_ms:durations.length?total/durations.length:null,
       inference_min_ms:q(0),inference_max_ms:q(1),inference_p95_ms:q(.95),inference_p50_ms:q(.5),inference_p99_ms:q(.99),
       replay_wall_seconds:(performance.now()-started)/1000,memory_peak_MiB:null,memory_final_MiB:null,
-      timing_scope:'浏览器Web Worker中的真实单点GRU计算；排除播放等待、图表渲染。不是Python/CUDA性能结果。'};
+      timing_scope:'浏览器Web Worker中的真实单点模型计算；排除播放等待、图表渲染。不是Python/CUDA性能结果。'};
+    if(req.experiment){
+      const groups=new Map();
+      for(const p of points){if(!p.is_scored)continue;const g=groups.get(p.group)||{scored:0,sq:0,abs:0,ape:0};g.scored++;g.sq+=p.error*p.error;g.abs+=Math.abs(p.error);g.ape+=Math.abs(p.error)/Math.max(Math.abs(p.truth),1e-6)*100;groups.set(p.group,g);}
+      summary.pooled_metrics={...target_metrics[first]};summary.group_selection=req.group_selection;summary.aggregation='group_macro';
+      summary.group_metrics=Object.fromEntries([...groups].map(([key,g])=>[key,{scored:g.scored,RMSE:Math.sqrt(g.sq/g.scored),MAE:g.abs/g.scored,MAPE:g.ape/g.scored}]));
+      const values=Object.values(summary.group_metrics);for(const k of ['RMSE','MAE','MAPE'])summary[k]=values.length?values.reduce((s,g)=>s+g[k],0)/values.length:null;
+      summary.target_metrics[first]=Object.fromEntries(['RMSE','MAE','MAPE','scored'].map(k=>[k,summary[k]]));summary.state_reset='independent rows; saved preprocessing; original scored samples only';
+    }
     postMessage({type:'summary',summary});
   }finally{running=false;}
 }
+let live=null;
+function liveStart(req){
+ if(running||live)throw Error('已有推理正在进行');init(req.model);
+ const warmup=req.warmup??0;if(!Number.isSafeInteger(warmup)||warmup<0)throw Error('不评分点数无效');
+ const columns=features.map(f=>req.mapping?.[f]||f);if(new Set(columns).size!==columns.length)throw Error('实时输入不能重复绑定');
+ const scaling=features.map(f=>{if(req.input_kind!=='raw')return null;const offset=numericCell(req.scaler?.offset?.[f]),scale=numericCell(req.scaler?.scale?.[f]);if(!Number.isFinite(offset)||!Number.isFinite(scale)||scale===0)throw Error('实时原始输入缺少保存的scaler：'+f);return {offset,scale};});
+ live={req,columns,scaling,row:0,last:null,started:performance.now(),total:0,min:Infinity,max:0};
+ postMessage({type:'runtime',runtime:{status:'running',device:'browser-cpu',total:null,features,outputs:specs,warmup,source:'live'}});
+}
+function liveSamples(frames){
+ if(!live||!Array.isArray(frames)||frames.length>128)throw Error('实时采样批次无效');const points=[];
+ let previous=live.last;for(const frame of frames){if(!/^\d{1,20}$/.test(String(frame.seq)))throw Error('实时采样序号无效');const seq=BigInt(frame.seq);if(previous!==null&&seq!==previous+1n)throw Error('实时采样缺口，需要停止并开始新段');previous=seq;for(const c of live.columns)if(!Number.isFinite(numericCell(frame.values?.[c])))throw Error('实时输入缺失或无效');}if(live.row+frames.length>100000)throw Error('已达到本段100000点上限，请保存后开始新段');
+ try{for(const frame of frames){
+  if(live.row>=100000)throw Error('已达到本段100000点上限，请保存后开始新段');
+  const seq=BigInt(frame.seq);if(live.last!==null&&seq!==live.last+1n)throw Error('实时采样缺口，需要停止并开始新段');
+  const physical=live.columns.map(c=>numericCell(frame.values[c]));if(physical.some(v=>!Number.isFinite(v)))throw Error('实时输入缺失或无效');
+  const x=Float32Array.from(physical,(v,j)=>live.scaling[j]?(v-live.scaling[j].offset)/live.scaling[j].scale:v);if(x.some(v=>!Number.isFinite(v)))throw Error('实时输入超出模型范围');
+  const tick=performance.now(),values=infer(x),dt=performance.now()-tick;
+  const outputs=Object.fromEntries(specs.map((spec,i)=>{const prediction=values[i]*spec.factor;if(!Number.isFinite(prediction))throw Error('实时输出数值无效');return [spec.id,{prediction,truth:null,error:null,is_scored:false,rmse:null,mae:null,scored:0}];}));
+  points.push({row:live.row++,sample_key:String(seq),...Object.fromEntries(['source_id','session_id','sample_time','clock_domain','receive_time','receive_clock','source_seq','transport_session','transport_receive_time','transport_receive_clock','retained','profile_revision','calibration_versions','calibrated_values'].filter(k=>frame[k]!==undefined).map(k=>[k,frame[k]])),time:frame.time??(performance.now()-live.started)/1000,features:physical,...outputs[specs[0].id],outputs,inference_ms:dt,memory_MiB:null});live.total+=dt;live.min=Math.min(live.min,dt);live.max=Math.max(live.max,dt);live.last=seq;
+ }}finally{if(points.length)postMessage({type:'points',points});}
+}
+function liveStop(status='stopped'){
+ if(!live)return;const value=live;live=null;postMessage({type:'summary',summary:{status,processed:value.row,scored:0,RMSE:null,MAE:null,inference_total_seconds:value.total/1000,inference_mean_ms:value.row?value.total/value.row:null,inference_min_ms:value.row?value.min:null,inference_max_ms:value.row?value.max:null,replay_wall_seconds:(performance.now()-value.started)/1000,timing_scope:'live browser worker model calls only',source:'live',truth_available:false}});
+}
 onmessage=e=>{
  const msg=e.data;
+ if(msg.type?.startsWith('live-')){try{if(msg.type==='live-start')liveStart(msg.request);else if(msg.type==='live-samples')liveSamples(msg.frames);else if(msg.type==='live-stop')liveStop(msg.status||'stopped');}catch(error){postMessage({type:'error',error:error.message});liveStop('failed');}return;}
+ if(msg.type==='validate'){try{init(msg.model);postMessage({type:'validated'});}catch(error){postMessage({type:'error',error:error.message});}return;}
  if(msg.type==='control')Object.assign(control,msg.control);
  if(msg.type==='start')replay(msg.request).catch(error=>postMessage({type:'error',error:error.message}));
 };

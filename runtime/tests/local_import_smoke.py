@@ -49,7 +49,7 @@ def main():
                 print(json.dumps(page.evaluate('({error:mappingError(),model:selectedModel(),weight:selectedWeight(),data:selectedData(),datasets:S.catalog.datasets,view:S.view,group:$("datasetGroup").value,targets:currentTargets(),inputs:namedInputs()})'),ensure_ascii=True),flush=True)
                 page.screenshot(path=str(ROOT/'reports/LATEST_IMPORT_FAILURE.png'))
                 raise AssertionError('Local imported model cannot start')
-            page.locator('#speedRange').fill('6');page.locator('#speedRange').dispatch_event('input')
+            page.locator('#speedRange').fill('3');page.locator('#speedRange').dispatch_event('input')
             page.locator('#startBtn').click();page.wait_for_function('S.summary?.processed===3&&!S.active',timeout=30000)
             output=page.evaluate('({metrics:S.summary.target_metrics,features:S.runModel.features,outputs:S.runtime.outputs})')
             assert len(output['features'])==4 and len(output['metrics'])==2,output

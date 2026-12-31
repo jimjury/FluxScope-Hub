@@ -4,6 +4,11 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk,messagebox,filedialog
 import common as C
+import native_controls as N
+import native_design as D
+from access_view import Panel
+from huawei_access import RemoteRegistry
+import hashlib
 import releases as R
 import huawei_client as H
 
@@ -16,12 +21,19 @@ class Manager:
         self.host=tk.StringVar(value=cfg.get('host',''));self.port=tk.StringVar(value=str(cfg.get('port',22)));self.fp=tk.StringVar(value=cfg.get('fingerprints',''));self.password=tk.StringVar();self.key=tk.StringVar(value=cfg.get('key',''))
         self.root=tk.StringVar(value=cfg.get('pc_root',str(Path.home()/'FluxScope-Huawei-PC')));self.py=tk.StringVar(value=cfg.get('python',''));self.route=tk.StringVar(value=cfg.get('route','usb'))
         self.status=tk.StringVar(value='尚未连接 · '+R.version_label());self.local_status=tk.StringVar(value='本地服务未检查');self.summary=tk.StringVar(value='首次部署：验证 SSH → 部署程序 → 导入资源 → 授权公网 → 配置设备')
-        w.title('FluxScope 华为云管理器 '+R.version_label());w.geometry('1000x760');w.minsize(820,650)
-        style=ttk.Style();style.theme_use('clam');style.configure('.',font=('Microsoft YaHei UI',10));style.configure('TFrame',background='#f3f6f3');style.configure('TLabel',background='#f3f6f3',foreground='#183b2c');style.configure('Accent.TButton',background='#17694d',foreground='white',padding=8);style.configure('TButton',padding=6)
-        h=ttk.Frame(w,padding=16);h.pack(fill='x');ttk.Label(h,text='FluxScope / 华为云控制中心',font=('Microsoft YaHei UI',19,'bold')).pack(anchor='w');ttk.Label(h,textvariable=self.status,wraplength=930).pack(anchor='w',pady=5)
-        tabs=ttk.Notebook(w);tabs.pack(fill='both',expand=True,padx=16,pady=(0,12))
+        w.title('FluxScope 华为云管理器 '+R.version_label());w.geometry('1180x820');w.minsize(1000,650)
+        N.theme(w,modern=True)
+        h=ttk.Frame(w,padding=16);h.pack(fill='x');ttk.Label(h,text='华为云资源管理',font=('Microsoft YaHei UI',19,'bold')).pack(anchor='w');ttk.Label(h,textvariable=self.status,wraplength=930).pack(anchor='w',pady=5)
+        tabs=ttk.Notebook(w);self.tabs=tabs;tabs.pack(fill='both',expand=True,padx=16,pady=(0,12))
         remote=ttk.Frame(tabs,padding=16);local=ttk.Frame(tabs,padding=16);release=ttk.Frame(tabs,padding=16);logs=ttk.Frame(tabs,padding=12)
         for f,t in [(remote,'云端部署 / 资源'),(local,'本地推理 / 设备'),(release,'更新中心'),(logs,'诊断日志')]:tabs.add(f,text=t)
+        self.service_tab=remote;self.path=tk.StringVar();self.public=''
+        def identity(*args):
+            key='|'.join(v.get() for v in (self.host,self.port,self.fp))
+            self.path.set(str(self.settings/'connections'/hashlib.sha256(key.encode()).hexdigest()))
+            self.public='https://'+self.host.get()+':8766' if self.host.get() else ''
+        for variable in (self.host,self.port,self.fp):variable.trace_add('write',identity)
+        identity();self.access_panel=Panel(self,tabs,C,backend=lambda:RemoteRegistry(self.snap()))
         grid=ttk.Frame(remote);grid.pack(fill='x');grid.columnconfigure(1,weight=1)
         for i,(label,var) in enumerate([('服务器公网 IPv4',self.host),('SSH 端口',self.port),('SSH SHA256 指纹（空格分隔）',self.fp),('root 密码（仅内存）',self.password),('私钥路径（可选）',self.key)]):
             ttk.Label(grid,text=label).grid(row=i,column=0,sticky='w',pady=4);ttk.Entry(grid,textvariable=var,show='*' if var is self.password else '',width=8 if var is self.port else 30).grid(row=i,column=1,sticky='w' if var is self.port else 'ew',padx=8)
@@ -56,6 +68,7 @@ class Manager:
         self.row(release,[('下载连接设置',self.network_settings)])
         self.log=tk.Text(logs,bg='#172820',fg='#d9eadf',wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
         self.row(logs,[('清空显示',self.clear_log),('打开日志目录',lambda:R.open_folder(self.settings))])
+        D.finish(w,repaint=True)
         w.protocol('WM_DELETE_WINDOW',self.close);w.after(150,self.tick)
         if '--smoke' in sys.argv:w.after(800,w.destroy)
         elif '--smoke-huawei' in sys.argv:w.after(100,lambda:self.smoke_callbacks(Path(sys.argv[sys.argv.index('--smoke-huawei')+1])))

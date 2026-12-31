@@ -18,7 +18,10 @@ class Workflow(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);(root/'private').mkdir();(root/'private/installed-commit.txt').write_text('a'*40)
             m=M.Manager.__new__(M.Manager);m.root=root;m.latest_sha='a'*40;m.note=Mock();m.status=Mock();m.action=Mock()
-            m.apply_update();m.action.assert_not_called();m.status.set.assert_called_once()
+            with patch.object(M.messagebox,'askyesno',return_value=False) as consent:
+                m.apply_update();m.action.assert_not_called();consent.assert_called_once()
+            with patch.object(M.I,'source_integrity',return_value='VERIFIED'),patch.object(M.messagebox,'askyesno') as consent:
+                m.apply_update();m.action.assert_not_called();m.status.set.assert_called_once();consent.assert_not_called()
     def test_command_timeout_stops_its_child_tree(self):
         fake=Mock(pid=12345,args=['fixture']);fake.communicate.side_effect=[subprocess.TimeoutExpired('fixture',1),('','')]
         child=Mock()
@@ -61,8 +64,11 @@ class Workflow(unittest.TestCase):
     def test_reenable_own_funnel_is_accepted(self):
         host='fixture.example.ts.net:443'
         config={'TCP':{'443':{'HTTPS':True}},'Web':{host:{'Handlers':{'/':{'Proxy':'http://127.0.0.1:8766'}}}},'AllowFunnel':{host:True}}
-        self.assertEqual(C.own_funnel(config),host)
-        config['Web'][host]['Handlers']['/other']={'Proxy':'http://127.0.0.1:8879'}
-        with self.assertRaises(RuntimeError):C.own_funnel(config)
+        # The fixture describes port 8766; do not inherit the developer's private network.json.
+        settings={'resource_host':'127.0.0.1','resource_port':8766,'inference_port':8879,'funnel_port':443}
+        with patch.object(C,'network',return_value=settings):
+            self.assertEqual(C.own_funnel(config),host)
+            config['Web'][host]['Handlers']['/other']={'Proxy':'http://127.0.0.1:8879'}
+            with self.assertRaises(RuntimeError):C.own_funnel(config)
 
 if __name__=='__main__':unittest.main()
