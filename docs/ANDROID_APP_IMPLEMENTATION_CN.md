@@ -68,4 +68,7 @@ S1/S4/S5 已有编译通过的仪器测试，但实际 WebView 引擎、原工�
 | [GitHub Linux Android 硬件加速](https://github.blog/changelog/2024-04-02-github-actions-hardware-accelerated-android-virtualization-now-available/)、[Emulator Runner](https://github.com/ReactiveCircus/android-emulator-runner) | 临时 Ubuntu/KVM 云端运行真实 Android，不改用户 Windows；只授予临时运行器当前用户 KVM 访问；不能连接本地板卡或替代厂商手机 |
 | [Android 模拟器加速](https://developer.android.com/studio/run/emulator-acceleration) | 软件启动失败保留为环境限制，不隐式安装驱动或重启主机 |
 
-云端记录、预览截图和最终产物以真实 Actions 运行继续补齐。
+## 云端运行记录
+
+- [首轮 52978465762](https://github.com/jimjury/FluxScope-Hub/actions/runs/52978465762)：提交 `44f22c166dd2c8da3b291637cef2cffb50f61133`；运行器/JDK/检出成功，SDK 安装 Action 默认请求已被官方移除的旧 `tools` 包而失败，应用和模拟器阶段未执行。修正为显式只安装 `platform-tools`，不用重跑同一失败配置碰运气。
+- 预览截图、真实系统 WebView 和最终产物继续按后续运行补齐；工作流成功与功能验收分别记录。
