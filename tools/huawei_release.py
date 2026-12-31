@@ -85,6 +85,13 @@ def prior_version(repo,component):
     prefix='huawei-'+PREFIX[component]+'-'
     if not content.startswith(prefix):raise ValueError('Wrong Huawei component index')
     return content[len(prefix):]
+
+def pending_components(components,repo):
+    pending=[]
+    for component in components:
+        prior=prior_version(repo,component);current=version(component)
+        if current!=prior:next_patch(prior,current);pending.append(component)
+    return pending
 def prepare_usb(dist,commit):
     from firmware_release import verify_images
     files=verify_images(dist,version('esp32'),commit,None)
@@ -113,7 +120,7 @@ def publish(components,dist,repo,commit):
         prepared.append((c,m))
     # Migration bridge: old Huawei EXEs discover the complete V1.2.2 release once.
     # Future single-component publications leave this legacy entry untouched.
-    if set(components)==set(FILES) and (ROOT/'VERSION').read_text().strip()=='1.2.2':
+    if set(components)==set(FILES) and all(version(c)=='1.2.2' for c in FILES):
         names=set().union(*(FILES[c] for c in FILES if c!='pc'))
         tag='huawei-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
         meta={'schema':1,'tag':tag,'version':'1.2.2','commit':commit}
@@ -133,12 +140,13 @@ def publish(components,dist,repo,commit):
     if snapshot(repo)!=before:raise ValueError('Hub isolation verification failed')
     print('PASS: Huawei immutable assets downloaded and byte-verified; only selected Huawei indexes changed')
 def main():
-    p=argparse.ArgumentParser();p.add_argument('mode',choices=['plan','usb','publish']);p.add_argument('--components',default='all');p.add_argument('--dist',type=Path,default=Path('dist'));a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('mode',choices=['plan','pending','usb','publish']);p.add_argument('--components',default='all');p.add_argument('--dist',type=Path,default=Path('dist'));a=p.parse_args()
     cs=selected(a.components);commit=os.environ.get('GITHUB_SHA','')
     if a.mode=='plan':
         output={'desktops':json.dumps([c for c in cs if c in ('manager','flasher','pc')]),'firmware':str('esp32' in cs).lower(),'source':str('source' in cs).lower(),'components':','.join(cs)}
         with open(os.environ['GITHUB_OUTPUT'],'a') as f:
             for k,v in output.items():f.write(k+'='+v+'\n')
+    elif a.mode=='pending':print(','.join(pending_components(cs,os.environ['GITHUB_REPOSITORY'])))
     elif a.mode=='usb':prepare_usb(a.dist,commit)
     else:publish(cs,a.dist,os.environ['GITHUB_REPOSITORY'],commit)
 if __name__=='__main__':main()

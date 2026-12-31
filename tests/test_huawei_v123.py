@@ -10,6 +10,35 @@ from access_admin import dispatch
 from huawei_access import RemoteRegistry
 
 class HuaweiLatest(unittest.TestCase):
+    def test_later_release_does_not_republish_migration_bridge(self):
+        import huawei_release as publication
+        with tempfile.TemporaryDirectory() as directory:
+            dist=Path(directory)
+            for names in publication.FILES.values():
+                for name in names:(dist/name).write_bytes(b'MZfixture' if name.endswith('.exe') else b'fixture')
+            (dist/'ota-enabled.txt').write_text('false')
+            with patch.dict(os.environ,GITHUB_REF='refs/heads/huawei-cloud'),patch.object(publication,'assert_current'),patch.object(publication,'snapshot',return_value={'main':'unchanged'}),patch.object(publication,'prior_version',return_value='1.2.2'),patch.object(publication,'release') as release,patch.object(publication,'point') as point,patch.object(publication,'api') as api,patch.object(publication,'gh') as gh:
+                publication.publish(publication.selected('all'),dist,'jimjury/FluxScope-Hub','a'*40)
+                self.assertEqual(release.call_count,5);self.assertEqual(point.call_count,5)
+                api.assert_not_called();gh.assert_not_called();self.assertFalse((dist/'manifest.json').exists())
+
+    def test_pending_publication_is_independent_of_changed_version_files(self):
+        import huawei_release as publication
+        with patch.object(publication,'prior_version',return_value='1.2.2'):
+            self.assertEqual(publication.pending_components(['manager','esp32'],'repo'),['manager','esp32'])
+        with patch.object(publication,'prior_version',return_value='1.2.3'):
+            self.assertEqual(publication.pending_components(['manager'],'repo'),[])
+        with patch.object(publication,'prior_version',return_value='1.2.1'):
+            with self.assertRaises(ValueError):publication.pending_components(['manager'],'repo')
+
+    def test_usb_producer_protocol_matches_huawei_consumer(self):
+        import re
+        source=(ROOT/'firmware/main/main.c').read_text(encoding='utf8')
+        handler=source.split('static esp_err_t status_handler(',1)[1].split('static esp_err_t ',1)[0]
+        protocol=re.search(r'cJSON_AddStringToObject\(j,"protocol","([^"]+)"\)',handler).group(1)
+        client=(ROOT/'desktop/huawei_client.py').read_text(encoding='utf8')
+        self.assertEqual(protocol,'hub-5-huawei');self.assertIn("status.get('protocol')!='"+protocol+"'",client)
+
     def test_channel_isolation(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);(root/'firmware-release.txt').write_text('hub-fw-1.2.43')

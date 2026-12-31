@@ -15,7 +15,7 @@ class HuaweiNative(unittest.TestCase):
             root=Path(directory);registry=Registry(root/'access.db')
             class Backend:
                 def read_snapshot(self):return registry.snapshot(),True
-            with patch.dict(os.environ,LOCALAPPDATA=directory),patch.object(H,'RemoteRegistry',return_value=Backend()),patch.object(H.Manager,'check_release'),patch.object(sys,'argv',['huawei-native-test']):
+            with patch.dict(os.environ,LOCALAPPDATA=directory),patch.object(H,'RemoteRegistry',return_value=Backend()) as connection,patch.object(H.Manager,'check_release'),patch.object(sys,'argv',['huawei-native-test']):
                 w=tk.Tk()
                 try:
                     m=H.Manager(w);w.geometry('1000x650+10+10')
@@ -28,6 +28,10 @@ class HuaweiNative(unittest.TestCase):
                     m.remote_canvas.yview_moveto(1);pump()
                     self.assertGreater(m.remote_canvas.yview()[0],0)
                     m.tabs.select(m.access_panel.frame);pump(.6)
+                    self.assertFalse(m.access_panel.supported);connection.assert_not_called()
+                    self.assertIn('填写服务器',m.access_panel.info.get())
+                    self.assertIn('disabled',m.access_panel.pairing_button.state());self.assertIn('disabled',m.access_panel.policy_button.state())
+                    m.host.set('192.0.2.10');m.fp.set('SHA256:'+'A'*43);pump(.6)
                     self.assertTrue(m.access_panel.supported)
                     old=m.path.get();m.host.set('192.0.2.20');pump(.6)
                     self.assertNotEqual(old,m.path.get());self.assertEqual(m.access_panel.root,Path(m.path.get()).resolve())

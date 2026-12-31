@@ -102,6 +102,11 @@ class Manager:
         self.w.destroy()
     def snap(self):
         return {'host':self.host.get(),'port':self.port.get(),'fingerprints':self.fp.get(),'password':self.password.get(),'key':self.key.get(),'pc_root':self.root.get(),'python':self.py.get(),'route':self.route.get()}
+    def access_preflight(self):
+        if not self.host.get().strip():return '请先在“云端部署 / 资源”填写服务器 IPv4、SSH 端口和主机指纹。'
+        try:H.validate_host(self.host.get(),self.port.get(),self.fp.get())
+        except (ValueError,TypeError):return '请检查服务器 IPv4、SSH 端口和 SHA256 主机指纹，再读取访问状态。'
+        return ''
     def open_pairing(self):
         try:host,_,_=H.validate_host(self.host.get(),self.port.get(),self.fp.get())
         except ValueError as error:messagebox.showerror('连接配置',str(error),parent=self.w);return

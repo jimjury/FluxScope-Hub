@@ -35,6 +35,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           EXPLICIT_PUBLISH: ${{ inputs.publish || false }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -43,7 +44,17 @@ jobs:
             requested=true
           elif [[ "$EVENT" == "push" && "$GITHUB_REF" == "refs/heads/huawei-cloud" && "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != "0000000000000000000000000000000000000000" ]]; then
             changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- VERSION firmware/VERSION desktop/versions)
-            if [[ -n "$changed" ]]; then requested=true; fi
+            if [[ -n "$changed" ]]; then
+              requested=true
+            else
+              # A failed, not-yet-published version retains its approved intent.
+              # Finished versions and documentation-only maintenance do not rebuild releases.
+              product=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- desktop firmware runtime huawei cloud web tools .github/workflows/huawei-release.yml)
+              if [[ -n "$product" ]]; then
+                pending=$(python tools/huawei_release.py pending)
+                if [[ -n "$pending" ]]; then requested=true; fi
+              fi
+            fi
           fi
           echo "release_requested=$requested" >> "$GITHUB_OUTPUT"
       - id: plan

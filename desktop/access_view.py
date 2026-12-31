@@ -52,7 +52,7 @@ def expiry_value(choice,count='1',unit='天',absolute='',now=None):
 class Panel:
     def __init__(self,manager,parent,common,backend=None):
         self.backend=backend
-        self.m,self.C=manager,common;self.data={};self.root=None;self.supported=False;self.loading=False;self.working=False;self.next=0;self.results=queue.Queue();self.controls={};self.last_rows={};self.epoch=0;self.read_seq=0
+        self.m,self.C=manager,common;self.data={};self.root=None;self.supported=False;self.loading=False;self.working=False;self.next=0;self.results=queue.Queue();self.controls={};self.last_rows={};self.epoch=0;self.read_seq=0;self.read_issue=''
         self.frame,self.body,self.canvas=L.scrollable(parent,14)
         position=parent.index(manager.service_tab)+1
         parent.insert('end' if position==len(parent.tabs()) else position,self.frame,text='访问管理')
@@ -84,7 +84,7 @@ class Panel:
                 b=ttk.Button(panel,text=ACTIONS[key],command=lambda a=key,s=scope:self.change(a,s));b.grid(row=1+i//2,column=i%2,sticky='w',padx=(0,8),pady=(0,8));self.controls[scope+'_'+key]=b
         self.approve=ttk.Button(self.right,text='批准首次配对',command=self.approve_pair);self.approve.pack(anchor='w',pady=10)
         self.tasks_button=ttk.Button(self.right,text='查看服务器任务',command=self.tasks_dialog);self.tasks_button.pack(anchor='w')
-        row=ttk.Frame(head);row.grid(row=0,column=1,sticky='e');self.invite=ttk.Button(row,text='创建一次性配对邀请',command=self.invitation);self.invite.pack(side='left',padx=(0,8));ttk.Button(row,text='打开配对页面',command=self.open_pairing).pack(side='left',padx=(0,8));ttk.Button(row,text='共享令牌准入设置',command=self.strict_dialog).pack(side='left')
+        row=ttk.Frame(head);row.grid(row=0,column=1,sticky='e');self.invite=ttk.Button(row,text='创建一次性配对邀请',command=self.invitation);self.invite.pack(side='left',padx=(0,8));self.pairing_button=ttk.Button(row,text='打开配对页面',command=self.open_pairing);self.pairing_button.pack(side='left',padx=(0,8));self.policy_button=ttk.Button(row,text='共享令牌准入设置',command=self.strict_dialog);self.policy_button.pack(side='left')
         layout=[None]
         def arrange(event=None):
             stack=head.winfo_width()<980
@@ -115,6 +115,9 @@ class Panel:
 
     def refresh(self,force=False):
         if self.working or self.loading and not force:return
+        issue=self.m.access_preflight() if self.backend and hasattr(self.m,'access_preflight') else ''
+        if issue:
+            self.read_issue=issue;self.supported=False;self.data={};self.next=time.monotonic()+5;N.set_value(self.feedback,issue);self.render();return
         backend=self.backend() if self.backend else None
         root=Path(self.m.path.get()).resolve();self.loading=True;self.read_seq+=1;context=(root,self.read_seq,self.epoch)
         def work():
@@ -146,7 +149,8 @@ class Panel:
                 if kind=='snapshot':
                     self.loading=False
                     if context!=root:continue
-                    self.data,self.supported=result
+                    had_issue=self.read_issue;self.data,self.supported=result;self.read_issue=''
+                    if had_issue and self.supported and self.backend:N.set_value(self.feedback,'访问状态已刷新')
                     observed={}
                     for req in self.data.get('requests',[]):
                         if req['client'] is None and req.get('ip') not in observed:
@@ -162,7 +166,7 @@ class Panel:
                     self.loading=False
                     if kind=='mutation_error':self.working=False;self.m.busy=False
                     if context==root:
-                        self.feedback.set('读取或操作失败：'+result);self.next=time.monotonic()+5
+                        self.read_issue='读取或操作失败：'+result;self.supported=False;self.feedback.set(self.read_issue);self.next=time.monotonic()+5;self.render()
                         if kind=='mutation_error':self.supported=False;self.refresh(True)
         except queue.Empty:pass
         visible=self.m.tabs.select()==str(self.frame)
@@ -189,9 +193,10 @@ class Panel:
             if not self.table.exists(iid):self.table.insert('', 'end',iid=iid,values=values)
             elif tuple(self.table.item(iid,'values'))!=values:self.table.item(iid,values=values)
         if not self.table.selection() and rows:self.table.selection_set(next(iter(rows)))
-        N.set_value(self.empty,'' if rows else '没有匹配的客户端；可先创建配对邀请。')
+        N.set_value(self.empty,'' if rows else '没有匹配的客户端；可先创建配对邀请。' if self.supported else '尚未读取客户端；请先连接资源服务。')
         active=sum(r['ended'] is None and r['lease']>time.time() for r in self.data.get('requests',[]))
-        N.set_value(self.info,('访问管理可用' if self.supported else '服务尚未加载访问管理；请更新服务源码并重启后操作。')+' · 活动请求 '+str(active)+' · '+time.strftime('%Y-%m-%d %H:%M:%S'))
+        status=self.read_issue or ('访问管理可用' if self.supported else '访问管理未连接；请在“云端部署 / 资源”查看状态或启动服务。' if self.backend else '服务尚未加载访问管理；请更新服务源码并重启后操作。')
+        N.set_value(self.info,status+' · 活动请求 '+str(active)+' · '+time.strftime('%Y-%m-%d %H:%M:%S'))
         if self.mode.get()=='访问记录':
             self.history.grid();lines=[]
             for e in self.data.get('events',[]):
@@ -213,6 +218,7 @@ class Panel:
             N.apply_state(self.controls[k],'normal' if ready and (c['state']=='blocked' if k=='unblock' else c['state']!='blocked') else 'disabled')
         N.apply_state(self.controls['details'],'normal' if c else 'disabled');N.apply_state(self.invite,'normal' if self.supported and not self.m.busy else 'disabled')
         N.apply_state(self.tasks_button,'normal' if ready else 'disabled')
+        for button in (self.pairing_button,self.policy_button):N.apply_state(button,'normal' if self.supported and not self.m.busy else 'disabled')
         if c and c['state']=='pending':
             if self.tokens.winfo_manager():self.tokens.pack_forget()
             if not self.approve.winfo_manager():self.approve.pack(anchor='w',pady=10,before=self.tasks_button)
