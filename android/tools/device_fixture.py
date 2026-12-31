@@ -7,10 +7,15 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 import json
+import importlib.util
 
 ROOT = Path(__file__).resolve().parents[2]
 STAGE = ROOT / "firmware/web_image"
 assert (STAGE / "fluxscope/index.html").is_file(), "Run tools/stage_web.py first"
+_spec = importlib.util.spec_from_file_location("public_soh_fixture", ROOT / "tests/soh_fixture.py")
+_fixture = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_fixture)
+_model, _data, _catalog = _fixture.fixture(groups=3)
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -36,6 +41,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path == "/__fixture/science":
+            return self.packet({"model": _model, "data": _data})
         authenticated = self.session_valid and "hub_session=synthetic-cloud-fixture" in self.headers.get("Cookie", "")
         if path == "/api/mobile/state":
             return self.packet(dict(hostname="fluxscope-f00d01", password_set=True, via_ap=True, authenticated=authenticated))

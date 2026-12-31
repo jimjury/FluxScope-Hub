@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import okhttp3.OkHttpClient
+import okhttp3.ConnectionPool
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
@@ -15,7 +16,9 @@ import java.util.concurrent.TimeUnit
 class ApiRejected(val status: Int, val errorCode: String, message: String) : IllegalStateException(message)
 
 class FluxApi(client: OkHttpClient = OkHttpClient()) {
-    private val client = client.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
+    // These small control requests must not recover by replaying a mutation.
+    // Zero idle connections also avoids reusing a just-closed HTTP/1.0 socket.
+    private val client = client.newBuilder().connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
     private suspend fun request(origin: Origin, path: String, body: JSONObject? = null, cookie: String = ""): Pair<JSONObject, String> = withContext(Dispatchers.IO) {
         require(path.startsWith("/api/"))
         val builder = Request.Builder().url(origin.url(path)).header("Accept", "application/json").header("Cache-Control", "no-store").header("Origin", origin.value)

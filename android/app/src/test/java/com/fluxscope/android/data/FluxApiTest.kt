@@ -70,4 +70,14 @@ class FluxApiTest {
             try { api().probe(origin(s));fail("HTTP failure accepted") } catch(e: IllegalStateException) { assertFalse(e.message.orEmpty().contains(privateValue)) }
         }
     }
+    @Test fun closedProbeConnectionDoesNotLoseLoginPost() = runBlocking {
+        MockWebServer().use { s ->
+            s.enqueue(json("""{"hostname":"fluxscope-820bd8","password_set":true,"via_ap":true,"authenticated":false}""").setStatus("HTTP/1.0 200 OK").setSocketPolicy(SocketPolicy.DISCONNECT_AT_END))
+            s.enqueue(json("{}").setStatus("HTTP/1.0 200 OK").setHeader("Set-Cookie","hub_session=test-only; Path=/; HttpOnly").setSocketPolicy(SocketPolicy.DISCONNECT_AT_END))
+            s.enqueue(json("""{"device_id":"CC68C7820BD8","version":"1.2.43"}""").setStatus("HTTP/1.0 200 OK").setSocketPolicy(SocketPolicy.DISCONNECT_AT_END))
+            val api=api();val state=api.probe(origin(s));val result=api.login(state,"test-only-password","CC68C7820BD8")
+            assertEquals("CC68C7820BD8",result.id);assertEquals(3,s.requestCount)
+            assertEquals("GET",s.takeRequest().method);assertEquals("POST",s.takeRequest().method);assertEquals("GET",s.takeRequest().method)
+        }
+    }
 }
