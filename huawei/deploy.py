@@ -354,7 +354,7 @@ def enable_compute():
     try:
         if not (COMPUTE_ENV/'bin/python').is_file():run('/usr/bin/python3','-m','venv',COMPUTE_ENV,timeout=120)
         env=dict(os.environ,OMP_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',MKL_NUM_THREADS='1')
-        subprocess.run([str(COMPUTE_ENV/'bin/python'),'-m','pip','install','--disable-pip-version-check','torch','--index-url','https://download.pytorch.org/whl/cpu'],env=env,check=True,timeout=1200)
+        subprocess.run([str(COMPUTE_ENV/'bin/python'),'-m','pip','install','--disable-pip-version-check','torch==2.15.0','--index-url','https://download.pytorch.org/whl/cpu'],env=env,check=True,timeout=1200)
         subprocess.run([str(COMPUTE_ENV/'bin/python'),'-m','pip','install','--disable-pip-version-check','numpy','pandas','psutil','pyarrow'],env=env,check=True,timeout=900)
         run(COMPUTE_ENV/'bin/python','-c','import torch,pandas,pyarrow,psutil',timeout=60)
     finally:os.umask(old_mask)

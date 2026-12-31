@@ -145,6 +145,7 @@ class HuaweiSync(unittest.TestCase):
         self.assertIn('MemoryMax=768M',text)
         self.assertIn('MemoryMax=384M',text)
         self.assertIn('--port 18879',text)
+        self.assertIn("'torch==2.15.0'",text)
         self.assertIn('mirror.sync(mirror_root,reader=reader,channel=',text)
         self.assertIn("'tools/ota_mirror.py'",text)
 if __name__=='__main__':unittest.main()
