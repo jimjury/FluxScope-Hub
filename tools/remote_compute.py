@@ -33,7 +33,7 @@ class RemoteCompute:
         class NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self,*args,**kwargs):return None
         opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
-        request=urllib.request.Request('http://127.0.0.1:'+os.environ.get('HUB_INFERENCE_PORT','8879')+path,
+        request=urllib.request.Request('http://127.0.0.1:'+str(self.port or os.environ.get('HUB_INFERENCE_PORT','8879'))+path,
                                        data=json.dumps(payload,allow_nan=False).encode() if payload is not None else None,headers=headers,method=method)
         try:
             with opener.open(request,timeout=30) as response:
