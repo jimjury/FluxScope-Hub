@@ -1,0 +1,197 @@
+[
+  {
+    "path": "miniprogram/.gitignore",
+    "sha256": "045013dbbd61e088a7b16685e7fc387fda615504a932074fab2262a9772b6b8c",
+    "bytes": 59
+  },
+  {
+    "path": "miniprogram/package.json",
+    "sha256": "5f832cd116e9a880eec184b21778a52b2827373067bc63704ef21b592ce31367",
+    "bytes": 242
+  },
+  {
+    "path": "miniprogram/preview/index.html",
+    "sha256": "998405f98830d29d3004dd94b2ee0a78e0f2ffeba1bf31e30192a3599c90c6f6",
+    "bytes": 918
+  },
+  {
+    "path": "miniprogram/preview/preview.css",
+    "sha256": "493e8976405231e4c69cabbeb0e4bf1a716f7465782e6f5a538242d0cc8e9974",
+    "bytes": 1057
+  },
+  {
+    "path": "miniprogram/preview/preview.js",
+    "sha256": "8c3a32414d963d69ee5c6a0b41a5a4ea1eb0c7af74cb23964db08cf3129bd70d",
+    "bytes": 6182
+  },
+  {
+    "path": "miniprogram/preview/server.js",
+    "sha256": "697ab01b6292dc9ea1d52a894b32637d3301045fc54e6fa1cb1fa90401e8adc5",
+    "bytes": 1289
+  },
+  {
+    "path": "miniprogram/project.config.json",
+    "sha256": "985fdd51c754a8a92e58691d4b9d7be128439c2c0565b5456882e76141994b76",
+    "bytes": 321
+  },
+  {
+    "path": "miniprogram/README.md",
+    "sha256": "50a37fd1a33c94612aa5800bd8589a853343886fbf4a3b437b07441f181003f5",
+    "bytes": 2933
+  },
+  {
+    "path": "miniprogram/scripts/check.js",
+    "sha256": "d29e5ab26b9f19227f49e849670816612daafe25d5242d7211e5dc69367f1d16",
+    "bytes": 1656
+  },
+  {
+    "path": "miniprogram/scripts/copy-check.py",
+    "sha256": "4b79c64748fc0c3130f60c30c39077b3218277ebb06942fa45fabc875ba7f13d",
+    "bytes": 689
+  },
+  {
+    "path": "miniprogram/scripts/native-compile.js",
+    "sha256": "4e811fa2218313e6083de6c8d45700cc50f2957c10bdef1d8bae7a10606dbe79",
+    "bytes": 844
+  },
+  {
+    "path": "miniprogram/src/app.js",
+    "sha256": "132d532ae51ae3a22797eda9cc189b1dd89483b8494f1468749f70ce4aabc214",
+    "bytes": 360
+  },
+  {
+    "path": "miniprogram/src/app.json",
+    "sha256": "02bbd977fdd90431ab2f6d6f2c385000e3c788e867f613d9861f8e46938d21c1",
+    "bytes": 877
+  },
+  {
+    "path": "miniprogram/src/app.wxss",
+    "sha256": "3771f895d1a561d8c8f62b01439d6b0dfd7db732b8f74d355264facd85774bc9",
+    "bytes": 2616
+  },
+  {
+    "path": "miniprogram/src/core/client.js",
+    "sha256": "b458e2e2c4716ec4f53008b0fe4e3ccd803ffd139c3cbabbbc033b1819694874",
+    "bytes": 11794
+  },
+  {
+    "path": "miniprogram/src/core/fixtures.js",
+    "sha256": "30b807673e108135b3c76af56928e1bcced574b43615fb1d07220e548287b828",
+    "bytes": 2093
+  },
+  {
+    "path": "miniprogram/src/core/page.js",
+    "sha256": "a063dfa97a51e4ff354e19d8162aa7e6a7fde9818c7d27357f28f11a8941026a",
+    "bytes": 1912
+  },
+  {
+    "path": "miniprogram/src/pages/device/index.js",
+    "sha256": "d21e32a4154551ebd550379822bf53133bf691194e01a6076d1f5f1145e34f46",
+    "bytes": 1519
+  },
+  {
+    "path": "miniprogram/src/pages/device/index.json",
+    "sha256": "7e65cfc4abe57db0317316609c42ab0498ab25d8e50f1d579396352238f9cb17",
+    "bytes": 47
+  },
+  {
+    "path": "miniprogram/src/pages/device/index.wxml",
+    "sha256": "1e85f8d297f84bbe4a7a611367edf439e0c59b4cf9863efee8d6d8f8c6b49d4c",
+    "bytes": 1870
+  },
+  {
+    "path": "miniprogram/src/pages/device/index.wxss",
+    "sha256": "da5159bd730a2c4194e243dd175cba467c5df5c2c708a12158c9240fe9169fb3",
+    "bytes": 50
+  },
+  {
+    "path": "miniprogram/src/pages/jobs/index.js",
+    "sha256": "406c41df86238c67faf4706e53c28e9579e72fe349333f0c2c390e2ef353c212",
+    "bytes": 2181
+  },
+  {
+    "path": "miniprogram/src/pages/jobs/index.json",
+    "sha256": "9f94b97efc8421fbee487ca96250ea49727196dc6b2c39253fec2e6c69c0e3ba",
+    "bytes": 47
+  },
+  {
+    "path": "miniprogram/src/pages/jobs/index.wxml",
+    "sha256": "5d434f4aa64de5271d0e34ee72e40229619c760f9262ce52c5a01298bab58465",
+    "bytes": 1513
+  },
+  {
+    "path": "miniprogram/src/pages/jobs/index.wxss",
+    "sha256": "da5159bd730a2c4194e243dd175cba467c5df5c2c708a12158c9240fe9169fb3",
+    "bytes": 50
+  },
+  {
+    "path": "miniprogram/src/pages/resources/index.js",
+    "sha256": "eff6eb4c132d96fb9c3aaf5d763809cada12f9a8a19d8cb026929076b042ed5d",
+    "bytes": 1290
+  },
+  {
+    "path": "miniprogram/src/pages/resources/index.json",
+    "sha256": "3f9e7ca027bcff2e09876fdfc6ed828888177e867f2fe8121567dd9e51172a1b",
+    "bytes": 47
+  },
+  {
+    "path": "miniprogram/src/pages/resources/index.wxml",
+    "sha256": "191cb5937368133adcdebbd0d0c37863fc4e1798afddf36c8be03c8867aee282",
+    "bytes": 1968
+  },
+  {
+    "path": "miniprogram/src/pages/resources/index.wxss",
+    "sha256": "da5159bd730a2c4194e243dd175cba467c5df5c2c708a12158c9240fe9169fb3",
+    "bytes": 50
+  },
+  {
+    "path": "miniprogram/src/pages/settings/index.js",
+    "sha256": "1617fe4a4f4e853fe2978f6d8a3d76bb2cbed05c841f42641899dc5643c64feb",
+    "bytes": 2051
+  },
+  {
+    "path": "miniprogram/src/pages/settings/index.json",
+    "sha256": "e1fd49917192872e95f0109d04b227bf811e6bfe241019585432f5831f07879a",
+    "bytes": 50
+  },
+  {
+    "path": "miniprogram/src/pages/settings/index.wxml",
+    "sha256": "984df34bda78dbe9118df94c99be3daa1541bac612413f06f7a963839fa1cc0f",
+    "bytes": 3133
+  },
+  {
+    "path": "miniprogram/src/pages/settings/index.wxss",
+    "sha256": "da5159bd730a2c4194e243dd175cba467c5df5c2c708a12158c9240fe9169fb3",
+    "bytes": 50
+  },
+  {
+    "path": "miniprogram/src/sitemap.json",
+    "sha256": "9a53e375eb199433f31b9b82d1fb2b490ee18e3c1eb73d2e761b81cd2c641e9f",
+    "bytes": 79
+  },
+  {
+    "path": "miniprogram/tests/client.test.js",
+    "sha256": "758a112e62c1f9345a6a72abfa90793176fe1c2a973b008374667fc120d5a4f0",
+    "bytes": 9643
+  },
+  {
+    "path": "miniprogram/tests/gateway.integration.cjs",
+    "sha256": "fcd015c6ed57c34eb6804136abde2f8ef09f739ba21351e14435125ec271dc47",
+    "bytes": 3117
+  },
+  {
+    "path": "miniprogram/tests/gateway_fixture.py",
+    "sha256": "864f893dae6545157b448d36ab085d3b659743b16d866b229199879f0fa374c9",
+    "bytes": 1696
+  },
+  {
+    "path": "miniprogram/tests/pages.test.js",
+    "sha256": "153f0324571414321d2e290b5a88daffe51e86816def1ab67a61d4a22347bb50",
+    "bytes": 4398
+  },
+  {
+    "path": "miniprogram/tests/preview_browser.py",
+    "sha256": "121d9a7e17973ec56c514c5ae5bff73b1393a2a7eadc92bc6ed6c382da1dd22b",
+    "bytes": 7557
+  }
+]

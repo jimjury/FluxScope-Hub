@@ -1,0 +1,14 @@
+{
+  "routes": 4,
+  "sourceFiles": 23,
+  "sourceBytes": 35647,
+  "runtimeDependencies": 0,
+  "checks": [
+    "JSON",
+    "JS syntax",
+    "route files",
+    "event bindings",
+    "no secret persistence or web-view",
+    "project package budget"
+  ]
+}
