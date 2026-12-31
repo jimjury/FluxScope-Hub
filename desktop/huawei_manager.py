@@ -102,6 +102,11 @@ class Manager:
         self.w.destroy()
     def snap(self):
         return {'host':self.host.get(),'port':self.port.get(),'fingerprints':self.fp.get(),'password':self.password.get(),'key':self.key.get(),'pc_root':self.root.get(),'python':self.py.get(),'route':self.route.get()}
+    def open_pairing(self):
+        try:host,_,_=H.validate_host(self.host.get(),self.port.get(),self.fp.get())
+        except ValueError as error:messagebox.showerror('连接配置',str(error),parent=self.w);return
+        if messagebox.askyesno('浏览器证书信任','配对页面使用此节点的私有 CA。请先在“本地推理 / 设备”导出 CA，并由浏览器使用者核对、信任该证书；未信任时浏览器会阻止访问。\n\n管理器不会安装系统根证书。证书已就绪，继续打开？',parent=self.w):
+            webbrowser.open('https://'+host+':8766/access.html')
     def save(self,s):
         C.atom(self.settings/'manager.json',json.dumps({k:v for k,v in s.items() if k!='password'},ensure_ascii=False).encode())
     def task(self,name,fn):
@@ -393,5 +398,7 @@ class Manager:
         self.after(150,self.tick)
 def main():
     if R.special_mode():return
-    w=tk.Tk();Manager(w);w.mainloop()
+    import native_paint
+    w=tk.Tk();w.withdraw();Manager(w)
+    native_paint.reveal(w,lambda:R.confirm_update(w));w.mainloop()
 if __name__=='__main__':main()

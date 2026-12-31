@@ -31,6 +31,14 @@ class HuaweiNative(unittest.TestCase):
                     self.assertTrue(m.access_panel.supported)
                     old=m.path.get();m.host.set('192.0.2.20');pump(.6)
                     self.assertNotEqual(old,m.path.get());self.assertEqual(m.access_panel.root,Path(m.path.get()).resolve())
+                    m.fp.set('SHA256:'+'A'*43)
+                    def descendants(widget):
+                        for child in widget.winfo_children():yield child;yield from descendants(child)
+                    pairing=next(x for x in descendants(m.access_panel.frame) if x.winfo_class()=='TButton' and x.cget('text')=='打开配对页面')
+                    with patch.object(H.messagebox,'askyesno',return_value=False),patch.object(H.webbrowser,'open') as opened:
+                        pairing.invoke();opened.assert_not_called()
+                    with patch.object(H.messagebox,'askyesno',return_value=True),patch.object(H.webbrowser,'open') as opened:
+                        pairing.invoke();opened.assert_called_once_with('https://192.0.2.20:8766/access.html')
                     m.tabs.select(m.service_tab);m.remote_canvas.yview_moveto(0);pump()
                     self.assertGreaterEqual(m.remote_canvas.winfo_width(),900)
                 finally:w.destroy()

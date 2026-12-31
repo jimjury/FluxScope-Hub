@@ -23,4 +23,15 @@
 
 ## 当前状态
 
-候选开发与验证中，尚未正式发布。最终提交、构建、CI、真实产物检查与未验证项在交付报告中补齐。不得把源码合并、编译或模拟测试当作 ECS/ESP32/Android 实机通过。
+本次按候选分支验证 → huawei-cloud 全量门禁 → Huawei 独立资产发布 → 公开入口回读验收交付。正式发布以 Actions 和不可变 Release 为准；最终提交、产物和验证记录另列交付报告。根 VERSION 仍为历史协议基线 1.2.2，独立组件版本均为 1.2.3。不得把源码合并、编译或模拟测试当作 ECS/ESP32/Android 实机通过。
+
+
+## 集成中发现并闭环的场景
+
+- 首轮 [52918592113](https://github.com/jimjury/FluxScope-Hub/actions/runs/52918592113)：Linux 健康检查缺少兼容字段；固件云配置测试仅提取了旧单行入口。补齐兼容返回，并恢复主支同地址留空保留令牌的实际行为，扩展 CA 保留、清除和地址切换断言。
+- 第二轮 [52919451284](https://github.com/jimjury/FluxScope-Hub/actions/runs/52919451284)：新加严格准入/重启测试触发 systemd 启动限流。显式控制动作仅在真实 Result=start-limit-hit 时重置本项目预算并有界重试一次，普通失败保留，自动崩溃循环限制不变。
+- 第三轮 [52919985802](https://github.com/jimjury/FluxScope-Hub/actions/runs/52919985802)：首次安装的未加载单元不能先 reset-failed，已改为先执行并核验真实失败原因；增加新装、限流和普通失败分支回归。
+- 华为云管理器此前未调用新版更新器的启动确认；通过打包旧候选真实复现“GUI exited without startup acknowledgement”。复用原生首帧 reveal 入口，启动后确认回执；新打包门禁实际读取回执并操作 Windows 成功弹窗，覆盖 Manager 与 Flasher。
+- 最小 Ubuntu 部署器保留 OpenSSL 验签兼容路径；仅在缺少 Python cryptography 时使用原有系统 OpenSSL，错误签名与缺少验证器均拒绝，不绕过验签。
+- 本地测试一度误用真实 LOCALAPPDATA，沙箱拒绝写入；后续构建和界面测试全部改为隔离配置目录，未修改用户已部署软件配置。此限制不冒充产品缺陷。
+- 原生新增滚动区域、关窗后取消旧回调；Android 形态的连接文件导入、CA 清除与保存按 320/375/680/768/1024/1440 宽度验证。浏览器私有 CA 配对需使用者先核对、信任导出证书，界面明确提示，不自动安装根证书。

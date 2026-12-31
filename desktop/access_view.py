@@ -84,7 +84,7 @@ class Panel:
                 b=ttk.Button(panel,text=ACTIONS[key],command=lambda a=key,s=scope:self.change(a,s));b.grid(row=1+i//2,column=i%2,sticky='w',padx=(0,8),pady=(0,8));self.controls[scope+'_'+key]=b
         self.approve=ttk.Button(self.right,text='批准首次配对',command=self.approve_pair);self.approve.pack(anchor='w',pady=10)
         self.tasks_button=ttk.Button(self.right,text='查看服务器任务',command=self.tasks_dialog);self.tasks_button.pack(anchor='w')
-        row=ttk.Frame(head);row.grid(row=0,column=1,sticky='e');self.invite=ttk.Button(row,text='创建一次性配对邀请',command=self.invitation);self.invite.pack(side='left',padx=(0,8));ttk.Button(row,text='打开配对页面',command=lambda:__import__('webbrowser').open((self.m.public.rstrip('/') if self.m.public else self.C.local_url(Path(self.m.path.get()).resolve()))+'/access.html')).pack(side='left',padx=(0,8));ttk.Button(row,text='共享令牌准入设置',command=self.strict_dialog).pack(side='left')
+        row=ttk.Frame(head);row.grid(row=0,column=1,sticky='e');self.invite=ttk.Button(row,text='创建一次性配对邀请',command=self.invitation);self.invite.pack(side='left',padx=(0,8));ttk.Button(row,text='打开配对页面',command=self.open_pairing).pack(side='left',padx=(0,8));ttk.Button(row,text='共享令牌准入设置',command=self.strict_dialog).pack(side='left')
         layout=[None]
         def arrange(event=None):
             stack=head.winfo_width()<980
@@ -105,6 +105,10 @@ class Panel:
 
     def selected(self):
         ids=self.table.selection();return next((x for x in self.data.get('clients',[]) if ids and x['id']==ids[0]),None)
+
+    def open_pairing(self):
+        if self.backend is not None:return self.m.open_pairing()
+        __import__('webbrowser').open((self.m.public.rstrip('/') if self.m.public else self.C.local_url(Path(self.m.path.get()).resolve()))+'/access.html')
 
     def key(self,cid,scope):
         return next((k for k in self.data.get('credentials',[]) if k['client']==cid and k['scope']==scope),None)

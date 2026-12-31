@@ -1,8 +1,8 @@
-# FluxScope 华为云独立通道 V1.2.3（候选）
+# FluxScope 华为云独立通道 V1.2.3
 
 本分支同步主支截至 `720685cdc2ce` 的固件、资源服务和桌面能力，保留 SSH/SFTP、节点私有 CA、受限 CPU 推理与独立 systemd 部署。Huawei Manager、Flasher、PC、固件及服务源码各自从 V1.2.2 升至 V1.2.3；主支的版本号仅标记功能来源，不混用下载通道。
 
-安装与更新见 [华为云部署说明](docs/HUAWEI_DEPLOY.md)；本次范围与验收断点见 [V1.2.3 同步记录](docs/HUAWEI_V1.2.3_CHECKPOINT.md)。当前正在验收，尚未正式发布；以下主支历史说明作为功能参考，正式下载使用 Huawei 独立索引。
+安装与更新见 [华为云部署说明](docs/HUAWEI_DEPLOY.md)；本次范围与验收断点见 [V1.2.3 同步记录](docs/HUAWEI_V1.2.3_CHECKPOINT.md)。正式可安装版本以 Huawei 独立发布页为准；候选分支不推进正式索引。以下主支历史说明仅作功能参考。
 
 ---
 

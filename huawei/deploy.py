@@ -22,11 +22,18 @@ def allowed(rel):
     return rel.startswith(('tools/','huawei/','cloud/','runtime/site/','runtime/app/','runtime/models/','runtime/web/','runtime/browser/','runtime/sdk/','runtime/tools/','runtime/docs/','web/portal/')) and p.suffix in ('.py','.html','.js','.css','.json','.svg','.txt','.md','.csv','.wasm')
 
 def run(*args,timeout=120,check=True):
-    # An explicit controller start/restart is a recovery action. Keep systemd's
-    # automatic crash-loop limit; only reset our own units for this new action.
-    if len(args)==3 and args[0]=='systemctl' and args[1] in ('start','restart') and args[2] in (UNIT,COMPUTE):
-        subprocess.run(['systemctl','reset-failed',str(args[2])],check=True,timeout=20)
-    return subprocess.run([str(x) for x in args],check=check,timeout=timeout)
+    # Recover once only when this explicit action hits our own systemd budget.
+    # Fresh/unloaded units and ordinary service failures never reset the budget.
+    owned=len(args)==3 and args[0]=='systemctl' and args[1] in ('start','restart') and args[2] in (UNIT,COMPUTE)
+    command=[str(x) for x in args]
+    result=subprocess.run(command,check=False if owned else check,timeout=timeout)
+    if owned and result.returncode:
+        reason=subprocess.run(['systemctl','show',str(args[2]),'--property=Result','--value'],capture_output=True,text=True,check=False,timeout=20)
+        if reason.returncode==0 and reason.stdout.strip()=='start-limit-hit':
+            subprocess.run(['systemctl','reset-failed',str(args[2])],check=True,timeout=20)
+            return subprocess.run(command,check=check,timeout=timeout)
+        if check:result.check_returncode()
+    return result
 def sha(path):
     h=hashlib.sha256()
     with Path(path).open('rb') as f:

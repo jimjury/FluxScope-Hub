@@ -19,9 +19,17 @@ def tag_version(tag,channel=None):
     if channel is not None and tag.split('-fw-',1)[0]!=channel:raise ValueError('OTA_MIRROR_CHANNEL')
     return tuple(map(int,tag.split('-fw-',1)[1].split('.')))
 def verify_signature(raw,sig,public_key=PUBLIC_KEY):
-    from cryptography.hazmat.primitives import hashes,serialization
-    from cryptography.hazmat.primitives.asymmetric import ec
-    serialization.load_pem_public_key(public_key).verify(sig,raw,ec.ECDSA(hashes.SHA256()))
+    try:
+        from cryptography.hazmat.primitives import hashes,serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+    except ImportError:
+        # Minimal Ubuntu controller uses its existing OpenSSL. Verification is
+        # still mandatory; missing executable or bad signature fails closed.
+        import subprocess
+        with tempfile.TemporaryDirectory(prefix='fluxscope-verify-') as work:
+            work=Path(work);(work/'public.pem').write_bytes(public_key);(work/'manifest.json').write_bytes(raw);(work/'signature.der').write_bytes(sig)
+            subprocess.run(['openssl','dgst','-sha256','-verify',str(work/'public.pem'),'-signature',str(work/'signature.der'),str(work/'manifest.json')],check=True,capture_output=True,timeout=20)
+    else:serialization.load_pem_public_key(public_key).verify(sig,raw,ec.ECDSA(hashes.SHA256()))
 def inspect_local(root,public_key=PUBLIC_KEY,channel=None):
     root=Path(root).resolve();pointer=root/'firmware-release.txt'
     if pointer.is_symlink() or not 0<pointer.stat().st_size<=63:raise ValueError('OTA_INDEX_INVALID')

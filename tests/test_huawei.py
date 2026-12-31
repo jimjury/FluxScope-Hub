@@ -9,9 +9,17 @@ import deploy
 class Huawei(unittest.TestCase):
     def test_explicit_start_recovers_only_owned_systemd_budget(self):
         from unittest.mock import patch
-        with patch.object(deploy.subprocess,'run') as process:
+        with patch.object(deploy.subprocess,'run',return_value=subprocess.CompletedProcess([],0)) as process:
             deploy.run('systemctl','start',deploy.UNIT)
-            self.assertEqual([call.args[0] for call in process.call_args_list],[['systemctl','reset-failed',deploy.UNIT],['systemctl','start',deploy.UNIT]])
+            self.assertEqual([call.args[0] for call in process.call_args_list],[['systemctl','start',deploy.UNIT]])
+        results=[subprocess.CompletedProcess([],1),subprocess.CompletedProcess([],0,stdout='start-limit-hit\n'),subprocess.CompletedProcess([],0),subprocess.CompletedProcess([],0)]
+        with patch.object(deploy.subprocess,'run',side_effect=results) as process:
+            deploy.run('systemctl','start',deploy.UNIT)
+            self.assertEqual([call.args[0][1] for call in process.call_args_list],['start','show','reset-failed','start'])
+        results=[subprocess.CompletedProcess(['systemctl','start',deploy.UNIT],1),subprocess.CompletedProcess([],0,stdout='exit-code\n')]
+        with patch.object(deploy.subprocess,'run',side_effect=results) as process:
+            with self.assertRaises(subprocess.CalledProcessError):deploy.run('systemctl','start',deploy.UNIT)
+            self.assertEqual(process.call_count,2)
         with patch.object(deploy.subprocess,'run') as process:
             deploy.run('systemctl','start','unrelated.service')
             process.assert_called_once_with(['systemctl','start','unrelated.service'],check=True,timeout=120)

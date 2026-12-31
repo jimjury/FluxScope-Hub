@@ -90,6 +90,14 @@ class HuaweiSync(unittest.TestCase):
                 return data
             target=work/'mirror'
             self.assertEqual(mirror.sync(target,reader,pub.read_bytes(),channel='huawei'),tag)
+            import builtins
+            original_import=builtins.__import__
+            def no_crypto(name,*args,**kwargs):
+                if name.startswith('cryptography'):raise ImportError('synthetic minimal controller')
+                return original_import(name,*args,**kwargs)
+            with patch('builtins.__import__',side_effect=no_crypto):
+                mirror.verify_signature((stage/'ota-manifest.json').read_bytes(),(stage/'ota-manifest.sig').read_bytes(),pub.read_bytes())
+                with self.assertRaises(subprocess.CalledProcessError):mirror.verify_signature(b'tampered manifest',(stage/'ota-manifest.sig').read_bytes(),pub.read_bytes())
             self.assertEqual(mirror.response(target,'/api/ota/firmware-release.txt'),tag.encode())
             self.assertIsNone(mirror.response(target,'/api/ota/'+tag+'/../private.pem'))
             old=(target/'firmware-release.txt').read_bytes()
