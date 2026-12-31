@@ -1,0 +1,36 @@
+# Android 开发预览
+
+本工程按 [App 规划](../docs/ANDROID_APP_PLAN_CN.md)实现，当前为 **P0/P1 开发预览**，不是正式候选或正式发布。用户已授权实施，并选择先模拟器开发、之后安装验收。进度和未完成项见 [实施记录](../docs/ANDROID_APP_IMPLEMENTATION_CN.md)。
+
+## 已有入口
+
+- 设备：手输地址、设备热点码/网页码、系统确认添加 Wi-Fi、有界 NSD 发现、设备密码登录、完整设备身份核对、最近设备。
+- 观测：进入设备原观测台/资源库，或 HTTPS 服务器原工作区/云端推理；不复制计算内核和科学资源。
+- 档案：进入对应设备/服务器原档案工作区；搜索、卡片/列表、回放沿原网页。尚不是跨设备原生汇总目录。
+- 设置：HTTPS 服务器、一次性申请/人工批准/领取、资源与推理独立授权、版本和 WebView 能力诊断。
+
+进入原工作区后隐藏原生导航，系统返回退出；不叠加第二套工作台导航。文件由 Android 文档选择器处理，导出先暂存、分块校验、再选择位置、写入并读回核对，不把取消当作成功。
+
+## 当前必要限制
+
+1. 普通构建仅允许设备 AP `http://192.168.4.1`；开发构建额外允许模拟器宿主 `10.0.2.2`，仅供测试。全局 HTTP 关闭。动态 DHCP IP 和 mDNS HTTP 入口尚未开放，发现结果不代表可以登录；此项为 S3 未解决门禁，不能宣称同机热点或同网完整可用。
+2. 服务器必须为系统信任的 HTTPS。WebView 必须实际提供 `MULTI_PROFILE`、`WEB_MESSAGE_LISTENER`、`DOCUMENT_START_SCRIPT`；能力不足时停止进入工作区，不回退到共享会话。
+3. 预览采用独立包名 `com.fluxscope.android.preview`、开发签名与开发版本；不是正式签名，后续正式应用不会自动继承此预览的私有存储。先导出结果，再迁移。
+4. 不承诺本机计算在锁屏或系统回收后继续。离开时暂停显示；renderer 退出需要明确重开；服务器任务不因退出 App 而取消。
+5. Android 模拟器不能证明手机热点路由、厂商 WebView、相机扫码及实体 ESP32/SD/OTA 全链路通过。当前完整结果见实施记录，不以成功构建代替验收。
+
+## 构建与测试
+
+Android 9/API 28 为编译最低系统声明，尚未冻结支持清单；target 37、compile 37.2。JDK 21、Gradle Wrapper 9.6.0（校验分发 SHA256）、AGP 9.4.0。锁定的库版本见 Gradle 文件。安装 SDK 后以 `ANDROID_HOME` 或不入库的 `local.properties` 指定路径。
+
+```sh
+cd android
+./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+./gradlew connectedDebugAndroidTest
+```
+
+Windows 使用 `gradlew.bat`。本机代理、绝对路径、SDK、缓存、AVD、签名密钥和 APK 不提交源码。
+
+[GitHub 云端模拟器工作流](../.github/workflows/android-app-preview.yml)仅在独立实施分支 Android 相关文件变化时或手动运行；权限仅 `contents: read`，固定第三方 Action 提交，不使用服务凭据或私有科研数据，不触发固件/EXE 发布。Ubuntu 临时运行器使用 KVM，运行 Android 15/Google APIs x86_64 模拟器，归档开发 APK、测试结果、WebView 版本、截图、源码 SHA 和 APK SHA256，保留 14 天。
+
+通过 GitHub Actions 对应运行的 Artifacts 下载 `android-preview-运行号`；开发 APK 为 `app-debug.apk`，仪器测试 APK 不需要给普通用户安装。最终是否可交付以该次运行结果和实施记录为准。

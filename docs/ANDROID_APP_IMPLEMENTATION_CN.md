@@ -1,0 +1,71 @@
+# Android App 实施记录
+
+日期：2026-12-31。来源：规划提交 `fc49d8395e9d123c380391727e85745508721fb7`，其 main 基线 `720685cdc2ce3b3e126c10d2c8349cf4c39890a7`。独立分支 `android/implementation-20261231`。用户当前明确授权实施，先模拟器开发、之后安装验收；并明确要求研究和使用 GitHub 云端模拟。原规划阶段“仅文档、不构建 APK”的限制已由本次实施授权替代，正式候选/发布门禁仍保留。
+
+## 已实现范围与关联影响
+
+新增 `android/` 原生 Kotlin/Compose 工程和独立云端预览工作流。设备发现、登录、来源/身份、Keystore 凭据、服务器配对、WebView profile、系统文件和生命周期接入在原生层实现；科学工作区仍使用原设备/服务器网页。未修改固件、共享科研页面、服务协议、Manager/PC/Flasher 版本或稳定发布指针。
+
+实际契约已从固件 `mobile_access.c`、服务器 `access_registry.py`、网页 `access.js` 及资源/推理客户端核对。公开 mobile state 只用于候选识别；登录后读取完整 12 位设备 ID，同名/同址不可代替身份。首次设密仍限定设备 AP。POST 关闭自动网络重试和重定向；待批准申请加密落盘，未知提交先提示管理员核对，不自动创建第二份申请。旧异步连接使用操作代次失效。
+
+设备、服务器各有独立 WebView profile；未提供能力时阻止进入，不清空所有用户档案。资源和推理凭据分开 AES-GCM/Android Keystore 保护，备份及设备迁移均排除私有存储。凭据仅在用户选定的可信 HTTPS 服务器原页面按原表单交接一次；不交给 HTTP 设备或任意外链，不新增管理员接口。
+
+文件桥按精确来源、主框架、版本、nonce、消息长度和顺序校验；不使用通用 `addJavascriptInterface`。单个导出限 128 MiB、32 KiB 分块，背压 ACK；原名受限保留，缓存空间前置检查；系统取消不成功，实际写入后读回字节数与 SHA256 一致才报告保存。未提供新格式或改变科研值。
+
+## 已执行软件检查与首次失败闭环
+
+- `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 本机成功；单元测试共 13 项，0 失败。覆盖精确来源/QR、同址不同身份键、迟到代次、分块导出字节/SHA/截断/乱序、真实 HTTP 登录 Cookie 传递、完整 ID 不匹配拒绝、非 AP 首设不发密码、重定向拒绝、丢失回复不重发 POST、超大响应拒绝。
+- 首次新协议测试使用 IP 配置自定义 DNS，OkHttp 对 IP 不查 DNS，导致连接测试地址失败。测试改为严格允许的合成 FluxScope `.local` 主机并仅在测试客户端解析到 loopback；未放宽生产地址或 TLS。
+- 首次 lint 检出本机 SDK Windows 冒号未转义，修复不入库的路径生成；同时修复新版系统备份排除、WebView 能力守卫和导出旧回调问题。未以禁用 lint 规避失败。
+- 系统 WebView 和原生导航仪器测试已编译；必须实际安装执行后才标为通过。测试含 Web Worker/WASM/Canvas/IndexedDB、多 profile 同源隔离与重开、原生四入口/取消/非法地址、真实模拟器截图。
+- 本地 Windows 未有可用虚拟化加速；软件模拟器启动未成功，未安装驱动、未修改 Windows 功能。用户提出改用 GitHub 云端模拟器，独立 Actions 按官方 KVM 方法运行；具体运行结果继续追加，不把工作流文件存在当作测试成功。
+
+## 主要未关闭项
+
+S3 动态局域网 HTTP 策略仍阻断完整近场交付：Android 网络安全配置不是动态 CIDR 控制器。全局 HTTP 放开被自动审批拒绝，现实现保留 exact AP 和 debug-only 模拟宿主白名单，HTTPS 不忽略证书。WebView 请求拦截对重定向后子资源/Service Worker 的覆盖还需负面实测，不能据当前拦截器宣称全面网络隔离。如需代理或传输架构变更须提出具体范围确认。
+
+S1/S4/S5 已有编译通过的仪器测试，但实际 WebView 引擎、原工作区代表性模型、会话 Cookie/缓存、SAF/Blob 真读写和生命周期尚待云端执行补齐。原生档案当前是隔离工作区入口，尚无跨设备原生汇总。二维码相机、手机热点、NSD 实网、厂商系统、真实云端批准/撤销、ESP32/SD/OTA及长期性能均未验收。未获 UI 审阅和正式版本/签名确认，不合并 main、不发布正式 APK。
+
+## AND 验收矩阵当前状态
+
+“部分”指已有实现/自动化片段，绝不等同整族验收通过；本表 22 族全部尚未完整关闭。
+
+| ID | 当前证据 | 状态/剩余 |
+|---|---|---|
+| AND-01 | APK、测试 APK 构建成功 | 部分；真实安装/升级/重开待执行 |
+| AND-02 | QR/密码规则及非 AP 不提交单测 | 部分；相机、AP、过期/USB 权限待实网 |
+| AND-03 | NSD 有界实现、手输与身份核对 | 受 S3 限制；同机热点/同网未通过 |
+| AND-04 | 代次失效及 POST 不自动重发单测 | 部分；UI 取消和迟到网络待仪器测试 |
+| AND-05 | 申请/未知/待领取加密保存与显式检查 | 部分；真实批准及领取未知待服务测试 |
+| AND-06 | 两 scope 与期限独立、本地状态不冒充服务端授权 | 部分；暂停/封禁/重授待服务验收 |
+| AND-07 | 身份键和完整 ID 拒绝单测、真实 profile 仪器用例 | 部分；Cookie/缓存/所有业务档案隔离待执行 |
+| AND-08 | 原工作区直接复用 | 未验证原资源选择联动 |
+| AND-09 | 未另写推理/科学显示契约 | 未验证真实模型与数值 |
+| AND-10 | 本地暂停/renderer 中断处理、退出不发服务器取消 | 部分；本地/远程运行状态待验证 |
+| AND-11 | SD 使用原设备页面 | 未验证实卡状态机 |
+| AND-12 | 回放沿原工作区 | 未验证四档与完整结果回放 |
+| AND-13 | 原资源/档案界面入口 | 未验证原集合行为；无原生汇总目录 |
+| AND-14 | 分块原字节/SHA/失败单测、SAF 实现 | 部分；系统选择器/Blob/分享待执行 |
+| AND-15 | 原档案导入路径保留 | 未验证旧档案实际迁移 |
+| AND-16 | 原生返回、输入取消、配置变化保留 WebView 实现 | 部分；真实返回/横竖屏待执行 |
+| AND-17 | Compose dp/sp、系统输入与安全区 | 未验证实际大字/缩放/TalkBack |
+| AND-18 | renderer 退出显式重开，不自动反复重载 | 部分；低内存/进程回收待执行 |
+| AND-19 | 来源/恶意 QR/重定向/响应边界单测，TLS 不绕过 | 部分；S3 与真实桥/跳转负面用例待关闭 |
+| AND-20 | 原设备健康页入口 | 未验证 App 下 OTA 观察/恢复 |
+| AND-21 | 响应/文件/扫描有界 | 未实测 Android 冷暖启动及 30 分钟性能 |
+| AND-22 | 独立开发包与 Actions 产物/SHA 配置 | 部分；正式签名、升级、发布门禁未实施 |
+
+## 本次研究与采纳依据
+
+查阅日期均为 2026-12-31。沿用原 [R1–14 研究](design-records/2026-12-31-android-app-plan.md)，以下只补实施需要，不复制总约束。
+
+| 官方/项目来源 | 采纳与边界 |
+|---|---|
+| [Android 局域网权限](https://developer.android.com/privacy-and-security/local-network-permission) | target37 在适用系统显式申请局域网权限，拒绝保留恢复入口；不申请定位来代替 |
+| [WebKit 版本](https://developer.android.com/jetpack/androidx/releases/webkit)、[WebViewCompat](https://developer.android.com/reference/androidx/webkit/WebViewCompat) | 每项能力运行时检查；profile 先于页面加载，不按系统版本假定可用 |
+| [AGP9.4](https://developer.android.com/build/releases/agp-9-4-0-release-notes)、[CompileSdkSpec](https://developer.android.com/reference/tools/gradle-api/9.4/com/android/build/api/dsl/CompileSdkSpec) | AGP 内置 Kotlin、次要 API 编译版本；本机依赖元数据验证最低 compile 要求 |
+| [系统 Wi-Fi 添加流程](https://developer.android.com/develop/connectivity/wifi/wifi-save-network-passpoint-config) | 扫码后经 Android 系统确认，不默默改路由，不把离开系统设置当设备已登录 |
+| [GitHub Linux Android 硬件加速](https://github.blog/changelog/2024-04-02-github-actions-hardware-accelerated-android-virtualization-now-available/)、[Emulator Runner](https://github.com/ReactiveCircus/android-emulator-runner) | 临时 Ubuntu/KVM 云端运行真实 Android，不改用户 Windows；只授予临时运行器当前用户 KVM 访问；不能连接本地板卡或替代厂商手机 |
+| [Android 模拟器加速](https://developer.android.com/studio/run/emulator-acceleration) | 软件启动失败保留为环境限制，不隐式安装驱动或重启主机 |
+
+云端记录、预览截图和最终产物以真实 Actions 运行继续补齐。
