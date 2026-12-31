@@ -12,6 +12,7 @@ android {
         versionCode = 1
         versionName = "0.1.0-preview.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunnerArguments["additionalTestOutputDir"] = "/sdcard/Android/media/com.fluxscope.android.preview/additional_test_output"
         buildConfigField("String", "SOURCE_BASELINE", "\"fc49d8395e9d123c380391727e85745508721fb7\"")
     }
     buildFeatures { compose = true; buildConfig = true }

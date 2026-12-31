@@ -19,6 +19,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle.kts
+            android/gradle/wrapper/gradle-wrapper.properties
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           packages: platform-tools
@@ -67,5 +71,7 @@ jobs:
             android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             android/app/build/reports/tests/
             android/app/build/reports/androidTests/
+            android/app/build/outputs/connected_android_test_additional_output/
+            android/app/build/outputs/androidTest-results/
             android/app/build/reports/lint-results-debug.*
             reports/android-app/

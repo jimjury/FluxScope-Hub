@@ -13,10 +13,7 @@ class NativePreviewTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private fun screenshot(name: String) {
         compose.waitForIdle()
-        val i = InstrumentationRegistry.getInstrumentation()
-        val directory = File(i.targetContext.getExternalFilesDir(null), "test-evidence").apply { mkdirs() }
-        val bitmap = checkNotNull(i.uiAutomation.takeScreenshot())
-        File(directory, "$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) };bitmap.recycle()
+        TestEvidence.screenshot(name)
     }
     @Test fun fourNativeDestinationsAndCancelledServerDraft() {
         compose.onNodeWithText("连接设备").assertIsDisplayed()

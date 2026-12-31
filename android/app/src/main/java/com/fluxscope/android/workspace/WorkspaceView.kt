@@ -19,7 +19,7 @@ class WorkspaceView(context: Context, val spec: WorkspaceSpec, grants: ServerGra
     chooseOutput: (StagedExport) -> Unit) : WebView(context) {
     private val files: WorkspaceFiles
     private var disposed = false
-    private var credentialsApplied = false
+    private val credentialsApplied = mutableSetOf<String>()
     init {
         require(spec.kind != "server" || spec.origin.scheme == "https")
         ProfileSessions.apply(this, spec)
@@ -49,16 +49,23 @@ class WorkspaceView(context: Context, val spec: WorkspaceSpec, grants: ServerGra
             override fun onPageFinished(view: WebView, url: String) {
                 if (!spec.origin.contains(url)) { stopLoading();onStatus("已阻止未选择的来源");return }
                 onStatus("")
-                if (!credentialsApplied && spec.kind == "server" && grants?.server == spec.origin.value) {
-                    credentialsApplied = true
-                    val resource = grants.resource?.takeUnless { it.locallyExpired() }?.token
-                    val compute = grants.compute?.takeUnless { it.locallyExpired() }?.token
+                if (spec.kind == "server" && grants?.server == spec.origin.value) {
+                    val page = Uri.parse(url).path.orEmpty()
+                    val resource = if ("resource:$page" in credentialsApplied) null else grants.resource?.takeUnless { it.locallyExpired() }?.token
+                    val compute = if ("compute:$page" in credentialsApplied) null else grants.compute?.takeUnless { it.locallyExpired() }?.token
                     val tokenScript = """(()=>{if(window!==top||location.origin!==${JSONObject.quote(spec.origin.value)})return;
                         const resource=${JSONObject.quote(resource)},compute=${JSONObject.quote(compute)};
                         const read=document.getElementById('read-token');if(resource&&read&&!read.value){read.value=resource;document.getElementById('auth-load')?.click()}
                         const input=document.getElementById('compute-token');if(compute&&input){let tries=0;const fill=()=>{if(input.disabled){if(++tries<120)setTimeout(fill,500);return}if(!input.value){input.value=compute;document.getElementById('connect-compute')?.click()}};fill()}
+                        return JSON.stringify({resource:!!read&&!!resource,compute:!!input&&!!compute});
                     })();""".trimIndent()
-                    evaluateJavascript(tokenScript, null)
+                    evaluateJavascript(tokenScript) { raw ->
+                        if (!disposed && spec.origin.contains(this@WorkspaceView.url.orEmpty()) && Uri.parse(this@WorkspaceView.url).path.orEmpty() == page) {
+                            val applied = runCatching { JSONObject(org.json.JSONTokener(raw).nextValue() as String) }.getOrNull()
+                            if (applied?.optBoolean("resource") == true) credentialsApplied.add("resource:$page")
+                            if (applied?.optBoolean("compute") == true) credentialsApplied.add("compute:$page")
+                        }
+                    }
                 }
                 if (spec.route.contains("#history")) {
                     evaluateJavascript("(()=>{let tries=0;const show=()=>{if(window.FluxWorkbenchReady){document.querySelector('.nav[data-tab=history]')?.click()}else if(++tries<100)setTimeout(show,200)};show()})()", null)

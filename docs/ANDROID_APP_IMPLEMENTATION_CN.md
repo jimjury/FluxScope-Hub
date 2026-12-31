@@ -32,7 +32,7 @@ S1/S4/S5 已有编译通过的仪器测试，但实际 WebView 引擎、原工�
 
 | ID | 当前证据 | 状态/剩余 |
 |---|---|---|
-| AND-01 | APK、测试 APK 构建成功 | 部分；真实安装/升级/重开待执行 |
+| AND-01 | APK、测试 APK 构建及 Android 15 模拟器安装/启动成功 | 部分；升级/重开和实体安装待验 |
 | AND-02 | QR/密码规则及非 AP 不提交单测 | 部分；相机、AP、过期/USB 权限待实网 |
 | AND-03 | NSD 有界实现、手输与身份核对 | 受 S3 限制；同机热点/同网未通过 |
 | AND-04 | 代次失效及 POST 不自动重发单测 | 部分；UI 取消和迟到网络待仪器测试 |
@@ -71,4 +71,6 @@ S1/S4/S5 已有编译通过的仪器测试，但实际 WebView 引擎、原工�
 ## 云端运行记录
 
 - [首轮 52978465762](https://github.com/jimjury/FluxScope-Hub/actions/runs/52978465762)：提交 `44f22c166dd2c8da3b291637cef2cffb50f61133`；运行器/JDK/检出成功，SDK 安装 Action 默认请求已被官方移除的旧 `tools` 包而失败，应用和模拟器阶段未执行。修正为显式只安装 `platform-tools`，不用重跑同一失败配置碰运气。
+- [第二轮 52978699372](https://github.com/jimjury/FluxScope-Hub/actions/runs/52978699372)：提交 `8243d7cb51cfb508d237fd014f8a00958d4f6c18`；Ubuntu/KVM、构建、13 项单元、lint、APK 安装成功；Android 15 / 系统 WebView `124.0.6367.219`。原生导航/取消/非法地址用例通过；WebView 能力用例超时，尚不能判为引擎不支持。测试原先创建了未挂到可见 Activity 的 WebView，改为真实 Activity 挂载并增加 Worker 定向超时；不延长总等待掩盖问题。应用私有截图随测试清理丢失，改用 AGP `additionalTestOutputDir` 并归档 host additional output。失败证据和原 APK 保留于该运行 Artifacts。
+- 第三轮准备：除上述修复，增加原生登录→原版 staged 观察台真实加载、Keystore 功能测试；模拟接口在云端仅监听 loopback，经模拟器标准 `10.0.2.2` 访问。本机已校验夹具的未登录拒绝、错误密码拒绝、登录 Cookie、完整身份与原网页分发。新增服务器网页码确认，修复页面间授权交接和旧文件选择回调隔离；本机重新完成 13 项单元、lint、两 APK 构建，云端结果待执行。
 - 预览截图、真实系统 WebView 和最终产物继续按后续运行补齐；工作流成功与功能验收分别记录。

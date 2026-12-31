@@ -26,6 +26,9 @@ class OriginPolicyTest {
         rejected { QrParser.parse("WIFI:T:WPA;S:Unrelated;P:longpassword;;") }
         rejected { QrParser.parse("WIFI:S:FluxScope-AABBCC;S:Other;;") }
         assertTrue(QrParser.parse("http://192.168.4.1/mobile.html") is ScannedTarget.Address)
+        assertTrue(QrParser.parse("https://server.example/") is ScannedTarget.Server)
+        rejected { QrParser.parse("https://server.example/?token=do-not-import") }
+        rejected { QrParser.parse("https://user:password@server.example/") }
     }
     @Test fun disconnectAndNewConnectInvalidateLateSuccess() {
         val gate = OperationGate();val first = gate.begin();gate.cancel();assertFalse(gate.current(first))

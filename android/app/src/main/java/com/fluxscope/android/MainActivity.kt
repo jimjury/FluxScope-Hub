@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
     private var pendingNetworkAction: (() -> Unit)? = null
     private var inputCallback: ValueCallback<Array<Uri>>? = null
+    private var inputOwner: WorkspaceView? = null
+    private var inputInFlight = false
     private var inputMultiple = false
     private var stagedExport: StagedExport? = null
     private var exportOwner: WorkspaceView? = null
@@ -58,11 +60,14 @@ class MainActivity : ComponentActivity() {
         if (granted) action?.invoke() else model.showMessage("局域网权限未允许；可在设置中授权后再次连接")
     }
     private val openFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        val cb = inputCallback;inputCallback = null
-        cb?.onReceiveValue(if (uris.isEmpty()) null else (if (inputMultiple) uris else uris.take(1)).toTypedArray())
+        completeInput(if (uris.isEmpty()) null else (if (inputMultiple) uris else uris.take(1)).toTypedArray())
     }
     private val openSingleFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val cb = inputCallback;inputCallback = null;cb?.onReceiveValue(uri?.let { arrayOf(it) })
+        completeInput(uri?.let { arrayOf(it) })
+    }
+    private fun completeInput(uris: Array<Uri>?) {
+        val cb = inputCallback;val owner = inputOwner;inputCallback = null;inputOwner = null;inputInFlight = false
+        cb?.onReceiveValue(if (owner === workspaceView) uris else null)
     }
     private val wifiSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         model.showMessage(if (result.resultCode == RESULT_OK) "系统已处理网络配置，请核对 Wi-Fi 连接后再连接设备" else "已取消网络配置，原设备连接未自动恢复")
@@ -81,11 +86,13 @@ class MainActivity : ComponentActivity() {
         if (pending != null && owner === workspaceView) owner?.saveExport(pending, uri) else pending?.file?.delete()
     }
     private var wifiTarget by mutableStateOf<ScannedTarget.Wifi?>(null)
+    private var serverTarget by mutableStateOf<Origin?>(null)
     private val scan = registerForActivityResult(ScanContract()) { result ->
         val content = result.contents ?: return@registerForActivityResult
         try {
             when (val target = QrParser.parse(content)) {
                 is ScannedTarget.Address -> networkAction { model.connect(target.origin.value) }
+                is ScannedTarget.Server -> serverTarget = target.origin
                 is ScannedTarget.Wifi -> wifiTarget = target
             }
         } catch (_: Exception) { model.showMessage("无法识别此设备二维码，请核对后重试或手动输入地址") }
@@ -131,11 +138,24 @@ class MainActivity : ComponentActivity() {
                             WorkspaceView(context, spec, model.credentials(spec), { exportMessage = it }, { rendererFailed = true }, { uri ->
                                 if (uri.scheme in listOf("http", "https") && uri.userInfo == null) external = uri.buildUpon().clearQuery().fragment(null).build()
                             }, { cb, types, multiple ->
-                                inputCallback?.onReceiveValue(null);inputCallback = cb;inputMultiple = multiple;if (multiple) openFiles.launch(types) else openSingleFile.launch(types)
+                                if (inputInFlight || stagedExport != null) { cb.onReceiveValue(null);exportMessage = "请先完成或取消当前系统文件选择" }
+                                else {
+                                    inputCallback = cb;inputOwner = workspaceView;inputInFlight = true;inputMultiple = multiple
+                                    try { if (multiple) openFiles.launch(types) else openSingleFile.launch(types) }
+                                    catch (_: android.content.ActivityNotFoundException) { completeInput(null);exportMessage = "未找到系统文件选择器" }
+                                }
                             }, { pending ->
-                                stagedExport = pending;exportOwner = workspaceView;createFile.launch(pending.name)
+                                if (stagedExport != null || inputInFlight) { workspaceView?.saveExport(pending, null);exportMessage = "请先完成或取消当前系统文件选择" }
+                                else {
+                                    stagedExport = pending;exportOwner = workspaceView
+                                    try { createFile.launch(pending.name) }
+                                    catch (_: android.content.ActivityNotFoundException) { stagedExport = null;exportOwner = null;workspaceView?.saveExport(pending, null);exportMessage = "未找到系统文件保存器" }
+                                }
                             }).also { workspaceView = it }
-                        }, onRelease = { view -> view.dispose();if (workspaceView === view) workspaceView = null }, modifier = Modifier.fillMaxSize())
+                        }, onRelease = { view ->
+                            if (inputOwner === view) { inputCallback?.onReceiveValue(null);inputCallback = null;inputOwner = null }
+                            view.dispose();if (workspaceView === view) workspaceView = null
+                        }, modifier = Modifier.fillMaxSize())
                     }
                     if (exportMessage.isNotEmpty()) Surface(Modifier.align(Alignment.BottomCenter).padding(12.dp), tonalElevation = 3.dp, shape = MaterialTheme.shapes.medium) {
                         Row(Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -177,6 +197,7 @@ class MainActivity : ComponentActivity() {
         external?.let { uri -> AlertDialog(onDismissRequest = { external = null }, title = { Text("打开外部网页？") }, text = { Text(uri.host.orEmpty()) }, confirmButton = { TextButton(onClick = { external = null;runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) } }) { Text("系统浏览器打开") } }, dismissButton = { TextButton(onClick = { external = null }) { Text("取消") } }) }
         wifiTarget?.let { wifi -> AlertDialog(onDismissRequest = { wifiTarget = null }, title = { Text("连接设备热点") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(wifi.ssid);Text("请在系统网络页面确认连接。连接后返回，使用设备热点入口登录。") } }, confirmButton = { TextButton(onClick = { wifiTarget = null;connectWifi(wifi) }) { Text("由系统确认连接") } }, dismissButton = { TextButton(onClick = { wifiTarget = null }) { Text("取消") } }) }
         if (editingServer) ServerDialog { editingServer = false }
+        serverTarget?.let { origin -> AlertDialog(onDismissRequest = { serverTarget = null }, title = { Text("添加此服务器？") }, text = { Text(origin.value) }, confirmButton = { TextButton(onClick = { serverTarget = null;model.saveServer(origin.value, origin.host) }) { Text("添加") } }, dismissButton = { TextButton(onClick = { serverTarget = null }) { Text("取消") } }) }
     }
     @Composable private fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) {
         OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = Color.White)) {

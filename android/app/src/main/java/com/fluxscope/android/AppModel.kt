@@ -68,10 +68,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
     private fun ready(d: VerifiedDevice, generation: Long) {
         if (!connectionGate.current(generation)) return
-        val done = {
+        val done: () -> Unit = {
             if (connectionGate.current(generation)) {
-                store.remember(DeviceRecord(d.id, d.name, d.origin.value, d.version, System.currentTimeMillis()));devices = store.devices()
-                connection = ConnectionUi(ConnectionPhase.Ready, "设备登录有效", device = d)
+                try {
+                    store.remember(DeviceRecord(d.id, d.name, d.origin.value, d.version, System.currentTimeMillis()));devices = store.devices()
+                    connection = ConnectionUi(ConnectionPhase.Ready, "设备登录有效", device = d)
+                } catch(e: Exception) { connection = ConnectionUi(ConnectionPhase.Failed, "设备已响应，但本机记录未保存，请检查存储空间后重试") }
             }
         }
         if (missingCapabilities.isEmpty()) ProfileSessions.attachCookie(d, done) {
@@ -95,7 +97,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun closeWorkspace() { workspace = null }
     fun refreshCapabilities() { missingCapabilities = ProfileSessions.missingCapabilities() }
     fun chooseServer(s: ServerRecord) {
-        pairingGate.cancel();pairingJob?.cancel();serverBusy = false;selectedServer = s
+        pairingGate.cancel();pairingJob?.cancel();serverBusy = false;selectedServer = s;pairingUnknown = false
         try { pairing = vault.pairing(s.origin);grants = vault.grant(s.origin);pairingUnknown = vault.read("pair-unknown:${s.origin}") != null
             if (pairingUnknown) notice = "上次申请结果未知，请先由管理员核对；已有邀请可能已经使用"
         } catch(e: Exception) { pairing = null;grants = null;notice = message(e) }

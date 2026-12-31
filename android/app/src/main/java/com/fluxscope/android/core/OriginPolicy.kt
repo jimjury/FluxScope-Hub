@@ -51,13 +51,14 @@ fun identityProfile(kind: String, id: String): String {
 
 sealed interface ScannedTarget {
     data class Address(val origin: Origin) : ScannedTarget
+    data class Server(val origin: Origin) : ScannedTarget
     data class Wifi(val ssid: String, val password: String, val security: String) : ScannedTarget
 }
 
 object QrParser {
     fun parse(text: String): ScannedTarget {
         require(text.length <= 4096 && text.none { it == '\u0000' }) { "二维码内容无效" }
-        if (!text.startsWith("WIFI:")) return ScannedTarget.Address(Origin.parse(text))
+        if (!text.startsWith("WIFI:")) return if (text.trim().startsWith("https://", true)) ScannedTarget.Server(Origin.parse(text, true)) else ScannedTarget.Address(Origin.parse(text))
         val fields = linkedMapOf<String, String>();val part = StringBuilder();var escaped = false
         fun field() { val value = part.toString();val i = value.indexOf(':');if (i > 0) { require(fields.put(value.substring(0, i), value.substring(i + 1)) == null) };part.clear() }
         for (ch in text.substring(5)) {
