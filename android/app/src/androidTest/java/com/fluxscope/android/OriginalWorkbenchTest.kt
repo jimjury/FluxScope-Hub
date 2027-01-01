@@ -103,7 +103,7 @@ class OriginalWorkbenchTest {
         }
         if(!ready) {
             TestEvidence.screenshot("failure-original-workbench")
-            val boot=js("JSON.stringify({path:location.pathname,error:String(window.FluxWorkbenchBootError||''),loading:document.documentElement.classList.contains('workbench-loading')})")
+            val boot=js("JSON.stringify({path:location.pathname,error:String(window.FluxWorkbenchBootError||''),loading:document.documentElement.classList.contains('workbench-loading'),diagnostics:window.__fluxDiagnostics})")
             val state=compose.runOnIdle { val m=ViewModelProvider(compose.activity)[AppModel::class.java];"workspace=${m.workspace?.route}, connection=${m.connection.phase}, notice=${m.notice}" }
             fail("Original staged workbench did not become ready: "+state+" "+boot.take(1200))
         }

@@ -47,15 +47,16 @@ class SystemFileExportTest {
         connection.connectTimeout=5000;connection.readTimeout=5000
         val expected=try {connection.inputStream.use{JSONObject(it.bufferedReader().readText())}}finally{connection.disconnect()}
         compose.onNodeWithText("设备地址").performTextInput("10.0.2.2:18943")
-        compose.onNodeWithText("连接").performClick()
+        compose.onAllNodesWithText("连接").onFirst().performClick()
         compose.waitUntil(20000){compose.onAllNodesWithText("设备密码").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("设备密码").performTextInput("synthetic-only-password");compose.onNodeWithText("设备密码").performImeAction()
         compose.waitUntil(20000){compose.onAllNodesWithText("设备登录有效").fetchSemanticsNodes().isNotEmpty()}
         compose.runOnIdle { ViewModelProvider(compose.activity)[AppModel::class.java].enterDevice("/__fixture/export") }
         waitJs("!!document.getElementById('export')")
         val device=UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        fun exportAndFindName() = run {
-            js("document.getElementById('export').click();true")
+        fun exportAndFindName(label:String="Export synthetic CSV") = run {
+            val action=device.wait(Until.findObject(By.text(label)),5000) ?: error("Visible export action missing")
+            action.click()
             val editor=device.wait(Until.findObject(By.clazz("android.widget.EditText")),15000)
                 ?: error("Actual Android DocumentsUI was not opened")
             assertEquals("Original Blob filename changed",expected.getString("name"),editor.text)
@@ -66,7 +67,7 @@ class SystemFileExportTest {
         compose.waitUntil(15000){compose.onAllNodesWithText("已取消保存",substring=true).fetchSemanticsNodes().isNotEmpty()}
         assertEquals("\"preserved\"",js("localStorage.getItem('native-export-record')"))
         val filename="fluxscope-synthetic-"+UUID.randomUUID().toString().replace("-","")+".csv"
-        exportAndFindName().text=filename
+        exportAndFindName("Export detached CSV").text=filename
         val save=device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)save"))),5000) ?: error("System Save action missing")
         save.click()
         compose.waitUntil(20000){compose.onAllNodesWithText("已保存 ",substring=true).fetchSemanticsNodes().isNotEmpty()}
@@ -76,5 +77,14 @@ class SystemFileExportTest {
         assertEquals(expected.getLong("bytes"),count)
         assertEquals("\"preserved\"",js("localStorage.getItem('native-export-record')"))
         TestEvidence.screenshot("14-system-file-saved")
+        val importAction=device.wait(Until.findObject(By.text("Import saved synthetic CSV")),5000) ?: error("Visible import action missing")
+        importAction.click()
+        val saved=device.wait(Until.findObject(By.text(filename)),15000) ?: error("Saved CSV missing from actual system OpenDocument picker")
+        saved.click()
+        waitJs("!!window.nativeImported")
+        assertEquals("true",js("window.nativeImported.same===true"))
+        assertEquals(expected.getLong("bytes").toString(),js("window.nativeImported.bytes"))
+        assertEquals(org.json.JSONObject.quote(filename),js("window.nativeImported.name"))
+        TestEvidence.screenshot("16-system-file-imported")
     }
 }

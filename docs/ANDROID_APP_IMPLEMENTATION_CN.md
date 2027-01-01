@@ -14,7 +14,7 @@
 
 ## 已执行软件检查与首次失败闭环
 
-- `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 本机成功；最新单元测试共 26 项，0 失败。覆盖精确来源/QR、同址不同身份键、迟到代次、分块导出字节/SHA/截断/乱序、真实 HTTP 登录 Cookie 传递、完整 ID 不匹配拒绝、非 AP 首设不发密码、重定向拒绝、丢失回复不重发 POST、超大响应拒绝、错误不回显输入、关闭探测连接后的登录，以及合成 HTTPS 服务器的配对范围、明确永久期限/缺失期限拒绝、仅资源不产生推理授权、待批不产生令牌和无效邀请不发请求。新增 DNS 全部地址校验、公共/混合/IPv6/空解析拒绝、CSP 精确来源/原策略叠加及带 charset 的 CSV MIME 保留检查；HTTPS 测试实际断言 ALPN HTTP/2，并验证“待批→获批”同连接连续调用。测试 CA 仅存在于 JVM 测试客户端，未放宽应用 TLS。
+- `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 本机成功；最新单元测试共 28 项，0 失败。覆盖精确来源/QR、同址不同身份键、迟到代次、分块导出字节/SHA/截断/乱序、真实 HTTP 登录 Cookie 传递、完整 ID 不匹配拒绝、非 AP 首设不发密码、重定向拒绝、丢失回复不重发 POST、超大响应拒绝、错误不回显输入、关闭探测连接后的登录，以及合成 HTTPS 服务器的配对范围、明确永久期限/缺失期限拒绝、仅资源不产生推理授权、待批不产生令牌和无效邀请不发请求。新增 DNS 全部地址校验、公共/混合/IPv6/空解析拒绝、CSP 精确来源/原策略叠加及带 charset 的 CSV MIME 保留检查；HTTPS 测试实际断言 ALPN HTTP/2，并验证“待批→获批”同连接连续调用；响应流覆盖 byte[] 分块、EOF 不提前关闭、关闭幂等、超界和取消。测试 CA 仅存在于 JVM 测试客户端，未放宽应用 TLS。
 - 首次新协议测试使用 IP 配置自定义 DNS，OkHttp 对 IP 不查 DNS，导致连接测试地址失败。测试改为严格允许的合成 FluxScope `.local` 主机并仅在测试客户端解析到 loopback；未放宽生产地址或 TLS。
 - 首次 lint 检出本机 SDK Windows 冒号未转义，修复不入库的路径生成；同时修复新版系统备份排除、WebView 能力守卫和导出旧回调问题。未以禁用 lint 规避失败。
 - 系统 WebView 和原生导航仪器测试已编译；必须实际安装执行后才标为通过。测试含 Web Worker/WASM/Canvas/IndexedDB、多 profile 同源隔离与重开、原生四入口/取消/非法地址、真实模拟器截图。
@@ -87,3 +87,5 @@ S1/S4 已有真实系统 WebView 的 Worker/WASM/Canvas/IndexedDB 及同源不�
 - 文件后续验证：系统保存 Intent 使用真实导出的 MIME，去除 charset 参数后保留 `text/csv`；Blob ACK 使用官方文档定义的 `onmessage`，不假设注入对象具有 DOM EventTarget 方法。新增 UiAutomator 实际 DocumentsUI 取消/保存用例，独立 Python 构造 113,914 字节 UTF-8 CSV/散列预期，并检查原名和本机记录；已编译，待云端执行，不能记为 S5 完整通过。
 - [第七轮 52989075486](https://github.com/jimjury/FluxScope-Hub/actions/runs/52989075486)：提交 `93cb6cea2b428855ebfa361143cdc9bf3dc822bb`，云端 24 项单元、Lint 和构建通过；6 项仪器 4 通过、2 工作区用例失败。原生登录 POST/完整身份 GET 和进入前预检均成功，失败截图仍是原生设备页，JS 查询未找到 WebView；独立边界页未读到脚本状态。2027-01-01 继续：补齐手写 JS 轮询之前的 Compose 测试时钟同步、实际 model 工作区/连接状态和边界页正文现场，并直接验证原生加载器 MIME/正文，以区分视图挂载、传输和脚本策略；不增加总等待或放松成功断言。模型、renderer 恢复、网络边界仍未标通过。
 - [第八轮 53065729758](https://github.com/jimjury/FluxScope-Hub/actions/runs/53065729758)：25 项 JVM 测试中两项 HTTPS 权限用例断流，模拟器未执行，证明恢复标准池尚不足以关闭问题。检查拦截器行为后，将固件 HTTP/1 的 `Connection: close` 明确限定为设备 HTTP，不再给 HTTPS 控制请求添加；追加应用拦截器禁止此头的测试、真实 ALPN HTTP/2 断言及“待批→获批”同 TLS 连接连续领取回归。保持系统证书和写请求不重试；不降到 HTTP 或关闭 HTTP/2 来通过测试。
+- [第九轮 53066742672](https://github.com/jimjury/FluxScope-Hub/actions/runs/53066742672)：26 项 JVM、Lint 和构建通过，7 项仪器 4 通过/3 失败。原生正文加载器的 MIME/完整 HTML 检查通过；Compose 时钟同步后工作区已真正挂载。实际页面仍有脚本加载/初始化错误，边界文档未完成解析；不再误记为原生登录故障。系统文件用例因持久“最近设备”多出第二个“连接”按钮而在进入前失败，改为选择首个主连接操作。按 [WebResourceResponse](https://developer.android.com/reference/android/webkit/WebResourceResponse) 约定实现全部 read 重载并让 WebView 最终关闭响应流，新增两项定向回归，页面调试仅在 DEBUG 收集有界脚本/策略摘要、不上传或写 console；修正是否有效仍待下一轮系统 WebView 验证。
+- 文件夹具进一步覆盖真实触摸、连接/未连接 DOM 的两种原下载模式，以及实际系统 OpenDocument 选回已保存 CSV、逐字节回读；无文件选择器 stub。独立 Node 语法检查通过。夹具按真实 firmware heartbeat_handler 补会话守卫，未知 API 直接 404，不再用通用成功包冒充支持；静态资源状态单独记录，便于区分夹具与产品错误。

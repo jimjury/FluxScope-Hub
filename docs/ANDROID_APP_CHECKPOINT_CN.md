@@ -5,7 +5,7 @@
 ## 当前实施断点
 
 - 工程：`android/`；分支 `android/implementation-20261231`；基于真实规划提交 `fc49d8395e9d123c380391727e85745508721fb7`。
-- 本机最新 `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 成功，26 项 JVM 单元测试通过（含真实 HTTP/2 及连续待批领取）；云端已启动 Android 15 / WebView124，第七轮 6 项仪器中 4 通过，原生登录成功、两项工作区用例失败；第八轮被 HTTPS 连接单测挡住，继续修复，不能称全部通过。具体提交、失败与诊断见实施记录。
+- 本机最新 `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 成功，28 项 JVM 单元测试通过（含真实 HTTP/2、连续待批领取及响应流）；第九轮云端 26 项 JVM、Lint/构建通过，7 项仪器中 4 通过，原生登录、正文加载与工作区挂载成功，但页面脚本初始化和文件测试选择器仍在修复；不能称全部通过。具体提交、失败与诊断见实施记录。
 - 用户选择先模拟器、后安装验收；本地虚拟化尚不可用，用户提出用 GitHub 云端模拟。新增独立只读权限预览工作流，保留 APK/截图/报告，不触发固件或 EXE 发布。
 - 用户随后明确回复“允许推送该分支并运行云端模拟器”，授权目标为 `jimjury/FluxScope-Hub` 的 `android/implementation-20261231`；源码/测试/工作流可持续修复并推送验证，不合并 main、不正式发布，不上传凭据、科研数据或本机配置；无需重复询问同一操作。
 - 原工作区直接复用；用户已进一步明确允许按 [动态 HTTP 方案](design-records/2026-12-31-android-lan-http-decision.md)在独立分支验证受限设备接入，平台允许 HTTP、应用严格限制设备来源，B 端仍严格 HTTPS；不等于完整 S3 验收通过。数字 IPv4 工作区及页面/Worker 负面用例正在验证，mDNS 工作区暂保持关闭；不降级 profile 隔离，不改固件。

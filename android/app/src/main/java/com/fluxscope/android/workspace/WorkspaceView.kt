@@ -100,7 +100,8 @@ class WorkspaceView(context: Context, val spec: WorkspaceSpec, grants: ServerGra
             override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = true // No credentials or page payloads in logcat.
         }
         val capture = """(()=>{if(window!==top)return;document.addEventListener('click',e=>{const a=e.target.closest?.('a[download]');if(a)window.__fluxDownload={url:a.href,name:a.download}},true)})();"""
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(this, capture, setOf(spec.origin.value))
+        val diagnostics = if(BuildConfig.DEBUG) """(()=>{if(window!==top)return;window.__fluxDiagnostics={errors:[],policies:[]};const record=(key,value)=>{const list=window.__fluxDiagnostics[key];if(list.length<8)list.push(value)};addEventListener('error',e=>record('errors',{message:String(e.message||'resource-error').slice(0,220),file:String(e.filename||e.target?.src||'').split(/[?#]/)[0].split('/').pop()}),true);document.addEventListener('securitypolicyviolation',e=>record('policies',{directive:e.effectiveDirective,blocked:e.blockedURI==='inline'?'inline':e.blockedURI.startsWith('blob:')?'blob':'network'}))})();""" else ""
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(this, capture+diagnostics, setOf(spec.origin.value))
         setDownloadListener { url, _, disposition, type, _ ->
             evaluateJavascript("JSON.stringify(window.__fluxDownload||null)") { raw ->
                 val value = runCatching { JSONObject(org.json.JSONTokener(raw).nextValue() as String) }.getOrNull()

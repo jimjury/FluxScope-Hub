@@ -39,9 +39,12 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass  # Never log request bodies or session values.
 
+    def send_response(self, code, message=None):
+        print(json.dumps({"method": self.command, "path": urlsplit(self.path).path, "status": code, "cookie_present": bool(self.headers.get("Cookie"))}), flush=True)
+        return super().send_response(code, message)
+
     def packet(self, value, code=200, cookie=False):
         # Structured fixture diagnostics deliberately omit all credentials/bodies.
-        print(json.dumps({"method": self.command, "path": urlsplit(self.path).path, "status": code, "cookie_present": bool(self.headers.get("Cookie"))}), flush=True)
         raw = json.dumps(value).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
@@ -81,9 +84,11 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/__fixture/export/meta":
             return self.packet({"name":"构造结果-α.csv","bytes":len(_export_bytes),"sha256":hashlib.sha256(_export_bytes).hexdigest()})
         if path == "/__fixture/export":
-            raw = '''<!doctype html><meta charset="utf-8"><title>System file fixture</title><button id="export">Export synthetic CSV</button><script>
+            raw = '''<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>System file fixture</title><style>body{font:16px sans-serif;padding:16px}button{display:block;min-height:48px;margin:12px 0;padding:10px 16px}</style><p>Synthetic system-file test fixture</p><button id="export">Export synthetic CSV</button><button id="export-detached">Export detached CSV</button><button id="import-trigger" onclick="document.getElementById('import').click()">Import saved synthetic CSV</button><input id="import" hidden type="file" accept=".csv,text/csv"><script>
               localStorage.setItem('native-export-record','preserved');
-              document.getElementById('export').onclick=()=>{const text='sample,prediction,label\\n'+Array.from({length:5000},(_,i)=>i+',80.0,公开合成\\n').join('');const blob=new Blob([text],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='构造结果-α.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)};
+              const exportCSV=detached=>{const text='sample,prediction,label\\n'+Array.from({length:5000},(_,i)=>i+',80.0,公开合成\\n').join('');const blob=new Blob([text],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='构造结果-α.csv';if(!detached)document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)};
+              document.getElementById('export').onclick=()=>exportCSV(false);document.getElementById('export-detached').onclick=()=>exportCSV(true);
+              document.getElementById('import').onchange=async e=>{try{const f=e.target.files[0],actual=new Uint8Array(await f.arrayBuffer());const expected=new TextEncoder().encode('sample,prediction,label\\n'+Array.from({length:5000},(_,i)=>i+',80.0,公开合成\\n').join(''));window.nativeImported={name:f.name,bytes:actual.length,same:actual.length===expected.length&&actual.every((v,i)=>v===expected[i])}}catch(e){window.nativeImported={error:String(e)}}};
               </script>'''.encode()
             self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
         authenticated = self.session_valid and "hub_session=synthetic-cloud-fixture" in self.headers.get("Cookie", "")
@@ -96,7 +101,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/sd/status":
             return self.packet(dict(mounted=False, ejected=False, busy=False))
         if path.startswith("/api/"):
-            return self.packet({"ok": True})
+            return self.packet({"error": "FIXTURE_ENDPOINT_NOT_IMPLEMENTED"}, 404)
         return super().do_GET()
 
     def do_POST(self):
@@ -104,6 +109,16 @@ class Handler(SimpleHTTPRequestHandler):
         if not 0 <= length <= 4096:
             return self.packet({"error": "TOO_LARGE"}, 413)
         raw = self.rfile.read(length)
+        if urlsplit(self.path).path == "/api/session/heartbeat":
+            # main.c heartbeat_handler uses allowed(): USB or an authenticated mobile session.
+            authenticated = self.session_valid and "hub_session=synthetic-cloud-fixture" in self.headers.get("Cookie", "")
+            if not authenticated:
+                return self.packet({"error":"DEVICE_AUTH_REQUIRED: open /mobile.html"},403)
+            try:
+                assert isinstance(json.loads(raw),dict)
+            except (ValueError,AssertionError):
+                return self.packet({"error":"Invalid JSON"},400)
+            return self.packet({"ok":True})
         if urlsplit(self.path).path == "/__fixture/session/expire":
             if self.headers.get("X-FluxScope-Fixture-Control") != "synthetic-test":
                 return self.packet({"error": "FIXTURE_CONTROL_REQUIRED"}, 403)

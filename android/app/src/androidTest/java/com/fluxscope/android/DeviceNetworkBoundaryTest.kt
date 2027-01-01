@@ -61,7 +61,7 @@ class DeviceNetworkBoundaryTest {
             if(observed==null) {
                 TestEvidence.screenshot("failure-network-boundary")
                 val done=CountDownLatch(1);var detail=""
-                scenario.onActivity { view!!.evaluateJavascript("JSON.stringify({url:location.href,title:document.title,text:document.body?.innerText?.slice(0,500),bridge:typeof window.FluxScopeFiles})") { detail=it;done.countDown() } }
+                scenario.onActivity { view!!.evaluateJavascript("JSON.stringify({url:location.href,title:document.title,text:document.body?.innerText?.slice(0,500),state:document.readyState,diagnostics:window.__fluxDiagnostics,bridge:typeof window.FluxScopeFiles})") { detail=it;done.countDown() } }
                 assertTrue(done.await(5,TimeUnit.SECONDS));fail("Device boundary document did not load: "+detail)
             }
             assertTrue(observed.toString(),observed!!.getBoolean("done"))

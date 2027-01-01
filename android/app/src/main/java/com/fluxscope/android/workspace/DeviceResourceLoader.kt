@@ -9,7 +9,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
-import java.io.FilterInputStream
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -22,7 +21,7 @@ class DeviceResourceLoader(private val spec: WorkspaceSpec, private val cookie: 
     private val client = OkHttpClient.Builder().dns(DeviceDns).proxy(java.net.Proxy.NO_PROXY)
         .followRedirects(false)
         .followSslRedirects(false).retryOnConnectionFailure(false).connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()
+        .readTimeout(20, TimeUnit.SECONDS).callTimeout(180, TimeUnit.SECONDS).build()
 
     init { require(spec.kind == "device" && spec.origin.scheme == "http" && Origin.privateIpv4(spec.origin.host)) }
 
@@ -62,18 +61,8 @@ class DeviceResourceLoader(private val spec: WorkspaceSpec, private val cookie: 
             val stream = try {
                 check(!closed);require(response.isSuccessful)
                 val body = response.body ?: error("设备资源为空")
-                object : FilterInputStream(body.byteStream()) {
-                    var count = 0L;var finished = false
-                    fun consume(n: Int): Int {
-                        if (n < 0) close() else {
-                            count += n
-                            if (closed || count > if(mainFrame) 4 * 1024 * 1024L else 128 * 1024 * 1024L) { close();throw java.io.IOException("设备资源加载已停止") }
-                        }
-                        return n
-                    }
-                    override fun read(): Int { val value=super.read();consume(if(value<0) -1 else 1);return value }
-                    override fun read(b: ByteArray, off: Int, len: Int): Int = consume(`in`.read(b, off, len))
-                    override fun close() { if(!finished) { finished=true;super.close();response.close();calls.remove(call);streams.remove(this) } }
+                ResponseStream(body.byteStream(),if(mainFrame)4*1024*1024L else 128*1024*1024L,{closed}) { owned ->
+                    response.close();calls.remove(call);streams.remove(owned)
                 }
             } catch(e: Exception) { response.close();calls.remove(call);throw e }
             streams.add(stream)
