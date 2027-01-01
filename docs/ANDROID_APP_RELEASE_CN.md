@@ -1,5 +1,7 @@
 # Android V0.1.0 发布与维护
 
+已正式发布：[Android V0.1.0](https://github.com/jimjury/FluxScope-Hub/releases/tag/android-v0.1.0)。发布源为当时 main 的 `181bc78474f906cbf25c8d2dffbd9114e0acf01f`；[正式 APK 软件门禁](https://github.com/jimjury/FluxScope-Hub/actions/runs/53082986863)（步骤 1～9）全部成功。此运行的自动发布步骤因未公开草稿的标签 REST 查询返回 404 而失败，随后维护者调用按草稿 ID 完成发布，未绕过任何软件测试；后续工作流已改为从可见草稿列表核对 ID。公开 APK 3,282,596 字节，SHA256 `291e1fda9bc3a7bfd3e03c3d86d49bfe021727a29895e2b764766208afedc894`；发布后公开下载回读、签名和清单核对通过，其余组件稳定指针及 Hub latest 未变化。
+
 用户于 2027-01-01 明确要求合并 main 并正式发布，替代此前“仅独立分支、仅预览”的发布范围限制；已记录的硬件/功能未验范围继续如实保留。
 
 正式包名 `com.fluxscope.android`，版本源 `android/VERSION`，首版 V0.1.0 / versionCode 1；开发包仍带 `.preview`，两者私有存储不自动共享。正式包使用 Release/R8、关闭调试及 WebView 调试；生产密钥仅本机保存，公开证书 SHA256 固定在 `android/signing-certificate.sha256`。丢失密钥会影响后续覆盖升级，应由仓库维护者保留离线可恢复备份，不上传私钥/密码。

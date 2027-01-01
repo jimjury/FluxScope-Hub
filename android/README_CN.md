@@ -1,6 +1,6 @@
 # Android App
 
-本工程按 [App 规划](../docs/ANDROID_APP_PLAN_CN.md)实现。用户于 2027-01-01 明确授权合并 main 并正式发布；当前准备独立 Android V0.1.0，正式包名、长期签名、实际正式 APK 模拟器门禁和发布方式见 [发布与维护](../docs/ANDROID_APP_RELEASE_CN.md)。已通过的软件证据和完整未验范围见 [实施记录](../docs/ANDROID_APP_IMPLEMENTATION_CN.md)，不把正式发布等同全部实机验收通过。
+本工程按 [App 规划](../docs/ANDROID_APP_PLAN_CN.md)实现。用户于 2027-01-01 明确授权合并 main 并正式发布；已正式发布独立 Android V0.1.0，正式包名、长期签名、实际正式 APK 模拟器门禁和发布方式见 [发布与维护](../docs/ANDROID_APP_RELEASE_CN.md)。已通过的软件证据和完整未验范围见 [实施记录](../docs/ANDROID_APP_IMPLEMENTATION_CN.md)，不把正式发布等同全部实机验收通过。
 
 ## 已有入口
 

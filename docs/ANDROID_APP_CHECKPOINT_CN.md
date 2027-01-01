@@ -1,11 +1,11 @@
 # Android App 规划检查点
 
-更新日期：2027-01-01。阶段：用户于 2027-01-01 进一步明确授权合并 main 并正式发布；当前准备 Android V0.1.0 的正式包签名与实际 APK 云端验证。当前事实和 AND-01～22 状态以 [实施记录](ANDROID_APP_IMPLEMENTATION_CN.md) 为准；以下保留原规划交接背景，不将旧“仅文档”授权误作当前限制。
+更新日期：2027-01-01。阶段：用户已明确授权合并与正式发布；Android V0.1.0 已从 main 发布，实际正式 APK 软件门禁与公开下载回读通过。完整实机/功能边界仍见 [实施记录](ANDROID_APP_IMPLEMENTATION_CN.md)，不把正式发布等同全部 AND 族验收完成。
 
 ## 当前实施断点
 
 - 工程：`android/`；分支 `android/implementation-20261231`；基于真实规划提交 `fc49d8395e9d123c380391727e85745508721fb7`。
-- 当前 P0/P1 可安装预览：[53073801368](https://github.com/jimjury/FluxScope-Hub/actions/runs/53073801368) 成功，源码 `99b1879956195fb336e5746adaf8ba5979ef6b4b`；38 项 JVM、Lint/两 APK 构建、7 项 Android 15 仪器全通过，0 失败/跳过，16 张真实截图。原 18 点 CNN 预期、完成态轨迹、系统文件保存/取消/再导入、登录过期重入、renderer 恢复及四种 Range/网络探针均有实际证据。APK/SHA/开发签名与完整未验项见实施记录，等待用户安装和界面审阅；不是正式候选。
+- 当前正式版本：[Android V0.1.0](https://github.com/jimjury/FluxScope-Hub/releases/tag/android-v0.1.0)，正式源码 `181bc78474f906cbf25c8d2dffbd9114e0acf01f`；[正式 APK 测试](https://github.com/jimjury/FluxScope-Hub/actions/runs/53082986863)成功，38 项 Release JVM、Lint、7 项 Android 15 仪器及16张真实截图有证据。公开下载、文件散列、固定证书、其余组件指针均已复核；后续开发从 main 继续。原开发预览仅留作历史，迁移前先导出唯一档案。
 - 用户选择先模拟器、后安装验收；本地虚拟化尚不可用，用户提出用 GitHub 云端模拟。新增独立只读权限预览工作流，保留 APK/截图/报告，不触发固件或 EXE 发布。
 - 用户随后明确回复“允许推送该分支并运行云端模拟器”，授权目标为 `jimjury/FluxScope-Hub` 的 `android/implementation-20261231`；源码/测试/工作流可持续修复并推送验证，不合并 main、不正式发布，不上传凭据、科研数据或本机配置；无需重复询问同一操作。用户最新又明确授权 main 合并和 Android 正式发布，取代此前“不合并/不正式发布”的范围限制；其他未验项不因此变为通过。
 - 原工作区直接复用；用户已进一步明确允许按 [动态 HTTP 方案](design-records/2026-12-31-android-lan-http-decision.md)在独立分支验证受限设备接入，平台允许 HTTP、应用严格限制设备来源，B 端仍严格 HTTPS；不等于完整 S3 验收通过。数字 IPv4 工作区及页面/Worker 负面用例正在验证，mDNS 工作区暂保持关闭；不降级 profile 隔离，不改固件。

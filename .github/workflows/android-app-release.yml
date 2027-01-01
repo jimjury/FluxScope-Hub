@@ -43,6 +43,8 @@ jobs:
           mkdir -p release-input reports/android-app-release
           gh release download "$FLUXSCOPE_RELEASE_TAG" --dir release-input
           python android/tools/verify_release_assets.py release-input
+          version=$(tr -d '\r\n' < android/VERSION)
+          python android/tools/verify_dex_structure.py "release-input/FluxScope-Android-V$version.apk" "release-input/FluxScope-Android-instrumentation-V$version.apk"
       - name: Release unit tests and lint
         working-directory: android
         run: bash gradlew --no-daemon --console=plain -PfluxscopeTestBuildType=release testReleaseUnitTest lintRelease
@@ -68,7 +70,9 @@ jobs:
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
           test "$(gh release view "$FLUXSCOPE_RELEASE_TAG" --json isDraft --jq .isDraft)" = true
-          release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$FLUXSCOPE_RELEASE_TAG" --jq .id)
+          # A draft may have no Git tag yet; the tag lookup endpoint can return 404.
+          release_id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$FLUXSCOPE_RELEASE_TAG\" and .draft == true) | .id")
+          [[ "$release_id" =~ ^[0-9]+$ ]]
           test_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" --jq '.[] | select(.name | startswith("FluxScope-Android-instrumentation-")) | .id')
           [[ "$test_id" =~ ^[0-9]+$ ]]
           gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$test_id"

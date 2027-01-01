@@ -121,3 +121,19 @@ S1/S4 已有真实系统 WebView 的 Worker/WASM/Canvas/IndexedDB 及同源不�
 本机正式构建首次在仪器依赖的 Error Prone 编译期注解发现 javax.lang.model.element.Modifier 缺失；该类型是 JDK 编译模型，不是 Android 运行依赖。仅在 test-proguard-rules.pro 定向处理此注解，并保留正式应用 R8 检查与测试回归，不使用全局 dontwarn 或关闭优化。正式同签名仪器 APK 只可短暂存于非公开草稿并在临时云端执行，成功后先删除测试 APK 才公开正式资产；失败保留草稿。密钥仅本机受限目录，密码由当前 Windows 用户 DPAPI 保护，公开证书指纹入库。
 
 完整生产 APK 测试、发布下载回读结果将在实际执行后追加，不能复用开发 APK 的绿色结果冒充正式包通过。维护流程见 ANDROID_APP_RELEASE_CN.md。
+
+## Android V0.1.0 已合并并正式发布（2027-01-01）
+
+按用户最新明确授权，独立分支已快进合并 main；正式发布源为 `181bc78474f906cbf25c8d2dffbd9114e0acf01f`，资产标签 `android-v0.1.0` 与源码标签 `v0.1.0` 指向同一 main 提交。[正式 Release](https://github.com/jimjury/FluxScope-Hub/releases/tag/android-v0.1.0)为非草稿、非预发布；仅新增 Android 组件，不替换 Hub latest，也未推进 ESP32/Manager/PC/Flasher/服务稳定指针。
+
+[正式签名 APK 验证](https://github.com/jimjury/FluxScope-Hub/actions/runs/53082986863)已成功：实际下载并安装本机长期证书签名的 Release/R8 APK（com.fluxscope.android / V0.1.0 / versionCode 1），核对非调试、源码 SHA 和证书后，执行 38 项 Release JVM、Lint 及 7 项 Android 15 仪器测试，均通过。测试监听器同时证明实际目标为正式包、debuggable=false、源码与版本一致；16 张真实正式包截图随报告归档。临时同签名仪器 APK 在公开前删除，正式公开资产仅为 App APK、版本清单、SHA256SUMS 与中文发布说明。
+
+签名准备中发现 SDK37 的正式 V3 输出使用“V3.0 Signer”而非开发包的“Signer #1”；实际签名与证书均正确。发布解析改为核对唯一签名者和全部证书 SHA256 集合，保留 apksigner 的真实验签成功要求，没有增加 v1、换密钥或绕过校验。正式产品可见文案中保留 IPv4 使用要求，移除内部“验收中”措辞。
+
+正式签名包验收额外拦截了 R8 测试接口移除，以及两处 Kotlin 包内可见基类与重打包子类的非法访问。通过原始 classfile 的 TraceReferences 精确规则及 allowaccessmodification 修复，保持 R8/资源收缩开启；整包 DEX 父类和接口访问错误、测试缺失类引用均归零，再执行正式冷启动与全部仪器测试。失败包始终保留在未公开草稿，没有绕过发布门禁。
+
+公开入口重新下载全部 4 项资产，逐项验证 SHA256，并对公开 APK 再次执行签名校验；APK 3,282,596 字节，SHA256 `291e1fda9bc3a7bfd3e03c3d86d49bfe021727a29895e2b764766208afedc894`，证书 SHA256 `9497cdae3ebc8a69f77dbaf53c2375f04b41294e0523d50fb7eb951016389025`。生产私钥未上传 Git/GitHub/CI，只保存在维护者本机受限目录；密码由 Windows DPAPI 保护，后续更新须沿用此证书并维护可恢复的离线备份。
+
+本次正式发布依据用户对已披露开发预览的进一步发布授权；第 AND-01～22 表中的整族未验项仍按原记录保留。手机热点与厂商环境、真实 B 端、实体 ESP32/SD/OTA 等不因 Release 公开而改记通过；原生汇总等未实现能力也未伪装已实现。正式包与 .preview 并存，私有档案不自动共享，需先导出再迁移。后续仅文档提交不改变本次 APK 的精确源码追溯。
+
+本次云端运行的应用验收步骤 1～9 均通过，但自动发布步骤因按标签读取尚未创建 Git 标签的草稿返回 HTTP 404 而失败，因此工作流整体显示失败。已独立回读并逐项复核正式 APK 的冷启动、空 crash buffer、38 项 JVM、Lint、7 项仪器 XML 与 16 张截图；按固定草稿 ID 删除测试 APK、上传已验证清单/SHA256 后完成公开发布，再从公开入口验签回读。后续发布工作流改用草稿列表核对唯一 ID，并增加最终 DEX 父类/接口访问和测试共享类型检查；该检查已对公开正式 APK 通过。上述后续文档和工具提交不改变正式 APK。
