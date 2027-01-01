@@ -14,6 +14,7 @@
 | 当时为什么这样选、做了哪些验证 | [设计变更记录](design-records/2026-12-22-governance.md)及后续同目录记录 | 每次变更；重大决策单独记录 |
 | 当前项目的具体实现例子 | [UI示例](UI_DESIGN_GUIDELINES_CN.md)、[观测台交互](../runtime/docs/UI_SYSTEM.md)、各组件说明 | 相应行为变化时 |
 | 当前版本做到哪里 | 当前组件检查点、PR、Actions和Release | 验收/交付时；历史记录保留当时结论 |
+| 怎样接续固件 V1.2.43 与 Android App 维护 | [维护总结与规则映射](design-records/2027-01-01-firmware-android-maintenance.md) | 组件阶段变化时更新对应检查点；本记录保留已核对的历史基线 |
 
 同一项决定不在多处重复维护正文：规则写一次，其他地方通过链接、稳定经验编号和记录编号引用。历史结果不自动变成当前版本的通过结论。
 
