@@ -94,7 +94,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun stopDiscovery() { discovery.stop();discovering = false }
     fun enterDevice(route: String = "/fluxscope/") {
         val d = connection.device ?: run { notice = "请先连接并登录设备";return }
-        if (!Origin.privateIpv4(d.origin.host)) { notice = "工作区暂需设备的局域网 IPv4 地址，请使用发现列表中的 IP 重新连接；域名工作区尚未完成网络边界验收";return }
+        if (!Origin.privateIpv4(d.origin.host)) { notice = "进入观测台需要设备的局域网 IPv4 地址，请使用发现列表中的 IP 重新连接设备";return }
         if (connection.phase != ConnectionPhase.Ready) return
         if (missingCapabilities.isNotEmpty()) { notice = "系统 WebView 缺少：${missingCapabilities.joinToString()}，请更新后再进入";return }
         val generation=connectionGate.begin();connectionJob?.cancel();discovery.stop();discovering=false
