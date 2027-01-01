@@ -41,6 +41,18 @@ with sync_playwright() as p:
     assert page.get_by_role('button',name='登录设备',exact=True).is_disabled()
     assert page.get_by_text('已登录 · 设备热点',exact=True).is_visible()
     record('PREVIEW-04 device login and dependent action',{'loggedIn':True,'loginDisabled':True})
+    # Fault injection approximates a platform-default rule; it is not a real
+    # WeChat stylesheet or native-runtime pass. Specific shared controls must
+    # retain their own natural width, type and disabled feedback under it.
+    page.add_style_tag(content='main button:not([size="mini"]){width:184px;margin:16px auto;font-size:18px;font-weight:700;line-height:2.5}')
+    custom=page.get_by_role('button',name='连接设备',exact=True)
+    measure=custom.evaluate('(e)=>({width:e.getBoundingClientRect().width,font:getComputedStyle(e).fontSize,weight:getComputedStyle(e).fontWeight,background:getComputedStyle(e).backgroundColor})')
+    assert measure['width']<150 and measure['font']=='16px' and measure['weight']=='400',measure
+    assert measure['background']=='rgb(30, 93, 139)',measure
+    disabled=page.get_by_role('button',name='登录设备',exact=True).evaluate('(e)=>({disabled:e.disabled,background:getComputedStyle(e).backgroundColor,color:getComputedStyle(e).color})')
+    assert disabled=={'disabled':True,'background':'rgb(240, 243, 245)','color':'rgb(105, 121, 135)'},disabled
+    measure['disabledState']=disabled
+    record('PREVIEW-native-button-default-rule-injection',measure)
     for width in [320,375,680,768,1024,1440]:
         page.set_viewport_size({'width':width,'height':950})
         for name in ['设备','资源','任务','授权']:
