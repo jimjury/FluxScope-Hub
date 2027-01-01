@@ -26,6 +26,7 @@ class OriginalWorkbenchTest {
         return null
     }
     private fun js(script: String): String {
+        compose.waitForIdle() // Drive Compose's test clock before looking for the asynchronous workspace.
         val latch=CountDownLatch(1);var value=""
         compose.activity.runOnUiThread {
             val view=findWeb(compose.activity.window.decorView)
@@ -103,7 +104,8 @@ class OriginalWorkbenchTest {
         if(!ready) {
             TestEvidence.screenshot("failure-original-workbench")
             val boot=js("JSON.stringify({path:location.pathname,error:String(window.FluxWorkbenchBootError||''),loading:document.documentElement.classList.contains('workbench-loading')})")
-            fail("Original staged workbench did not become ready: "+boot.take(1200))
+            val state=compose.runOnIdle { val m=ViewModelProvider(compose.activity)[AppModel::class.java];"workspace=${m.workspace?.route}, connection=${m.connection.phase}, notice=${m.notice}" }
+            fail("Original staged workbench did not become ready: "+state+" "+boot.take(1200))
         }
         assertEquals("1",js("document.querySelectorAll('#startBtn').length"))
         assertEquals("true",js("!!document.getElementById('mainChart')?.getContext('2d')"))

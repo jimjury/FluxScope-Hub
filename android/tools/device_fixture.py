@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 import json
 import importlib.util
 import threading
+import hashlib
 
 ROOT = Path(__file__).resolve().parents[2]
 STAGE = ROOT / "firmware/web_image"
@@ -18,6 +19,8 @@ _fixture = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_fixture)
 _model, _data, _catalog = _fixture.fixture(groups=3)
 _outside_requests = []
+_export_text = 'sample,prediction,label\n' + ''.join(f'{i},80.0,公开合成\n' for i in range(5000))
+_export_bytes = _export_text.encode('utf-8')
 
 class OutsideHandler(SimpleHTTPRequestHandler):
     def log_message(self, *_):
@@ -75,6 +78,14 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
         if path == "/__fixture/science":
             return self.packet({"model": _model, "data": _data})
+        if path == "/__fixture/export/meta":
+            return self.packet({"name":"构造结果-α.csv","bytes":len(_export_bytes),"sha256":hashlib.sha256(_export_bytes).hexdigest()})
+        if path == "/__fixture/export":
+            raw = '''<!doctype html><meta charset="utf-8"><title>System file fixture</title><button id="export">Export synthetic CSV</button><script>
+              localStorage.setItem('native-export-record','preserved');
+              document.getElementById('export').onclick=()=>{const text='sample,prediction,label\\n'+Array.from({length:5000},(_,i)=>i+',80.0,公开合成\\n').join('');const blob=new Blob([text],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='构造结果-α.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)};
+              </script>'''.encode()
+            self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
         authenticated = self.session_valid and "hub_session=synthetic-cloud-fixture" in self.headers.get("Cookie", "")
         if path == "/api/mobile/state":
             return self.packet(dict(hostname="fluxscope-f00d01", password_set=True, via_ap=True, authenticated=authenticated))

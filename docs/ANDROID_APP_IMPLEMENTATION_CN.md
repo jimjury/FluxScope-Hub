@@ -14,7 +14,7 @@
 
 ## 已执行软件检查与首次失败闭环
 
-- `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 本机成功；最新单元测试共 24 项，0 失败。覆盖精确来源/QR、同址不同身份键、迟到代次、分块导出字节/SHA/截断/乱序、真实 HTTP 登录 Cookie 传递、完整 ID 不匹配拒绝、非 AP 首设不发密码、重定向拒绝、丢失回复不重发 POST、超大响应拒绝、错误不回显输入、关闭探测连接后的登录，以及合成 HTTPS 服务器的配对范围、明确永久期限/缺失期限拒绝、仅资源不产生推理授权、待批不产生令牌和无效邀请不发请求。新增 DNS 全部地址校验、公共/混合/IPv6/空解析拒绝和 CSP 精确来源/原策略叠加检查。测试 CA 仅存在于 JVM 测试客户端，未放宽应用 TLS。
+- `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 本机成功；最新单元测试共 25 项，0 失败。覆盖精确来源/QR、同址不同身份键、迟到代次、分块导出字节/SHA/截断/乱序、真实 HTTP 登录 Cookie 传递、完整 ID 不匹配拒绝、非 AP 首设不发密码、重定向拒绝、丢失回复不重发 POST、超大响应拒绝、错误不回显输入、关闭探测连接后的登录，以及合成 HTTPS 服务器的配对范围、明确永久期限/缺失期限拒绝、仅资源不产生推理授权、待批不产生令牌和无效邀请不发请求。新增 DNS 全部地址校验、公共/混合/IPv6/空解析拒绝、CSP 精确来源/原策略叠加及带 charset 的 CSV MIME 保留检查。测试 CA 仅存在于 JVM 测试客户端，未放宽应用 TLS。
 - 首次新协议测试使用 IP 配置自定义 DNS，OkHttp 对 IP 不查 DNS，导致连接测试地址失败。测试改为严格允许的合成 FluxScope `.local` 主机并仅在测试客户端解析到 loopback；未放宽生产地址或 TLS。
 - 首次 lint 检出本机 SDK Windows 冒号未转义，修复不入库的路径生成；同时修复新版系统备份排除、WebView 能力守卫和导出旧回调问题。未以禁用 lint 规避失败。
 - 系统 WebView 和原生导航仪器测试已编译；必须实际安装执行后才标为通过。测试含 Web Worker/WASM/Canvas/IndexedDB、多 profile 同源隔离与重开、原生四入口/取消/非法地址、真实模拟器截图。
@@ -24,7 +24,7 @@
 
 S3 动态局域网 HTTP 尚未完整关闭。此前直接放开配置被自动审批拒绝，随后提交具体方案，用户明确回复“允许按方案验证受限设备 HTTP”。本分支实施设备限定 GET 加载、数字 IPv4 工作区、私有 DNS 检查与追加 CSP；B 端严格 HTTPS。双端口夹具验证页面/Worker 的直接和重定向跨来源请求，结果须以实际云端执行为准；mDNS 工作区暂保持关闭，不能宣称三种近场拓扑都已通过。范围和原因见 [网络决策记录](design-records/2026-12-31-android-lan-http-decision.md)。
 
-S1/S4 已有第三轮真实系统 WebView 的 Worker/WASM/Canvas/IndexedDB 及同源不同 profile 的 localStorage/IndexedDB 隔离、重开持久化证据。原工作区代表性模型、会话 Cookie/缓存、SAF/Blob 真读写和生命周期仍需补齐；第三轮原生登录集成失败尚未关闭。原生档案当前是隔离工作区入口，尚无跨设备原生汇总。二维码相机、手机热点、NSD 实网、厂商系统、真实云端批准/撤销、ESP32/SD/OTA及长期性能均未验收。未获 UI 审阅和正式版本/签名确认，不合并 main、不发布正式 APK。
+S1/S4 已有真实系统 WebView 的 Worker/WASM/Canvas/IndexedDB 及同源不同 profile 的 localStorage/IndexedDB 隔离、重开持久化证据。原生登录和完整身份读取已在第七轮服务日志证实通过，原工作区进入/代表性模型、SAF/Blob 真读写和生命周期仍需补齐；不能把登录通过写成工作区通过。原生档案当前是隔离工作区入口，尚无跨设备原生汇总。二维码相机、手机热点、NSD 实网、厂商系统、真实云端批准/撤销、ESP32/SD/OTA及长期性能均未验收。未获 UI 审阅和正式版本/签名确认，不合并 main、不发布正式 APK。
 
 ## AND 验收矩阵当前状态
 
@@ -84,3 +84,5 @@ S1/S4 已有第三轮真实系统 WebView 的 Worker/WASM/Canvas/IndexedDB 及�
 - [第五轮 52984328927](https://github.com/jimjury/FluxScope-Hub/actions/runs/52984328927)：IME 已触发真正登录调用，但报连接断流，服务仍未收到 POST；其余四项仪器通过。新增 HTTP/1.0 关闭探测连接再登录的 JVM 定向回归，旧实现可复现 SocketException；零空闲连接池后本地 20 项单测、Lint、两 APK 构建通过。
 - [第六轮 52987194689](https://github.com/jimjury/FluxScope-Hub/actions/runs/52987194689)：Linux 20 项单测中服务器权限领取用例出现 SocketException，模拟器阶段未执行。归档堆栈定位到 HTTP/2 reader/TLS socket，零空闲池有建立连接时被清理的时序风险；恢复标准池，改为 HTTP/1 控制请求明确 `Connection: close`（HTTP/2 仍由标准池管理），保留禁止自动重发写操作；不以重跑失败同配置替代修复。新增原工作区公开 SOH CNN 夹具实际 Worker 推理、18 点/80/分组1与3独立预期，以及 renderer 显式恢复和原档案留存仪器用例，仍待实际运行通过。
 - 动态设备适配仅改 Android 文件，未改固件/科学 Worker。GET 不跟随重定向，主文档先复核完整 ID；响应追加 CSP 且保留原策略，Worker 脚本也带连接策略。正文流有上限并在销毁/取消时关闭，不把 128 MiB 资源整体复制到原生堆。网页原 POST 仍走原接口，不加原生通用代理或自动重试。
+- 文件后续验证：系统保存 Intent 使用真实导出的 MIME，去除 charset 参数后保留 `text/csv`；Blob ACK 使用官方文档定义的 `onmessage`，不假设注入对象具有 DOM EventTarget 方法。新增 UiAutomator 实际 DocumentsUI 取消/保存用例，独立 Python 构造 113,914 字节 UTF-8 CSV/散列预期，并检查原名和本机记录；已编译，待云端执行，不能记为 S5 完整通过。
+- [第七轮 52989075486](https://github.com/jimjury/FluxScope-Hub/actions/runs/52989075486)：提交 `93cb6cea2b428855ebfa361143cdc9bf3dc822bb`，云端 24 项单元、Lint 和构建通过；6 项仪器 4 通过、2 工作区用例失败。原生登录 POST/完整身份 GET 和进入前预检均成功，失败截图仍是原生设备页，JS 查询未找到 WebView；独立边界页未读到脚本状态。2027-01-01 继续：补齐手写 JS 轮询之前的 Compose 测试时钟同步、实际 model 工作区/连接状态和边界页正文现场，并直接验证原生加载器 MIME/正文，以区分视图挂载、传输和脚本策略；不增加总等待或放松成功断言。模型、renderer 恢复、网络边界仍未标通过。

@@ -7,6 +7,7 @@ import com.fluxscope.android.core.*
 import com.fluxscope.android.data.FluxApi
 import com.fluxscope.android.workspace.ProfileSessions
 import com.fluxscope.android.workspace.WorkspaceView
+import com.fluxscope.android.workspace.DeviceResourceLoader
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -32,10 +33,18 @@ class DeviceNetworkBoundaryTest {
             ProfileSessions.attachCookie(device,{attached=true;cookieDone.countDown()},{cookieDone.countDown()})
         }
         assertTrue(cookieDone.await(10,TimeUnit.SECONDS));assertTrue(attached)
+        val documentSpec=WorkspaceSpec(origin,device.id,"device","Network boundary fixture","/__fixture/boundary")
+        val loader=DeviceResourceLoader(documentSpec){device.cookie}
+        try {
+            val response=loader.load(origin.url(documentSpec.route),true)
+            val text=response.data.bufferedReader().use{it.readText()}
+            assertEquals("Native device document: "+text.take(250),"text/html",response.mimeType)
+            assertTrue("Native device document body missing",text.contains("window.boundary"))
+        } finally {loader.close()}
         val scenario=ActivityScenario.launch(MainActivity::class.java);var view:WorkspaceView?=null
         try {
             scenario.onActivity { activity ->
-                val workspace=WorkspaceView(activity,WorkspaceSpec(origin,device.id,"device","Network boundary fixture","/__fixture/boundary"),null,
+                val workspace=WorkspaceView(activity,documentSpec,null,
                     {},{fail("Renderer died")},{fail("Unexpected external navigation")},{callback,_,_->callback.onReceiveValue(null)},{fail("Unexpected file export")})
                 view=workspace;activity.setContentView(workspace)
             }
@@ -49,7 +58,12 @@ class DeviceNetworkBoundaryTest {
                 if(observed?.optBoolean("done")==true && observed.optBoolean("worker") && observed.optInt("violations")>=4) break
                 Thread.sleep(100)
             }
-            assertNotNull("Device boundary document did not load",observed)
+            if(observed==null) {
+                TestEvidence.screenshot("failure-network-boundary")
+                val done=CountDownLatch(1);var detail=""
+                scenario.onActivity { view!!.evaluateJavascript("JSON.stringify({url:location.href,title:document.title,text:document.body?.innerText?.slice(0,500),bridge:typeof window.FluxScopeFiles})") { detail=it;done.countDown() } }
+                assertTrue(done.await(5,TimeUnit.SECONDS));fail("Device boundary document did not load: "+detail)
+            }
             assertTrue(observed.toString(),observed!!.getBoolean("done"))
             assertTrue("Original same-origin Worker must still work",observed.getBoolean("worker"))
             assertTrue("Same-origin Blob exports must remain readable",observed.getBoolean("blob"))

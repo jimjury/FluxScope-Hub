@@ -87,7 +87,10 @@ class MainActivity : ComponentActivity() {
         }
         startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
     }
-    private val createFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    private val createFile = registerForActivityResult(object : ActivityResultContracts.CreateDocument("application/octet-stream") {
+        override fun createIntent(context: android.content.Context, input: String): Intent =
+            super.createIntent(context, input).setType(stagedExport?.mime ?: "application/octet-stream")
+    }) { uri ->
         val pending = stagedExport;val owner = exportOwner;stagedExport = null;exportOwner = null
         if (pending != null && owner === workspaceView) owner?.saveExport(pending, uri) else pending?.file?.delete()
     }

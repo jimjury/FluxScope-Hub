@@ -12,6 +12,7 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.fluxscope.android.core.WorkspaceSpec
+import com.fluxscope.android.core.exportMime
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -72,13 +73,13 @@ class WorkspaceFiles(private val context: Context, private val webView: WebView,
         if (!blob && !spec.origin.contains(url)) { status("已阻止外部来源的文件请求");return }
         if (nonce != null) { status("请先完成或取消当前导出");return }
         name = (nameHint?.takeIf { it.isNotBlank() } ?: URLUtil.guessFileName(url, disposition, mimeType)).takeIf { it.isNotBlank() && it.length <= 240 && it.none { c -> c == '/' || c == '\\' || c.code < 32 } } ?: "FluxScope-export.bin"
-        mime = mimeType?.takeIf { Regex("[a-zA-Z0-9.+-]+/[a-zA-Z0-9.+-]+").matches(it) } ?: "application/octet-stream"
+        mime = exportMime(mimeType)
         if (context.cacheDir.usableSpace < 160L * 1024 * 1024) { status("应用暂存空间不足，请释放空间后重试");return }
         staged = File.createTempFile("flux-export-", ".part", context.cacheDir);assembler = ExportAssembler(staged!!);val ownedAssembler = assembler!!;stagedComplete = false;val token = UUID.randomUUID().toString();nonce = token
         if (blob) {
             val js = """(async()=>{
               const channel=window.FluxScopeFiles,nonce=${JSONObject.quote(token)};
-              const send=p=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>{channel.removeEventListener('message',receive);reject(Error('export timeout'))},30000);function receive(e){let r;try{r=JSON.parse(e.data)}catch{return}if(r.nonce!==nonce||r.seq!==p.seq)return;clearTimeout(timer);channel.removeEventListener('message',receive);r.ok?resolve():reject(Error('export rejected'))}channel.addEventListener('message',receive);channel.postMessage(JSON.stringify({v:1,nonce,...p}))});
+              const send=p=>new Promise((resolve,reject)=>{const previous=channel.onmessage;const cleanup=()=>{if(channel.onmessage===receive)channel.onmessage=previous||null};const timer=setTimeout(()=>{cleanup();reject(Error('export timeout'))},30000);function receive(e){let r;try{r=JSON.parse(e.data)}catch{return}if(r.nonce!==nonce||r.seq!==p.seq)return;clearTimeout(timer);cleanup();r.ok?resolve():reject(Error('export rejected'))}channel.onmessage=receive;try{channel.postMessage(JSON.stringify({v:1,nonce,...p}))}catch(e){clearTimeout(timer);cleanup();reject(e)}});
               const r=await fetch(${JSONObject.quote(url)});const blob=await r.blob();await send({op:'start',seq:-1,bytes:blob.size});
               let seq=0;const reader=blob.stream().getReader();for(;;){const r=await reader.read();if(r.done)break;for(let i=0;i<r.value.length;i+=32768){const b=r.value.subarray(i,i+32768);await send({op:'chunk',seq:seq++,data:btoa(String.fromCharCode(...b))})}}
               await send({op:'done',seq});
