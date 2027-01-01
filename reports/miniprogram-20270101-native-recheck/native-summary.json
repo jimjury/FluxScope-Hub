@@ -1,0 +1,805 @@
+{
+  "testedAppCommit": "aa878f34e9723142d226a7fe4d0879b489ca27b8",
+  "nativeUniquePass": 44,
+  "pending": [
+    "B16-native-outer-input-focus",
+    "B17-physical-tab-resources",
+    "B17-physical-tab-jobs",
+    "B17-physical-tab-settings",
+    "B17-physical-tab-device",
+    "B17b-physical-picker",
+    "B18-exit-extended-demo",
+    "B19-extended-no-runtime-exceptions"
+  ],
+  "historicalFailures": [
+    {
+      "id": "B09-native-model-group",
+      "expected": "Model group has its own request and clears previous data",
+      "actual": "Expected values to be strictly equal:\n\n12 !== 0\n",
+      "status": "fail",
+      "evidence": "runtime-extended/native-results.json"
+    },
+    {
+      "id": "B09b-job-pagination",
+      "expected": "Enabled job next/previous use actual offsets and terminal boundaries",
+      "actual": "Timeout: second job page",
+      "status": "fail",
+      "evidence": "runtime-extended-resume/native-results.json"
+    },
+    {
+      "id": "B14-native-scan-cancel",
+      "expected": "Scanner cancellation is distinct from failure and unlocks the button",
+      "actual": "Timeout: 已取消扫码",
+      "status": "fail",
+      "evidence": "runtime-extended-resume2/native-results.json"
+    },
+    {
+      "id": "B16-native-outer-input-focus",
+      "expected": "Physical transparent padding focuses centered native input",
+      "actual": "No verified native UI action receipt for 01",
+      "status": "fail",
+      "evidence": "runtime-extended-resume3/native-results.json"
+    },
+    {
+      "id": "B16-native-outer-input-focus",
+      "expected": "Physical transparent padding focuses centered native input",
+      "actual": "No verified native UI action receipt for 01",
+      "status": "fail",
+      "evidence": "runtime-extended-final/native-results.json"
+    }
+  ],
+  "latestPassingRecords": [
+    {
+      "id": "N01-device-initial",
+      "expected": "No implicit connection; disconnect disabled",
+      "actual": {
+        "buttons": 3,
+        "inputShells": 1,
+        "maxCenterDelta": 0
+      },
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N02-tabs-and-empty-auth",
+      "expected": "Real native tab entry, empty server actions disabled",
+      "actual": {
+        "buttons": 3,
+        "inputShells": 1,
+        "maxCenterDelta": 0
+      },
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N03-demo-cancel",
+      "expected": "Cancel leaves real mode and empty credentials",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N04-demo-confirm",
+      "expected": "Confirm enters labeled synthetic mode",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N05-server-invalid",
+      "expected": "Invalid HTTPS address rejected without replacing valid scope",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N06-server-reidentify",
+      "expected": "Same project identity preserves existing grants",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N07-native-resource-query",
+      "expected": "Query through actual native button returns two original names",
+      "actual": {
+        "ids": [
+          "demo-long",
+          "demo-2"
+        ],
+        "geometry": {
+          "buttons": 7,
+          "inputShells": 1,
+          "maxCenterDelta": 0
+        }
+      },
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N08-native-list",
+      "expected": "Actual list button changes selected state and density",
+      "actual": {
+        "cardHeight": 171,
+        "listHeight": 74
+      },
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N09-native-card-restore",
+      "expected": "Return to cards preserves order and expands density",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N10-native-resource-detail",
+      "expected": "Actual details modal opens and real Windows confirm closes it",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N11-resource-group",
+      "expected": "Picker change clears stale data; next query uses weights",
+      "actual": {
+        "method": "official SDK picker change event; not physical wheel gesture"
+      },
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N12-job-history",
+      "expected": "Native refresh loads completed and running tasks with correct actions",
+      "actual": {
+        "buttons": 7,
+        "inputShells": 0,
+        "maxCenterDelta": 0
+      },
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N13-job-detail",
+      "expected": "Native status details keep actual running state on card",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N14-job-cancel",
+      "expected": "Cancel termination keeps task running and allows retry",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N15-job-confirm",
+      "expected": "Confirm requests stopping and disables duplicate termination",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N16-job-final-refresh",
+      "expected": "Explicit native refresh reaches stopped, completed task unchanged",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N17-device-connect",
+      "expected": "Native device connect enables login and disables reconnect to same origin",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N18-device-password",
+      "expected": "Invalid password disabled; valid login clears secret draft",
+      "actual": {
+        "buttons": 5,
+        "inputShells": 2,
+        "maxCenterDelta": 0
+      },
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N19-device-refresh",
+      "expected": "Read-only refresh preserves current authenticated session",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N20-device-disconnect-cancel",
+      "expected": "Cancel disconnect preserves device and server tasks",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N21-device-disconnect-confirm",
+      "expected": "Confirm disconnect clears only device; tab return cannot reconnect",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N22-auth-clear-cancel",
+      "expected": "Cancel clearing authorization preserves both scopes",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N23-auth-clear-confirm",
+      "expected": "Confirmed clear removes grants and disables dependent native actions",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N24-auth-explicit-restore",
+      "expected": "Explicit server identify and pairing restore grants",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N25-manual-token-cancel",
+      "expected": "Cancel token use retains draft and current grants",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N26-manual-token-confirm",
+      "expected": "Confirm native token form clears drafts and restores distinct scopes",
+      "actual": {
+        "buttons": 6,
+        "inputShells": 5,
+        "maxCenterDelta": 0
+      },
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N27-exit-demo",
+      "expected": "Mode exit clears all credentials; no implicit real connection",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "N28-native-runtime-exceptions",
+      "expected": "No runtime exception during audited UI sequence",
+      "actual": {
+        "exceptions": 0
+      },
+      "status": "pass",
+      "evidence": "runtime-02/native-results.json"
+    },
+    {
+      "id": "B01-demo-for-fault-tests",
+      "expected": "Enter explicit synthetic mode through native confirmation",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-extended/native-results.json"
+    },
+    {
+      "id": "B02-query-input-and-encoding",
+      "expected": "Native input is retained and actual request encodes its value",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-extended/native-results.json"
+    },
+    {
+      "id": "B03-enabled-next-previous",
+      "expected": "Enabled native pagination uses correct original IDs and boundaries",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-extended/native-results.json"
+    },
+    {
+      "id": "B04-native-empty-query",
+      "expected": "Successful empty query shows useful empty state, no stale cards",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-extended/native-results.json"
+    },
+    {
+      "id": "B05-native-failure-retry",
+      "expected": "HTTP failure clears old results; explicit retry recovers",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-extended/native-results.json"
+    },
+    {
+      "id": "B06-native-busy-and-duplicate",
+      "expected": "One 16px loading graphic, locked parameters and no duplicate request",
+      "actual": {
+        "graphic": 16,
+        "requests": 1
+      },
+      "status": "pass",
+      "evidence": "runtime-extended/native-results.json"
+    },
+    {
+      "id": "B07-native-interrupt-and-late-result",
+      "expected": "Tab leave cancels observation; late old response cannot overwrite explicit retry",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-extended/native-results.json"
+    },
+    {
+      "id": "B08-view-switch-no-network",
+      "expected": "Display switch changes density without querying or mutating identity",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-extended/native-results.json"
+    },
+    {
+      "id": "B09-native-model-group",
+      "expected": "Model group has its own request and clears previous data",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-extended-resume2/native-results.json"
+    },
+    {
+      "id": "B09b-job-pagination",
+      "expected": "Enabled job next/previous use actual offsets and terminal boundaries",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-extended-resume2/native-results.json"
+    },
+    {
+      "id": "B10-native-settings-scroll",
+      "expected": "Long form scroll reaches bottom actions without clipping",
+      "actual": {
+        "scrollTop": 637,
+        "buttonTop": 1337.140625,
+        "windowHeight": 801
+      },
+      "status": "pass",
+      "evidence": "runtime-extended-resume2/native-results.json"
+    },
+    {
+      "id": "B11-native-wrong-token-scope",
+      "expected": "Wrong-scope token gives error and does not overwrite valid grants",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-extended-resume2/native-results.json"
+    },
+    {
+      "id": "B12-native-scan-success",
+      "expected": "Mocked scanner result only fills validated address, never auto-connects",
+      "actual": {
+        "scanner": "official platform API mock; no real camera"
+      },
+      "status": "pass",
+      "evidence": "runtime-extended-resume2/native-results.json"
+    },
+    {
+      "id": "B13-native-scan-invalid",
+      "expected": "Wi-Fi credential QR cannot replace a device webpage address",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-extended-resume2/native-results.json"
+    },
+    {
+      "id": "B14-native-scan-cancel",
+      "expected": "Scanner cancellation is distinct from failure and unlocks the button",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-extended-resume3/native-results.json"
+    },
+    {
+      "id": "B15-native-scan-failure",
+      "expected": "Scanner failure shows recovery guidance and remains disconnected",
+      "actual": true,
+      "status": "pass",
+      "evidence": "runtime-extended-resume3/native-results.json"
+    }
+  ],
+  "runtimeSourceBytes": 95374,
+  "sourceManifestMatched": 67,
+  "sourceManifestDifferences": [
+    "miniprogram/project.config.json"
+  ],
+  "localIdentity": "User-authorized local test AppID; never publish local config",
+  "camera": "Official API result mocks only",
+  "uiBlocker": "Repeated sky failed to activate captured window after fresh selection; no successful B16 action receipt",
+  "runs": [
+    {
+      "run": "runtime-02",
+      "sha256": "6ff203a04e29f88baa57520e9e169111c03e3cce17d60f04f8f63f51bd9afe90",
+      "records": [
+        {
+          "id": "N01-device-initial",
+          "expected": "No implicit connection; disconnect disabled",
+          "actual": {
+            "buttons": 3,
+            "inputShells": 1,
+            "maxCenterDelta": 0
+          },
+          "status": "pass"
+        },
+        {
+          "id": "N02-tabs-and-empty-auth",
+          "expected": "Real native tab entry, empty server actions disabled",
+          "actual": {
+            "buttons": 3,
+            "inputShells": 1,
+            "maxCenterDelta": 0
+          },
+          "status": "pass"
+        },
+        {
+          "id": "N03-demo-cancel",
+          "expected": "Cancel leaves real mode and empty credentials",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N04-demo-confirm",
+          "expected": "Confirm enters labeled synthetic mode",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N05-server-invalid",
+          "expected": "Invalid HTTPS address rejected without replacing valid scope",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N06-server-reidentify",
+          "expected": "Same project identity preserves existing grants",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N07-native-resource-query",
+          "expected": "Query through actual native button returns two original names",
+          "actual": {
+            "ids": [
+              "demo-long",
+              "demo-2"
+            ],
+            "geometry": {
+              "buttons": 7,
+              "inputShells": 1,
+              "maxCenterDelta": 0
+            }
+          },
+          "status": "pass"
+        },
+        {
+          "id": "N08-native-list",
+          "expected": "Actual list button changes selected state and density",
+          "actual": {
+            "cardHeight": 171,
+            "listHeight": 74
+          },
+          "status": "pass"
+        },
+        {
+          "id": "N09-native-card-restore",
+          "expected": "Return to cards preserves order and expands density",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N10-native-resource-detail",
+          "expected": "Actual details modal opens and real Windows confirm closes it",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N11-resource-group",
+          "expected": "Picker change clears stale data; next query uses weights",
+          "actual": {
+            "method": "official SDK picker change event; not physical wheel gesture"
+          },
+          "status": "pass"
+        },
+        {
+          "id": "N12-job-history",
+          "expected": "Native refresh loads completed and running tasks with correct actions",
+          "actual": {
+            "buttons": 7,
+            "inputShells": 0,
+            "maxCenterDelta": 0
+          },
+          "status": "pass"
+        },
+        {
+          "id": "N13-job-detail",
+          "expected": "Native status details keep actual running state on card",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N14-job-cancel",
+          "expected": "Cancel termination keeps task running and allows retry",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N15-job-confirm",
+          "expected": "Confirm requests stopping and disables duplicate termination",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N16-job-final-refresh",
+          "expected": "Explicit native refresh reaches stopped, completed task unchanged",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N17-device-connect",
+          "expected": "Native device connect enables login and disables reconnect to same origin",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N18-device-password",
+          "expected": "Invalid password disabled; valid login clears secret draft",
+          "actual": {
+            "buttons": 5,
+            "inputShells": 2,
+            "maxCenterDelta": 0
+          },
+          "status": "pass"
+        },
+        {
+          "id": "N19-device-refresh",
+          "expected": "Read-only refresh preserves current authenticated session",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N20-device-disconnect-cancel",
+          "expected": "Cancel disconnect preserves device and server tasks",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N21-device-disconnect-confirm",
+          "expected": "Confirm disconnect clears only device; tab return cannot reconnect",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N22-auth-clear-cancel",
+          "expected": "Cancel clearing authorization preserves both scopes",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N23-auth-clear-confirm",
+          "expected": "Confirmed clear removes grants and disables dependent native actions",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N24-auth-explicit-restore",
+          "expected": "Explicit server identify and pairing restore grants",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N25-manual-token-cancel",
+          "expected": "Cancel token use retains draft and current grants",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N26-manual-token-confirm",
+          "expected": "Confirm native token form clears drafts and restores distinct scopes",
+          "actual": {
+            "buttons": 6,
+            "inputShells": 5,
+            "maxCenterDelta": 0
+          },
+          "status": "pass"
+        },
+        {
+          "id": "N27-exit-demo",
+          "expected": "Mode exit clears all credentials; no implicit real connection",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "N28-native-runtime-exceptions",
+          "expected": "No runtime exception during audited UI sequence",
+          "actual": {
+            "exceptions": 0
+          },
+          "status": "pass"
+        }
+      ],
+      "exceptions": []
+    },
+    {
+      "run": "runtime-extended",
+      "sha256": "5b59f58538f6aac5de2a22e76316e11f4b985d7a8a9d049a1ca94d3cc0058ed7",
+      "records": [
+        {
+          "id": "B01-demo-for-fault-tests",
+          "expected": "Enter explicit synthetic mode through native confirmation",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "B02-query-input-and-encoding",
+          "expected": "Native input is retained and actual request encodes its value",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "B03-enabled-next-previous",
+          "expected": "Enabled native pagination uses correct original IDs and boundaries",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "B04-native-empty-query",
+          "expected": "Successful empty query shows useful empty state, no stale cards",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "B05-native-failure-retry",
+          "expected": "HTTP failure clears old results; explicit retry recovers",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "B06-native-busy-and-duplicate",
+          "expected": "One 16px loading graphic, locked parameters and no duplicate request",
+          "actual": {
+            "graphic": 16,
+            "requests": 1
+          },
+          "status": "pass"
+        },
+        {
+          "id": "B07-native-interrupt-and-late-result",
+          "expected": "Tab leave cancels observation; late old response cannot overwrite explicit retry",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "B08-view-switch-no-network",
+          "expected": "Display switch changes density without querying or mutating identity",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "B09-native-model-group",
+          "expected": "Model group has its own request and clears previous data",
+          "actual": "Expected values to be strictly equal:\n\n12 !== 0\n",
+          "status": "fail"
+        }
+      ],
+      "exceptions": []
+    },
+    {
+      "run": "runtime-extended-resume",
+      "sha256": "53efe6ecb9db41098dcf15bbca142e4869d13ec88f4b56887015fe68c11ce36d",
+      "records": [
+        {
+          "id": "B09-native-model-group",
+          "expected": "Model group has its own request and clears previous data",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "B09b-job-pagination",
+          "expected": "Enabled job next/previous use actual offsets and terminal boundaries",
+          "actual": "Timeout: second job page",
+          "status": "fail"
+        }
+      ],
+      "exceptions": []
+    },
+    {
+      "run": "runtime-extended-resume2",
+      "sha256": "51c0e1607eeeeb36672669b8edf67cc1b3335e97c856146e200c3a1d6bc9f196",
+      "records": [
+        {
+          "id": "B09-native-model-group",
+          "expected": "Model group has its own request and clears previous data",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "B09b-job-pagination",
+          "expected": "Enabled job next/previous use actual offsets and terminal boundaries",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "B10-native-settings-scroll",
+          "expected": "Long form scroll reaches bottom actions without clipping",
+          "actual": {
+            "scrollTop": 637,
+            "buttonTop": 1337.140625,
+            "windowHeight": 801
+          },
+          "status": "pass"
+        },
+        {
+          "id": "B11-native-wrong-token-scope",
+          "expected": "Wrong-scope token gives error and does not overwrite valid grants",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "B12-native-scan-success",
+          "expected": "Mocked scanner result only fills validated address, never auto-connects",
+          "actual": {
+            "scanner": "official platform API mock; no real camera"
+          },
+          "status": "pass"
+        },
+        {
+          "id": "B13-native-scan-invalid",
+          "expected": "Wi-Fi credential QR cannot replace a device webpage address",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "B14-native-scan-cancel",
+          "expected": "Scanner cancellation is distinct from failure and unlocks the button",
+          "actual": "Timeout: 已取消扫码",
+          "status": "fail"
+        }
+      ],
+      "exceptions": []
+    },
+    {
+      "run": "runtime-extended-resume3",
+      "sha256": "1a909b360f9c24a029a38cbd88311e5463b5ad5d3810fcb77452493bc4c2b630",
+      "records": [
+        {
+          "id": "B14-native-scan-cancel",
+          "expected": "Scanner cancellation is distinct from failure and unlocks the button",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "B15-native-scan-failure",
+          "expected": "Scanner failure shows recovery guidance and remains disconnected",
+          "actual": true,
+          "status": "pass"
+        },
+        {
+          "id": "B16-native-outer-input-focus",
+          "expected": "Physical transparent padding focuses centered native input",
+          "actual": "No verified native UI action receipt for 01",
+          "status": "fail"
+        }
+      ],
+      "exceptions": []
+    },
+    {
+      "run": "runtime-extended-final",
+      "sha256": "36ec2a13eda262671a5c69c987217384ab287d3c12f922a0cefffac670cdb8b3",
+      "records": [
+        {
+          "id": "B16-native-outer-input-focus",
+          "expected": "Physical transparent padding focuses centered native input",
+          "actual": "No verified native UI action receipt for 01",
+          "status": "fail"
+        }
+      ],
+      "exceptions": []
+    }
+  ]
+}

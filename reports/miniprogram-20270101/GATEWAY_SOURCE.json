@@ -1,0 +1,27 @@
+{
+  "base": "720685cdc2ce3b3e126c10d2c8349cf4c39890a7",
+  "verifiedAgainstMain": true,
+  "method": "Git blob SHA1 over exact local bytes equals baseline tree entries; this is integrity checking, not a security claim",
+  "files": [
+    {
+      "path": "runtime/app/service_identity.py",
+      "sha": "dd4f6369fd31c32c5bdff123e6af927f5f692686"
+    },
+    {
+      "path": "tools/access_gateway.py",
+      "sha": "12c3c0c79848ff210b3e2d09d55a89b8a3fb0e52"
+    },
+    {
+      "path": "tools/access_registry.py",
+      "sha": "406bfbf4eab8ca8c5b414886249708f8c20bda71"
+    },
+    {
+      "path": "tools/remote_compute.py",
+      "sha": "80815b1936e5437d0fe9e551e68b1ce1b7546382"
+    },
+    {
+      "path": "tools/share_vm.py",
+      "sha": "9dc2253a940f83337ad630e989cc6415016c17e3"
+    }
+  ]
+}

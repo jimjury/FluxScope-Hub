@@ -1,0 +1,9 @@
+✔ MINI-03/04/05/06 real isolated ReadServer and Registry: health, pending, single grant, resource, forbidden, block (1860.5463ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1961.0673

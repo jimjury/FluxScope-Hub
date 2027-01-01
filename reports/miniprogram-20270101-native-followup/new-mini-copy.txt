@@ -1,0 +1,1 @@
+PASS: existing CopyParser applied to all four mini-program WXML templates; visible states also reviewed in preview

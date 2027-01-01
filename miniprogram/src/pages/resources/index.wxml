@@ -1,0 +1,23 @@
+<view class="page"><view wx:if="{{demo}}" class="demo">演示模式 · 合成数据，不连接真实设备</view>
+<view class="collection-header"><view class="heading">云端资源</view>
+<view class="view-switch" aria-label="资源显示方式">
+<button class="flux-button view-button {{view === 'cards' ? 'selected' : ''}}" bindtap="setView" disabled="{{locked}}" aria-label="卡片" data-view="cards" aria-pressed="{{view === 'cards'}}"><image class="action-icon" src="/assets/icons/grid-{{view === 'cards' ? 'active' : 'normal'}}.png" mode="aspectFit" aria-hidden="true"/><text class="button-label">卡片</text></button><button class="flux-button view-button {{view === 'list' ? 'selected' : ''}}" bindtap="setView" disabled="{{locked}}" aria-label="列表" data-view="list" aria-pressed="{{view === 'list'}}"><image class="action-icon" src="/assets/icons/list-{{view === 'list' ? 'active' : 'normal'}}.png" mode="aspectFit" aria-hidden="true"/><text class="button-label">列表</text></button>
+</view></view><view class="card">
+<label class="label" for="resource-group">资源类型</label>
+<picker id="resource-group" range="{{groups}}" value="{{groupIndex}}" bindchange="changeGroup" disabled="{{locked}}" aria-label="资源类型">
+<view class="select-control"><text>{{groups[groupIndex]}}</text><image class="action-icon" src="/assets/icons/down-normal.png" mode="aspectFit" aria-hidden="true"/></view></picker>
+<label class="label" for="resource-query">查找资源</label><view class="row search-row">
+<view class="input-shell {{focusedField === 'query' ? 'is-focused' : ''}}" bindtap="activateInput" data-field="query" data-disabled="{{locked}}"><input focus="{{focusedField === 'query'}}" id="resource-query" value="{{query}}" data-field="query" bindinput="field" bindfocus="focusField" bindblur="blurField" disabled="{{locked}}" maxlength="100" placeholder="名称、工况或原始编号" placeholder-style="color:#71818c;font-size:16px" aria-label="查找资源"/></view>
+<button class="flux-button icon-button" bindtap="search" disabled="{{locked || !snapshot.resourceReady}}" aria-label="查询" ><view class="icon-slot"><view wx:if="{{pendingAction === 'search'}}" class="busy-indicator" aria-hidden="true"></view><image wx:else class="action-icon" src="/assets/icons/search-normal.png" mode="aspectFit" aria-hidden="true"/></view></button>
+</view><view wx:if="{{hasQueried}}" class="counts">{{total}} 项 · {{page}} / {{pages}} 页</view></view>
+<view wx:if="{{error}}" class="status error" role="alert">{{error}}</view><view wx:if="{{feedback}}" class="status" aria-live="polite">{{feedback}}</view>
+<view wx:if="{{!snapshot.resourceReady}}" class="empty">请先在「授权」中连接服务器并取得资源权限。</view>
+<view wx:elif="{{!hasQueried}}" class="empty">选择资源类型后，点击搜索查询目录。</view>
+<view wx:elif="{{items.length === 0 && !busy}}" class="empty">没有匹配的资源，请修改关键词或类型后重试。</view>
+<view class="grid {{view === 'list' ? 'list' : ''}}"><view wx:for="{{items}}" wx:key="id" class="card resource-card">
+<view class="resource-copy"><view class="resource-title" aria-label="{{item.name || item.id}}">{{item.name || item.id}}</view><view class="muted">{{item.condition || item.collection || item.kind || item.id}}</view></view>
+<view class="actions resource-actions"><button class="flux-button icon-button" bindtap="detail" disabled="{{locked}}" aria-label="查看资源详情：{{item.name || item.id}}" data-index="{{index}}"><image class="action-icon" src="/assets/icons/info-normal.png" mode="aspectFit" aria-hidden="true"/></button></view>
+</view></view>
+<view wx:if="{{items.length}}" class="actions pagination" aria-label="资源分页">
+<button class="flux-button " bindtap="previous" disabled="{{locked || page <= 1}}" aria-label="上一页" ><view class="icon-slot"><view wx:if="{{pendingAction === 'previous'}}" class="busy-indicator" aria-hidden="true"></view><image wx:else class="action-icon" src="/assets/icons/prev-normal.png" mode="aspectFit" aria-hidden="true"/></view><text class="button-label">上一页</text></button><button class="flux-button " bindtap="next" disabled="{{locked || page >= pages}}" aria-label="下一页" ><view class="icon-slot"><view wx:if="{{pendingAction === 'next'}}" class="busy-indicator" aria-hidden="true"></view><image wx:else class="action-icon" src="/assets/icons/next-normal.png" mode="aspectFit" aria-hidden="true"/></view><text class="button-label">下一页</text></button>
+</view></view>

@@ -1,0 +1,88 @@
+{
+  "date": "2027-01-01 Asia/Shanghai",
+  "kind": "Actual Windows WeChat DevTools simulator observations, synthetic transport only; not Android or ESP32",
+  "sourceCommit": "4c01436a9429a39a4de29c22d6e3125390b447f5",
+  "environment": {
+    "devtools": "2.02.2609250",
+    "WeChatLib": "3.7.12",
+    "model": "Pixel 9",
+    "appid": "touristappid"
+  },
+  "evidence": "本轮对话中的computer-use原始截图、UIA输出及动作；此文件是结构化摘录，不伪装为独立原生自动化日志。",
+  "records": [
+    {
+      "id": "NCTRL-01",
+      "status": "pass",
+      "scope": "设备页图标和文字位置",
+      "actual": "四tab有本地图标，设备操作图标可见，地址文字在外框内居中；原生实际截图，尚非输入触控完整链。"
+    },
+    {
+      "id": "NCTRL-02",
+      "status": "pass",
+      "scope": "未授权按钮依赖",
+      "actual": "授权页空地址时识别服务器禁用，清除授权禁用，输入/按钮文字居中；实际UIA与画面。"
+    },
+    {
+      "id": "NCTRL-03",
+      "status": "pass",
+      "scope": "显式演示确认",
+      "actual": "授权→进入演示→原生确认，显示合成标识、演示服务器项目和权限相关入口；未发送真实网络。"
+    },
+    {
+      "id": "NCTRL-04",
+      "status": "pass",
+      "scope": "原生任务目录",
+      "actual": "任务→刷新后显示2项：已完成项禁止终止，运行中项允许终止，模型/数据名称可读。"
+    },
+    {
+      "id": "NCTRL-05",
+      "status": "pass",
+      "scope": "原生终止取消",
+      "actual": "运行项→终止→取消，仍显示运行中且终止可用。"
+    },
+    {
+      "id": "NCTRL-06",
+      "status": "pass",
+      "scope": "原生终止确认",
+      "actual": "运行项→终止→确认，反馈终止请求已提交、状态正在终止、重复终止禁用。"
+    },
+    {
+      "id": "NCTRL-07",
+      "status": "pass",
+      "scope": "原生资源查询",
+      "actual": "资源→查询，显示2项合成示例，长名称在卡内截断，详情图标可见，资源原名未改。"
+    },
+    {
+      "id": "NCTRL-08",
+      "status": "pass",
+      "scope": "原生页尾边界",
+      "actual": "任务仅2项且next_offset=total，上一页和下一页实际呈禁用；UIA文本和可见画面一致。"
+    },
+    {
+      "id": "NCTRL-09",
+      "status": "unverified",
+      "scope": "原生卡片列表详情连续链",
+      "actual": "尝试切换未取得可靠原生变化，输入送达不稳定，不能把控制器/浏览器通过计为原生通过。"
+    },
+    {
+      "id": "NCTRL-10",
+      "status": "unverified",
+      "scope": "原生终止后的最终刷新",
+      "actual": "已确认进入stopping，但后续刷新输入未可靠送达；没有观察到最终已停止。浏览器和Node已核对对应合成最终状态。"
+    },
+    {
+      "id": "NCTRL-11",
+      "status": "unverified",
+      "scope": "原生完整设备与授权恢复链",
+      "actual": "本轮未完成可靠输入的设备登录/状态刷新/断开及清授权后恢复；不能以样式观察和自动行为检查代替。"
+    },
+    {
+      "id": "NCTRL-12",
+      "status": "unverified",
+      "scope": "原生故障/滚动/扫码/焦点恢复",
+      "actual": "输入工具定位异常后停止操作；相机、真实AppID域名和Android设备条件另列，不向用户转交软件可测操作。"
+    }
+  ],
+  "finalCandidateCommit": "aa878f34e9723142d226a7fe4d0879b489ca27b8",
+  "note": "原生8条观察基于sourceCommit；之后扫码防重变更仅编译/Node/浏览器通过，原生未重测。"
+}

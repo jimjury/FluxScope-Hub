@@ -1,0 +1,14 @@
+{
+  "description": "FluxScope 微信小程序开发候选",
+  "miniprogramRoot": "src/",
+  "compileType": "miniprogram",
+  "appid": "touristappid",
+  "projectname": "FluxScope-mini-candidate",
+  "libVersion": "3.7.12",
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "minified": true,
+    "postcss": true
+  }
+}

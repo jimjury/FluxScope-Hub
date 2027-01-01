@@ -1,0 +1,1697 @@
+{
+  "kind": "shared-source DOM approximation + synthetic transport; not native WeChat or hardware",
+  "passed": 32,
+  "records": [
+    {
+      "test": "PREVIEW-01 mode cancel/confirm, server, pair, claim",
+      "status": "pass",
+      "actual": {
+        "demo": true,
+        "resource": true,
+        "compute": true
+      }
+    },
+    {
+      "test": "PREVIEW-02 actual card/list density and details",
+      "status": "pass",
+      "actual": {
+        "cardHeight": 175,
+        "listHeight": 127,
+        "sameCount": 2
+      }
+    },
+    {
+      "test": "PREVIEW-03 terminal/running cancellation and final page",
+      "status": "pass",
+      "actual": {
+        "completedDisabled": true,
+        "cancelNoChange": true,
+        "confirmedStopping": true,
+        "endPageDisabled": true
+      }
+    },
+    {
+      "test": "PREVIEW-04 device login and dependent action",
+      "status": "pass",
+      "actual": {
+        "loggedIn": true,
+        "loginDisabled": true
+      }
+    },
+    {
+      "test": "PREVIEW-native-button-default-rule-injection",
+      "status": "pass",
+      "actual": {
+        "width": 94,
+        "font": "16px",
+        "weight": "400",
+        "background": "rgb(30, 93, 139)",
+        "disabledState": {
+          "disabled": true,
+          "background": "rgb(240, 243, 245)",
+          "color": "rgb(105, 121, 135)"
+        }
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-320-设备",
+      "status": "pass",
+      "actual": {
+        "width": 320,
+        "scroll": 320,
+        "controls": [
+          {
+            "name": "device-address",
+            "w": 254,
+            "h": 48
+          },
+          {
+            "name": "连接设备",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "扫码填入",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "断开",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "device-password",
+            "w": 254,
+            "h": 48
+          },
+          {
+            "name": "登录设备",
+            "w": 94,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 286,
+            "s": 286
+          },
+          {
+            "w": 286,
+            "s": 286
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-320-资源",
+      "status": "pass",
+      "actual": {
+        "width": 320,
+        "scroll": 320,
+        "controls": [
+          {
+            "name": "切换卡片",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "数据模型权重",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "resource-query",
+            "w": 184,
+            "h": 48
+          },
+          {
+            "name": "查询",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "详情",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "详情",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "上一页",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "下一页",
+            "w": 78,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 286,
+            "s": 286
+          },
+          {
+            "w": 286,
+            "s": 286
+          },
+          {
+            "w": 286,
+            "s": 286
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-320-任务",
+      "status": "pass",
+      "actual": {
+        "width": 320,
+        "scroll": 320,
+        "controls": [
+          {
+            "name": "刷新",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "状态详情",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "终止任务",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "状态详情",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "终止任务",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "上一页",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "下一页",
+            "w": 78,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 286,
+            "s": 286
+          },
+          {
+            "w": 286,
+            "s": 286
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-320-授权",
+      "status": "pass",
+      "actual": {
+        "width": 320,
+        "scroll": 320,
+        "controls": [
+          {
+            "name": "server-address",
+            "w": 254,
+            "h": 48
+          },
+          {
+            "name": "识别服务器",
+            "w": 110,
+            "h": 48
+          },
+          {
+            "name": "清除授权",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "client-name",
+            "w": 254,
+            "h": 48
+          },
+          {
+            "name": "invitation",
+            "w": 254,
+            "h": 48
+          },
+          {
+            "name": "申请配对",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "检查批准",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "resource-token",
+            "w": 254,
+            "h": 48
+          },
+          {
+            "name": "compute-token",
+            "w": 254,
+            "h": 48
+          },
+          {
+            "name": "本次使用",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "退出演示",
+            "w": 94,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 286,
+            "s": 286
+          },
+          {
+            "w": 286,
+            "s": 286
+          },
+          {
+            "w": 286,
+            "s": 286
+          },
+          {
+            "w": 286,
+            "s": 286
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-375-设备",
+      "status": "pass",
+      "actual": {
+        "width": 375,
+        "scroll": 375,
+        "controls": [
+          {
+            "name": "device-address",
+            "w": 309,
+            "h": 48
+          },
+          {
+            "name": "连接设备",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "扫码填入",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "断开",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "device-password",
+            "w": 309,
+            "h": 48
+          },
+          {
+            "name": "登录设备",
+            "w": 94,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 341,
+            "s": 341
+          },
+          {
+            "w": 341,
+            "s": 341
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-375-资源",
+      "status": "pass",
+      "actual": {
+        "width": 375,
+        "scroll": 375,
+        "controls": [
+          {
+            "name": "切换卡片",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "数据模型权重",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "resource-query",
+            "w": 239,
+            "h": 48
+          },
+          {
+            "name": "查询",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "详情",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "详情",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "上一页",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "下一页",
+            "w": 78,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 341,
+            "s": 341
+          },
+          {
+            "w": 341,
+            "s": 341
+          },
+          {
+            "w": 341,
+            "s": 341
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-375-任务",
+      "status": "pass",
+      "actual": {
+        "width": 375,
+        "scroll": 375,
+        "controls": [
+          {
+            "name": "刷新",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "状态详情",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "终止任务",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "状态详情",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "终止任务",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "上一页",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "下一页",
+            "w": 78,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 341,
+            "s": 341
+          },
+          {
+            "w": 341,
+            "s": 341
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-375-授权",
+      "status": "pass",
+      "actual": {
+        "width": 375,
+        "scroll": 375,
+        "controls": [
+          {
+            "name": "server-address",
+            "w": 309,
+            "h": 48
+          },
+          {
+            "name": "识别服务器",
+            "w": 110,
+            "h": 48
+          },
+          {
+            "name": "清除授权",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "client-name",
+            "w": 309,
+            "h": 48
+          },
+          {
+            "name": "invitation",
+            "w": 309,
+            "h": 48
+          },
+          {
+            "name": "申请配对",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "检查批准",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "resource-token",
+            "w": 309,
+            "h": 48
+          },
+          {
+            "name": "compute-token",
+            "w": 309,
+            "h": 48
+          },
+          {
+            "name": "本次使用",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "退出演示",
+            "w": 94,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 341,
+            "s": 341
+          },
+          {
+            "w": 341,
+            "s": 341
+          },
+          {
+            "w": 341,
+            "s": 341
+          },
+          {
+            "w": 341,
+            "s": 341
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-680-设备",
+      "status": "pass",
+      "actual": {
+        "width": 680,
+        "scroll": 680,
+        "controls": [
+          {
+            "name": "device-address",
+            "w": 598,
+            "h": 48
+          },
+          {
+            "name": "连接设备",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "扫码填入",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "断开",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "device-password",
+            "w": 598,
+            "h": 48
+          },
+          {
+            "name": "登录设备",
+            "w": 94,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 630,
+            "s": 630
+          },
+          {
+            "w": 630,
+            "s": 630
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-680-资源",
+      "status": "pass",
+      "actual": {
+        "width": 680,
+        "scroll": 680,
+        "controls": [
+          {
+            "name": "切换卡片",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "数据模型权重",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "resource-query",
+            "w": 528,
+            "h": 48
+          },
+          {
+            "name": "查询",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "详情",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "详情",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "上一页",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "下一页",
+            "w": 78,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 630,
+            "s": 630
+          },
+          {
+            "w": 630,
+            "s": 630
+          },
+          {
+            "w": 630,
+            "s": 630
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-680-任务",
+      "status": "pass",
+      "actual": {
+        "width": 680,
+        "scroll": 680,
+        "controls": [
+          {
+            "name": "刷新",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "状态详情",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "终止任务",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "状态详情",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "终止任务",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "上一页",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "下一页",
+            "w": 78,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 630,
+            "s": 630
+          },
+          {
+            "w": 630,
+            "s": 630
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-680-授权",
+      "status": "pass",
+      "actual": {
+        "width": 680,
+        "scroll": 680,
+        "controls": [
+          {
+            "name": "server-address",
+            "w": 598,
+            "h": 48
+          },
+          {
+            "name": "识别服务器",
+            "w": 110,
+            "h": 48
+          },
+          {
+            "name": "清除授权",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "client-name",
+            "w": 598,
+            "h": 48
+          },
+          {
+            "name": "invitation",
+            "w": 598,
+            "h": 48
+          },
+          {
+            "name": "申请配对",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "检查批准",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "resource-token",
+            "w": 598,
+            "h": 48
+          },
+          {
+            "name": "compute-token",
+            "w": 598,
+            "h": 48
+          },
+          {
+            "name": "本次使用",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "退出演示",
+            "w": 94,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 630,
+            "s": 630
+          },
+          {
+            "w": 630,
+            "s": 630
+          },
+          {
+            "w": 630,
+            "s": 630
+          },
+          {
+            "w": 630,
+            "s": 630
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-768-设备",
+      "status": "pass",
+      "actual": {
+        "width": 768,
+        "scroll": 768,
+        "controls": [
+          {
+            "name": "device-address",
+            "w": 686,
+            "h": 48
+          },
+          {
+            "name": "连接设备",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "扫码填入",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "断开",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "device-password",
+            "w": 686,
+            "h": 48
+          },
+          {
+            "name": "登录设备",
+            "w": 94,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 718,
+            "s": 718
+          },
+          {
+            "w": 718,
+            "s": 718
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-768-资源",
+      "status": "pass",
+      "actual": {
+        "width": 768,
+        "scroll": 768,
+        "controls": [
+          {
+            "name": "切换卡片",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "数据模型权重",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "resource-query",
+            "w": 616,
+            "h": 48
+          },
+          {
+            "name": "查询",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "详情",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "详情",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "上一页",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "下一页",
+            "w": 78,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 718,
+            "s": 718
+          },
+          {
+            "w": 718,
+            "s": 718
+          },
+          {
+            "w": 718,
+            "s": 718
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-768-任务",
+      "status": "pass",
+      "actual": {
+        "width": 768,
+        "scroll": 768,
+        "controls": [
+          {
+            "name": "刷新",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "状态详情",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "终止任务",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "状态详情",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "终止任务",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "上一页",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "下一页",
+            "w": 78,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 718,
+            "s": 718
+          },
+          {
+            "w": 718,
+            "s": 718
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-768-授权",
+      "status": "pass",
+      "actual": {
+        "width": 768,
+        "scroll": 768,
+        "controls": [
+          {
+            "name": "server-address",
+            "w": 686,
+            "h": 48
+          },
+          {
+            "name": "识别服务器",
+            "w": 110,
+            "h": 48
+          },
+          {
+            "name": "清除授权",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "client-name",
+            "w": 686,
+            "h": 48
+          },
+          {
+            "name": "invitation",
+            "w": 686,
+            "h": 48
+          },
+          {
+            "name": "申请配对",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "检查批准",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "resource-token",
+            "w": 686,
+            "h": 48
+          },
+          {
+            "name": "compute-token",
+            "w": 686,
+            "h": 48
+          },
+          {
+            "name": "本次使用",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "退出演示",
+            "w": 94,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 718,
+            "s": 718
+          },
+          {
+            "w": 718,
+            "s": 718
+          },
+          {
+            "w": 718,
+            "s": 718
+          },
+          {
+            "w": 718,
+            "s": 718
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-1024-设备",
+      "status": "pass",
+      "actual": {
+        "width": 1024,
+        "scroll": 1024,
+        "controls": [
+          {
+            "name": "device-address",
+            "w": 878,
+            "h": 48
+          },
+          {
+            "name": "连接设备",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "扫码填入",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "断开",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "device-password",
+            "w": 878,
+            "h": 48
+          },
+          {
+            "name": "登录设备",
+            "w": 94,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 910,
+            "s": 910
+          },
+          {
+            "w": 910,
+            "s": 910
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-1024-资源",
+      "status": "pass",
+      "actual": {
+        "width": 1024,
+        "scroll": 1024,
+        "controls": [
+          {
+            "name": "切换卡片",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "数据模型权重",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "resource-query",
+            "w": 808,
+            "h": 48
+          },
+          {
+            "name": "查询",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "详情",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "详情",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "上一页",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "下一页",
+            "w": 78,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 910,
+            "s": 910
+          },
+          {
+            "w": 910,
+            "s": 910
+          },
+          {
+            "w": 910,
+            "s": 910
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-1024-任务",
+      "status": "pass",
+      "actual": {
+        "width": 1024,
+        "scroll": 1024,
+        "controls": [
+          {
+            "name": "刷新",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "状态详情",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "终止任务",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "状态详情",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "终止任务",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "上一页",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "下一页",
+            "w": 78,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 910,
+            "s": 910
+          },
+          {
+            "w": 910,
+            "s": 910
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-1024-授权",
+      "status": "pass",
+      "actual": {
+        "width": 1024,
+        "scroll": 1024,
+        "controls": [
+          {
+            "name": "server-address",
+            "w": 878,
+            "h": 48
+          },
+          {
+            "name": "识别服务器",
+            "w": 110,
+            "h": 48
+          },
+          {
+            "name": "清除授权",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "client-name",
+            "w": 878,
+            "h": 48
+          },
+          {
+            "name": "invitation",
+            "w": 878,
+            "h": 48
+          },
+          {
+            "name": "申请配对",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "检查批准",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "resource-token",
+            "w": 878,
+            "h": 48
+          },
+          {
+            "name": "compute-token",
+            "w": 878,
+            "h": 48
+          },
+          {
+            "name": "本次使用",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "退出演示",
+            "w": 94,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 910,
+            "s": 910
+          },
+          {
+            "w": 910,
+            "s": 910
+          },
+          {
+            "w": 910,
+            "s": 910
+          },
+          {
+            "w": 910,
+            "s": 910
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-1440-设备",
+      "status": "pass",
+      "actual": {
+        "width": 1440,
+        "scroll": 1440,
+        "controls": [
+          {
+            "name": "device-address",
+            "w": 878,
+            "h": 48
+          },
+          {
+            "name": "连接设备",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "扫码填入",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "断开",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "device-password",
+            "w": 878,
+            "h": 48
+          },
+          {
+            "name": "登录设备",
+            "w": 94,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 910,
+            "s": 910
+          },
+          {
+            "w": 910,
+            "s": 910
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-1440-资源",
+      "status": "pass",
+      "actual": {
+        "width": 1440,
+        "scroll": 1440,
+        "controls": [
+          {
+            "name": "切换卡片",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "数据模型权重",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "resource-query",
+            "w": 808,
+            "h": 48
+          },
+          {
+            "name": "查询",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "详情",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "详情",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "上一页",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "下一页",
+            "w": 78,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 910,
+            "s": 910
+          },
+          {
+            "w": 910,
+            "s": 910
+          },
+          {
+            "w": 910,
+            "s": 910
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-1440-任务",
+      "status": "pass",
+      "actual": {
+        "width": 1440,
+        "scroll": 1440,
+        "controls": [
+          {
+            "name": "刷新",
+            "w": 62,
+            "h": 48
+          },
+          {
+            "name": "状态详情",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "终止任务",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "状态详情",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "终止任务",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "上一页",
+            "w": 78,
+            "h": 48
+          },
+          {
+            "name": "下一页",
+            "w": 78,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 910,
+            "s": 910
+          },
+          {
+            "w": 910,
+            "s": 910
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-GEOMETRY-1440-授权",
+      "status": "pass",
+      "actual": {
+        "width": 1440,
+        "scroll": 1440,
+        "controls": [
+          {
+            "name": "server-address",
+            "w": 878,
+            "h": 48
+          },
+          {
+            "name": "识别服务器",
+            "w": 110,
+            "h": 48
+          },
+          {
+            "name": "清除授权",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "client-name",
+            "w": 878,
+            "h": 48
+          },
+          {
+            "name": "invitation",
+            "w": 878,
+            "h": 48
+          },
+          {
+            "name": "申请配对",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "检查批准",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "resource-token",
+            "w": 878,
+            "h": 48
+          },
+          {
+            "name": "compute-token",
+            "w": 878,
+            "h": 48
+          },
+          {
+            "name": "本次使用",
+            "w": 94,
+            "h": 48
+          },
+          {
+            "name": "退出演示",
+            "w": 94,
+            "h": 48
+          }
+        ],
+        "cards": [
+          {
+            "w": 910,
+            "s": 910
+          },
+          {
+            "w": 910,
+            "s": 910
+          },
+          {
+            "w": 910,
+            "s": 910
+          },
+          {
+            "w": 910,
+            "s": 910
+          }
+        ]
+      }
+    },
+    {
+      "test": "PREVIEW-200-percent-browser-zoom",
+      "status": "pass",
+      "actual": {
+        "noDocumentOverflow": true
+      }
+    },
+    {
+      "test": "PREVIEW-console",
+      "status": "pass",
+      "actual": {
+        "pageErrors": []
+      }
+    },
+    {
+      "test": "PREVIEW-touch-emulation",
+      "status": "pass",
+      "actual": {
+        "nativeAndroid": false,
+        "tapNavigationAndDeviceProbe": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "1024-任务.png",
+      "sha256": "879ba2182980e9eba7a2e72a09b70aa66f327b5c5e7dec50b072b161628ef91d"
+    },
+    {
+      "file": "1024-授权.png",
+      "sha256": "7bfa3611bc1f6ac37a08b49b963741972df89b8d776e3cd390f2d4d1aed9a723"
+    },
+    {
+      "file": "1024-设备.png",
+      "sha256": "c2a740a6398422b34bbaefa9cdfac241afc1749e569a1346642f226dda72fdf8"
+    },
+    {
+      "file": "1024-资源.png",
+      "sha256": "85807450a818494391edbe8b6569aef341c317f5f53d8132e521d2953e416885"
+    },
+    {
+      "file": "1440-任务.png",
+      "sha256": "561b236eb5bd010e3392e25d02c57d5a4dd511099f13efda79d7d8f85c22c990"
+    },
+    {
+      "file": "1440-授权.png",
+      "sha256": "0da8434c0c29a780f3fcf5a2d81342d6114fff7dc537e95fea7a48d4c43cc9c0"
+    },
+    {
+      "file": "1440-设备.png",
+      "sha256": "19abd287e7a8ecb83aa0c15a4e6eb67a9877cf0cc806de0529df7958d09a8e22"
+    },
+    {
+      "file": "1440-资源.png",
+      "sha256": "168e7f9241d22a7c158a2774612ed70846ac140e0ee22f6a586981bd20b0c364"
+    },
+    {
+      "file": "320-任务.png",
+      "sha256": "3476519b06789ebbbfea78ba8f9a89c5c303465051c4daf0b81a866f99322864"
+    },
+    {
+      "file": "320-授权.png",
+      "sha256": "effda3d17d0c22ee31f3562439c96c7b225865b2eab77b830f37702e87f3acc3"
+    },
+    {
+      "file": "320-设备.png",
+      "sha256": "1f05568ab56ce94fd792bb00259a45a560902aa93b0163ba5210e1ab729931ac"
+    },
+    {
+      "file": "320-资源.png",
+      "sha256": "d50213bc4ba47b610165ec3114bbac94ffe05eaaa896542650da1e3597cfcf59"
+    },
+    {
+      "file": "375-任务.png",
+      "sha256": "47a1ae0a17dc9031dcfa0a5c4e57885711651ef0a366bc897dea5bf219ed3d60"
+    },
+    {
+      "file": "375-授权.png",
+      "sha256": "bc3a9b8404ca145d2f04844b01d01ee575b1045c9dcd74d8eab9a3e4e9e2d33a"
+    },
+    {
+      "file": "375-设备.png",
+      "sha256": "ed2ec6065fddd4997e2838878db9e922d57a9a450ff09fc6aacc860114b35f1e"
+    },
+    {
+      "file": "375-资源.png",
+      "sha256": "6d5ae6831e68fc9af260277e10bdfa926c3e3690c907e141baca1981683c4af9"
+    },
+    {
+      "file": "680-任务.png",
+      "sha256": "7a8a8a20bc66315cd22f26279749a9bf87c5368d458ce48dfdae42b21f860d17"
+    },
+    {
+      "file": "680-授权.png",
+      "sha256": "08cbcd5ad11998a04cda87cedf0bdc49f6c58c7db4b8d2bd39d6049e79a09fff"
+    },
+    {
+      "file": "680-设备.png",
+      "sha256": "e9053777b8668d752cf1d84047d008c6b2233b2791d40d06a2c0857f023d89ff"
+    },
+    {
+      "file": "680-资源.png",
+      "sha256": "667571321aa44ce613c5cae2feb2deca0b1a103d6231bae9a35fbd8c6fb5b828"
+    },
+    {
+      "file": "768-任务.png",
+      "sha256": "39d019d89a0ef2a974cea01070cd8dd05d13584856c3f82c01550b5aed9e5ac7"
+    },
+    {
+      "file": "768-授权.png",
+      "sha256": "55b5116a0a61222cfdf0076c5c7afdc9cd4d6cddf8cf4c6a06fd1430ff15ae57"
+    },
+    {
+      "file": "768-设备.png",
+      "sha256": "5dc0f84e9d3845cf0507e54f4a140ef57618143b368a1bfce0eef57f0bfc3693"
+    },
+    {
+      "file": "768-资源.png",
+      "sha256": "f217ca5a5838fb6545fb7fded2664d27ffa8b87766b38c55c54679a382b786ae"
+    },
+    {
+      "file": "touch375.png",
+      "sha256": "2cdacf9cb3b063116ffe98f665a790a78db5e6a6633715829598b1a1ed35a800"
+    },
+    {
+      "file": "zoom200.png",
+      "sha256": "2c977a81d8eb6fbf18d61f6d1780d0a9f3b27ea73f5f3b2dd5f51ded91de4e22"
+    }
+  ]
+}

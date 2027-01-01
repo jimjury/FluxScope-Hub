@@ -1,0 +1,4 @@
+const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
+const compiler=process.argv[2];if(!compiler)throw Error('Pass installed WeChat wcc-exec directory');
+const src=path.resolve(__dirname,'../src'),pages=JSON.parse(fs.readFileSync(path.join(src,'app.json'))).pages;
+const results=[];for(const [exe,files]of [['wcc.exe',pages.map(p=>p+'.wxml')],['wcsc.exe',['app.wxss',...pages.map(p=>p+'.wxss')]]]){const r=cp.spawnSync(path.join(compiler,exe),files,{cwd:src,encoding:'utf8',maxBuffer:5*1024*1024});results.push({compiler:exe,status:r.status,stdoutBytes:Buffer.byteLength(r.stdout||''),stderr:r.stderr||'',error:r.error?.message});if(r.status!==0){console.log(JSON.stringify(results,null,2));process.exit(1);}}console.log(JSON.stringify({kind:'native template/style syntax compilation only',results},null,2));

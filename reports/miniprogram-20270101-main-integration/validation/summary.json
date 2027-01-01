@@ -1,0 +1,27 @@
+[
+  {
+    "check": "node",
+    "exit": 0,
+    "seconds": 1.402
+  },
+  {
+    "check": "structure",
+    "exit": 0,
+    "seconds": 0.401
+  },
+  {
+    "check": "driver-syntax",
+    "exit": 0,
+    "seconds": 0.046
+  },
+  {
+    "check": "copy",
+    "exit": 0,
+    "seconds": 0.234
+  },
+  {
+    "check": "gateway",
+    "exit": 0,
+    "seconds": 2.011
+  }
+]

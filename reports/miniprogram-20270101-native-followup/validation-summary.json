@@ -1,0 +1,48 @@
+{
+  "date": "2027-01-01 Asia/Shanghai",
+  "base": "720685cdc2ce3b3e126c10d2c8349cf4c39890a7",
+  "checks": [
+    {
+      "name": "node-behaviour",
+      "exitCode": 0,
+      "seconds": 1.404,
+      "status": "pass"
+    },
+    {
+      "name": "structure",
+      "exitCode": 0,
+      "seconds": 0.37,
+      "status": "pass"
+    },
+    {
+      "name": "native-template-style",
+      "exitCode": 0,
+      "seconds": 0.082,
+      "status": "pass"
+    },
+    {
+      "name": "gateway-integration",
+      "exitCode": 0,
+      "seconds": 1.059,
+      "status": "pass"
+    },
+    {
+      "name": "existing-copy",
+      "exitCode": 0,
+      "seconds": 0.159,
+      "status": "pass"
+    },
+    {
+      "name": "new-mini-copy",
+      "exitCode": 0,
+      "seconds": 0.07,
+      "status": "pass"
+    },
+    {
+      "name": "browser-preview",
+      "exitCode": 0,
+      "seconds": 8.618,
+      "status": "pass"
+    }
+  ]
+}

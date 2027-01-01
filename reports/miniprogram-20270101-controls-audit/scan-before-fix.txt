@@ -1,0 +1,47 @@
+✔ CONTROL-01 duplicate confirmation does not open a second dialog or unlock early (2.7816ms)
+✔ CONTROL-02 old close callback cannot unlock a new confirmation after reopen (0.4105ms)
+✔ CONTROL-03 fields and commands stay locked while confirmation is pending (0.4115ms)
+✔ CONTROL-04 outer input target focuses inner field; old blur cannot move focus back (0.3098ms)
+✔ CONTROL-05 repeated server identification preserves scopes; changed project clears them (1.6137ms)
+✔ CONTROL-06 device read-only refresh expires auth without logging back in (0.4097ms)
+✔ CONTROL-07 inspect synchronizes the card and its allowed actions (1.4331ms)
+✔ CONTROL-08 job completes during cancel; never display a false stopping success (0.46ms)
+✔ CONTROL-09 changing target state while confirmation is open prevents stale cancellation (0.8608ms)
+✔ CONTROL-10 failed new query clears old results; an explicit retry recovers (1.2687ms)
+✔ CONTROL-11 stalled history cursor is rejected instead of offering infinite next pages (0.2618ms)
+✔ CONTROL-12 paired resource credential can never be a compute credential (0.3044ms)
+✔ CONTROL-13 demo is opt-in, immediately usable, and never uses real wx.request (463.0725ms)
+✔ CONTROL-14 pending indicator belongs to one operation and clears after completion or hide (0.9385ms)
+✖ CONTROL-15 scan cancel and failure are distinct; duplicate scanner is blocked (2.5457ms)
+✔ CONTROL-16 scan only fills a verified address and cannot overwrite a reopened page (0.6115ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 15
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 540.5899
+
+✖ failing tests:
+
+test at tests\control-audit.test.js:58:1
+✖ CONTROL-15 scan cancel and failure are distinct; duplicate scanner is blocked (2.5457ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  false !== true
+  
+      at TestContext.<anonymous> (C:\Users\admin\Desktop\share\fluxscope\FluxScope-Hub-main\private\miniprogram-20270101\work\miniprogram\tests\control-audit.test.js:61:30)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

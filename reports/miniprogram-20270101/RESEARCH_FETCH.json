@@ -1,0 +1,62 @@
+{
+  "date": "2027-01-01 Asia/Shanghai",
+  "source": "direct HTTPS fetch of official documentation",
+  "documents": [
+    {
+      "key": "network",
+      "url": "https://developers.weixin.qq.com/miniprogram/dev/framework/ability/network.html",
+      "http": 200,
+      "sha256": "7796a1a6ac029e8f8326ecd62c78075df019189c798be7c7b6e984bf76358ce1",
+      "chars": 59378
+    },
+    {
+      "key": "lan",
+      "url": "https://developers.weixin.qq.com/miniprogram/dev/framework/ability/mDNS.html",
+      "http": 200,
+      "sha256": "7578d6fd424a863ec8b9631450aeac24472f0b890b6033cf4f049e65642fde22",
+      "chars": 57075
+    },
+    {
+      "key": "webview",
+      "url": "https://developers.weixin.qq.com/miniprogram/dev/component/web-view.html",
+      "http": 200,
+      "sha256": "3e1a1607b8449003f34cbf691a8911a393409de114b1a69080563094cf2271b5",
+      "chars": 57698
+    },
+    {
+      "key": "mdns",
+      "url": "https://developers.weixin.qq.com/miniprogram/dev/api/network/mdns/wx.startLocalServiceDiscovery.html",
+      "http": 200,
+      "sha256": "d9fe4409cec122955ba9d12c39919fae4ed5b8d81c7a1130663cc3c8a4eb9406",
+      "chars": 83494
+    },
+    {
+      "key": "wifi",
+      "url": "https://developers.weixin.qq.com/miniprogram/dev/api/device/wifi/wx.connectWifi.html",
+      "http": 200,
+      "sha256": "8e2671a2c43c0dfa98597373b61ea9b898229f8d00378667e9df5c6ea16ea3bc",
+      "chars": 84196
+    },
+    {
+      "key": "file",
+      "url": "https://developers.weixin.qq.com/miniprogram/dev/api/media/image/wx.chooseMessageFile.html",
+      "http": 200,
+      "sha256": "32a81e1a3459c6a274719d02d0ca7c1bff43e9fdd9b7c4a53bf56257339492f4",
+      "chars": 83380
+    },
+    {
+      "key": "packages",
+      "url": "https://developers.weixin.qq.com/miniprogram/dev/framework/subpackages/basic.html",
+      "http": 200,
+      "sha256": "1db9c80d7be4ad0cbef2a1b616cf8796176c1011dd90d0f5f4fd719912a5aa31",
+      "chars": 57590
+    },
+    {
+      "key": "canvas",
+      "url": "https://developers.weixin.qq.com/miniprogram/dev/api/canvas/Canvas.html",
+      "http": 200,
+      "sha256": "b118bb3271cc1a2a85426c72145cacf6f99ca754805f7a041d6a5ed902420e74",
+      "chars": 83574
+    }
+  ]
+}

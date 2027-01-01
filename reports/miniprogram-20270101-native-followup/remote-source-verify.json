@@ -1,0 +1,167 @@
+{
+  "sourceCommit": "106a6fcb4913e370b59d261ef91e0c58f13e826b",
+  "verifiedFiles": 40,
+  "method": "Exact Git blob SHA comparison with tested local bytes",
+  "files": [
+    {
+      "path": "miniprogram/.gitignore",
+      "sha": "ed489132a5cd10726d07a431ce30b987957c0ea7"
+    },
+    {
+      "path": "miniprogram/package.json",
+      "sha": "2db04de291a95565fabeda091bca74dac702e1a3"
+    },
+    {
+      "path": "miniprogram/project.config.json",
+      "sha": "ef2d707c1435c834858f7f90ba48838fb586ed86"
+    },
+    {
+      "path": "miniprogram/README.md",
+      "sha": "42ee80b1912777f6784ab7b9860d3200136997d0"
+    },
+    {
+      "path": "miniprogram/preview/index.html",
+      "sha": "146c90248e5ec628b5e38cf4270511c1bcfabdef"
+    },
+    {
+      "path": "miniprogram/preview/preview.css",
+      "sha": "d4e3bd3fc344cc0773a7cebbeb6c11b9d76ac427"
+    },
+    {
+      "path": "miniprogram/preview/preview.js",
+      "sha": "863f5d46d4666f8b5817e483a3b1c2ae1604e01a"
+    },
+    {
+      "path": "miniprogram/preview/server.js",
+      "sha": "575a20bb2c3fa6d301a76d4a1886a75529e47b0a"
+    },
+    {
+      "path": "miniprogram/scripts/check.js",
+      "sha": "c928f408a676528b9f89736bdd9903e61d24bec3"
+    },
+    {
+      "path": "miniprogram/scripts/copy-check.py",
+      "sha": "ace7ac6546e1284d151def6cc9bb4aff7bedb03c"
+    },
+    {
+      "path": "miniprogram/scripts/native-compile.js",
+      "sha": "b8d612cfed0e097ccce64ce42c1aa0e5582109de"
+    },
+    {
+      "path": "miniprogram/src/app.js",
+      "sha": "4011dd8912e739a246abd3809d053dbce46a669f"
+    },
+    {
+      "path": "miniprogram/src/app.json",
+      "sha": "5f0e170a7633b07057869556e88d1e870e6dfc3a"
+    },
+    {
+      "path": "miniprogram/src/app.wxss",
+      "sha": "9387d0c04331f6a1791fc0c296d55dfc1fda9a4f"
+    },
+    {
+      "path": "miniprogram/src/sitemap.json",
+      "sha": "3869a2e430f43d2bd1cda8b1ab4531079407ff8d"
+    },
+    {
+      "path": "miniprogram/tests/client.test.js",
+      "sha": "c4a9ad1f7ec73960f8cb6f4a88a77ed81ef1fc7d"
+    },
+    {
+      "path": "miniprogram/tests/gateway.integration.cjs",
+      "sha": "5310b4aed9e745611eb55b9f255637040c417d0e"
+    },
+    {
+      "path": "miniprogram/tests/gateway_fixture.py",
+      "sha": "244150ead085aa095fd83d52bc284e42805007b7"
+    },
+    {
+      "path": "miniprogram/tests/native-style.test.js",
+      "sha": "45aeb511a041b7aaf69eefb91e91a29c642884a1"
+    },
+    {
+      "path": "miniprogram/tests/pages.test.js",
+      "sha": "6203bc2c6e39753536aad2a74380ba623910f44f"
+    },
+    {
+      "path": "miniprogram/tests/preview_browser.py",
+      "sha": "743290a2caf2c2b33df0b991b22799d3a82c5f4e"
+    },
+    {
+      "path": "miniprogram/src/core/client.js",
+      "sha": "4f2ede1e490805e6b6d32eed89325c4b84484427"
+    },
+    {
+      "path": "miniprogram/src/core/fixtures.js",
+      "sha": "4c8638ae5f3d621b0c64e9c7e0dbeb7dc52c9178"
+    },
+    {
+      "path": "miniprogram/src/core/page.js",
+      "sha": "f26d5ea30d40da2318f4a1565954c800f55d8202"
+    },
+    {
+      "path": "miniprogram/src/pages/device/index.js",
+      "sha": "cf77c881acff3fe5879fca45c81edea7ea17d668"
+    },
+    {
+      "path": "miniprogram/src/pages/device/index.json",
+      "sha": "73fe7adaf70fb8360792c4ab1f7db82f958904bd"
+    },
+    {
+      "path": "miniprogram/src/pages/device/index.wxml",
+      "sha": "2645b7a8111809f226fbdd46d85089b3885c9370"
+    },
+    {
+      "path": "miniprogram/src/pages/device/index.wxss",
+      "sha": "52a1cdfb6aadfea40827d1a706b1d2cd2ba80f82"
+    },
+    {
+      "path": "miniprogram/src/pages/jobs/index.js",
+      "sha": "f55d8e1e05700e3ccd850478e400b7c95f2d7dcb"
+    },
+    {
+      "path": "miniprogram/src/pages/jobs/index.json",
+      "sha": "051f6cbeca6c1ef9b8ae26c9e6cb4c2c2de0dda6"
+    },
+    {
+      "path": "miniprogram/src/pages/jobs/index.wxml",
+      "sha": "1ddb35279c7884ff5e4dfe383f0f71469079093a"
+    },
+    {
+      "path": "miniprogram/src/pages/jobs/index.wxss",
+      "sha": "52a1cdfb6aadfea40827d1a706b1d2cd2ba80f82"
+    },
+    {
+      "path": "miniprogram/src/pages/resources/index.js",
+      "sha": "45416e6f2504afcdaa9a18140db0542a9a049e1e"
+    },
+    {
+      "path": "miniprogram/src/pages/resources/index.json",
+      "sha": "6971ee3a7bce2c499c6e14db4460048f11829297"
+    },
+    {
+      "path": "miniprogram/src/pages/resources/index.wxml",
+      "sha": "47794cacabc58a890635b1cf215f6b3ec7ea2354"
+    },
+    {
+      "path": "miniprogram/src/pages/resources/index.wxss",
+      "sha": "52a1cdfb6aadfea40827d1a706b1d2cd2ba80f82"
+    },
+    {
+      "path": "miniprogram/src/pages/settings/index.js",
+      "sha": "5c4f68ec02415abd3693eb213a2450b3099fc110"
+    },
+    {
+      "path": "miniprogram/src/pages/settings/index.json",
+      "sha": "2bef77a0424a206566dc11070311ab3b6cfea93f"
+    },
+    {
+      "path": "miniprogram/src/pages/settings/index.wxml",
+      "sha": "149a709e549de458192fe1761bc085fb81e7d3b7"
+    },
+    {
+      "path": "miniprogram/src/pages/settings/index.wxss",
+      "sha": "52a1cdfb6aadfea40827d1a706b1d2cd2ba80f82"
+    }
+  ]
+}
