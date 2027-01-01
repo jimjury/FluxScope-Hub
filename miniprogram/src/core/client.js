@@ -1,5 +1,6 @@
 'use strict';
 const stale = () => new Error('操作已取消，请重新操作');
+function validDevicePassword(value){return typeof value==='string'&&/^[\x21-\x7e]{6,63}$/.test(value);}
 function deviceOrigin(value) {
   const m = /^http:\/\/(\d+\.\d+\.\d+\.\d+)(?::(\d{1,5}))?\/?$/.exec(String(value).trim());
   if (!m) throw new Error('设备地址需为同网段的 http://局域网IPv4 地址');
@@ -73,10 +74,21 @@ class Client {
       return this.deviceState;
     });
   }
+  refreshDevice(){
+    if(!this.device)return Promise.reject(new Error('请先连接设备'));
+    return this.run(async check=>{
+      const r=await this.net.request(this.device+'/api/mobile/state','GET',undefined,this.cookie?{Cookie:this.cookie}:{});check();
+      const d=r.data;
+      if(d.hostname!==this.deviceState.hostname){this.disconnect();throw new Error('设备身份已变化，请重新识别后登录');}
+      if(typeof d.password_set!=='boolean'||typeof d.via_ap!=='boolean'||typeof d.authenticated!=='boolean')throw new Error('设备状态响应无效');
+      if(!d.authenticated)this.cookie='';
+      this.deviceState={hostname:d.hostname,password_set:d.password_set,via_ap:d.via_ap,authenticated:d.authenticated};return this.deviceState;
+    });
+  }
   loginDevice(password, setupConfirmed) {
     if (!this.deviceState) return Promise.reject(new Error('请先连接设备'));
     if (!this.deviceState.password_set && (!this.deviceState.via_ap || !setupConfirmed)) return Promise.reject(new Error('首次设置须连接设备热点并确认保存密码'));
-    if (!/^[\x21-\x7e]{6,63}$/.test(password)) return Promise.reject(new Error('密码使用 6–63 位英文、数字或符号，不含空格'));
+    if (!validDevicePassword(password)) return Promise.reject(new Error('密码使用 6–63 位英文、数字或符号，不含空格'));
     return this.run(async check => {
       const r = await this.net.request(this.device + '/api/mobile/login', 'POST', {password}); check();
       const cookies = (r.cookies || []).concat(Object.keys(r.header || {}).filter(k=>k.toLowerCase()==='set-cookie').map(k=>r.header[k])).join(';');
@@ -92,11 +104,12 @@ class Client {
   }
   connectServer(value) {
     if(this.busy)return Promise.reject(new Error('请等待当前操作完成'));
-    const origin = serverOrigin(value); this.clearServer();
+    const origin = serverOrigin(value),previous=origin===this.server?this.identity:null;if(!previous)this.clearServer();
     return this.run(async check => {
       const r = await this.net.request(origin + '/health'); check(); const d=r.data;
       const identity=d.identity;
       if (d.access_protocol !== 1 || !identity || identity.component!=='resource' || typeof identity.project !== 'string' || !identity.project || typeof identity.revision !== 'string') throw new Error('服务器不支持独立客户端授权协议');
+      if(previous&&previous.project!==identity.project){this.clearServer();throw new Error('服务器项目身份已变化，旧授权已清除，请重新核对并授权');}
       this.server = origin; this.identity = {project:identity.project,revision:identity.revision}; return this.identity;
     });
   }
@@ -122,7 +135,7 @@ class Client {
       const r=await this.net.request(this.server+'/api/access/pair','POST',{action:'claim',pairing:this.claim.pairing,claim_secret:this.claim.secret}); check();
       if (r.data.tokens) {
         const tokens=r.data.tokens;
-        if (!Object.keys(tokens).length || Object.keys(tokens).some(k=>!['resource','compute'].includes(k)) || Object.values(tokens).some(v=>typeof v!=='string'||!v||v.length>512)) throw new Error('配对令牌响应无效');
+        if (!Object.keys(tokens).length || Object.keys(tokens).some(k=>!['resource','compute'].includes(k)) || Object.values(tokens).some(v=>typeof v!=='string'||!v||v.length>512||/[\s\x00-\x1f]/.test(v)) || (tokens.resource||'').startsWith('fsc_') || (tokens.compute||'').startsWith('fsr_')) throw new Error('配对令牌响应无效');
         this.scope++; this.resource=tokens.resource||''; this.compute=tokens.compute||''; this.claim=null; return {approved:true};
       }
       if(r.data.state!=='pending')throw new Error('配对状态无法识别，请在管理器核对');
@@ -145,10 +158,10 @@ class Client {
       const r=await this.net.request(this.server+'/api/jobs','POST',Object.assign({},extra,{compute_only:true,compute_token:this.compute,action,job})); check();
       if (action==='history') {
         const d=r.data;
-        if (!Array.isArray(d.items) || d.items.length>24 || d.items.some(i=>!i||!/^[a-f0-9]{32}$/.test(i.job)||typeof i.status!=='string') || !Number.isInteger(d.total) || d.total<0 || d.offset!==extra.offset || !Number.isInteger(d.next_offset) || d.next_offset<d.offset || d.next_offset>d.total) throw new Error('任务目录响应无效');
+        if (!Array.isArray(d.items) || d.items.length>24 || d.items.some(i=>!i||!/^[a-f0-9]{32}$/.test(i.job)||typeof i.status!=='string') || !Number.isInteger(d.total) || d.total<0 || d.offset!==extra.offset || !Number.isInteger(d.next_offset) || d.next_offset!==Math.min(d.offset+d.items.length,d.total) || (d.next_offset===d.offset&&d.offset<d.total)) throw new Error('任务目录响应无效');
       } else if (r.data.job !== job || typeof r.data.status!=='string') throw new Error('任务身份或状态不正确');
       return r.data;
     });
   }
 }
-module.exports={Transport,Client,deviceOrigin,serverOrigin,scanOrigin};
+module.exports={Transport,Client,deviceOrigin,serverOrigin,scanOrigin,validDevicePassword};

@@ -1,0 +1,173 @@
+{
+  "source": "icon-definitions.json",
+  "records": [
+    {
+      "file": "recognize-normal.png",
+      "sha256": "9d74ee0c743f6392b9d405eceda3e67b63a025b42a0076eae7052e8d51a354e9",
+      "bytes": 1044,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "folder-normal.png",
+      "sha256": "34698fa1a448249005ffbf1b097c53a4ca06f0c2be8c7a99bfb4fc9282a2391f",
+      "bytes": 1500,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "folder-active.png",
+      "sha256": "bbb1c0028a65708956bfc0abb8c4ee42bfe0ea7791cbeb6cac67560a35ecb637",
+      "bytes": 1482,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "list-normal.png",
+      "sha256": "17ceb40f03d9b2fca226b64ce4b59039d1ddd7308263a0c8871d70078fb9ecc9",
+      "bytes": 978,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "list-active.png",
+      "sha256": "cccf562ff1315b34ebe2a8bbe3c79a30170e714e936e21dfc2069887382647bf",
+      "bytes": 972,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "search-normal.png",
+      "sha256": "6523528675e2cefc3363eb4f34041d997ccdcdf6ba547dfb7b30fcb89ada7cb2",
+      "bytes": 2396,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "refresh-normal.png",
+      "sha256": "e7fe60c3c9750b52be1d3ef16e53d801b047217fcb5dd63f2f90443344df67a9",
+      "bytes": 2578,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "grid-normal.png",
+      "sha256": "e0e666dcdf76ec709bb5fe1b562be6aeeebc476f9d7aa8d1e427a1b3f1e40e8c",
+      "bytes": 1390,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "grid-active.png",
+      "sha256": "1125206ed0bd7a80648e8032f45d61feb83ca14fe205b6c50d0453beee8a0484",
+      "bytes": 1369,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "info-normal.png",
+      "sha256": "9bb0c8ccae53801323ae0265bd64ba28cb1ad0b7370b083977f365f68e6ca223",
+      "bytes": 2861,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "prev-normal.png",
+      "sha256": "15768449a0ea0de04f9a009f3c4cec5fa286d84087ede0418113bf5595bf5924",
+      "bytes": 843,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "next-normal.png",
+      "sha256": "27279694879a6d4be54394716d25be67e119f1cc8d5901c619fb71e6f7e895c9",
+      "bytes": 827,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "device-normal.png",
+      "sha256": "6f33e298cdd76bf69e47a29503691581caa9696888b98459d60e71555930f1f8",
+      "bytes": 1947,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "device-active.png",
+      "sha256": "d3411fd4083845dfa712446c0b9410caeff270d13b53b001ce832c48486ed12c",
+      "bytes": 1930,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "device-white.png",
+      "sha256": "8e022df92a9695fb82eb83b4177596aa75f0cebeba275b8063eead0404ad1d22",
+      "bytes": 1308,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "key-normal.png",
+      "sha256": "cebf4838a29b51f2a127722c0a85cd1381745328e5bcbe6396759df5eb149565",
+      "bytes": 2233,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "key-active.png",
+      "sha256": "8c66630c2486ad78fe77ec3ea07977a5f436ef5218b1e3f5fc9ee7356c1c91f2",
+      "bytes": 2102,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "key-white.png",
+      "sha256": "3033a8d9b6107b0fffe6b41a2cf19dee481a85e2b4c9776c048ea8dd3d2b93c0",
+      "bytes": 1622,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "link-normal.png",
+      "sha256": "9766935c3a9495df4d2ffad9e107a6bbdbc9e64f31bd17b67e228488f25e2f42",
+      "bytes": 2779,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "link-white.png",
+      "sha256": "4a36ce4ebc2c2fc4fc7194a14e3f7829f8635ff7e1abd674c6e7ca8ee4231111",
+      "bytes": 2120,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "unplug-normal.png",
+      "sha256": "f42c782f05ac82b35e7e55fd6123b055b4899753fe350696dc7677548649ad58",
+      "bytes": 2173,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "stop-normal.png",
+      "sha256": "f6380b2ecae2443721f8e0ad2eddcfe5bbd768064f065a44408dc8b1f82441d1",
+      "bytes": 1005,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "stop-danger.png",
+      "sha256": "7f3a8538c5911fe6ef985b8ab8a90f805bfd571cc8bf3678fba35dbb1e043059",
+      "bytes": 988,
+      "width": 81,
+      "height": 81
+    },
+    {
+      "file": "down-normal.png",
+      "sha256": "ca6aaf7a431388e47aef63be3d4f4f5747604e8602deb69fc85770a17e4cfebc",
+      "bytes": 832,
+      "width": 81,
+      "height": 81
+    }
+  ]
+}

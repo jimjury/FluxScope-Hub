@@ -15,7 +15,7 @@ npm run check
 npm run preview
 ```
 
-浏览器打开输出的 loopback 地址。辅助预览从同一 WXML、WXSS、Page 和控制器运行，在屏幕上标明合成数据；它不是微信运行时，也不连接生产服务。第一次选择“授权→进入演示”，识别示例服务器并使用演示配对，再查询资源/任务；设备页用默认私网地址和任意合规示例密码测试。
+浏览器打开输出的 loopback 地址。辅助预览从同一 WXML、WXSS、Page 和控制器运行，在屏幕上标明合成数据；它不是微信运行时，也不连接生产服务。第一次选择“授权→进入演示”并确认后，合成服务器及两类合成权限立即可用，可直接查询资源/任务；配对流程仍可单独检查。演示传输器不会调用真实 wx.request。设备页用默认私网地址和任意合规示例密码测试。
 
 微信开发者工具导入本目录，miniprogramRoot 为 `src/`。`project.config.json` 的 touristappid 是明确占位，**本机工具已拒绝该占位自动化**；填写自己的实际 AppID 后再本地编译，保持 `urlCheck:true`，在平台后台设置自己的 HTTPS 合法请求域名。不提交 AppSecret、令牌、真实私有地址或 `project.private.config.json`。本次未上传、未提审、未发布。
 
@@ -28,3 +28,7 @@ Windows 已安装微信开发者工具时可运行 `node scripts/native-compile.
 服务器必须是自己信任且微信允许的 HTTPS 域名。先识别、核对 project/revision，再在原 Manager 生成邀请码；小程序申请配对，在 Manager 批准后手动检查批准，支持仅资源/仅推理权限。已有用户可分别输入独立令牌。令牌、claim_secret、设备 Cookie 只留内存；清授权/切模式/重启需要重登，不会停止服务端任务。为终止任务必须单独确认，取消或离开页面不终止。
 
 证据目录：`reports/miniprogram-20270101/`。本候选不承诺未经实际测试的 Android 微信、扫码、同网段 HTTP、自动重定向、Cookie、域名资质、后台回收或硬件能力。SDK 重定向行为是正式发布门禁，当前不要输入非本人控制的服务器地址。
+
+图标使用本地透明 PNG；原始矢量与生成清单在 `scripts/icon-definitions.json`、`scripts/icon-assets.json`。需要重新生成时，在独立的 Playwright Python 环境执行 `scripts/build-icons.py`，不要给生产训练环境安装依赖。加载图形仅替换当前操作的图标，不扩大按钮。
+
+本轮控件、状态及原生输入限制见 [专项记录](../reports/miniprogram-20270101-controls-audit/ACCEPTANCE_CN.md)。
