@@ -40,7 +40,7 @@ class OriginalWorkbenchTest {
         while(System.nanoTime()<deadline) {
             if(js(expression)=="true")return
             val failure=js("window.nativeFixtureError||''")
-            if(failure!="\"\"" && failure!="null")fail("$label: "+failure.take(1200))
+            if(failure.isNotEmpty() && failure!="\"\"" && failure!="null")fail("$label: "+failure.take(1200))
             android.os.SystemClock.sleep(150)
         }
         TestEvidence.screenshot("failure-scientific-workbench")
@@ -72,6 +72,9 @@ class OriginalWorkbenchTest {
         awaitJs("!window.sohProfile?.state.active&&window.sohProfile?.state.received?.length===18","Real original CNN worker predictions",45)
         js("""(async()=>{const r=await api('/api/run?id='+S.run);window.nativeFixtureRunId=S.run;window.nativeFixtureVerified=r.points.length===18&&r.request.group_selection.length===2&&r.request.group_selection.includes('1')&&r.request.group_selection.includes('3')&&r.points.every(p=>Math.abs(p.prediction-80)<0.0001)})().catch(e=>window.nativeFixtureError=String(e));true""")
         awaitJs("window.nativeFixtureVerified===true","Independent expected 18 predictions of 80 in groups 1/3")
+        awaitJs("!S.active&&document.getElementById('transportTitle')?.textContent==='推理完成'&&document.getElementById('progressBar')?.value===100","Original completed trajectory and progress presentation")
+        js("requestAnimationFrame(()=>requestAnimationFrame(()=>window.nativeTrajectoryDrawn=true));true")
+        awaitJs("window.nativeTrajectoryDrawn===true","Original trajectory rendering frames")
         TestEvidence.screenshot("10-real-synthetic-cnn-trajectory")
         return JSONTokener(js("window.nativeFixtureRunId")).nextValue() as String
     }

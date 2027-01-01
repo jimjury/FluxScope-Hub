@@ -5,7 +5,7 @@
 ## 当前实施断点
 
 - 工程：`android/`；分支 `android/implementation-20261231`；基于真实规划提交 `fc49d8395e9d123c380391727e85745508721fb7`。
-- 本机最新 `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 成功，28 项 JVM 单元测试通过（含真实 HTTP/2、连续待批领取及响应流）；第十轮云端 28 项 JVM、Lint/构建通过，7 项仪器中 5 通过：原工作台启动和真实页面/Worker 外连拒绝通过。继续修复导入用例异步时序及 detached 下载原名，真实推理、完整保存/回读、renderer 恢复尚未全部执行通过。具体证据见实施记录。
+- 本机最新 `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 成功，34 项 JVM 单元测试通过；第十一轮云端 28 项 JVM、Lint/构建通过，7 项仪器中 5 通过。原 SOH CNN Worker 的选定分组 18 点/预期 80，以及真实系统保存取消、原名和字节/SHA 回读已通过；新增 CSV 系统 MIME、GET 节点头/206/429、完整轨迹完成态和 renderer 恢复仍待下一轮。具体证据见实施记录。
 - 用户选择先模拟器、后安装验收；本地虚拟化尚不可用，用户提出用 GitHub 云端模拟。新增独立只读权限预览工作流，保留 APK/截图/报告，不触发固件或 EXE 发布。
 - 用户随后明确回复“允许推送该分支并运行云端模拟器”，授权目标为 `jimjury/FluxScope-Hub` 的 `android/implementation-20261231`；源码/测试/工作流可持续修复并推送验证，不合并 main、不正式发布，不上传凭据、科研数据或本机配置；无需重复询问同一操作。
 - 原工作区直接复用；用户已进一步明确允许按 [动态 HTTP 方案](design-records/2026-12-31-android-lan-http-decision.md)在独立分支验证受限设备接入，平台允许 HTTP、应用严格限制设备来源，B 端仍严格 HTTPS；不等于完整 S3 验收通过。数字 IPv4 工作区及页面/Worker 负面用例正在验证，mDNS 工作区暂保持关闭；不降级 profile 隔离，不改固件。

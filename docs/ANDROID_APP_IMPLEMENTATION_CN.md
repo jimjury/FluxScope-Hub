@@ -1,6 +1,6 @@
 # Android App 实施记录
 
-日期：2026-12-31。来源：规划提交 `fc49d8395e9d123c380391727e85745508721fb7`，其 main 基线 `720685cdc2ce3b3e126c10d2c8349cf4c39890a7`。独立分支 `android/implementation-20261231`。用户当前明确授权实施，先模拟器开发、之后安装验收；并明确要求研究和使用 GitHub 云端模拟。原规划阶段“仅文档、不构建 APK”的限制已由本次实施授权替代，正式候选/发布门禁仍保留。
+日期：2027-01-01。来源：规划提交 `fc49d8395e9d123c380391727e85745508721fb7`，其 main 基线 `720685cdc2ce3b3e126c10d2c8349cf4c39890a7`。独立分支 `android/implementation-20261231`。用户当前明确授权实施，先模拟器开发、之后安装验收；并明确要求研究和使用 GitHub 云端模拟。原规划阶段“仅文档、不构建 APK”的限制已由本次实施授权替代，正式候选/发布门禁仍保留。
 
 ## 已实现范围与关联影响
 
@@ -14,7 +14,7 @@
 
 ## 已执行软件检查与首次失败闭环
 
-- `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 本机成功；最新单元测试共 28 项，0 失败。覆盖精确来源/QR、同址不同身份键、迟到代次、分块导出字节/SHA/截断/乱序、真实 HTTP 登录 Cookie 传递、完整 ID 不匹配拒绝、非 AP 首设不发密码、重定向拒绝、丢失回复不重发 POST、超大响应拒绝、错误不回显输入、关闭探测连接后的登录，以及合成 HTTPS 服务器的配对范围、明确永久期限/缺失期限拒绝、仅资源不产生推理授权、待批不产生令牌和无效邀请不发请求。新增 DNS 全部地址校验、公共/混合/IPv6/空解析拒绝、CSP 精确来源/原策略叠加及带 charset 的 CSV MIME 保留检查；HTTPS 测试实际断言 ALPN HTTP/2，并验证“待批→获批”同连接连续调用；响应流覆盖 byte[] 分块、EOF 不提前关闭、关闭幂等、超界和取消。测试 CA 仅存在于 JVM 测试客户端，未放宽应用 TLS。
+- `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 本机成功；最新单元测试共 34 项，0 失败。覆盖精确来源/QR、同址不同身份键、迟到代次、分块导出字节/SHA/截断/乱序、真实 HTTP 登录 Cookie 传递、完整 ID 不匹配拒绝、非 AP 首设不发密码、重定向拒绝、丢失回复不重发 POST、超大响应拒绝、错误不回显输入、关闭探测连接后的登录，以及合成 HTTPS 服务器的配对范围、明确永久期限/缺失期限拒绝、仅资源不产生推理授权、待批不产生令牌和无效邀请不发请求。新增 DNS 全部地址校验、公共/混合/IPv6/空解析拒绝、CSP 精确来源/原策略叠加及带 charset 的 CSV MIME 保留检查；HTTPS 测试实际断言 ALPN HTTP/2，并验证“待批→获批”同连接连续调用；响应流覆盖 byte[] 分块、EOF 不提前关闭、关闭幂等、超界和取消。测试 CA 仅存在于 JVM 测试客户端，未放宽应用 TLS。
 - 首次新协议测试使用 IP 配置自定义 DNS，OkHttp 对 IP 不查 DNS，导致连接测试地址失败。测试改为严格允许的合成 FluxScope `.local` 主机并仅在测试客户端解析到 loopback；未放宽生产地址或 TLS。
 - 首次 lint 检出本机 SDK Windows 冒号未转义，修复不入库的路径生成；同时修复新版系统备份排除、WebView 能力守卫和导出旧回调问题。未以禁用 lint 规避失败。
 - 系统 WebView 和原生导航仪器测试已编译；必须实际安装执行后才标为通过。测试含 Web Worker/WASM/Canvas/IndexedDB、多 profile 同源隔离与重开、原生四入口/取消/非法地址、真实模拟器截图。
@@ -39,13 +39,13 @@ S1/S4 已有真实系统 WebView 的 Worker/WASM/Canvas/IndexedDB 及同源不�
 | AND-05 | 申请/未知/待领取加密保存与显式检查 | 部分；真实批准及领取未知待服务测试 |
 | AND-06 | 两 scope 与期限独立、本地状态不冒充服务端授权 | 部分；暂停/封禁/重授待服务验收 |
 | AND-07 | 身份键和完整 ID 拒绝单测、真实 profile 仪器用例 | 部分；Cookie/缓存/所有业务档案隔离待执行 |
-| AND-08 | 原工作区直接复用 | 未验证原资源选择联动 |
-| AND-09 | 未另写推理/科学显示契约 | 未验证真实模型与数值 |
+| AND-08 | 原模型/数据登记、SOH 多段选择已在系统 WebView 执行 | 部分；真实 SD/全部模型类型待验 |
+| AND-09 | 原 CNN Worker 得到分组 1/3 共 18 点，独立预期均为 80 | 部分；完成态图表、其他模型和预处理仍待验 |
 | AND-10 | 本地暂停/renderer 中断处理、退出不发服务器取消 | 部分；本地/远程运行状态待验证 |
 | AND-11 | SD 使用原设备页面 | 未验证实卡状态机 |
 | AND-12 | 回放沿原工作区 | 未验证四档与完整结果回放 |
 | AND-13 | 原资源/档案界面入口 | 未验证原集合行为；无原生汇总目录 |
-| AND-14 | 分块原字节/SHA/失败单测、SAF 实现 | 部分；系统选择器/Blob/分享待执行 |
+| AND-14 | 实际 DocumentsUI 保存/取消、两种链接原名及 113,914 字节/SHA 回读通过 | 部分；CSV 导入 MIME 适配、其他提供方/分享待验 |
 | AND-15 | 原档案导入路径保留 | 未验证旧档案实际迁移 |
 | AND-16 | 原生返回、输入取消、配置变化保留 WebView 实现 | 部分；真实返回/横竖屏待执行 |
 | AND-17 | Compose dp/sp、系统输入与安全区 | 未验证实际大字/缩放/TalkBack |
@@ -90,3 +90,7 @@ S1/S4 已有真实系统 WebView 的 Worker/WASM/Canvas/IndexedDB 及同源不�
 - [第九轮 53066742672](https://github.com/jimjury/FluxScope-Hub/actions/runs/53066742672)：26 项 JVM、Lint 和构建通过，7 项仪器 4 通过/3 失败。原生正文加载器的 MIME/完整 HTML 检查通过；Compose 时钟同步后工作区已真正挂载。实际页面仍有脚本加载/初始化错误，边界文档未完成解析；不再误记为原生登录故障。系统文件用例因持久“最近设备”多出第二个“连接”按钮而在进入前失败，改为选择首个主连接操作。按 [WebResourceResponse](https://developer.android.com/reference/android/webkit/WebResourceResponse) 约定实现全部 read 重载并让 WebView 最终关闭响应流，新增两项定向回归，页面调试仅在 DEBUG 收集有界脚本/策略摘要、不上传或写 console；修正是否有效仍待下一轮系统 WebView 验证。
 - 文件夹具进一步覆盖真实触摸、连接/未连接 DOM 的两种原下载模式，以及实际系统 OpenDocument 选回已保存 CSV、逐字节回读；无文件选择器 stub。独立 Node 语法检查通过。夹具按真实 firmware heartbeat_handler 补会话守卫，未知 API 直接 404，不再用通用成功包冒充支持；静态资源状态单独记录，便于区分夹具与产品错误。
 - [第十轮 53068745014](https://github.com/jimjury/FluxScope-Hub/actions/runs/53068745014)：28 项 JVM、Lint/构建通过；7 项仪器 5 通过、2 未完成。受限设备文档/原 staged 工作台启动、同源 Worker/Blob 及真实双端口网络拒绝通过，确认响应流修正有效。原模型已登记，但测试立即点击仍被 `S.importing` 禁用的数据入口；原 runImportBatch 在显示“已登记”后还会异步更新目录/选择，改为等待原按钮重新启用，不改业务状态机。系统窗口的 connected-anchor 原名和取消通过，detached-anchor 原名退化为 Blob UUID 已由实际比较证实；只在精确主来源补捕获 HTMLAnchorElement.click 的下载元数据，保留原方法与事件行为。独立桌面有/无 CSP 下两种链接原名捕获通过，Android 保存/回读仍待下一轮。
+
+- GET 原协议关联复核：原 cloud-client.js 的目录查询依赖 `X-Flux-Server`。设备适配现保留同一选中来源的端到端请求头（含节点绑定、Range），重新生成 Cookie/Origin/传输头，拒绝全部 3xx，保留 206/Content-Range/有效 Content-Length 和原 4xx/5xx 正文。未将原生 B 端凭据注入设备 HTTP。2027-01-01 本机 31 项 JVM、Lint、两 APK 构建及夹具 JS 语法通过；新增真实 WebView 的合成节点头/206/429 断言，云端执行前不记为通过。
+
+- [第十一轮 53070519664](https://github.com/jimjury/FluxScope-Hub/actions/runs/53070519664)：28 项 JVM、Lint/构建通过；7 项仪器 5 通过、2 后续步骤未完成。原 staged 模型/数据异步登记后，实际原 CNN Worker 完成选定 1/3 分组的 18 个点，均符合独立预期 80；尚需等待完成态 UI 后再验截图。系统 DocumentsUI 取消、connected/detached 原名、改名保存和 113,914 字节/SHA256 回读通过。导入停在灰色 CSV 文件项，查证 Android MIME 表将 .csv 映射为 text/comma-separated-values；补齐原网页 MIME 与系统别名、扩展名转换，未知扩展名交原解析器验证，不增加存储权限。重新登录后的等待器将 WebView 尚未创建的空返回误判脚本错误，修正空值等待，renderer 验收仍待执行。后续本机 34 项 JVM、Lint、两 APK 构建通过，下一轮继续真实系统验证。

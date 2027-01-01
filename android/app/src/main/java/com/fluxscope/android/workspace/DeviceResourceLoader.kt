@@ -47,19 +47,23 @@ class DeviceResourceLoader(private val spec: WorkspaceSpec, private val cookie: 
             }
         } finally { calls.remove(call) }
     }
-    fun load(url: String, mainFrame: Boolean): WebResourceResponse {
+    fun load(url: String, mainFrame: Boolean, requestHeaders: Map<String,String> = emptyMap()): WebResourceResponse {
         try {
+            require(spec.origin.contains(url))
             val session = cookie()
             require(session.startsWith("hub_session="))
             if (mainFrame) {
                 val (status, _) = bytes(spec.origin.url("/api/device/status"), session, 256 * 1024)
                 require(JSONObject(String(status, Charsets.UTF_8)).getString("device_id").uppercase() == spec.identity) { "设备身份已变化" }
             }
-            val call = client.newCall(Request.Builder().url(url).header("Cookie", session).header("Origin", spec.origin.value).header("Cache-Control", "no-cache").header("Connection", "close").build())
+            val builder=Request.Builder().url(url)
+            DeviceRequestPolicy.headers(requestHeaders).forEach { (name,value) -> builder.header(name,value) }
+            val call = client.newCall(builder.header("Cookie", session).header("Origin", spec.origin.value).header("Cache-Control", "no-cache").header("Connection", "close").build())
             calls.add(call)
             val response = try { call.execute() } catch(e: Exception) { calls.remove(call);throw e }
             val stream = try {
-                check(!closed);require(response.isSuccessful)
+                check(!closed);require(DeviceRequestPolicy.responseAllowed(response.code))
+                require(response.header("Content-Encoding").orEmpty().let {it.isBlank() || it.equals("identity",true)})
                 val body = response.body ?: error("设备资源为空")
                 ResponseStream(body.byteStream(),if(mainFrame)4*1024*1024L else 128*1024*1024L,{closed}) { owned ->
                     response.close();calls.remove(call);streams.remove(owned)
@@ -69,7 +73,7 @@ class DeviceResourceLoader(private val spec: WorkspaceSpec, private val cookie: 
             if(closed) { stream.close();return blocked() }
             val headers = linkedMapOf<String,String>()
             response.headers.names().forEach { name ->
-                if(name.lowercase() !in setOf("content-length","content-encoding","transfer-encoding","set-cookie","connection")) headers[name]=response.headers.values(name).joinToString(", ")
+                if(name.lowercase() !in setOf("content-encoding","transfer-encoding","set-cookie","connection")) headers[name]=response.headers.values(name).joinToString(", ")
             }
             val original = headers.entries.firstOrNull { it.key.equals("Content-Security-Policy", true) }?.value
             headers.keys.filter { it.equals("Content-Security-Policy", true) }.toList().forEach { headers.remove(it) }

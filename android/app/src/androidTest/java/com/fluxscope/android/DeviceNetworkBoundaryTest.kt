@@ -67,6 +67,7 @@ class DeviceNetworkBoundaryTest {
             assertTrue(observed.toString(),observed!!.getBoolean("done"))
             assertTrue("Original same-origin Worker must still work",observed.getBoolean("worker"))
             assertTrue("Same-origin Blob exports must remain readable",observed.getBoolean("blob"))
+            assertTrue("Original GET headers, partial responses and error responses: $observed",observed.getBoolean("protocol"))
             assertTrue("Browser CSP was not enforced",observed.getInt("violations")>=4)
             // Bounded quiet interval after the Worker acknowledged all of its probes.
             Thread.sleep(1000)

@@ -81,6 +81,7 @@ class SystemFileExportTest {
         importAction.click()
         val saved=device.wait(Until.findObject(By.text(filename)),15000) ?: error("Saved CSV missing from actual system OpenDocument picker")
         saved.click()
+        assertTrue("Actual system picker did not return the selected CSV",device.wait(Until.gone(By.pkg("com.google.android.documentsui")),10000))
         waitJs("!!window.nativeImported")
         assertEquals("true",js("window.nativeImported.same===true"))
         assertEquals(expected.getLong("bytes").toString(),js("window.nativeImported.bytes"))

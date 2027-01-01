@@ -50,7 +50,7 @@ class WorkspaceView(context: Context, val spec: WorkspaceSpec, grants: ServerGra
                 val url = request.url.toString()
                 if (spec.origin.contains(url)) {
                     if (deviceResources != null) {
-                        if (request.method == "GET") return deviceResources.load(url, request.isForMainFrame)
+                        if (request.method == "GET") return deviceResources.load(url, request.isForMainFrame, request.requestHeaders)
                         if (request.isForMainFrame) return DeviceResourceLoader.blocked()
                     }
                     return null
@@ -94,7 +94,7 @@ class WorkspaceView(context: Context, val spec: WorkspaceSpec, grants: ServerGra
             override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback) { callback.invoke(origin, false, false) }
             override fun onShowFileChooser(webView: WebView, filePathCallback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 if (!spec.origin.contains(webView.url.orEmpty())) { filePathCallback.onReceiveValue(null);return true }
-                val types = params.acceptTypes.filter { it.contains('/') }.toTypedArray().ifEmpty { arrayOf("*/*") }
+                val types = FileAcceptTypes.normalize(params.acceptTypes) { android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
                 onChooseInput(filePathCallback, types, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE);return true
             }
             override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = true // No credentials or page payloads in logcat.
