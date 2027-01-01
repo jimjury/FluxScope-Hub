@@ -113,3 +113,11 @@ S1/S4 已有真实系统 WebView 的 Worker/WASM/Canvas/IndexedDB 及同源不�
 交付包为 `com.fluxscope.android.preview`、`0.1.0-preview.1-dev`、开发签名，APK 67,958,232 字节，SHA256 `ee2a27f5d25bcca791ad2fc9098fba808e04bb149a66867f67ed2d10ed0bf459`。从上述 Actions 的 `android-preview-53073801368` 下载应用 APK；测试 APK 不需安装。云端 Artifacts 保留至 2027-01-15，当前本机也保留相同 APK/校验记录及可切换截图浏览页。后续文档提交不改变该 APK 的源码提交标识。
 
 本次达到 P0/P1 可安装开发预览，交给用户安装和界面审阅；没有合并 main 或正式发布。手机自身热点/AP/NSD/DHCP、厂商 WebView/相机、真实 B 端批准/撤销和授权交接、实体 ESP32/SD/OTA、全部模型/预处理、完整档案迁移、其他文件提供方/分享、旋转/整个 App 进程回收、辅助功能与长期性能仍按本矩阵保留未验；跨设备原生档案汇总尚未实现，不能称完整 App 最终验收通过。下一阶段在用户审阅后继续，沿用原规划门禁。
+
+## 用户正式发布授权与准备（2027-01-01）
+
+用户明确要求“合并到主支，并正式发布”，替代此前仅预览分支的发布范围限制。最小范围为 Android 首版 V0.1.0，其他组件及稳定指针不变；不将已披露的未验范围改为通过。正式包改用 com.fluxscope.android、三段数字版本与固定长期证书，Release/R8 保持优化，关闭 WebView 调试；开发包仍隔离。
+
+本机正式构建首次在仪器依赖的 Error Prone 编译期注解发现 javax.lang.model.element.Modifier 缺失；该类型是 JDK 编译模型，不是 Android 运行依赖。仅在 test-proguard-rules.pro 定向处理此注解，并保留正式应用 R8 检查与测试回归，不使用全局 dontwarn 或关闭优化。正式同签名仪器 APK 只可短暂存于非公开草稿并在临时云端执行，成功后先删除测试 APK 才公开正式资产；失败保留草稿。密钥仅本机受限目录，密码由当前 Windows 用户 DPAPI 保护，公开证书指纹入库。
+
+完整生产 APK 测试、发布下载回读结果将在实际执行后追加，不能复用开发 APK 的绿色结果冒充正式包通过。维护流程见 ANDROID_APP_RELEASE_CN.md。

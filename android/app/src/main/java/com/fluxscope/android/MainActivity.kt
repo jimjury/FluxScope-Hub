@@ -223,7 +223,7 @@ class MainActivity : ComponentActivity() {
         val canLogin = !busy && password.length in 6..63 && (connection.mobile?.passwordSet == true || connection.mobile?.viaAp == true)
         val submitLogin: () -> Unit = { if (canLogin) { val value=password;password="";focus.clearFocus();keyboard?.hide();model.login(value) } }
         Panel("连接设备") {
-            Text("可核对设备自身热点或同网 IPv4 地址。动态地址接入处于开发验收中；域名可用于识别，工作区暂需局域网 IPv4。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("输入设备自身热点或同网 IPv4 地址。域名可用于识别；进入观测台请使用设备 IP。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("设备地址") }, placeholder = { Text("192.168.4.1") }, singleLine = true, enabled = !busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = { networkAction { model.connect(address) } }, enabled = address.isNotBlank() && !busy) { Text("连接") }
@@ -298,6 +298,7 @@ class MainActivity : ComponentActivity() {
             Text("网页组件：${provider?.versionName ?: "无法读取"}", style = MaterialTheme.typography.bodySmall)
             Text(if (model.missingCapabilities.isEmpty()) "独立会话与文件交互能力可用" else "缺少：${model.missingCapabilities.joinToString()}", color = if (model.missingCapabilities.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
             OutlinedButton(onClick = { startActivity(Intent(Settings.ACTION_SETTINGS)) }) { Text("打开系统设置") }
+            OutlinedButton(onClick = { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/jimjury/FluxScope-Hub/releases?q=android-v"))) }.onFailure { model.showMessage("未找到可打开下载页面的浏览器") } }) { Text("App 下载与更新") }
             Text("手机开启热点时，将 ESP32 接入该热点；无法发现时可使用设备热点入口。设备 HTTP 与服务器 HTTPS 分开处理。", style = MaterialTheme.typography.bodySmall)
         }
         if (abandon) AlertDialog(onDismissRequest = { abandon = false }, title = { Text("移除本机申请记录？") }, text = { Text("服务器原申请不会取消。若已获批准但尚未领取，请先向管理员核对，避免丢失领取入口。") }, confirmButton = { TextButton(onClick = { abandon = false;model.abandonPairing() }) { Text("移除") } }, dismissButton = { TextButton(onClick = { abandon = false }) { Text("保留") } })

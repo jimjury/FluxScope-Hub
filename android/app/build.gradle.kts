@@ -9,15 +9,17 @@ android {
         applicationId = "com.fluxscope.android"
         minSdk = 28
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0-preview.1"
+        versionCode = rootProject.file("VERSION_CODE").readText().trim().toInt()
+        versionName = rootProject.file("VERSION").readText().trim()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testProguardFiles("test-proguard-rules.pro")
         testInstrumentationRunnerArguments["additionalTestOutputDir"] = "/sdcard/Android/media/com.fluxscope.android.preview/additional_test_output"
         buildConfigField("String", "SOURCE_BASELINE", "\"fc49d8395e9d123c380391727e85745508721fb7\"")
         val commit = System.getenv("GITHUB_SHA")?.takeIf { Regex("[0-9a-f]{40}").matches(it) } ?: "local-development"
         buildConfigField("String", "BUILD_COMMIT", "\"$commit\"")
     }
     buildFeatures { compose = true; buildConfig = true }
+    testBuildType = providers.gradleProperty("fluxscopeTestBuildType").orElse("debug").get()
     buildTypes {
         debug { applicationIdSuffix = ".preview"; versionNameSuffix = "-dev" }
         release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") }

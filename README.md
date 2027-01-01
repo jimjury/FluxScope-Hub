@@ -29,3 +29,7 @@ ESP32 提供设备与 SD 卡资源入口，浏览器执行兼容模型推理；�
 - [本次维护设计与验收范围](docs/SYSTEM_MAINTENANCE_CN.md) · [历史文档与版本记录](docs/history/README.md)
 
 只发布程序与公开示例；用户数据、模型权重、令牌、地址和实验记录留在用户自己的设备中。
+
+## Android App
+
+Android App 使用原生连接、独立会话、系统文件与原科学观察台，独立版本及 APK 分发入口见 [Android 发布与维护](docs/ANDROID_APP_RELEASE_CN.md)。[下载 Android APK](https://github.com/jimjury/FluxScope-Hub/releases?q=android-v)。Android、固件及三个 EXE 分开更新；Android 的发布不要求重复更新其他组件。实机未验范围随版本说明保留，不能把模拟器用例当作全部现场验收。
