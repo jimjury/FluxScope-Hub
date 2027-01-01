@@ -17,6 +17,10 @@ PY
 version=$(tr -d '\r\n' < VERSION)
 adb install --no-streaming -r "../release-input/FluxScope-Android-V$version.apk"
 adb install --no-streaming -r -t "../release-input/FluxScope-Android-instrumentation-V$version.apk"
+adb shell am start -W -n com.fluxscope.android/.MainActivity > ../reports/android-app-release/cold-start.txt
+sleep 5
+adb shell pidof com.fluxscope.android >> ../reports/android-app-release/cold-start.txt
+adb shell am force-stop com.fluxscope.android
 output=/sdcard/Android/media/com.fluxscope.android/additional_test_output
 adb shell mkdir -p "$output"
 adb shell am instrument -w -r -e additionalTestOutputDir "$output" -e listener com.fluxscope.android.ReleaseEvidenceListener com.fluxscope.android.test/androidx.test.runner.AndroidJUnitRunner > ../reports/android-app-release/instrumentation.log 2>&1

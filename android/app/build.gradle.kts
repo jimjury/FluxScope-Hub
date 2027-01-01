@@ -22,7 +22,7 @@ android {
     testBuildType = providers.gradleProperty("fluxscopeTestBuildType").orElse("debug").get()
     buildTypes {
         debug { applicationIdSuffix = ".preview"; versionNameSuffix = "-dev" }
-        release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") }
+        release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro", "release-test-abi.pro") }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     testOptions { unitTests.isIncludeAndroidResources = true }

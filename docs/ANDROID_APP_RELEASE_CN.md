@@ -19,3 +19,11 @@
 提供设备原生连接/登录、独立工作区与 profile、服务器配对与分权、系统文件读写、原观察台/资源/档案入口和中断恢复；科学网页及 Worker 沿用原项目，不另造近似引擎。已执行软件证据见 [实施记录](ANDROID_APP_IMPLEMENTATION_CN.md)。原生跨设备档案汇总尚未实现；域名可识别，工作区需要局域网数字 IPv4。手机热点/AP/NSD/DHCP、厂商 WebView/相机、真实 B 端批准/撤销、实体 ESP32/SD/OTA、全部模型与预处理、全部文件提供方/迁移、辅助功能、整体 App 进程回收及长期性能仍未完整验收。
 
 参考：[Android 正式签名与密钥维护](https://developer.android.com/studio/publish/app-signing)、[非 debug 目标仪器测试](https://developer.android.com/build/gradle-tips)。查阅日期：2027-01-01。密钥有效期至少覆盖 25 年；本次独立密钥有效期 30 年，后续沿用同一证书。
+
+### 正式包优化与仪器测试的接口边界
+
+首次正式签名包云端验收（53078634482）安装、38 项 Release JVM 和 Lint 通过，但测试 runner 启动因 `androidx.tracing.Trace` 被 R8 移除而失败，业务仪器测试未执行，Release 保持草稿。Debug 通过不能替代正式 APK 验收。
+
+以 Release 编译后的原始 classfile 和 Lint 的 package 运行依赖图为输入，用 SDK R8 TraceReferences 推导测试实际引用的 424 个类及成员，保存为 `android/app/release-test-abi.pro`。这些精确保留规则无条件用于最终交付 Release，避免测试特制包；R8 和资源收缩继续开启，无整个包通配保留。更换测试或依赖后，先构建 Release JVM/Lint/仪器 APK，再运行 `python android/tools/generate_release_test_abi.py --output-dir <本地临时目录>`（设置 ANDROID_HOME/JAVA_HOME），审查生成规则后更新。分析诊断包含旧 JUnit3/JavaBeans 和反糖化前的 JDK 引用；不因此放宽生产缺失依赖检查。
+
+正式模拟器先独立冷启动并确认进程存活，再执行仪器测试；测试 APK 只在私有草稿阶段使用，通过后删除。
