@@ -1,0 +1,41 @@
+{
+  "kind": "本轮工具日志中已发生失败的结构化摘录，非伪造原始日志",
+  "records": [
+    {
+      "issue": "原生图标缺失、input文字偏下",
+      "actual": "tabBar没有图标路径，原生input文字低于框中心",
+      "change": "本地PNG及tabBar配置，48px外框与24px原生文字盒分开",
+      "retest": "原生设备/授权画面已观察，行为/浏览器/编译通过"
+    },
+    {
+      "issue": "浏览器近似原生默认样式的优先级/box-sizing/焦点",
+      "actual": "早期默认规则及DOM全量替换导致布局或输入失焦",
+      "change": "明确共享类选择器、HTML对应box-sizing、focus-only更新不重建DOM",
+      "retest": "六宽度/200%及触控输入通过"
+    },
+    {
+      "issue": "新增加载测试按旋转方形外接框断言16px失败",
+      "actual": "旋转border圆环的DOM bounding box可大于16，不能混同设计盒",
+      "change": "分别校验computed 16px、16px图标槽和不变的48px实际目标",
+      "retest": "最终busy-local-indicator检查通过，未放大加载图形"
+    },
+    {
+      "issue": "故障注入替身被Playwright evaluate自动调用",
+      "actual": "将函数赋值直接作为evaluate结果，触发一次额外调用，busyCalls=2；非产品重复查询",
+      "change": "注入与还原采用无返回闭包，显式门闩控制完成，增加触控页面pageerror断言",
+      "retest": "独立预期1次请求，忙碌防重及零pageerror均通过"
+    },
+    {
+      "issue": "原生输入工具不确定性",
+      "actual": "部分短点击无响应、UIA为空或位置失准；原生导航也有同类现象",
+      "change": "重新选择唯一窗口、重建窗口绑定/观察、最小只读诊断；发生再次失准后停止输入并重置JS工具会话",
+      "retest": "不标解决；NCTRL-09至12未验证，保留缺口，不修改业务回调凑通过"
+    },
+    {
+      "issue": "扫码缺少进行中防重",
+      "actual": "CONTROL-15初次失败：扫码开始后locked仍为false；原始失败保留scan-before-fix.txt",
+      "change": "扫码进入统一execute上下文，只把当前页有效结果填入地址；取消/错误/迟到回调分开处理",
+      "retest": "CONTROL-15/16及浏览器扫码取消通过；原生相机未验"
+    }
+  ]
+}

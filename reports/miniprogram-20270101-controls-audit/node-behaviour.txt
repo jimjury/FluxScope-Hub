@@ -1,0 +1,268 @@
+TAP version 13
+# Subtest: MINI-01 canonical private origins and strict server/scan inputs
+ok 1 - MINI-01 canonical private origins and strict server/scan inputs
+  ---
+  duration_ms: 1.1817
+  type: 'test'
+  ...
+# Subtest: MINI-02 actual cookie and post-login identity verification; no B credentials on device
+ok 2 - MINI-02 actual cookie and post-login identity verification; no B credentials on device
+  ---
+  duration_ms: 1.2643
+  type: 'test'
+  ...
+# Subtest: MINI-02 first password requires AP and explicit consent, never sends denied setup
+ok 3 - MINI-02 first password requires AP and explicit consent, never sends denied setup
+  ---
+  duration_ms: 0.2249
+  type: 'test'
+  ...
+# Subtest: MINI-02 wrong device after login never promotes session
+ok 4 - MINI-02 wrong device after login never promotes session
+  ---
+  duration_ms: 0.4121
+  type: 'test'
+  ...
+# Subtest: MINI-03 main health.identity required; top-level lookalike rejected
+ok 5 - MINI-03 main health.identity required; top-level lookalike rejected
+  ---
+  duration_ms: 0.2525
+  type: 'test'
+  ...
+# Subtest: MINI-04 separate scope transport and secret-free snapshot
+ok 6 - MINI-04 separate scope transport and secret-free snapshot
+  ---
+  duration_ms: 0.6023
+  type: 'test'
+  ...
+# Subtest: MINI-04 missing scope denied locally, clear and explicit restore
+ok 7 - MINI-04 missing scope denied locally, clear and explicit restore
+  ---
+  duration_ms: 0.1994
+  type: 'test'
+  ...
+# Subtest: MINI-05 request, pending, and single-scope approval follow actual claim_secret contract
+ok 8 - MINI-05 request, pending, and single-scope approval follow actual claim_secret contract
+  ---
+  duration_ms: 1.9911
+  type: 'test'
+  ...
+# Subtest: MINI-05 invalid pairing response is not success
+ok 9 - MINI-05 invalid pairing response is not success
+  ---
+  duration_ms: 0.4175
+  type: 'test'
+  ...
+# Subtest: MINI-06 validated group, encoded search and pagination retain original names
+ok 10 - MINI-06 validated group, encoded search and pagination retain original names
+  ---
+  duration_ms: 0.2265
+  type: 'test'
+  ...
+# Subtest: MINI-06 malformed cross-group catalog rejected
+ok 11 - MINI-06 malformed cross-group catalog rejected
+  ---
+  duration_ms: 0.1186
+  type: 'test'
+  ...
+# Subtest: MINI-08 actual history end cursor total, malformed job IDs rejected
+ok 12 - MINI-08 actual history end cursor total, malformed job IDs rejected
+  ---
+  duration_ms: 0.4334
+  type: 'test'
+  ...
+# Subtest: MINI-08 status job mismatch rejected
+ok 13 - MINI-08 status job mismatch rejected
+  ---
+  duration_ms: 0.2049
+  type: 'test'
+  ...
+# Subtest: MINI-10 only one request, late response after disconnect cannot reconnect
+ok 14 - MINI-10 only one request, late response after disconnect cannot reconnect
+  ---
+  duration_ms: 2.6345
+  type: 'test'
+  ...
+# Subtest: MINI-10 pause aborts read without cancel job API; explicit refresh recovers
+ok 15 - MINI-10 pause aborts read without cancel job API; explicit refresh recovers
+  ---
+  duration_ms: 0.2692
+  type: 'test'
+  ...
+# Subtest: MINI-12 request timeout settles even if platform never calls abort/fail
+ok 16 - MINI-12 request timeout settles even if platform never calls abort/fail
+  ---
+  duration_ms: 23.7594
+  type: 'test'
+  ...
+# Subtest: MINI-12 HTTP errors and bad/oversized JSON are not success or credential echo
+ok 17 - MINI-12 HTTP errors and bad/oversized JSON are not success or credential echo
+  ---
+  duration_ms: 2.2035
+  type: 'test'
+  ...
+# Subtest: MINI-11 explicit synthetic mode exercises actual Client API without network
+ok 18 - MINI-11 explicit synthetic mode exercises actual Client API without network
+  ---
+  duration_ms: 1243.9328
+  type: 'test'
+  ...
+# Subtest: CONTROL-01 duplicate confirmation does not open a second dialog or unlock early
+ok 19 - CONTROL-01 duplicate confirmation does not open a second dialog or unlock early
+  ---
+  duration_ms: 3.3729
+  type: 'test'
+  ...
+# Subtest: CONTROL-02 old close callback cannot unlock a new confirmation after reopen
+ok 20 - CONTROL-02 old close callback cannot unlock a new confirmation after reopen
+  ---
+  duration_ms: 0.5071
+  type: 'test'
+  ...
+# Subtest: CONTROL-03 fields and commands stay locked while confirmation is pending
+ok 21 - CONTROL-03 fields and commands stay locked while confirmation is pending
+  ---
+  duration_ms: 0.6115
+  type: 'test'
+  ...
+# Subtest: CONTROL-04 outer input target focuses inner field; old blur cannot move focus back
+ok 22 - CONTROL-04 outer input target focuses inner field; old blur cannot move focus back
+  ---
+  duration_ms: 0.32
+  type: 'test'
+  ...
+# Subtest: CONTROL-05 repeated server identification preserves scopes; changed project clears them
+ok 23 - CONTROL-05 repeated server identification preserves scopes; changed project clears them
+  ---
+  duration_ms: 2.2524
+  type: 'test'
+  ...
+# Subtest: CONTROL-06 device read-only refresh expires auth without logging back in
+ok 24 - CONTROL-06 device read-only refresh expires auth without logging back in
+  ---
+  duration_ms: 0.7448
+  type: 'test'
+  ...
+# Subtest: CONTROL-07 inspect synchronizes the card and its allowed actions
+ok 25 - CONTROL-07 inspect synchronizes the card and its allowed actions
+  ---
+  duration_ms: 1.2785
+  type: 'test'
+  ...
+# Subtest: CONTROL-08 job completes during cancel; never display a false stopping success
+ok 26 - CONTROL-08 job completes during cancel; never display a false stopping success
+  ---
+  duration_ms: 0.4489
+  type: 'test'
+  ...
+# Subtest: CONTROL-09 changing target state while confirmation is open prevents stale cancellation
+ok 27 - CONTROL-09 changing target state while confirmation is open prevents stale cancellation
+  ---
+  duration_ms: 0.2538
+  type: 'test'
+  ...
+# Subtest: CONTROL-10 failed new query clears old results; an explicit retry recovers
+ok 28 - CONTROL-10 failed new query clears old results; an explicit retry recovers
+  ---
+  duration_ms: 1.3206
+  type: 'test'
+  ...
+# Subtest: CONTROL-11 stalled history cursor is rejected instead of offering infinite next pages
+ok 29 - CONTROL-11 stalled history cursor is rejected instead of offering infinite next pages
+  ---
+  duration_ms: 0.2529
+  type: 'test'
+  ...
+# Subtest: CONTROL-12 paired resource credential can never be a compute credential
+ok 30 - CONTROL-12 paired resource credential can never be a compute credential
+  ---
+  duration_ms: 0.3097
+  type: 'test'
+  ...
+# Subtest: CONTROL-13 demo is opt-in, immediately usable, and never uses real wx.request
+ok 31 - CONTROL-13 demo is opt-in, immediately usable, and never uses real wx.request
+  ---
+  duration_ms: 475.0262
+  type: 'test'
+  ...
+# Subtest: CONTROL-14 pending indicator belongs to one operation and clears after completion or hide
+ok 32 - CONTROL-14 pending indicator belongs to one operation and clears after completion or hide
+  ---
+  duration_ms: 0.9171
+  type: 'test'
+  ...
+# Subtest: CONTROL-15 scan cancel and failure are distinct; duplicate scanner is blocked
+ok 33 - CONTROL-15 scan cancel and failure are distinct; duplicate scanner is blocked
+  ---
+  duration_ms: 1.664
+  type: 'test'
+  ...
+# Subtest: CONTROL-16 scan only fills a verified address and cannot overwrite a reopened page
+ok 34 - CONTROL-16 scan only fills a verified address and cannot overwrite a reopened page
+  ---
+  duration_ms: 0.6499
+  type: 'test'
+  ...
+# Subtest: MINI-13 shared custom button class covers every native page action
+ok 35 - MINI-13 shared custom button class covers every native page action
+  ---
+  duration_ms: 1.1531
+  type: 'test'
+  ...
+# Subtest: MINI-10 old page read and old modal cannot affect reopened operation
+ok 36 - MINI-10 old page read and old modal cannot affect reopened operation
+  ---
+  duration_ms: 1.4249
+  type: 'test'
+  ...
+# Subtest: MINI-08 terminal jobs cannot terminate, end page disabled from actual server total
+ok 37 - MINI-08 terminal jobs cannot terminate, end page disabled from actual server total
+  ---
+  duration_ms: 0.9811
+  type: 'test'
+  ...
+# Subtest: MINI-09 termination cancelled, then confirmed, only sends target once
+ok 38 - MINI-09 termination cancelled, then confirmed, only sends target once
+  ---
+  duration_ms: 1.0291
+  type: 'test'
+  ...
+# Subtest: MINI-07 card/list switch preserves identity/order, never requests resources
+ok 39 - MINI-07 card/list switch preserves identity/order, never requests resources
+  ---
+  duration_ms: 1.0329
+  type: 'test'
+  ...
+# Subtest: MINI-11 scope rotation clears old visible catalog even on same origin
+ok 40 - MINI-11 scope rotation clears old visible catalog even on same origin
+  ---
+  duration_ms: 0.3811
+  type: 'test'
+  ...
+# Subtest: MINI-11 hiding page clears secret drafts and aborts observation, no implicit reconnect
+ok 41 - MINI-11 hiding page clears secret drafts and aborts observation, no implicit reconnect
+  ---
+  duration_ms: 0.7268
+  type: 'test'
+  ...
+# Subtest: MINI-11 new client cannot inherit old catalog even with identical counter and origin
+ok 42 - MINI-11 new client cannot inherit old catalog even with identical counter and origin
+  ---
+  duration_ms: 0.2856
+  type: 'test'
+  ...
+# Subtest: MINI-10 dialog confirmation discarded after scope changes on same visible page
+ok 43 - MINI-10 dialog confirmation discarded after scope changes on same visible page
+  ---
+  duration_ms: 0.411
+  type: 'test'
+  ...
+1..43
+# tests 43
+# suites 0
+# pass 43
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1362.9926

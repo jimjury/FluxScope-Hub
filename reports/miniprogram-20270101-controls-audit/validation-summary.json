@@ -1,0 +1,56 @@
+{
+  "date": "2027-01-01 Asia/Shanghai",
+  "base": "720685cdc2ce3b3e126c10d2c8349cf4c39890a7",
+  "checks": [
+    {
+      "name": "node-behaviour",
+      "exitCode": 0,
+      "seconds": 1.412,
+      "status": "pass"
+    },
+    {
+      "name": "structure",
+      "exitCode": 0,
+      "seconds": 0.368,
+      "status": "pass"
+    },
+    {
+      "name": "native-template-style",
+      "exitCode": 0,
+      "seconds": 0.075,
+      "status": "pass"
+    },
+    {
+      "name": "gateway-integration",
+      "exitCode": 0,
+      "seconds": 1.022,
+      "status": "pass"
+    },
+    {
+      "name": "existing-copy",
+      "exitCode": 0,
+      "seconds": 0.151,
+      "status": "pass"
+    },
+    {
+      "name": "new-mini-copy",
+      "exitCode": 0,
+      "seconds": 0.088,
+      "status": "pass"
+    },
+    {
+      "name": "browser-preview",
+      "exitCode": 0,
+      "seconds": 11.988,
+      "status": "pass"
+    }
+  ],
+  "sourceCommit": "aa878f34e9723142d226a7fe4d0879b489ca27b8",
+  "scope": "miniprogram candidate only",
+  "native": {
+    "passObservations": 8,
+    "unverifiedObservations": 4,
+    "observedCommit": "4c01436a9429a39a4de29c22d6e3125390b447f5",
+    "fullAcceptance": false
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "kind": "native template/style syntax compilation only",
+  "results": [
+    {
+      "compiler": "wcc.exe",
+      "status": 0,
+      "stdoutBytes": 80919,
+      "stderr": ""
+    },
+    {
+      "compiler": "wcsc.exe",
+      "status": 0,
+      "stdoutBytes": 7361,
+      "stderr": ""
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+PASS: functional UI copy contract, 13 HTML pages, 67 UI scripts and desktop labels

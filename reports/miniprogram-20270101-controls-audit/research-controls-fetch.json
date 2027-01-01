@@ -1,0 +1,14 @@
+[
+  {
+    "name": "input",
+    "url": "https://developers.weixin.qq.com/miniprogram/dev/component/input.html",
+    "status": 200,
+    "sha256": "f3b10f9c6ffc091b70db6fae8c0eda3920cec7dcae90af0a3b4bf699320ce664"
+  },
+  {
+    "name": "app-config",
+    "url": "https://developers.weixin.qq.com/miniprogram/dev/reference/configuration/app.html",
+    "status": 200,
+    "sha256": "14927589ea188924a5b409c6689558e46980c5d71e3a4456c7545af7856e14b2"
+  }
+]
