@@ -74,6 +74,13 @@ jobs:
           gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$test_id"
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" --jq '[.[] | select(.name | startswith("FluxScope-Android-instrumentation-"))] | length')" = 0
           gh release upload "$FLUXSCOPE_RELEASE_TAG" release-input/android-release-manifest.json release-input/SHA256SUMS.txt --clobber
+          version=$(tr -d '\r\n' < android/VERSION)
+          source_tag="v$version"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$source_tag" > source-tag.json 2>/dev/null; then
+            test "$(python3 -c 'import json; print(json.load(open("source-tag.json"))["object"]["sha"])')" = "$GITHUB_SHA"
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$source_tag" -f sha="$GITHUB_SHA"
+          fi
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" -F draft=false -F prerelease=false -f make_latest=false
           test "$(gh release view "$FLUXSCOPE_RELEASE_TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

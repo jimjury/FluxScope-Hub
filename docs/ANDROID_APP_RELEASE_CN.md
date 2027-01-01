@@ -9,7 +9,7 @@
 1. 候选分支完成单元、Lint、Release/R8 和仪器包构建，合并前复核 main 与适用 CI；不修改固件/EXE/服务器资产或稳定索引。
 2. 合并 main 后从精确 main 提交重新构建 unsigned Release APK 与对应仪器包，在本机签名并验证包名、版本、非调试标记、对齐和证书。只把签名 APK 与公开元数据放入未公开 Android Release 草稿，不上传密钥。
 3. 手动触发 `.github/workflows/android-app-release.yml`，仅允许 main。云端先核对草稿、源码 SHA、固定证书、正式/测试 APK 的字节与散列，再执行 38 项 Release JVM、Lint 和实际正式 APK 的 7 项 Android 15 集成测试；仪器包只在临时运行器安装。
-4. 成功后再次核对 main 未移动，删除草稿中的生产同签名测试 APK，更新正式验证清单/SHA256，最后设置非草稿、非预发布；`make_latest=false` 保留 Hub 既有 latest。失败保持草稿，不把错误标为成功。
+4. 成功后再次核对 main 未移动，删除草稿中的生产同签名测试 APK，更新正式验证清单/SHA256，为同一 main 提交保留 vX.Y.Z 源码标签及 android-vX.Y.Z 组件资产标签，最后设置非草稿、非预发布；`make_latest=false` 保留 Hub 既有 latest。已有标签必须指向该提交，禁止覆盖历史；失败保持草稿，不把错误标为成功。
 5. 发布后从公开下载入口回读 APK/清单/SHA256，验证实际字节/签名，并复核其余组件稳定指针不变。实际运行和资产校验记录追加到实施记录。
 
 下载入口：[Android 独立版本](https://github.com/jimjury/FluxScope-Hub/releases?q=android-v)。App 设置中也提供该入口；安装与升级由 Android 系统确认，不静默安装。正式包不能直接继承开发包的私有档案，迁移前先导出原结果。当前以 GitHub APK 分发，不代表已上架 Google Play。
