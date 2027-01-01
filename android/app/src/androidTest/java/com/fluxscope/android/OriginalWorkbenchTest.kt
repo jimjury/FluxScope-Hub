@@ -44,7 +44,7 @@ class OriginalWorkbenchTest {
             android.os.SystemClock.sleep(150)
         }
         TestEvidence.screenshot("failure-scientific-workbench")
-        fail("$label: "+js("JSON.stringify({model:document.getElementById('importModelResult')?.textContent,data:document.getElementById('importDataResult')?.textContent})").take(1200))
+        fail("$label: "+js("JSON.stringify({model:document.getElementById('importModelResult')?.textContent,data:document.getElementById('importDataResult')?.textContent,importing:typeof S!=='undefined'?S.importing:null,queue:document.getElementById('dataFileStatus')?.textContent,diagnostics:window.__fluxDiagnostics})").take(1600))
     }
     private fun runPublicScientificFixture():String {
         // Inject synthetic File objects at the original input change boundary.
@@ -55,10 +55,13 @@ class OriginalWorkbenchTest {
           document.getElementById('importModelName').value='公开合成 CNN · Android';document.getElementById('importModelBtn').click();
         })().catch(e=>window.nativeFixtureError=String(e));true""")
         awaitJs("document.getElementById('importModelResult')?.textContent.includes('已登记')===true","Original model import")
+        awaitJs("!S.importing&&!document.getElementById('importModelBtn').disabled","Original model catalogue and selection finish")
         js("""document.querySelector('.nav[data-tab="studio"]').click();const task=document.getElementById('taskProfile');task.value='soh';task.dispatchEvent(new Event('change',{bubbles:true}));true""")
         awaitJs("!!window.sohProfile?.state.workspaceReady","Original SOH workspace")
-        js("""(()=>{document.getElementById('chooseLocalData').click();const transfer=new DataTransfer();transfer.items.add(new File([JSON.stringify(window.nativeScienceFixture.data)],'public-app-soh.json',{type:'application/json'}));const input=document.getElementById('importDataFile');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('importDataName').value='公开合成 SOH · Android';document.getElementById('importDataBtn').click()})();true""")
+        awaitJs("!S.importing&&!document.getElementById('chooseLocalData').disabled&&!document.getElementById('importDataBtn').disabled","Original data import controls enabled")
+        js("""(async()=>{const f=await(await fetch('/__fixture/science')).json();document.getElementById('chooseLocalData').click();const transfer=new DataTransfer();transfer.items.add(new File([JSON.stringify(f.data)],'public-app-soh.json',{type:'application/json'}));const input=document.getElementById('importDataFile');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('importDataName').value='公开合成 SOH · Android';document.getElementById('importDataBtn').click()})().catch(e=>window.nativeFixtureError=String(e));true""")
         awaitJs("document.getElementById('importDataResult')?.textContent.includes('已登记')===true","Original data import")
+        awaitJs("!S.importing&&!document.getElementById('importDataBtn').disabled","Original data catalogue and selection finish")
         js("""document.querySelector('.nav[data-tab="studio"]').click();true""")
         awaitJs("!!window.sohProfile?.state.canRun","Original selection readiness")
         js("""(()=>{try{const scope=document.getElementById('sohMode');scope.value='multi';scope.dispatchEvent(new Event('change',{bubbles:true}))}catch(e){window.nativeFixtureError=String(e)}})();true""")
