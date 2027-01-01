@@ -54,3 +54,17 @@ test('CONTROL-14 pending indicator belongs to one operation and clears after com
  const late=p.execute(()=>new Promise(resolve=>{finish=resolve;}),'old','search');p.onHide();p.onShow();
  assert.equal(p.data.pendingAction,'');finish({});await late;assert.notEqual(p.data.feedback,'old');
 });
+
+test('CONTROL-15 scan cancel and failure are distinct; duplicate scanner is blocked',async()=>{
+ const c=new Client({abort(){}}),p=pageFor('device',c);let scanner,calls=0;
+ global.wx={scanCode:o=>{scanner=o;calls++;}};
+ const first=p.scan();assert.equal(p.data.locked,true);await p.scan();assert.equal(calls,1);
+ scanner.fail({errMsg:'scanCode:fail cancel'});await first;assert.equal(p.data.feedback,'已取消扫码');assert.equal(p.data.error,'');assert.equal(p.data.locked,false);
+ const failed=p.scan();scanner.fail({errMsg:'permission denied'});await failed;assert.match(p.data.error,/扫码失败/);assert.equal(c.device,'');
+});
+test('CONTROL-16 scan only fills a verified address and cannot overwrite a reopened page',async()=>{
+ const c=new Client({abort(){}}),p=pageFor('device',c);let scanner;global.wx={scanCode:o=>{scanner=o;}};
+ const invalid=p.scan();scanner.success({result:'WIFI:T:WPA;S:test;P:secret;;'});await invalid;assert.match(p.data.error,/网页地址码/);assert.equal(c.device,'');
+ const good=p.scan();scanner.success({result:'http://192.168.10.1/mobile.html'});await good;assert.equal(p.data.address,'http://192.168.10.1');assert.equal(c.device,'');
+ const late=p.scan();p.onHide();p.onShow();p.data.address='http://192.168.3.1';scanner.success({result:'http://192.168.4.1/'});await late;assert.equal(p.data.address,'http://192.168.3.1');assert.equal(p.data.pendingAction,'');
+});

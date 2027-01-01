@@ -7,5 +7,11 @@ Page(Object.assign(shared(),{
   async login(){const c=getApp().client;const setup=!!(c.deviceState&&!c.deviceState.password_set);if(setup&&!await this.ask('设置设备密码','将保存新的设备访问密码。请记录密码；取消不会修改设备。'))return;
     const password=this.data.password;this.setData({password:''});return this.execute(()=>c.loginDevice(password,setup),'设备登录已验证','login');},
   async disconnect(){if(!await this.ask('断开设备','清除本次设备会话。已提交的服务器任务继续运行。'))return;getApp().client.disconnect();this.setData({password:'',feedback:'设备已断开',error:''});this.sync();},
-  scan(){const epoch=this._pageEpoch;wx.scanCode({onlyFromCamera:true,scanType:['qrCode'],success:r=>{if(!this._visible||epoch!==this._pageEpoch)return;try{this.setData({address:scanOrigin(r.result),error:'',feedback:'地址已填入，请确认后连接'});}catch(e){this.setData({error:e.message});}},fail:e=>{if(!this._visible||epoch!==this._pageEpoch)return;this.setData(e&&/cancel/.test(e.errMsg||'')?{feedback:'已取消扫码'}:{error:'扫码失败，请检查相机权限或手动输入地址'});}});},
+  async scan(){
+    const result=await this.execute(()=>new Promise((resolve,reject)=>wx.scanCode({onlyFromCamera:true,scanType:['qrCode'],
+      success:r=>{try{resolve({address:scanOrigin(r.result)});}catch(error){reject(error);}},
+      fail:e=>e&&/cancel/.test(e.errMsg||'')?resolve({cancelled:true}):reject(new Error('扫码失败，请检查相机权限或手动输入地址'))
+    })),r=>r.cancelled?'已取消扫码':'地址已填入，请确认后连接','scan');
+    if(result&&!result.cancelled&&this._visible){this.setData({address:result.address});this.sync();}
+  },
 }));

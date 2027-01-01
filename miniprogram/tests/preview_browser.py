@@ -101,6 +101,10 @@ with sync_playwright() as p:
     touch.get_by_role('button',name='任务',exact=True).tap();touch.get_by_role('button',name='设备',exact=True).tap()
     assert touch.get_by_role('button',name='断开',exact=True).is_disabled()
     record('PREVIEW-touch-disconnect-cancel-confirm-no-reconnect',{'pass':True})
+    touch.get_by_role('button',name='扫码填入',exact=True).tap();touch.get_by_text('已取消扫码',exact=True).wait_for()
+    assert touch.get_by_role('button',name='扫码填入',exact=True).is_enabled()
+    assert not touch.evaluate('preview.app.client.device')
+    record('PREVIEW-scan-cancel-preserves-disconnected-state',{'pass':True})
     # The 48px outer target must actually focus the centered 24px native input.
     shell=touch.locator('.input-shell').first;rect=shell.bounding_box()
     touch.touchscreen.tap(rect['x']+5,rect['y']+3)
