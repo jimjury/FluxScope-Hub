@@ -17,7 +17,7 @@
 - `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 本机成功；最新单元测试共 38 项，0 失败。覆盖精确来源/QR、同址不同身份键、迟到代次、分块导出字节/SHA/截断/乱序、真实 HTTP 登录 Cookie 传递、完整 ID 不匹配拒绝、非 AP 首设不发密码、重定向拒绝、丢失回复不重发 POST、超大响应拒绝、错误不回显输入、关闭探测连接后的登录，以及合成 HTTPS 服务器的配对范围、明确永久期限/缺失期限拒绝、仅资源不产生推理授权、待批不产生令牌和无效邀请不发请求。新增 DNS 全部地址校验、公共/混合/IPv6/空解析拒绝、CSP 精确来源/原策略叠加及带 charset 的 CSV MIME 保留检查；HTTPS 测试实际断言 ALPN HTTP/2，并验证“待批→获批”同连接连续调用；响应流覆盖 byte[] 分块、EOF 不提前关闭、关闭幂等、超界和取消。测试 CA 仅存在于 JVM 测试客户端，未放宽应用 TLS。
 - 首次新协议测试使用 IP 配置自定义 DNS，OkHttp 对 IP 不查 DNS，导致连接测试地址失败。测试改为严格允许的合成 FluxScope `.local` 主机并仅在测试客户端解析到 loopback；未放宽生产地址或 TLS。
 - 首次 lint 检出本机 SDK Windows 冒号未转义，修复不入库的路径生成；同时修复新版系统备份排除、WebView 能力守卫和导出旧回调问题。未以禁用 lint 规避失败。
-- 系统 WebView 和原生导航仪器测试已编译；必须实际安装执行后才标为通过。测试含 Web Worker/WASM/Canvas/IndexedDB、多 profile 同源隔离与重开、原生四入口/取消/非法地址、真实模拟器截图。
+- 最新第十三轮：38 项 JVM、Lint、两 APK 构建及 Android 15 的 7 项集成仪器测试全部通过，0 失败/跳过。覆盖 Keystore、原生导航、系统 WebView 能力/独立 profile、受限设备网络、原版科学工作区、系统文件真实读写及 renderer 恢复。仅为下述公开夹具范围的软件证据，22 族完整验收仍未关闭。
 - 本地 Windows 未有可用虚拟化加速；软件模拟器启动未成功，未安装驱动、未修改 Windows 功能。用户提出改用 GitHub 云端模拟器，独立 Actions 按官方 KVM 方法运行；具体运行结果继续追加，不把工作流文件存在当作测试成功。
 
 ## 主要未关闭项
@@ -100,3 +100,16 @@ S1/S4 已有真实系统 WebView 的 Worker/WASM/Canvas/IndexedDB 及同源不�
 相关依据：[Android MIME 映射](https://android.googlesource.com/platform/frameworks/base/+/HEAD/mime/java-res/android.mime.types)、[Chromium 输入流定位](https://github.com/chromium/chromium/blob/main/components/embedder_support/android/util/input_stream_reader.cc)、[流响应头构造](https://github.com/chromium/chromium/blob/main/components/embedder_support/android/util/android_stream_reader_url_loader.cc)。查阅日期：2027-01-01。
 
 - Range 兼容修复的本机检查：38 项 JVM、Lint、应用/仪器 APK 构建和夹具 JS 语法通过；新增已知长度但 socket.available()=0、非零起点不二次丢字节、有界片段及错误 Content-Range 拒绝回归。云端夹具同时实际请求 0-7、8-15、8-11 和后 8 字节，逐项检查状态、正文、唯一长度、范围及节点回显；尚待运行，未放松原断言。
+
+## 当前可安装预览及最终软件复核（2027-01-01）
+
+[第十三轮 53073801368](https://github.com/jimjury/FluxScope-Hub/actions/runs/53073801368) 已成功结束，源码 `99b1879956195fb336e5746adaf8ba5979ef6b4b`。38 项 JVM、Lint、应用/测试 APK 构建及 7 项 Android 15 仪器测试全通过（0 失败/错误/跳过），系统 WebView 124.0.6367.219；16 张真实截图随同一运行归档。本机重新核对 XML、Lint SARIF、源码提交、APK 字节/SHA，并执行 apksigner 校验通过。
+
+- 原 staged 工作区：真正原生登录/完整身份预检；原模型与数据登记、SOH 多段选择；原 CNN Worker 在分组 1/3 共 18 点均为独立预期 80；完成态/100% 进度与真实轨迹显示。会话过期须重新登录，重入通过。
+- 文件：connected/detached Blob 下载均保留原名；真实 DocumentsUI 取消、改名保存；独立 Python 预期的 113,914 个 UTF-8 字节/SHA256 相符；通过真实 OpenDocument 重新选择并由原 File 输入读取相同字节。未开放 WebView 文件/内容访问或新增存储权限。此项覆盖系统 CSV 样本，不能冒充所有档案格式或所有提供方已验。
+- 网络：原节点头/Range 传递，206 的起点 0、非零起点、有界片段和尾部范围均核对正文、唯一长度/Content-Range/节点回显；429 原错误状态及 JSON 保留。页面、iframe、脚本、图片、fetch、Worker fetch/importScripts 的跨来源及跳转探针，第二监听端口实际请求数保持 0；同源 Worker/Blob 正常。只证明该数字 IPv4 夹具，不代表全部 S3 拓扑/服务器边界关闭。
+- 中断：实际终止当前 WebView renderer，显示中断而非完成；用户明确重开后，原 IndexedDB 中的 18 点/80 记录仍可读取，无需重算。Worker/WASM/Canvas/IndexedDB、同源不同 profile 隔离及重开持久化、Keystore 无明文回归均通过。
+
+交付包为 `com.fluxscope.android.preview`、`0.1.0-preview.1-dev`、开发签名，APK 67,958,232 字节，SHA256 `ee2a27f5d25bcca791ad2fc9098fba808e04bb149a66867f67ed2d10ed0bf459`。从上述 Actions 的 `android-preview-53073801368` 下载应用 APK；测试 APK 不需安装。云端 Artifacts 保留至 2027-01-15，当前本机也保留相同 APK/校验记录及可切换截图浏览页。后续文档提交不改变该 APK 的源码提交标识。
+
+本次达到 P0/P1 可安装开发预览，交给用户安装和界面审阅；没有合并 main 或正式发布。手机自身热点/AP/NSD/DHCP、厂商 WebView/相机、真实 B 端批准/撤销和授权交接、实体 ESP32/SD/OTA、全部模型/预处理、完整档案迁移、其他文件提供方/分享、旋转/整个 App 进程回收、辅助功能与长期性能仍按本矩阵保留未验；跨设备原生档案汇总尚未实现，不能称完整 App 最终验收通过。下一阶段在用户审阅后继续，沿用原规划门禁。

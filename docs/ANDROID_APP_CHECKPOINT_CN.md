@@ -5,7 +5,7 @@
 ## 当前实施断点
 
 - 工程：`android/`；分支 `android/implementation-20261231`；基于真实规划提交 `fc49d8395e9d123c380391727e85745508721fb7`。
-- 第十二轮云端 34 项 JVM、Lint/构建通过，7 项 Android 仪器中 6 通过：原 SOH CNN 选定分组 18 点/预期 80、完成态图表，真实系统保存/取消/CSV 再导入，登录过期重入、renderer 终止后重开和档案留存均通过。剩余 GET/Range 响应信息兼容项已按 Chromium 实现修复，需下一轮系统验证；具体证据与限制见实施记录。
+- 当前 P0/P1 可安装预览：[53073801368](https://github.com/jimjury/FluxScope-Hub/actions/runs/53073801368) 成功，源码 `99b1879956195fb336e5746adaf8ba5979ef6b4b`；38 项 JVM、Lint/两 APK 构建、7 项 Android 15 仪器全通过，0 失败/跳过，16 张真实截图。原 18 点 CNN 预期、完成态轨迹、系统文件保存/取消/再导入、登录过期重入、renderer 恢复及四种 Range/网络探针均有实际证据。APK/SHA/开发签名与完整未验项见实施记录，等待用户安装和界面审阅；不是正式候选。
 - 用户选择先模拟器、后安装验收；本地虚拟化尚不可用，用户提出用 GitHub 云端模拟。新增独立只读权限预览工作流，保留 APK/截图/报告，不触发固件或 EXE 发布。
 - 用户随后明确回复“允许推送该分支并运行云端模拟器”，授权目标为 `jimjury/FluxScope-Hub` 的 `android/implementation-20261231`；源码/测试/工作流可持续修复并推送验证，不合并 main、不正式发布，不上传凭据、科研数据或本机配置；无需重复询问同一操作。
 - 原工作区直接复用；用户已进一步明确允许按 [动态 HTTP 方案](design-records/2026-12-31-android-lan-http-decision.md)在独立分支验证受限设备接入，平台允许 HTTP、应用严格限制设备来源，B 端仍严格 HTTPS；不等于完整 S3 验收通过。数字 IPv4 工作区及页面/Worker 负面用例正在验证，mDNS 工作区暂保持关闭；不降级 profile 隔离，不改固件。
