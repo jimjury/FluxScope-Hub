@@ -16,7 +16,8 @@ def verify(folder):
  for role,name in [('application','FluxScope-Android-V'+version+'.apk'),('instrumentation','FluxScope-Android-instrumentation-V'+version+'.apk')]:
   p=folder/name;expected=m['files'][role];assert expected['name']==name and p.stat().st_size==expected['bytes'] and digest(p)==expected['sha256']
   signer=subprocess.check_output([str(sdk/'apksigner'),'verify','--verbose','--print-certs',str(p)],text=True)
-  assert re.search(r'Signer #1 certificate SHA-256 digest:\s*'+cert,signer)
+  assert re.search(r'(?m)^Number of signers:\s*1\s*$',signer)
+  assert {x.lower() for x in re.findall(r'certificate SHA-256 digest:\s*([0-9a-fA-F]{64})',signer)}=={cert}
   package=subprocess.check_output([str(sdk/'aapt2'),'dump','badging',str(p)],text=True)
   if role=='application':
    assert "name='com.fluxscope.android'" in package and "versionCode='"+str(code)+"'" in package and "versionName='"+version+"'" in package
