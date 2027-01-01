@@ -40,6 +40,10 @@ class DeviceNetworkBoundaryTest {
             val text=response.data.bufferedReader().use{it.readText()}
             assertEquals("Native device document: "+text.take(250),"text/html",response.mimeType)
             assertTrue("Native device document body missing",text.contains("window.boundary"))
+            val part=loader.load(origin.url("/__fixture/protocol-range"),false,mapOf("X-Flux-Server" to "https://selected.example","Range" to "bytes=0-7"))
+            assertEquals("Native partial response",206,part.statusCode)
+            assertEquals("WebView derives partial length by seeking the full representation",16,part.data.available())
+            assertEquals("abcdefgh",part.data.bufferedReader().use { it.readText() })
         } finally {loader.close()}
         val scenario=ActivityScenario.launch(MainActivity::class.java);var view:WorkspaceView?=null
         try {

@@ -65,7 +65,8 @@ class DeviceResourceLoader(private val spec: WorkspaceSpec, private val cookie: 
                 check(!closed);require(DeviceRequestPolicy.responseAllowed(response.code))
                 require(response.header("Content-Encoding").orEmpty().let {it.isBlank() || it.equals("identity",true)})
                 val body = response.body ?: error("设备资源为空")
-                ResponseStream(body.byteStream(),if(mainFrame)4*1024*1024L else 128*1024*1024L,{closed}) { owned ->
+                val layout=ResponseLayout.from(response.code,body.contentLength(),response.header("Content-Range"))
+                ResponseStream(body.byteStream(),if(mainFrame)4*1024*1024L else 128*1024*1024L,{closed},layout) { owned ->
                     response.close();calls.remove(call);streams.remove(owned)
                 }
             } catch(e: Exception) { response.close();calls.remove(call);throw e }
@@ -73,7 +74,7 @@ class DeviceResourceLoader(private val spec: WorkspaceSpec, private val cookie: 
             if(closed) { stream.close();return blocked() }
             val headers = linkedMapOf<String,String>()
             response.headers.names().forEach { name ->
-                if(name.lowercase() !in setOf("content-encoding","transfer-encoding","set-cookie","connection")) headers[name]=response.headers.values(name).joinToString(", ")
+                if(name.lowercase() !in setOf("content-length","content-encoding","transfer-encoding","set-cookie","connection")) headers[name]=response.headers.values(name).joinToString(", ")
             }
             val original = headers.entries.firstOrNull { it.key.equals("Content-Security-Policy", true) }?.value
             headers.keys.filter { it.equals("Content-Security-Policy", true) }.toList().forEach { headers.remove(it) }

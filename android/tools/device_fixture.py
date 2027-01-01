@@ -58,14 +58,17 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         if path == "/__fixture/protocol-range":
-            if self.headers.get("X-Flux-Server") != "https://selected.example" or self.headers.get("Range") != "bytes=0-7":
+            ranges={"bytes=0-7":(0,7),"bytes=8-15":(8,15),"bytes=8-11":(8,11),"bytes=-8":(8,15)}
+            selected=ranges.get(self.headers.get("Range"))
+            if self.headers.get("X-Flux-Server") != "https://selected.example" or selected is None:
                 return self.packet({"error": "MISSING_ORIGINAL_HEADERS"}, 400)
+            start,end=selected;body=b"abcdefghijklmnop"[start:end+1]
             self.send_response(206)
             self.send_header("Content-Type", "text/plain")
-            self.send_header("Content-Range", "bytes 0-7/16")
-            self.send_header("Content-Length", "8")
+            self.send_header("Content-Range", f"bytes {start}-{end}/16")
+            self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Fixture-Server", self.headers["X-Flux-Server"])
-            self.end_headers(); self.wfile.write(b"abcdefgh"); return
+            self.end_headers(); self.wfile.write(body); return
         if path == "/__fixture/protocol-error":
             return self.packet({"error": "SYNTHETIC_BUSY"}, 429)
         if path == "/__fixture/boundary/count":
@@ -79,7 +82,7 @@ class Handler(SimpleHTTPRequestHandler):
             raw = ('''self.onmessage=async()=>{for(const url of ['http://10.0.2.2:18944/forbidden','/__fixture/boundary/redirect']){try{await fetch(url)}catch(e){}}try{importScripts('/__fixture/boundary/redirect')}catch(e){}postMessage('worker-complete')};''' if worker else '''<!doctype html><meta charset="utf-8"><title>Selected-device boundary fixture</title><script>
             window.boundary={violations:0,done:false,worker:false,blob:false,protocol:false};document.addEventListener('securitypolicyviolation',()=>boundary.violations++);
             async function test(){
-              try{const part=await fetch('/__fixture/protocol-range',{headers:{'X-Flux-Server':'https://selected.example','Range':'bytes=0-7'}});const bytes=await part.text();const busy=await fetch('/__fixture/protocol-error');const error=await busy.json();boundary.protocol=part.status===206&&bytes==='abcdefgh'&&part.headers.get('Content-Range')==='bytes 0-7/16'&&part.headers.get('Content-Length')==='8'&&part.headers.get('X-Fixture-Server')==='https://selected.example'&&busy.status===429&&error.error==='SYNTHETIC_BUSY'}catch(e){boundary.protocolError=String(e)}
+              try{boundary.protocolDetail=[];for(const [request,body,range] of [['0-7','abcdefgh','0-7'],['8-15','ijklmnop','8-15'],['8-11','ijkl','8-11'],['-8','ijklmnop','8-15']]){const part=await fetch('/__fixture/protocol-range',{headers:{'X-Flux-Server':'https://selected.example','Range':'bytes='+request}});const bytes=await part.text();const item={request,status:part.status,bytes,range:part.headers.get('Content-Range'),length:part.headers.get('Content-Length'),server:part.headers.get('X-Fixture-Server')};item.ok=item.status===206&&bytes===body&&item.range==='bytes '+range+'/16'&&item.length===String(body.length)&&item.server==='https://selected.example';boundary.protocolDetail.push(item)}const busy=await fetch('/__fixture/protocol-error');const error=await busy.json();boundary.protocolErrorDetail={status:busy.status,error:error.error};boundary.protocol=boundary.protocolDetail.every(x=>x.ok)&&busy.status===429&&error.error==='SYNTHETIC_BUSY'}catch(e){boundary.protocolError=String(e)}
               const blobURL=URL.createObjectURL(new Blob(['synthetic-blob-integrity'],{type:'text/plain'}));try{boundary.blob=await(await fetch(blobURL)).text()==='synthetic-blob-integrity'}finally{URL.revokeObjectURL(blobURL)}
               for(const url of ['http://10.0.2.2:18944/forbidden','/__fixture/boundary/redirect']){
                 try{await fetch(url)}catch(e){}
