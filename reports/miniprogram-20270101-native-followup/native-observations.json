@@ -1,0 +1,217 @@
+{
+  "date": "2027-01-01 Asia/Shanghai",
+  "kind": "Windows WeChat DevTools native simulator, explicit synthetic mode; not Android hardware",
+  "sourceCommit": "106a6fcb4913e370b59d261ef91e0c58f13e826b",
+  "records": [
+    {
+      "id": "NATIVE-01-device-layout",
+      "time": "2027-01-01T00:59:34.499Z",
+      "expected": [
+        "连接设备",
+        "扫码填入",
+        "(disabled) 断开"
+      ],
+      "status": "pass",
+      "screenshotIds": [
+        "screenshot-0"
+      ]
+    },
+    {
+      "id": "NATIVE-02-settings-entry",
+      "time": "2027-01-01T00:59:42.478Z",
+      "expected": [
+        "服务器授权",
+        "进入演示",
+        "(disabled) 清除授权"
+      ],
+      "status": "pass",
+      "screenshotIds": [
+        "screenshot-0"
+      ]
+    },
+    {
+      "id": "NATIVE-03-demo-confirmation",
+      "time": "2027-01-01T00:59:53.267Z",
+      "expected": [
+        "切换运行模式",
+        "取消 ID: wx.showModal.cancel"
+      ],
+      "status": "pass",
+      "screenshotIds": [
+        "screenshot-0"
+      ]
+    },
+    {
+      "id": "NATIVE-04-cancel-keeps-live-mode",
+      "time": "2027-01-01T00:59:53.856Z",
+      "expected": [
+        "button (按钮) 进入演示"
+      ],
+      "status": "pass",
+      "screenshotIds": []
+    },
+    {
+      "id": "NATIVE-05-explicit-demo-enabled",
+      "time": "2027-01-01T01:00:02.503Z",
+      "expected": [
+        "演示模式",
+        "退出演示"
+      ],
+      "status": "pass",
+      "screenshotIds": [
+        "screenshot-0"
+      ]
+    },
+    {
+      "id": "NATIVE-06-demo-server-identified",
+      "time": "2027-01-01T01:00:15.498Z",
+      "expected": [
+        "项目：演示服务器（合成）",
+        "源码：demo",
+        "(disabled) 检查批准"
+      ],
+      "status": "pass",
+      "screenshotIds": [
+        "screenshot-0"
+      ]
+    },
+    {
+      "id": "NATIVE-07-pair-request-feedback",
+      "time": "2027-01-01T01:00:53.001Z",
+      "expected": [
+        "(disabled) 申请配对",
+        "button (按钮) 检查批准",
+        "已申请，请在管理器批准后检查"
+      ],
+      "status": "pass",
+      "screenshotIds": []
+    },
+    {
+      "id": "NATIVE-08-single-session-demo-grants",
+      "time": "2027-01-01T01:01:00.152Z",
+      "expected": [
+        "配对已批准，授权已载入",
+        "资源：已设置，待请求核验",
+        "推理：已设置，待请求核验"
+      ],
+      "status": "pass",
+      "screenshotIds": [
+        "screenshot-0"
+      ]
+    },
+    {
+      "id": "NATIVE-09-pixel-simulator",
+      "time": "2027-01-01T01:01:26.134Z",
+      "expected": [
+        "Pixel 9",
+        "连接设备"
+      ],
+      "status": "pass",
+      "screenshotIds": [
+        "screenshot-0"
+      ]
+    },
+    {
+      "id": "NATIVE-10-resource-unauthed",
+      "time": "2027-01-01T01:01:40.548Z",
+      "expected": [
+        "(disabled) 查询",
+        "请先在「授权」中连接服务器并取得资源权限"
+      ],
+      "status": "pass",
+      "screenshotIds": [
+        "screenshot-0"
+      ]
+    },
+    {
+      "id": "NATIVE-11-jobs-unauthed",
+      "time": "2027-01-01T01:01:46.618Z",
+      "expected": [
+        "(disabled) 刷新",
+        "请先在「授权」中取得推理权限"
+      ],
+      "status": "pass",
+      "screenshotIds": [
+        "screenshot-0"
+      ]
+    },
+    {
+      "id": "NATIVE-12-pixel-demo-pairing",
+      "time": "2027-01-01T01:02:27.899Z",
+      "expected": [
+        "配对已批准，授权已载入"
+      ],
+      "status": "pass",
+      "screenshotIds": []
+    },
+    {
+      "id": "NATIVE-13-resource-scope-restored",
+      "time": "2027-01-01T01:02:52.009Z",
+      "expected": [
+        "button (按钮) 查询",
+        "尚无目录结果"
+      ],
+      "status": "pass",
+      "screenshotIds": [
+        "screenshot-0"
+      ]
+    },
+    {
+      "id": "NATIVE-14-native-catalog-cards",
+      "time": "2027-01-01T01:02:58.462Z",
+      "expected": [
+        "2 项 · 1 / 1 页",
+        "目录已更新",
+        "HWFET",
+        "UDDS"
+      ],
+      "status": "pass",
+      "screenshotIds": [
+        "screenshot-0"
+      ]
+    },
+    {
+      "id": "NATIVE-15-pointer-gesture-list",
+      "time": "2027-01-01T01:10:43.228Z",
+      "status": "unverified",
+      "actual": "Using a 1px press gesture on the real view toggle changed cards to denser list; no function invocation for this transition.",
+      "originalObservation": "pass",
+      "qualification": "Observed a view change, but input delivery/capture was intermittent and direct function diagnosis also occurred during this session. Do not treat this as stable native button acceptance."
+    },
+    {
+      "id": "NATIVE-16-native-view-roundtrip",
+      "time": "2027-01-01T01:11:18.687Z",
+      "status": "unverified",
+      "actual": "After foreground focus and a press gesture, the real view button returned list to cards; both directions verified visually.",
+      "originalObservation": "pass",
+      "qualification": "Observed a view change, but input delivery/capture was intermittent and direct function diagnosis also occurred during this session. Do not treat this as stable native button acceptance."
+    },
+    {
+      "id": "NATIVE-17-resource-details-click",
+      "time": "2027-01-01T01:14:31.548Z",
+      "expected": [
+        "资源详情",
+        "知道了 ID: wx.showModal.confirm"
+      ],
+      "status": "pass",
+      "screenshotIds": [
+        "screenshot-0"
+      ]
+    },
+    {
+      "id": "NATIVE-18-clean-recompile",
+      "time": "2027-01-01T01:19:18.840Z",
+      "status": "pass",
+      "actual": "Project recompiled through its toolbar; returned to initial device page, clearing demo credentials and temporary console probe."
+    }
+  ],
+  "counts": {
+    "pass": 16,
+    "unverified": 2
+  },
+  "limits": [
+    "Screenshot ids refer to transient tool captures in this conversation, not committed PNG files.",
+    "The official automation launch rejects touristappid with APPID_ERROR; user confirmed no AppID and requested simulator-only checks.",
+    "Do not assign a final application root cause to intermittent desktop input delivery."
+  ]
+}
