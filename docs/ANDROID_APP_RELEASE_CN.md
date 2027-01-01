@@ -27,3 +27,5 @@
 以 Release 编译后的原始 classfile 和 Lint 的 package 运行依赖图为输入，用 SDK R8 TraceReferences 推导测试实际引用的 424 个类及成员，保存为 `android/app/release-test-abi.pro`。这些精确保留规则无条件用于最终交付 Release，避免测试特制包；R8 和资源收缩继续开启，无整个包通配保留。更换测试或依赖后，先构建 Release JVM/Lint/仪器 APK，再运行 `python android/tools/generate_release_test_abi.py --output-dir <本地临时目录>`（设置 ANDROID_HOME/JAVA_HOME），审查生成规则后更新。分析诊断包含旧 JUnit3/JavaBeans 和反糖化前的 JDK 引用；不因此放宽生产缺失依赖检查。
 
 正式模拟器先独立冷启动并确认进程存活，再执行仪器测试；测试 APK 只在私有草稿阶段使用，通过后删除。
+
+后续正式包冷启动暴露 `IllegalAccessError`：`CollectionsKt__IterablesKt` 与 `StringsKt__IndentKt` 保留原包内可见性，其子类被重打包到不同包。DEX 全量结构检查确认两处非法父类关系。TraceReferences 的精确规则增加 `allowaccessmodification`，允许 R8 合法拓宽这些接口及类的可见性，仍保留名称和引用成员、不关闭优化。生成器同步输出该修饰符；本机重新检查全部 DEX 的父类/接口可见性，再交付同签名正式模拟器。冷启动单独检查 crash buffer，避免进程自动重启造成假存活。依据：https://developer.android.com/topic/performance/app-optimization/add-keep-rules 。

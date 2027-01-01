@@ -47,6 +47,7 @@ args=[str(Path(c['java_home'])/('bin/java.exe' if os.name=='nt' else 'bin/java')
 p=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=180)
 (root/'trace-reference-diagnostics.txt').write_text(p.stdout+'\n'+p.stderr,encoding='utf-8')
 assert p.returncode==0,p.stderr[-3000:]
-s=output.read_text();assert s.count('-keep')>0
+s=output.read_text().replace('-keep ', '-keep,allowaccessmodification ');assert s.count('-keep')>0
+output.write_text(s,encoding='utf-8')
 print('Inferred keep classes',s.count('-keep'),'bytes',len(s),'lines',len(s.splitlines()));print(s[:1600]);print('Diagnostics lines',len(p.stderr.splitlines()))
 (root/'trace-input-provenance.json').write_text(json.dumps({'source_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),'target_sha256':hashlib.sha256(target.read_bytes()).hexdigest(),'app_libraries':sorted(app),'test_libraries':sorted(set(test)-set(app)),'rules_sha256':hashlib.sha256(output.read_bytes()).hexdigest()},indent=2))

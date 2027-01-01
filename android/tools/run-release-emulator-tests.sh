@@ -27,6 +27,8 @@ adb shell am start -W -n com.fluxscope.android/.MainActivity > ../reports/androi
 sleep 5
 cold_start_alive=true
 adb shell pidof com.fluxscope.android >> ../reports/android-app-release/cold-start.txt || cold_start_alive=false
+adb logcat -d -b crash > ../reports/android-app-release/cold-start-crashes.txt
+if grep -Fq 'Process: com.fluxscope.android, PID:' ../reports/android-app-release/cold-start-crashes.txt; then cold_start_alive=false; fi
 adb shell am force-stop com.fluxscope.android
 output=/sdcard/Android/media/com.fluxscope.android/additional_test_output
 adb shell mkdir -p "$output"
