@@ -21,7 +21,9 @@ class PairingApiTest {
         val clientTls=HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
         MockWebServer().use { s ->
             s.useHttps(serverTls.sslSocketFactory(),false);s.start()
-            val client=OkHttpClient.Builder().proxy(Proxy.NO_PROXY).dns(object:Dns{override fun lookup(hostname:String)=listOf(InetAddress.getByName("127.0.0.1"))}).sslSocketFactory(clientTls.sslSocketFactory(),clientTls.trustManager).build()
+            val client=OkHttpClient.Builder().proxy(Proxy.NO_PROXY).dns(object:Dns{override fun lookup(hostname:String)=listOf(InetAddress.getByName("127.0.0.1"))}).sslSocketFactory(clientTls.sslSocketFactory(),clientTls.trustManager)
+                .addInterceptor { chain -> assertNull("HTTPS must not inherit the firmware Connection: close hint",chain.request().header("Connection"));chain.proceed(chain.request()) }
+                .addNetworkInterceptor { chain -> assertEquals("TLS fixture must exercise real HTTP/2",Protocol.HTTP_2,chain.connection()!!.protocol());chain.proceed(chain.request()) }.build()
             val origin=Origin.parse("https://server.example:${s.port}",true)
             test(s,FluxApi(client),origin,PairingRequest(origin.value,"CLI_"+"1".repeat(24),"2".repeat(32),"3".repeat(43),2000000000))
         }
@@ -47,5 +49,11 @@ class PairingApiTest {
     @Test fun invalidInvitationNeverReachesServer() = fixture { s,api,origin,_ ->
         try{api.requestPairing(origin,"Synthetic client","wrong");fail("invalid invitation accepted")}catch(_:IllegalArgumentException){}
         assertNull(s.takeRequest(100,TimeUnit.MILLISECONDS))
+    }
+    @Test fun pendingThenApprovedClaimKeepsTlsSessionUsable() = fixture { s,api,_,p ->
+        s.enqueue(reply(JSONObject().put("state","pending")))
+        s.enqueue(reply(JSONObject().put("state","approved").put("client",p.client).put("tokens",JSONObject().put("resource","fsr_"+"r".repeat(43))).put("expires",JSONObject().put("resource",JSONObject.NULL))))
+        assertNull(api.claim(p));assertNotNull(api.claim(p)?.resource)
+        assertEquals(2,s.requestCount);assertEquals(0,s.takeRequest().sequenceNumber);assertEquals(1,s.takeRequest().sequenceNumber)
     }
 }

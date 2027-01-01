@@ -14,7 +14,7 @@
 
 ## 已执行软件检查与首次失败闭环
 
-- `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 本机成功；最新单元测试共 25 项，0 失败。覆盖精确来源/QR、同址不同身份键、迟到代次、分块导出字节/SHA/截断/乱序、真实 HTTP 登录 Cookie 传递、完整 ID 不匹配拒绝、非 AP 首设不发密码、重定向拒绝、丢失回复不重发 POST、超大响应拒绝、错误不回显输入、关闭探测连接后的登录，以及合成 HTTPS 服务器的配对范围、明确永久期限/缺失期限拒绝、仅资源不产生推理授权、待批不产生令牌和无效邀请不发请求。新增 DNS 全部地址校验、公共/混合/IPv6/空解析拒绝、CSP 精确来源/原策略叠加及带 charset 的 CSV MIME 保留检查。测试 CA 仅存在于 JVM 测试客户端，未放宽应用 TLS。
+- `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 本机成功；最新单元测试共 26 项，0 失败。覆盖精确来源/QR、同址不同身份键、迟到代次、分块导出字节/SHA/截断/乱序、真实 HTTP 登录 Cookie 传递、完整 ID 不匹配拒绝、非 AP 首设不发密码、重定向拒绝、丢失回复不重发 POST、超大响应拒绝、错误不回显输入、关闭探测连接后的登录，以及合成 HTTPS 服务器的配对范围、明确永久期限/缺失期限拒绝、仅资源不产生推理授权、待批不产生令牌和无效邀请不发请求。新增 DNS 全部地址校验、公共/混合/IPv6/空解析拒绝、CSP 精确来源/原策略叠加及带 charset 的 CSV MIME 保留检查；HTTPS 测试实际断言 ALPN HTTP/2，并验证“待批→获批”同连接连续调用。测试 CA 仅存在于 JVM 测试客户端，未放宽应用 TLS。
 - 首次新协议测试使用 IP 配置自定义 DNS，OkHttp 对 IP 不查 DNS，导致连接测试地址失败。测试改为严格允许的合成 FluxScope `.local` 主机并仅在测试客户端解析到 loopback；未放宽生产地址或 TLS。
 - 首次 lint 检出本机 SDK Windows 冒号未转义，修复不入库的路径生成；同时修复新版系统备份排除、WebView 能力守卫和导出旧回调问题。未以禁用 lint 规避失败。
 - 系统 WebView 和原生导航仪器测试已编译；必须实际安装执行后才标为通过。测试含 Web Worker/WASM/Canvas/IndexedDB、多 profile 同源隔离与重开、原生四入口/取消/非法地址、真实模拟器截图。
@@ -86,3 +86,4 @@ S1/S4 已有真实系统 WebView 的 Worker/WASM/Canvas/IndexedDB 及同源不�
 - 动态设备适配仅改 Android 文件，未改固件/科学 Worker。GET 不跟随重定向，主文档先复核完整 ID；响应追加 CSP 且保留原策略，Worker 脚本也带连接策略。正文流有上限并在销毁/取消时关闭，不把 128 MiB 资源整体复制到原生堆。网页原 POST 仍走原接口，不加原生通用代理或自动重试。
 - 文件后续验证：系统保存 Intent 使用真实导出的 MIME，去除 charset 参数后保留 `text/csv`；Blob ACK 使用官方文档定义的 `onmessage`，不假设注入对象具有 DOM EventTarget 方法。新增 UiAutomator 实际 DocumentsUI 取消/保存用例，独立 Python 构造 113,914 字节 UTF-8 CSV/散列预期，并检查原名和本机记录；已编译，待云端执行，不能记为 S5 完整通过。
 - [第七轮 52989075486](https://github.com/jimjury/FluxScope-Hub/actions/runs/52989075486)：提交 `93cb6cea2b428855ebfa361143cdc9bf3dc822bb`，云端 24 项单元、Lint 和构建通过；6 项仪器 4 通过、2 工作区用例失败。原生登录 POST/完整身份 GET 和进入前预检均成功，失败截图仍是原生设备页，JS 查询未找到 WebView；独立边界页未读到脚本状态。2027-01-01 继续：补齐手写 JS 轮询之前的 Compose 测试时钟同步、实际 model 工作区/连接状态和边界页正文现场，并直接验证原生加载器 MIME/正文，以区分视图挂载、传输和脚本策略；不增加总等待或放松成功断言。模型、renderer 恢复、网络边界仍未标通过。
+- [第八轮 53065729758](https://github.com/jimjury/FluxScope-Hub/actions/runs/53065729758)：25 项 JVM 测试中两项 HTTPS 权限用例断流，模拟器未执行，证明恢复标准池尚不足以关闭问题。检查拦截器行为后，将固件 HTTP/1 的 `Connection: close` 明确限定为设备 HTTP，不再给 HTTPS 控制请求添加；追加应用拦截器禁止此头的测试、真实 ALPN HTTP/2 断言及“待批→获批”同 TLS 连接连续领取回归。保持系统证书和写请求不重试；不降到 HTTP 或关闭 HTTP/2 来通过测试。

@@ -24,7 +24,7 @@ class FluxApiTest {
             s.enqueue(json("""{"device_id":"cc68c7820bd8","version":"1.2.43"}"""))
             val api = api();val o = origin(s);val result = api.login(api.probe(o), "test-only-password", "CC68C7820BD8")
             assertEquals("CC68C7820BD8", result.id)
-            assertEquals("/api/mobile/state", s.takeRequest().path)
+            val probe=s.takeRequest();assertEquals("/api/mobile/state",probe.path);assertEquals("close",probe.getHeader("Connection"))
             val login = s.takeRequest();assertEquals("POST", login.method);assertEquals(o.value, login.getHeader("Origin"))
             val identity = s.takeRequest();assertEquals("/api/device/status", identity.path);assertEquals("hub_session=test-only", identity.getHeader("Cookie"))
         }

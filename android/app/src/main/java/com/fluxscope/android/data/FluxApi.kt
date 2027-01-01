@@ -22,7 +22,10 @@ class FluxApi(baseClient: OkHttpClient? = null) {
     private val deviceClient = if (baseClient != null) client else client.newBuilder().dns(DeviceDns).proxy(java.net.Proxy.NO_PROXY).build()
     private suspend fun request(origin: Origin, path: String, body: JSONObject? = null, cookie: String = ""): Pair<JSONObject, String> = withContext(Dispatchers.IO) {
         require(path.startsWith("/api/"))
-        val builder = Request.Builder().url(origin.url(path)).header("Accept", "application/json").header("Cache-Control", "no-store").header("Connection", "close").header("Origin", origin.value)
+        val builder = Request.Builder().url(origin.url(path)).header("Accept", "application/json").header("Cache-Control", "no-store").header("Origin", origin.value)
+        // HTTP device firmware may close HTTP/1.0 sockets immediately. Never apply
+        // this hop-by-hop close hint to a TLS server's multiplexed HTTP/2 session.
+        if (origin.scheme == "http") builder.header("Connection", "close")
         if (cookie.isNotEmpty()) builder.header("Cookie", cookie)
         if (body != null) builder.post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
         val call = (if (origin.scheme == "http") deviceClient else client).newCall(builder.build());val cancel = currentCoroutineContext().job.invokeOnCompletion { if (it != null) call.cancel() }

@@ -67,7 +67,7 @@ class SystemFileExportTest {
         assertEquals("\"preserved\"",js("localStorage.getItem('native-export-record')"))
         val filename="fluxscope-synthetic-"+UUID.randomUUID().toString().replace("-","")+".csv"
         exportAndFindName().text=filename
-        val save=device.wait(Until.findObject(By.text("SAVE")),5000) ?: error("System Save action missing")
+        val save=device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)save"))),5000) ?: error("System Save action missing")
         save.click()
         compose.waitUntil(20000){compose.onAllNodesWithText("已保存 ",substring=true).fetchSemanticsNodes().isNotEmpty()}
         val hash=device.executeShellCommand("sha256sum /sdcard/Download/$filename").trim().substringBefore(' ')

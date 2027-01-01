@@ -1,11 +1,11 @@
 # Android App 规划检查点
 
-更新日期：2026-12-31。阶段：用户已授权实施；独立 Android P0/P1 开发预览已构建，进入云端模拟器验证；不是正式候选或发布报告。当前事实和 AND-01～22 状态以 [实施记录](ANDROID_APP_IMPLEMENTATION_CN.md) 为准；以下保留原规划交接背景，不将旧“仅文档”授权误作当前限制。
+更新日期：2027-01-01。阶段：用户已授权实施；独立 Android P0/P1 开发预览已构建，进入云端模拟器验证；不是正式候选或发布报告。当前事实和 AND-01～22 状态以 [实施记录](ANDROID_APP_IMPLEMENTATION_CN.md) 为准；以下保留原规划交接背景，不将旧“仅文档”授权误作当前限制。
 
 ## 当前实施断点
 
 - 工程：`android/`；分支 `android/implementation-20261231`；基于真实规划提交 `fc49d8395e9d123c380391727e85745508721fb7`。
-- 本机最新 `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 成功，19 项 JVM 单元测试通过；云端已实际启动 Android 15 / WebView124，第三轮 4 项仪器中 3 通过、1 登录集成失败，见实施记录，不能称全部通过。
+- 本机最新 `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 成功，26 项 JVM 单元测试通过（含真实 HTTP/2 及连续待批领取）；云端已启动 Android 15 / WebView124，第七轮 6 项仪器中 4 通过，原生登录成功、两项工作区用例失败；第八轮被 HTTPS 连接单测挡住，继续修复，不能称全部通过。具体提交、失败与诊断见实施记录。
 - 用户选择先模拟器、后安装验收；本地虚拟化尚不可用，用户提出用 GitHub 云端模拟。新增独立只读权限预览工作流，保留 APK/截图/报告，不触发固件或 EXE 发布。
 - 用户随后明确回复“允许推送该分支并运行云端模拟器”，授权目标为 `jimjury/FluxScope-Hub` 的 `android/implementation-20261231`；源码/测试/工作流可持续修复并推送验证，不合并 main、不正式发布，不上传凭据、科研数据或本机配置；无需重复询问同一操作。
 - 原工作区直接复用；用户已进一步明确允许按 [动态 HTTP 方案](design-records/2026-12-31-android-lan-http-decision.md)在独立分支验证受限设备接入，平台允许 HTTP、应用严格限制设备来源，B 端仍严格 HTTPS；不等于完整 S3 验收通过。数字 IPv4 工作区及页面/Worker 负面用例正在验证，mDNS 工作区暂保持关闭；不降级 profile 隔离，不改固件。
