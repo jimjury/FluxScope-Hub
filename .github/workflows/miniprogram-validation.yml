@@ -1,0 +1,40 @@
+name: Mini-program validation
+on:
+  pull_request:
+    paths: ['miniprogram/**', 'tools/share_vm.py', 'tools/access_registry.py', 'tools/access_gateway.py', 'tests/ui_copy_contract.py', '.github/workflows/miniprogram-validation.yml']
+  push:
+    branches: [main]
+    paths: ['miniprogram/**', 'tools/share_vm.py', 'tools/access_registry.py', 'tools/access_gateway.py', 'tests/ui_copy_contract.py', '.github/workflows/miniprogram-validation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: miniprogram-validation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Logic and control state regression
+        working-directory: miniprogram
+        run: npm test
+      - name: Source, local icons and route contracts
+        working-directory: miniprogram
+        run: npm run check
+      - name: Native test driver syntax
+        run: node --check miniprogram/tests/native-runtime.cjs
+      - name: Visible WXML copy contract
+        run: python miniprogram/scripts/copy-check.py "$GITHUB_WORKSPACE"
+      - name: Isolated gateway authorization integration
+        env:
+          FLUXSCOPE_SOURCE_ROOT: ${{ github.workspace }}
+          PYTHONIOENCODING: utf-8
+        run: node --test miniprogram/tests/gateway.integration.cjs

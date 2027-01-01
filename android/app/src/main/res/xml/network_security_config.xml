@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- User approved dynamic device HTTP validation on the isolated development branch.
+         DeviceResourceLoader/DeviceDns restrict selected devices; B remains HTTPS only. -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors><certificates src="system" /></trust-anchors>
+    </base-config>
+</network-security-config>

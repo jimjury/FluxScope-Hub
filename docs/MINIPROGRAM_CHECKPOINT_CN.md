@@ -1,5 +1,7 @@
 # 微信小程序开发断点
 
+当前更新：用户已明确要求合入主支，范围为现有小程序候选源码、测试和文档。以下旧“仅分支/不合并”文字保留为历史阶段记录；本次状态以[主支整合记录](MINIPROGRAM_MAIN_INTEGRATION_CN.md)为准。未完成验收项不因合入源码而转为通过，未上传/提审/发布微信小程序。
+
 ## 本轮原生复核最新断点
 
 此前卡片/列表连续切换、终止后刷新、设备/授权恢复及故障链已取得真实微信模拟器证据：唯一ID共44项通过。详见[本轮报告](../reports/miniprogram-20270101-native-recheck/ACCEPTANCE_CN.md)和[逐项结果](../reports/miniprogram-20270101-native-recheck/native-summary.json)。本节替代下方对应未验状态，历史记录保留。

@@ -1,6 +1,6 @@
 # FluxScope 微信小程序开发候选
 
-本目录是独立的小程序基础工程。完整范围、研究与后续实现见 [总体规划](../docs/MINIPROGRAM_PLAN_CN.md) 和 [验收断点](../docs/MINIPROGRAM_CHECKPOINT_CN.md)。候选不是正式版，不含固件或 APK，不改变已有 B 端服务。
+本目录是已纳入主支源码的小程序基础候选工程，尚未上传或上架微信。完整范围、研究与后续实现见 [总体规划](../docs/MINIPROGRAM_PLAN_CN.md) 和 [验收断点](../docs/MINIPROGRAM_CHECKPOINT_CN.md)。候选不是正式版，不含固件或 APK，不改变已有 B 端服务。
 
 当前四页：设备连接/设备密码登录、资源目录/分页/卡片列表/详情、任务历史/状态/确认终止、服务器识别/邀请码配对/双 scope 授权。真实接口与显式合成演示分开；没有实现完整轨迹、新任务提交、SD读写、蓝牙或自动配网，不会出现这些失效按钮。
 
@@ -34,3 +34,5 @@ Windows 已安装微信开发者工具时可运行 `node scripts/native-compile.
 本轮控件、状态及原生输入限制见 [专项记录](../reports/miniprogram-20270101-controls-audit/ACCEPTANCE_CN.md)。
 
 后续[原生复核](../reports/miniprogram-20270101-native-recheck/ACCEPTANCE_CN.md)已在获授权的本地微信测试号中完成44项，补齐卡片/列表和终止刷新等主要链路。仍有8项实际鼠标交互/末段检查受窗口激活故障阻断，不是全部原生验收通过。本地测试AppID仅用于本机，不应提交；项目占位AppID不能用于普通导入，须在导入时选择自己的测试号或有效AppID，不需要AppSecret。
+
+本次主支整合和测试边界见[整合记录](../docs/MINIPROGRAM_MAIN_INTEGRATION_CN.md)。历史报告中的“未合并main”描述对应当时阶段，不代表当前源码所在位置。
