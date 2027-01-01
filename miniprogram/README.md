@@ -32,3 +32,5 @@ Windows 已安装微信开发者工具时可运行 `node scripts/native-compile.
 图标使用本地透明 PNG；原始矢量与生成清单在 `scripts/icon-definitions.json`、`scripts/icon-assets.json`。需要重新生成时，在独立的 Playwright Python 环境执行 `scripts/build-icons.py`，不要给生产训练环境安装依赖。加载图形仅替换当前操作的图标，不扩大按钮。
 
 本轮控件、状态及原生输入限制见 [专项记录](../reports/miniprogram-20270101-controls-audit/ACCEPTANCE_CN.md)。
+
+后续[原生复核](../reports/miniprogram-20270101-native-recheck/ACCEPTANCE_CN.md)已在获授权的本地微信测试号中完成44项，补齐卡片/列表和终止刷新等主要链路。仍有8项实际鼠标交互/末段检查受窗口激活故障阻断，不是全部原生验收通过。本地测试AppID仅用于本机，不应提交；项目占位AppID不能用于普通导入，须在导入时选择自己的测试号或有效AppID，不需要AppSecret。
